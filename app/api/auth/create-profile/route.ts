@@ -13,22 +13,20 @@ export async function POST(req: Request) {
       );
     }
 
+    const profilePayload: Record<string, any> = {
+      id: userId,
+      email: email.trim().toLowerCase(),
+      username: username ? username.trim().toLowerCase() : email.split("@")[0],
+      full_name: fullName || displayName || email.split("@")[0],
+      display_name: displayName || fullName || email.split("@")[0],
+      phone: phone || null,
+      profession: profession || "Architecture Student",
+      role: role || "user",
+    };
+
     const { data: profile, error } = await supabaseAdmin
       .from("profiles")
-      .upsert(
-        {
-          id: userId,
-          email: email.trim().toLowerCase(),
-          username: username ? username.trim().toLowerCase() : email.split("@")[0],
-          full_name: fullName || displayName || email.split("@")[0],
-          display_name: displayName || fullName || email.split("@")[0],
-          phone: phone || null,
-          profession: profession || "Student",
-          role: role || "user",
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" }
-      )
+      .upsert(profilePayload, { onConflict: "id" })
       .select()
       .single();
 

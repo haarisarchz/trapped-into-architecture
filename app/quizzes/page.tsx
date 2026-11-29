@@ -19,6 +19,7 @@ export default function QuizzesHubPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"most_played" | "newest" | "oldest">("most_played");
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [mobileActiveTab, setMobileActiveTab] = useState<"quizzes" | "leaderboard">("quizzes");
   const QUIZZES_PER_PAGE = 10;
   const [demoSelected, setDemoSelected] = useState<string>("Frank Lloyd Wright");
   
@@ -395,12 +396,20 @@ export default function QuizzesHubPage() {
               
               {/* Title & Colorful Strength Bubbles */}
               <div>
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-gray-950 tracking-tight leading-tight">
-                  Architecture Quizzes &amp; Knowledge Arena
-                </h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-xl sm:text-3xl lg:text-4xl font-black text-gray-950 tracking-tight leading-tight">
+                    Architecture Quizzes
+                  </h1>
+                  <span className="sm:hidden text-[10px] font-black uppercase tracking-wider bg-black text-white px-2.5 py-0.5 rounded-full">
+                    {filteredAndSortedQuizzes.length} Quizzes
+                  </span>
+                </div>
+                <p className="sm:hidden text-xs text-gray-600 font-medium mt-1">
+                  Visual masterwork tests &amp; live leaderboard rankings
+                </p>
 
-                {/* Platform Strength Badges (Vibrant Bubbles, No Hash Tags) */}
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                {/* Platform Strength Badges (Hidden on mobile to save vertical space) */}
+                <div className="mt-2 hidden sm:flex flex-wrap items-center gap-1.5 text-xs font-bold">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 shadow-2xs font-bold">
                     <span className="w-2 h-2 rounded-full bg-purple-500"></span> Multiple Modes (Practice &amp; Challenge)
                   </span>
@@ -416,8 +425,8 @@ export default function QuizzesHubPage() {
                 </div>
               </div>
 
-              {/* Balanced Catalog Stats Card (Proportionate Duo) */}
-              <div className="flex items-center gap-2.5 shrink-0 bg-gray-50 border border-gray-200 p-1.5 sm:p-2 rounded-2xl shadow-2xs self-start lg:self-center">
+              {/* Balanced Catalog Stats Card (Proportionate Duo - hidden on small mobile) */}
+              <div className="hidden sm:flex items-center gap-2.5 shrink-0 bg-gray-50 border border-gray-200 p-1.5 sm:p-2 rounded-2xl shadow-2xs self-start lg:self-center">
                 <div className="px-3.5 py-1.5 rounded-xl bg-black text-white text-center">
                   <span className="text-base sm:text-lg font-black block leading-none">7</span>
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-300">Active Quizzes</span>
@@ -498,10 +507,43 @@ export default function QuizzesHubPage() {
 
         {/* MAIN BODY: 66% (Left / Center) vs 33% (Right Sidebar) - START AT SAME BASELINE */}
         <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-12">
+          
+          {/* MOBILE SEGMENTED TAB SWITCHER (QUIZZES vs LEADERBOARD) */}
+          <div className="lg:hidden flex items-center p-1 bg-gray-200/90 rounded-2xl mb-4 shadow-inner">
+            <button
+              type="button"
+              onClick={() => setMobileActiveTab("quizzes")}
+              className={`flex-1 py-2.5 text-xs font-black rounded-xl transition flex items-center justify-center gap-2 cursor-pointer ${
+                mobileActiveTab === "quizzes"
+                  ? "bg-white text-gray-950 shadow-sm"
+                  : "text-gray-600 hover:text-black"
+              }`}
+            >
+              <span>🏛️ Quizzes</span>
+              <span className="text-[10px] bg-black text-white px-2 py-0.5 rounded-full font-mono">
+                {filteredAndSortedQuizzes.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileActiveTab("leaderboard")}
+              className={`flex-1 py-2.5 text-xs font-black rounded-xl transition flex items-center justify-center gap-2 cursor-pointer ${
+                mobileActiveTab === "leaderboard"
+                  ? "bg-amber-400 text-amber-950 shadow-sm"
+                  : "text-gray-600 hover:text-black"
+              }`}
+            >
+              <span>🏆 Leaderboard</span>
+              <span className="text-[10px] bg-black text-white px-2 py-0.5 rounded-full font-mono">
+                Rankings
+              </span>
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             
             {/* LEFT 66% (8 COLS): 2-COLUMN QUIZ CARDS */}
-            <div className="lg:col-span-8">
+            <div className={`${mobileActiveTab === "quizzes" ? "block" : "hidden"} lg:block lg:col-span-8`}>
               
               {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
@@ -563,7 +605,7 @@ export default function QuizzesHubPage() {
                     return (
                       <div 
                         key={quiz.id}
-                        className="bg-white rounded-3xl border border-gray-200/90 overflow-hidden shadow-xs hover:shadow-lg hover:border-black transition duration-200 flex flex-col sm:flex-row group min-h-[195px]"
+                        className="bg-white rounded-3xl border-2 border-gray-200/90 overflow-hidden shadow-sm hover:shadow-xl hover:border-black transition duration-200 flex flex-col sm:flex-row group min-h-[195px]"
                       >
                         {/* Left Docked Photo: Natural 4:3 Proportion, Zero Horizontal Stretching */}
                         <div className="w-full sm:w-60 md:w-72 h-52 sm:h-auto sm:self-stretch bg-gray-900 relative shrink-0 overflow-hidden">
@@ -634,7 +676,8 @@ export default function QuizzesHubPage() {
                               className="px-5 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                             >
                               <Play size={13} fill="currentColor" />
-                              <span>Play (Different Modes)</span>
+                              <span className="hidden sm:inline">Play (Different Modes)</span>
+                              <span className="sm:hidden">Play Modes</span>
                             </button>
 
                             <button 
@@ -733,7 +776,7 @@ export default function QuizzesHubPage() {
             </div>
 
             {/* RIGHT 33% (4 COLS): LIVE DEMO (BLACK BOX WRAPPER) + LEADERBOARD + RULES */}
-            <div className="lg:col-span-4 space-y-4">
+            <div className={`${mobileActiveTab === "leaderboard" ? "block" : "hidden"} lg:block lg:col-span-4 space-y-4`}>
               
               {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
               <div className="flex items-center justify-between mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
@@ -1055,37 +1098,45 @@ export default function QuizzesHubPage() {
 
         {/* START QUIZ CUSTOMIZATION MODAL (MODES & DIFFICULTY) */}
         {setupModalQuiz && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-3xl border border-gray-200 max-w-lg w-full p-6 sm:p-7 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200 my-8">
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+            <div className="bg-white rounded-3xl border border-gray-200 max-w-lg w-full max-h-[90dvh] flex flex-col shadow-2xl relative animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
               
-              <button
-                type="button"
-                onClick={() => {
-                  setSetupModalQuiz(null);
-                  setShowGoldModal(false);
-                }}
-                className="absolute top-5 right-5 text-gray-400 hover:text-gray-700 p-1.5 rounded-full hover:bg-gray-100 transition cursor-pointer"
-                aria-label="Close setup modal"
-              >
-                <X size={20} />
-              </button>
-
-              <div className="mb-5 pr-8">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                    {setupModalQuiz.category || "Quiz Arena"}
-                  </span>
-                  <span className="text-xs font-mono text-gray-400 font-bold">
-                    {setupModalQuiz.quiz_questions?.[0]?.count || 65} Questions Available
-                  </span>
+              {/* STICKY HEADER WITH ALWAYS-VISIBLE CLOSE BUTTON */}
+              <div className="p-4 sm:p-5 border-b border-gray-200 bg-gray-50/90 flex items-center justify-between shrink-0">
+                <div className="pr-3 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                      {setupModalQuiz.category || "Quiz Arena"}
+                    </span>
+                    <span className="text-[11px] font-mono text-gray-500 font-bold">
+                      {setupModalQuiz.quiz_questions?.[0]?.count || 65} Questions
+                    </span>
+                  </div>
+                  <h3 className="text-base sm:text-lg font-black text-gray-950 leading-tight truncate">
+                    {setupModalQuiz.title}
+                  </h3>
                 </div>
-                <h3 className="text-lg sm:text-xl font-black text-gray-950 leading-tight">
-                  {setupModalQuiz.title}
-                </h3>
-                <p className="text-xs text-gray-500 mt-1">
-                  Customize your game mode, difficulty pace, and question round length.
-                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSetupModalQuiz(null);
+                    setShowGoldModal(false);
+                  }}
+                  className="w-10 h-10 rounded-full bg-white hover:bg-gray-100 text-gray-500 hover:text-black flex items-center justify-center transition border border-gray-200 shadow-xs cursor-pointer shrink-0"
+                  aria-label="Close setup modal"
+                >
+                  <X size={20} />
+                </button>
               </div>
+
+              {/* SCROLLABLE BODY */}
+              <div className="overflow-y-auto flex-1 p-5 sm:p-6 space-y-5">
+                <div className="mb-1">
+                  <p className="text-xs text-gray-500">
+                    Customize your game mode, difficulty pace, and question round length.
+                  </p>
+                </div>
 
               {/* 1. Game Mode Selection */}
               <div className="mb-5">
@@ -1278,17 +1329,30 @@ export default function QuizzesHubPage() {
               </div>
 
               {/* View Rules Link */}
-              <div className="mb-4 text-center">
+              <div className="pt-1 text-center">
                 <button
                   type="button"
                   onClick={() => setShowRulesModal(true)}
-                  className="text-xs font-bold text-amber-900 hover:text-amber-950 underline underline-offset-2 flex items-center justify-center gap-1 mx-auto"
+                  className="text-xs font-bold text-amber-900 hover:text-amber-950 underline underline-offset-2 flex items-center justify-center gap-1 mx-auto cursor-pointer"
                 >
                   <BookOpen size={13} /> Read How to Play &amp; Scoring Rules
                 </button>
               </div>
 
-              {/* Launch Quiz Button */}
+            </div>
+
+            {/* STICKY FOOTER ACTION BAR */}
+            <div className="p-4 sm:p-5 border-t border-gray-200 bg-gray-50 flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupModalQuiz(null);
+                  setShowGoldModal(false);
+                }}
+                className="px-4 py-3 bg-white hover:bg-gray-100 text-gray-700 rounded-xl text-xs font-bold border border-gray-300 transition cursor-pointer"
+              >
+                Cancel
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1307,11 +1371,12 @@ export default function QuizzesHubPage() {
                   setShowGoldModal(false);
                   window.location.href = `/quizzes/${setupModalQuiz.slug}?mode=${modalMode}&difficulty=${modalDifficulty}&count=${modalCount}&autostart=1`;
                 }}
-                className="w-full py-3.5 bg-black hover:bg-gray-800 text-white rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition cursor-pointer"
+                className="flex-1 py-3 bg-black hover:bg-gray-800 text-white rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition cursor-pointer"
               >
                 <span>Launch Quiz ({modalCount} Qs &bull; {getTimeEstimate(modalCount, modalDifficulty)})</span>
                 <ArrowRight size={16} />
               </button>
+            </div>
 
             </div>
           </div>

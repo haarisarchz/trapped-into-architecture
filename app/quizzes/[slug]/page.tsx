@@ -153,6 +153,18 @@ export default function QuizPlayPage() {
   const [isTimerDisabled, setIsTimerDisabled] = useState<boolean>(false);
   const [zoomImageUrl, setZoomImageUrl] = useState<{ url: string; title: string } | null>(null);
   const [pressedZoomImage, setPressedZoomImage] = useState<string | null>(null);
+  const [showMobilePalette, setShowMobilePalette] = useState(false);
+
+  // Notify floating widgets when quiz is active to avoid obstructing gameplay
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      if (gameStarted && !isGameOver) {
+        window.dispatchEvent(new CustomEvent("ti2a-quiz-started"));
+      } else {
+        window.dispatchEvent(new CustomEvent("ti2a-quiz-ended"));
+      }
+    }
+  }, [gameStarted, isGameOver]);
 
   // Continuous Total Timer & Duration State (Rounded to nearer 30-min session: 1800s)
   const [totalAllottedTime, setTotalAllottedTime] = useState<number>(1800);
@@ -1834,12 +1846,14 @@ export default function QuizPlayPage() {
 
   return (
     <>
-      <Navbar />
+      <div className={gameStarted && !isGameOver ? "hidden md:block" : "block"}>
+        <Navbar />
+      </div>
 
-      <div className="min-h-screen bg-gray-50/70 pt-[80px] pb-20">
+      <div className={`min-h-screen bg-gray-50/70 ${gameStarted && !isGameOver ? "pt-2 md:pt-[80px] pb-4 md:pb-20" : "pt-[80px] pb-20"}`}>
         
         {/* PENDING ATTEMPT CLAIM CONFIRMATION BANNER */}
-        {pendingClaimNotice && (
+        {pendingClaimNotice && !gameStarted && (
           <div className="bg-emerald-600 text-white text-xs font-bold py-2.5 px-4 text-center shadow-sm flex items-center justify-center gap-2">
             <span>{pendingClaimNotice}</span>
             <button onClick={() => setPendingClaimNotice(null)} className="underline ml-2 hover:opacity-80">
@@ -1848,10 +1862,10 @@ export default function QuizPlayPage() {
           </div>
         )}
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        <div className={`max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 ${gameStarted && !isGameOver ? "pt-1 md:pt-6" : "pt-6"}`}>
 
           {/* TOP BREADCRUMB & TI2A CROSS-NAVIGATION PILLS */}
-          <div className="flex flex-wrap items-center justify-between gap-4 mb-6 text-xs">
+          <div className={`${gameStarted && !isGameOver ? "hidden md:flex" : "flex"} flex-wrap items-center justify-between gap-4 mb-6 text-xs`}>
             <div className="flex items-center gap-2 text-gray-500">
               <Link href="/quizzes" className="hover:text-black font-semibold">
                 Quizzes
@@ -1908,54 +1922,66 @@ export default function QuizPlayPage() {
 
               {/* 1. POST-GAME SUMMARY & SCORECARD SCREEN (Persists across reload until user starts a new game) */}
               {isGameOver && resultsSummary ? (
-                <div className="bg-white rounded-3xl border border-gray-200 p-6 sm:p-10 shadow-sm text-center">
-                  <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-3 text-3xl">
-                    🏆
+                <div className="bg-white rounded-3xl border-2 border-gray-200 p-6 sm:p-10 shadow-sm text-center">
+                  
+                  {/* ENLARGED 96px CELEBRATORY GOLDEN TROPHY VISUAL */}
+                  <div className="relative mx-auto mb-4 w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-gradient-to-br from-amber-300 via-amber-400 to-amber-600 flex items-center justify-center text-5xl shadow-xl shadow-amber-500/25 border-2 border-amber-200 animate-in zoom-in duration-300">
+                    <span>🏆</span>
+                    <div className="absolute -top-1.5 -right-1.5 w-7 h-7 rounded-full bg-slate-950 text-amber-300 flex items-center justify-center text-xs font-black shadow-md border-2 border-white">
+                      ✨
+                    </div>
                   </div>
+
                   {quiz?.title && (
                     <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-900 text-xs font-bold mb-3 shadow-2xs">
                       <span>🎯</span> {quiz.title}
                     </div>
                   )}
-                  <h2 className="text-2xl sm:text-3xl font-black text-gray-900">
+
+                  <h2 className="text-xl sm:text-2xl font-black text-gray-900 mb-1">
                     {gameMode === "challenge" ? "Challenge Complete!" : "Practice Complete!"}
                   </h2>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Verified performance breakdown for <span className="font-semibold text-gray-700">{quiz?.title || "Architecture Quiz"}</span>
-                  </p>
 
-                  {/* 5 Score Metric Cards */}
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 my-6">
-                    <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Accuracy</p>
-                      <p className="text-2xl font-black text-emerald-700 mt-1">{resultsSummary.accuracyPercentage}%</p>
-                      <p className="text-[10px] text-emerald-600 font-medium mt-0.5">{resultsSummary.correctCount}/{resultsSummary.totalQuestions} Correct</p>
+                  {/* PROMINENT HERO SCORE DISPLAY */}
+                  <div className="my-5 bg-gradient-to-b from-amber-50/60 to-orange-50/30 border-2 border-amber-300 rounded-3xl p-5 max-w-md mx-auto shadow-xs">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-amber-900 bg-amber-200/90 border border-amber-300 px-3 py-1 rounded-full inline-block mb-2">
+                      Your Final Score
+                    </span>
+                    <div className="text-4xl sm:text-6xl font-black text-gray-950 tracking-tight leading-none mb-1.5">
+                      {resultsSummary.correctCount} <span className="text-gray-300 font-light">/</span> {resultsSummary.totalQuestions}
                     </div>
-
-                    <div className="bg-blue-50/70 p-4 rounded-2xl border border-blue-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-blue-800">Total Points</p>
-                      <p className="text-2xl font-black text-blue-700 mt-1">{resultsSummary.totalPoints} PTS</p>
-                      <p className="text-[10px] text-blue-600 font-medium mt-0.5">{resultsSummary.baseScore} Base + {resultsSummary.timeBonus} Bonus</p>
+                    <div className="text-base sm:text-xl font-black text-amber-700">
+                      {resultsSummary.totalPoints} Total Points
                     </div>
+                  </div>
 
-                    <div className="bg-purple-50/70 p-4 rounded-2xl border border-purple-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-purple-800">Clues Used</p>
-                      <p className="text-2xl font-black text-purple-700 mt-1">{resultsSummary.cluesUsed || 0}</p>
-                      <p className="text-[10px] text-purple-600 font-medium mt-0.5">{(resultsSummary.cluesUsed || 0) === 0 ? "Pure Run ✨" : "Assisted"}</p>
+                  {/* MOTIVATIONAL PERFORMANCE BANNER */}
+                  <div className="max-w-md mx-auto mb-6 px-4 py-2.5 rounded-2xl bg-slate-950 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 shadow-sm">
+                    <span>
+                      {resultsSummary.accuracyPercentage >= 90
+                        ? "🏆 Outstanding Mastery! Top 1% Architectural Rank"
+                        : resultsSummary.accuracyPercentage >= 70
+                        ? "📐 Excellent Architectural Knowledge & Recall!"
+                        : "🏛️ Great Effort! Keep exploring world architectural history"}
+                    </span>
+                  </div>
+
+                  {/* SLEEK CONSOLIDATED SECONDARY STATS STRIP */}
+                  <div className="grid grid-cols-3 gap-2 max-w-md mx-auto my-5 bg-gray-50 border border-gray-200 p-3 rounded-2xl text-center">
+                    <div>
+                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Accuracy</span>
+                      <span className="text-sm sm:text-base font-black text-emerald-600 block">{resultsSummary.accuracyPercentage}%</span>
+                      <span className="text-[10px] text-gray-400 block">{resultsSummary.correctCount}/{resultsSummary.totalQuestions}</span>
                     </div>
-
-                    <div className="bg-amber-50/70 p-4 rounded-2xl border border-amber-200">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Speed Bonus</p>
-                      <p className="text-2xl font-black text-amber-600 mt-1">+{resultsSummary.timeBonus} PTS</p>
-                      <p className="text-[10px] text-amber-600 font-medium mt-0.5">Based on pace</p>
+                    <div className="border-x border-gray-200">
+                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Total Time</span>
+                      <span className="text-sm sm:text-base font-black text-gray-900 font-mono block">{formatTime(resultsSummary.totalTimeElapsed)}</span>
+                      <span className="text-[10px] text-gray-400 block">{resultsSummary.timedOut ? "Time Expired" : `${Math.round(resultsSummary.totalTimeElapsed / resultsSummary.totalQuestions)}s / Q`}</span>
                     </div>
-
-                    <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 col-span-2 sm:col-span-1">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Total Time</p>
-                      <p className="text-2xl font-black text-gray-900 mt-1 font-mono">{formatTime(resultsSummary.totalTimeElapsed)}</p>
-                      <p className="text-[10px] text-gray-400 font-medium mt-0.5">
-                        {resultsSummary.timedOut ? "Time Expired" : `${Math.round(resultsSummary.totalTimeElapsed / resultsSummary.totalQuestions)}s / question`}
-                      </p>
+                    <div>
+                      <span className="text-[10px] font-bold text-gray-500 uppercase block">Speed Bonus</span>
+                      <span className="text-sm sm:text-base font-black text-amber-600 block">+{resultsSummary.timeBonus} PTS</span>
+                      <span className="text-[10px] text-purple-600 block">{resultsSummary.cluesUsed || 0} Clues Used</span>
                     </div>
                   </div>
 
@@ -2646,11 +2672,42 @@ export default function QuizPlayPage() {
               ) : (
 
                 /* 3. ACTIVE QUESTION CARD WITH QUESTION PALETTE */
-                <div className="bg-white rounded-3xl border border-gray-200 p-6 sm:p-8 shadow-sm flex flex-col justify-between">
+                <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-gray-200 p-3 sm:p-8 shadow-sm flex flex-col justify-between">
                   <div>
+
+                    {/* COMPACT IN-GAME MOBILE TOP BAR (Sticky) */}
+                    <div className="md:hidden flex items-center justify-between gap-2 p-2 mb-3 bg-slate-950 text-white rounded-xl shadow-xs">
+                      <button
+                        type="button"
+                        onClick={() => finishGame(false)}
+                        className="text-[10px] font-black text-red-300 hover:text-white px-2 py-1 rounded-lg bg-red-950/70 border border-red-500/30 cursor-pointer"
+                      >
+                        ✕ Exit
+                      </button>
+
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-gray-200">
+                        <span>Q {currentIndex + 1}/{questions.length}</span>
+                        {qDiff === "master" || qDiff === "hard" ? (
+                          <span className="text-[9px] font-black bg-blue-500/20 text-blue-300 px-1.5 py-0.2 rounded border border-blue-400/30">Master</span>
+                        ) : (
+                          <span className="text-[9px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">100 pts</span>
+                        )}
+                      </div>
+
+                      <div className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
+                        !isQuestionReady 
+                          ? "bg-amber-500 text-black animate-pulse" 
+                          : timerSeconds <= 30 
+                          ? "bg-red-600 text-white animate-pulse" 
+                          : "bg-slate-800 text-emerald-400 border border-emerald-500/30"
+                      }`}>
+                        <Clock size={11} className={!isQuestionReady ? "animate-spin" : ""} />
+                        <span>{formatTime(timerSeconds)}</span>
+                      </div>
+                    </div>
                     
-                    {/* CONTINUOUS COUNTDOWN TIMER & HEADER */}
-                    <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-gray-100 flex-wrap">
+                    {/* CONTINUOUS COUNTDOWN TIMER & HEADER (Desktop) */}
+                    <div className="hidden md:flex items-center justify-between gap-3 mb-4 pb-3 border-b border-gray-100 flex-wrap">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-gray-500">
                           Question {currentIndex + 1} of {questions.length}
@@ -2738,8 +2795,52 @@ export default function QuizPlayPage() {
                       </div>
                     </div>
 
-                    {/* QUESTION NAVIGATION PALETTE (Answered, Skipped, Unvisited, Current) */}
-                    <div className="mb-5 p-3.5 bg-gray-50 rounded-2xl border border-gray-200">
+                    {/* MOBILE QUESTION PALETTE TOGGLE */}
+                    <div className="md:hidden mb-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowMobilePalette(!showMobilePalette)}
+                        className="w-full py-1.5 px-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center justify-between border border-gray-200 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <span>📋</span> Question Palette ({currentIndex + 1}/{questions.length})
+                        </span>
+                        <span className="text-[10px] text-gray-500 font-semibold">
+                          {showMobilePalette ? "Hide Palette ▲" : "Jump to Question ▼"}
+                        </span>
+                      </button>
+                      {showMobilePalette && (
+                        <div className="mt-2 p-2 bg-gray-50 rounded-xl border border-gray-200 flex flex-wrap gap-1 max-h-32 overflow-y-auto">
+                          {questions.map((q, idx) => {
+                            const isCurrent = currentIndex === idx;
+                            const hasAnswer = !!userAnswers[idx];
+                            const isSkipped = skippedQuestions[idx];
+
+                            let btnClass = "bg-white text-gray-700 border-gray-300";
+                            if (hasAnswer) btnClass = "bg-slate-900 text-white border-slate-900 font-bold";
+                            else if (isSkipped) btnClass = "bg-amber-100 text-amber-900 border-amber-400 font-bold";
+                            if (isCurrent) btnClass += " ring-2 ring-blue-600 font-black";
+
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => {
+                                  jumpToQuestion(idx);
+                                  setShowMobilePalette(false);
+                                }}
+                                className={`w-7 h-7 rounded-lg text-[10px] border flex items-center justify-center shrink-0 cursor-pointer ${btnClass}`}
+                              >
+                                {idx + 1}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* QUESTION NAVIGATION PALETTE (Answered, Skipped, Unvisited, Current - Desktop) */}
+                    <div className="hidden md:block mb-5 p-3.5 bg-gray-50 rounded-2xl border border-gray-200">
                       <div className="flex items-center justify-between text-[11px] font-extrabold text-gray-500 uppercase tracking-wider mb-2.5">
                         <span className="flex items-center gap-1.5 text-gray-700">
                           <span>📋</span> Question Palette ({currentIndex + 1}/{questions.length})
@@ -3027,20 +3128,27 @@ export default function QuizPlayPage() {
                       return (
                         <div className={`grid grid-cols-1 ${showPromptPhoto ? 'md:grid-cols-12 gap-5' : 'gap-4'} mb-6 items-stretch`}>
                           
-                          {/* Left: Question Architectural Photo (Matches height of answers, un-cropped natural aspect ratio) */}
+                          {/* Left: Question Architectural Photo (Matches height of answers, un-cropped natural aspect ratio) */ }
                           {showPromptPhoto && (
-                            <div key={`photo-col-${currentQ.id || currentIndex}-${currentQ.media_url}`} className="md:col-span-5 flex flex-col">
+                            <div key={`photo-col-${currentQ.id || currentIndex}-${currentQ.media_url}`} className="md:col-span-5 flex flex-col mb-3 md:mb-0">
                               <div 
                                 key={`photo-box-${currentQ.id || currentIndex}-${currentQ.media_url}`}
-                                onClick={() => setZoomImageUrl({ url: currentQ.media_url, title: currentQ.question_text || "Architectural Landmark" })}
-                                onMouseDown={() => setPressedZoomImage(currentQ.media_url)}
-                                onMouseUp={() => setPressedZoomImage(null)}
-                                onMouseLeave={() => setPressedZoomImage(null)}
-                                onTouchStart={() => setPressedZoomImage(currentQ.media_url)}
-                                onTouchEnd={() => setPressedZoomImage(null)}
-                                className="relative rounded-2xl overflow-hidden border border-gray-200 bg-slate-950 flex items-center justify-center shadow-xs group cursor-pointer flex-1 min-h-[230px] max-h-[350px] md:max-h-[380px] p-2 select-none"
-                                title="Press & hold or click to inspect photo"
+                                className="relative rounded-2xl overflow-hidden border border-gray-200 bg-slate-950 flex items-center justify-center shadow-xs group flex-1 min-h-[130px] max-h-[175px] md:min-h-[230px] md:max-h-[380px] p-1.5 sm:p-2 select-none"
                               >
+                                {/* DEDICATED ZOOM BUTTON (Never interferes with scrolling!) */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setZoomImageUrl({ url: currentQ.media_url, title: currentQ.question_text || "Architectural Landmark" });
+                                  }}
+                                  className="absolute top-2 right-2 z-20 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-black text-white text-[10px] font-bold flex items-center gap-1.5 shadow-md border border-white/20 transition cursor-pointer"
+                                  title="Zoom photo details"
+                                >
+                                  <ZoomIn size={12} className="text-amber-400" />
+                                  <span>Zoom Photo</span>
+                                </button>
+
                                 {!imageLoaded && !imageLoadError && (
                                   <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900/95 text-gray-300 z-10 p-4 text-center">
                                     <span className="w-8 h-8 rounded-full border-3 border-amber-400 border-t-transparent animate-spin mb-2.5"></span>
@@ -3081,9 +3189,6 @@ export default function QuizPlayPage() {
                                     }}
                                   />
                                 )}
-                                <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-[10px] text-gray-300 font-bold opacity-0 group-hover:opacity-100 transition flex items-center gap-1">
-                                  <ZoomIn size={11} /> Hold to zoom • Click to enlarge
-                                </div>
                               </div>
                             </div>
                           )}
@@ -3112,7 +3217,7 @@ export default function QuizPlayPage() {
                                       key={optIdx}
                                       onClick={() => handleSelectAnswer(opt)}
                                       disabled={!isQuestionReady}
-                                      className={`p-3.5 sm:p-4 rounded-2xl border text-left text-xs sm:text-sm transition flex items-center justify-between cursor-pointer shadow-2xs ${optionClass}`}
+                                      className={`p-2.5 sm:p-4 rounded-xl sm:rounded-2xl border text-left text-xs sm:text-sm transition flex items-center justify-between cursor-pointer shadow-2xs ${optionClass}`}
                                     >
                                       <div className="flex items-center gap-2.5 min-w-0">
                                         <span className={`w-6 h-6 rounded-lg text-[10px] font-black flex items-center justify-center shrink-0 border ${
@@ -3227,8 +3332,9 @@ export default function QuizPlayPage() {
                 </div>
               )}
 
-              {/* 4. EXPLORE MORE ARCHITECTURE PORTALS (Matching Main Page) */}
-              <div className="bg-white rounded-3xl border border-gray-200 p-6 sm:p-8 shadow-xs">
+              {/* 4. EXPLORE MORE ARCHITECTURE PORTALS (Matching Main Page - Hidden during active gameplay) */}
+              {(!gameStarted || isGameOver) && (
+                <div className="bg-white rounded-3xl border border-gray-200 p-6 sm:p-8 shadow-xs">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
                     <Sparkles size={16} className="text-amber-500" /> Explore More Architecture Portals
@@ -3318,11 +3424,12 @@ export default function QuizPlayPage() {
                   </Link>
                 </div>
               </div>
+              )}
 
             </div>
 
-            {/* RIGHT SIDEBAR (4 cols): 3-Tier Leaderboard + Other Quizzes */}
-            <div className="lg:col-span-4 flex flex-col gap-6 sticky top-[96px]">
+            {/* RIGHT SIDEBAR (4 cols): 3-Tier Leaderboard + Other Quizzes (Hidden on mobile during active gameplay) */}
+            <div className={`${gameStarted && !isGameOver ? "hidden lg:flex" : "flex"} lg:col-span-4 flex-col gap-6 sticky top-[96px]`}>
 
               {/* 3-TIER LIVE LEADERBOARD (EASY / MEDIUM / HARD) */}
               <div id="leaderboard-section" className="bg-white rounded-3xl border border-gray-200 p-6 shadow-xs scroll-mt-28">

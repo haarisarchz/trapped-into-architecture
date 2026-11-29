@@ -2421,31 +2421,31 @@ if (window.location.pathname.startsWith("/quizzes")) {
       required
     >
       <option value="">Select Profession</option>
-      <option value="Practising Architect">Practising Architect</option>
-      <option value="Academician">Academician</option>
-      <option value="Undergraduate Student">Undergraduate Student</option>
-      <option value="Postgraduate Student">Postgraduate Student</option>
-      <option value="Research Scholar">Research Scholar</option>
+      <option value="Practising Architect / Principal Architect">Practising Architect / Principal Architect</option>
+      <option value="Academician / Professor / Faculty">Academician / Professor / Faculty</option>
+      <option value="Architecture Student">Architecture Student (Undergraduate / Postgraduate)</option>
+      <option value="Research Scholar / PhD">Research Scholar / PhD</option>
+      <option value="Other Design Professional">Other Design Professional / Enthusiast</option>
     </select>
   </div>
 
   {/* DISPLAY NAME */}
   <div className="relative">
     <div className="flex items-center gap-2 mb-2">
-      <label className="font-medium">
+      <label className="font-medium text-gray-800">
         Display Name
-        <span className="text-red-500"> *</span>
+        <span className="text-gray-400 font-normal text-xs ml-1.5">(Optional)</span>
       </label>
       
       {/* QUESTION MARK */}
       <div className="relative group">
-        <div className="w-5 h-5 rounded-full bg-gray-200 text-black flex items-center justify-center text-xs cursor-pointer">
+        <div className="w-5 h-5 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center text-xs font-bold cursor-pointer">
           ?
         </div>
         
         {/* TOOLTIP */}
-        <div className="absolute left-7 top-0 hidden group-hover:block bg-black text-white text-xs rounded-xl px-4 py-3 w-56 z-50 shadow-lg">
-          Type Name to be displayed on the Profile
+        <div className="absolute left-7 top-0 hidden group-hover:block bg-gray-950 text-white text-[11px] rounded-xl px-3.5 py-2.5 w-60 z-50 shadow-xl leading-relaxed">
+          If left blank, your @username will be used automatically. You can customize this anytime in your profile settings.
         </div>
       </div>
     </div>
@@ -2453,9 +2453,8 @@ if (window.location.pathname.startsWith("/quizzes")) {
     <input
       id="register-display-name"
       type="text"
-      placeholder="e.g. John Doe"
-      className="w-full border rounded-xl px-4 py-3 text-black"
-      required
+      placeholder="Leave blank to use @username"
+      className="w-full border rounded-xl px-4 py-3 text-black text-base"
     />
   </div>
   
@@ -2525,7 +2524,8 @@ if (window.location.pathname.startsWith("/quizzes")) {
 <div>
 
   <label className="block mb-2 font-medium">
-    Phone Number <span className="text-sm font-normal text-gray-500">(Optional)</span>
+    Phone Number
+    <span className="text-red-500"> *</span>
   </label>
 
   {/* INSTRUCTION */}
@@ -2825,16 +2825,12 @@ if (window.location.pathname.startsWith("/quizzes")) {
 
         /* USERNAME RULES */
 
-        
-          if (!profession) {
-              alert("Select profession");
-              return;
-            }
-            if (!displayName) {
-            alert("Enter display name");
-            return;
-          }
-  const usernameRegex = /^[a-zA-Z0-9._]{5,12}$/;
+        if (!profession) {
+          alert("Select profession");
+          return;
+        }
+
+        const usernameRegex = /^[a-zA-Z0-9._]{5,12}$/;
 
         if (!usernameRegex.test(username)) {
           alert(
@@ -2853,10 +2849,15 @@ if (window.location.pathname.startsWith("/quizzes")) {
           return;
         }
 
-        /* EMAIL IS COMPULSORY, PHONE IS OPTIONAL */
+        /* EMAIL & PHONE VALIDATION */
 
         if (!email) {
           alert("Enter email address");
+          return;
+        }
+
+        if (!phone) {
+          alert("Enter phone number");
           return;
         }
 
@@ -2871,6 +2872,8 @@ if (window.location.pathname.startsWith("/quizzes")) {
           fullPhone = countryCode + phone;
         }
 
+        const finalDisplayName = displayName || username;
+
         /* CREATE USER IN SUPABASE AUTH */
         trackEvent("register_submit_click", { profession });
 
@@ -2878,6 +2881,15 @@ if (window.location.pathname.startsWith("/quizzes")) {
           await supabase.auth.signUp({
             email,
             password,
+            options: {
+              data: {
+                username,
+                full_name: fullName,
+                display_name: finalDisplayName,
+                profession,
+                phone: fullPhone || null,
+              },
+            },
           });
 
         if (authError) {
@@ -2897,28 +2909,31 @@ if (window.location.pathname.startsWith("/quizzes")) {
               error: profileError,
             } = await supabase
               .from("profiles")
-              .insert([
-                {
-                  id: authData.user.id,
-                  username,
-                  full_name: fullName,
-                  display_name: displayName,
-                  email,
-                  phone: fullPhone || null,
-                  profession,
-                  role: "user",
-                  bio: "",
-                },
-              ])
+              .upsert(
+                [
+                  {
+                    id: authData.user.id,
+                    username,
+                    full_name: fullName,
+                    display_name: finalDisplayName,
+                    email,
+                    phone: fullPhone || null,
+                    profession,
+                    role: "user",
+                    bio: "",
+                  },
+                ],
+                { onConflict: "id" }
+              )
               .select();
 
             if (!profileError && profileData?.length) {
               profileCreated = true;
             } else if (profileError) {
-              console.warn("Client profile insert error, invoking backend fallback:", profileError);
+              console.warn("Client profile upsert error, invoking backend fallback:", profileError);
             }
           } catch (insertErr) {
-            console.warn("Client insert failed:", insertErr);
+            console.warn("Client upsert failed:", insertErr);
           }
 
           // Fallback: If client insert failed (e.g. Row Level Security policy blocked it), create via service role
@@ -2932,7 +2947,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
                   email,
                   username,
                   fullName,
-                  displayName,
+                  displayName: finalDisplayName,
                   phone: fullPhone || null,
                   profession,
                   role: "user",
