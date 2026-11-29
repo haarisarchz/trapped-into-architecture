@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 import { trackEvent } from "@/utils/analytics";
 import { 
   Trophy, Play, Clock, HelpCircle, Users, Sparkles, 
@@ -387,25 +388,25 @@ export default function QuizzesHubPage() {
         </div>
       )}
 
-      <div className="min-h-screen bg-[#f3f5f8] text-slate-900 pt-[66px] pb-12">
+      <div className="min-h-screen bg-[#f3f5f8] text-slate-900 pt-[60px] sm:pt-[66px] pb-12">
         
-        {/* COMPACT CLEAN HEADER (GAPS MINIMIZED, BOLD HEADING, FEATURE BUBBLES) */}
+        {/* COMPACT CLEAN HEADER (GAPS MINIMIZED, BOLD HEADING, QUICK JUMP TO LEADERBOARD) */}
         <div className="bg-white border-b border-gray-200/80 shadow-xs">
           <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3.5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               
-              {/* Title & Colorful Strength Bubbles */}
+              {/* Title & Quick Info */}
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl sm:text-3xl lg:text-4xl font-black text-gray-950 tracking-tight leading-tight">
                     Architecture Quizzes
                   </h1>
-                  <span className="sm:hidden text-[10px] font-black uppercase tracking-wider bg-black text-white px-2.5 py-0.5 rounded-full">
-                    {filteredAndSortedQuizzes.length} Quizzes
+                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider bg-black text-white px-2.5 py-0.5 rounded-full">
+                    {filteredAndSortedQuizzes.length} Visual Quizzes
                   </span>
                 </div>
-                <p className="sm:hidden text-xs text-gray-600 font-medium mt-1">
-                  Visual masterwork tests &amp; live leaderboard rankings
+                <p className="text-xs text-gray-600 font-medium mt-0.5">
+                  Visual masterwork tests &amp; live national leaderboard rankings
                 </p>
 
                 {/* Platform Strength Badges (Hidden on mobile to save vertical space) */}
@@ -425,17 +426,23 @@ export default function QuizzesHubPage() {
                 </div>
               </div>
 
-              {/* Balanced Catalog Stats Card (Proportionate Duo - hidden on small mobile) */}
-              <div className="hidden sm:flex items-center gap-2.5 shrink-0 bg-gray-50 border border-gray-200 p-1.5 sm:p-2 rounded-2xl shadow-2xs self-start lg:self-center">
-                <div className="px-3.5 py-1.5 rounded-xl bg-black text-white text-center">
-                  <span className="text-base sm:text-lg font-black block leading-none">7</span>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-300">Active Quizzes</span>
-                </div>
-                <div className="h-7 w-px bg-gray-200"></div>
-                <div className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-amber-950 text-center">
-                  <span className="text-base sm:text-lg font-black block leading-none">455</span>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">Total Questions</span>
-                </div>
+              {/* Action Buttons on Mobile: Jump to Leaderboard & Rules */}
+              <div className="flex items-center gap-2">
+                <a
+                  href="#leaderboard-section"
+                  className="lg:hidden px-3 py-1.5 bg-amber-400 hover:bg-amber-500 text-amber-950 rounded-xl text-xs font-black flex items-center gap-1.5 transition shadow-xs"
+                >
+                  <Trophy size={13} className="text-amber-950" />
+                  <span>Leaderboard ↓</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowRulesModal(true)}
+                  className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center gap-1 transition border border-gray-200 cursor-pointer"
+                >
+                  <BookOpen size={13} className="text-gray-600" />
+                  <span>Rules</span>
+                </button>
               </div>
 
             </div>
@@ -443,12 +450,12 @@ export default function QuizzesHubPage() {
         </div>
 
         {/* TOOLBAR SECTION: TWO SEPARATE WHITE BOXES FOR SEARCH CONTROLS & CATEGORY FILTERS */}
-        <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2 space-y-2.5">
+        <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-2 space-y-2.5">
           
-          {/* BOX 1: SEARCH BAR + SORT BY + VIEW BY (DEDICATED SEPARATE WHITE BOX) */}
+          {/* BOX 1: SEARCH BAR + SORT BY */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-3 sm:p-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
             
-            {/* 1. Compact Sized Search Bar */}
+            {/* 1. Search Bar */}
             <div className="relative w-full md:w-80 lg:w-96">
               <div className="relative w-full flex items-center">
                 <Search size={15} className="absolute left-3.5 text-gray-400 pointer-events-none" />
@@ -468,7 +475,7 @@ export default function QuizzesHubPage() {
               </div>
             </div>
 
-            {/* 2. Controls Group: Sort By Dropdown with clear label */}
+            {/* 2. Controls Group: Sort By Dropdown */}
             <div className="flex items-center gap-1.5 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-200 shrink-0">
               <span className="text-[10px] font-black uppercase tracking-wider text-gray-500">Sort by:</span>
               <select
@@ -483,7 +490,7 @@ export default function QuizzesHubPage() {
             </div>
           </div>
 
-          {/* BOX 2: CATEGORY FILTER PILLS (DEDICATED SEPARATE WHITE BOX) */}
+          {/* BOX 2: CATEGORY FILTER PILLS */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-2.5 sm:p-3 shadow-sm">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none flex-wrap">
               <span className="text-[11px] font-black uppercase tracking-wider text-gray-400 mr-1 hidden sm:inline">Categories:</span>
@@ -505,45 +512,13 @@ export default function QuizzesHubPage() {
 
         </div>
 
-        {/* MAIN BODY: 66% (Left / Center) vs 33% (Right Sidebar) - START AT SAME BASELINE */}
+        {/* MAIN BODY: 66% (Left / Center) vs 33% (Right Sidebar) - CONTINUOUS NATURAL SCROLL */}
         <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-12">
           
-          {/* MOBILE SEGMENTED TAB SWITCHER (QUIZZES vs LEADERBOARD) */}
-          <div className="lg:hidden flex items-center p-1 bg-gray-200/90 rounded-2xl mb-4 shadow-inner">
-            <button
-              type="button"
-              onClick={() => setMobileActiveTab("quizzes")}
-              className={`flex-1 py-2.5 text-xs font-black rounded-xl transition flex items-center justify-center gap-2 cursor-pointer ${
-                mobileActiveTab === "quizzes"
-                  ? "bg-white text-gray-950 shadow-sm"
-                  : "text-gray-600 hover:text-black"
-              }`}
-            >
-              <span>🏛️ Quizzes</span>
-              <span className="text-[10px] bg-black text-white px-2 py-0.5 rounded-full font-mono">
-                {filteredAndSortedQuizzes.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileActiveTab("leaderboard")}
-              className={`flex-1 py-2.5 text-xs font-black rounded-xl transition flex items-center justify-center gap-2 cursor-pointer ${
-                mobileActiveTab === "leaderboard"
-                  ? "bg-amber-400 text-amber-950 shadow-sm"
-                  : "text-gray-600 hover:text-black"
-              }`}
-            >
-              <span>🏆 Leaderboard</span>
-              <span className="text-[10px] bg-black text-white px-2 py-0.5 rounded-full font-mono">
-                Rankings
-              </span>
-            </button>
-          </div>
-
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             
-            {/* LEFT 66% (8 COLS): 2-COLUMN QUIZ CARDS */}
-            <div className={`${mobileActiveTab === "quizzes" ? "block" : "hidden"} lg:block lg:col-span-8`}>
+            {/* LEFT 66% (8 COLS): ACTIVE QUIZZES */}
+            <div className="w-full lg:col-span-8">
               
               {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
@@ -605,26 +580,24 @@ export default function QuizzesHubPage() {
                     return (
                       <div 
                         key={quiz.id}
-                        className="bg-white rounded-3xl border-2 border-gray-200/90 overflow-hidden shadow-sm hover:shadow-xl hover:border-black transition duration-200 flex flex-col sm:flex-row group min-h-[195px]"
+                        className="bg-white rounded-2xl sm:rounded-3xl border-2 border-gray-200/90 overflow-hidden shadow-sm hover:shadow-xl hover:border-black transition duration-200 flex flex-row group min-h-[105px] sm:min-h-[195px]"
                       >
-                        {/* Left Docked Photo: Natural 4:3 Proportion, Zero Horizontal Stretching */}
-                        <div className="w-full sm:w-60 md:w-72 h-52 sm:h-auto sm:self-stretch bg-gray-900 relative shrink-0 overflow-hidden">
+                        {/* Compact photo for mobile (w-24 or w-28), full docked photo on tablet/desktop */}
+                        <div className="w-24 sm:w-60 md:w-72 h-auto self-stretch bg-gray-900 relative shrink-0 overflow-hidden">
                           <img 
                             referrerPolicy="no-referrer"
                             src={featuredImg} 
                             alt={quiz.title} 
-                            className="w-full h-full sm:absolute sm:inset-0 object-cover group-hover:scale-105 transition duration-500"
+                            className="w-full h-full absolute inset-0 object-cover group-hover:scale-105 transition duration-500"
                             onError={(e) => { (e.target as HTMLElement).style.display = "none"; }}
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent sm:hidden" />
-                          
-                          <div className="absolute top-3 left-3 z-10">
+                          <div className="hidden sm:block absolute top-3 left-3 z-10">
                             <span className="bg-black/85 backdrop-blur-md text-white text-[10px] font-extrabold px-3 py-1 rounded-full border border-white/20 shadow-md">
                               {formatTagMap[quiz.slug] || quiz.category}
                             </span>
                           </div>
 
-                          <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex sm:hidden items-center justify-between text-[10px] text-white/90 font-mono font-bold">
+                          <div className="hidden sm:flex absolute bottom-2.5 left-2.5 right-2.5 z-10 items-center justify-between text-[10px] text-white/90 font-mono font-bold">
                             <span className="flex items-center gap-1 bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-white/10">
                               <HelpCircle size={11} className="text-amber-400" /> {questionCount} Qs
                             </span>
@@ -635,31 +608,31 @@ export default function QuizzesHubPage() {
                         </div>
 
                         {/* Right Content & Actions */}
-                        <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
+                        <div className="p-3 sm:p-6 flex-1 flex flex-col justify-between min-w-0">
                           <div>
-                            <div className="hidden sm:flex items-center gap-2 mb-2 flex-wrap">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
+                            <div className="flex items-center gap-1.5 mb-1 sm:mb-2 flex-wrap">
+                              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
                                 {quiz.category}
                               </span>
-                              <span className="text-[11px] font-mono text-gray-400 font-bold">
-                                {questionCount} Questions &bull; {playsCount} Plays
+                              <span className="text-[10px] sm:text-[11px] font-mono text-gray-500 font-bold">
+                                {questionCount} Qs &bull; {playsCount} Plays
                               </span>
                             </div>
 
-                            <h3 className="text-base sm:text-lg font-black text-gray-950 group-hover:text-blue-600 transition mb-1.5 leading-snug">
+                            <h3 className="text-xs sm:text-base md:text-lg font-black text-gray-950 group-hover:text-blue-600 transition mb-1 leading-snug line-clamp-2">
                               {quiz.title}
                             </h3>
-                            <p className="text-xs sm:text-sm font-medium text-gray-600 line-clamp-2 leading-relaxed">
+                            <p className="hidden sm:block text-xs sm:text-sm font-medium text-gray-600 line-clamp-2 leading-relaxed">
                               {getSimplifiedQuizDescription(quiz.slug, quiz.description)}
                             </p>
                           </div>
 
                           {/* Action Buttons */}
-                          <div className="pt-3.5 mt-3 border-t border-gray-100 flex items-center gap-2.5">
+                          <div className="pt-2 sm:pt-3.5 mt-1 sm:mt-3 border-t border-gray-100 flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => {
-                                if (!currentUser) {
+                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
                                   const plays = Math.max(
                                     parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                                     unclaimedScoresCount
@@ -673,9 +646,9 @@ export default function QuizzesHubPage() {
                                 if (modalCount > total) setModalCount(total);
                                 setSetupModalQuiz(quiz);
                               }}
-                              className="px-5 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                              className="px-3 sm:px-5 py-1.5 sm:py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                             >
-                              <Play size={13} fill="currentColor" />
+                              <Play size={12} fill="currentColor" />
                               <span className="hidden sm:inline">Play (Different Modes)</span>
                               <span className="sm:hidden">Play Modes</span>
                             </button>
@@ -683,7 +656,7 @@ export default function QuizzesHubPage() {
                             <button 
                               type="button"
                               onClick={() => {
-                                if (!currentUser) {
+                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
                                   const plays = Math.max(
                                     parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                                     unclaimedScoresCount
@@ -775,11 +748,11 @@ export default function QuizzesHubPage() {
 
             </div>
 
-            {/* RIGHT 33% (4 COLS): LIVE DEMO (BLACK BOX WRAPPER) + LEADERBOARD + RULES */}
-            <div className={`${mobileActiveTab === "leaderboard" ? "block" : "hidden"} lg:block lg:col-span-4 space-y-4`}>
+            {/* RIGHT 33% (4 COLS): LIVE DEMO + LEADERBOARD */}
+            <div className="w-full lg:col-span-4 space-y-5 mt-8 lg:mt-0">
               
-              {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
-              <div className="flex items-center justify-between mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
+              {/* PROMINENT HIGH-CONTRAST SECTION HEADING (Hidden on mobile) */}
+              <div className="hidden sm:flex items-center justify-between mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-xl sm:text-2xl font-black text-gray-950 tracking-tight flex items-center gap-2">
@@ -795,8 +768,8 @@ export default function QuizzesHubPage() {
                 </span>
               </div>
 
-              {/* 1. ARCHITECTURAL "BLACK BOX" CONTAINER FOR THE INTERACTIVE DEMO */}
-              <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-emerald-500/40 relative overflow-hidden ring-1 ring-emerald-500/30">
+              {/* 1. ARCHITECTURAL "BLACK BOX" CONTAINER FOR THE INTERACTIVE DEMO (Desktop/Tablet) */}
+              <div className="hidden sm:block bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-emerald-500/40 relative overflow-hidden ring-1 ring-emerald-500/30">
                 <div className="flex items-center justify-between mb-3 border-b border-white/10 pb-2.5">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -875,7 +848,7 @@ export default function QuizzesHubPage() {
               </div>
 
               {/* 2. LEADERBOARD WIDGET */}
-              <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs">
+              <div id="leaderboard-section" className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs scroll-mt-20">
                 <div className="flex items-center justify-between mb-2.5">
                   <h3 className="text-xs sm:text-sm font-black text-gray-900 flex items-center gap-1.5">
                     <Trophy size={15} className="text-amber-500" /> Live Leaderboard
@@ -1356,7 +1329,7 @@ export default function QuizzesHubPage() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!currentUser) {
+                  if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
                     const plays = Math.max(
                       parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                       unclaimedScoresCount
@@ -1452,6 +1425,8 @@ export default function QuizzesHubPage() {
         />
 
       </div>
+
+      <Footer />
     </>
   );
 }

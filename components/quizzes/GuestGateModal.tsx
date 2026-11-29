@@ -16,7 +16,21 @@ export default function GuestGateModal({
 }: GuestGateModalProps) {
   if (!isOpen) return null;
 
+  const handleClose = () => {
+    try {
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ti2a_guest_gate_dismissed", "true");
+      }
+    } catch (e) {}
+    onClose();
+  };
+
   const handleOpenAuth = (tab: "register" | "login") => {
+    try {
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ti2a_guest_gate_dismissed", "true");
+      }
+    } catch (e) {}
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("openAuth", { detail: tab }));
       window.dispatchEvent(new CustomEvent("open-auth", { detail: tab }));
@@ -32,7 +46,7 @@ export default function GuestGateModal({
       >
         {/* Close Button */}
         <button
-          onClick={onClose}
+          onClick={handleClose}
           className="absolute top-4 right-4 text-gray-400 hover:text-black p-2 rounded-full hover:bg-gray-100 transition cursor-pointer"
           aria-label="Close dialog"
         >

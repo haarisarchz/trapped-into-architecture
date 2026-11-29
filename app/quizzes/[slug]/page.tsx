@@ -4,6 +4,7 @@ import { useParams, useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 import { trackEvent } from "@/utils/analytics";
 import { 
   Trophy, Play, Clock, HelpCircle, ArrowRight, ArrowLeft, 
@@ -45,6 +46,27 @@ function shuffleArray<T>(arr: T[]): T[] {
   }
   return a;
 }
+
+const getFeaturedQuizImage = (quizSlug: string, fallbackCover?: string) => {
+  switch (quizSlug) {
+    case "iconic-world-landmarks-guess-the-building":
+      return fallbackCover || "/quizzes/fallingwater-kaufmann-residence.jpg";
+    case "master-architects-who-designed-it":
+      return fallbackCover || "/quizzes/chapelle-notre-dame-du-haut-ronchamp.jpg";
+    case "where-in-the-world-guess-the-city-country":
+      return fallbackCover || "/quizzes/sydney-opera-house.jpg";
+    case "architectural-styles-and-movements":
+      return fallbackCover || "/quizzes/guggenheim-museum-bilbao.jpg";
+    case "visual-recognition-match-architect-building-photo":
+      return fallbackCover || "/quizzes/salk-institute.jpg";
+    case "architects-portfolio-match-celebrated-project-name":
+      return "/quizzes/heydar-aliyev-center.jpg";
+    case "the-visionaries-faces-of-architecture":
+      return fallbackCover || "/architect-photos/le-corbusier.jpg";
+    default:
+      return fallbackCover || "/quizzes/fallingwater-kaufmann-residence.jpg";
+  }
+};
 
 export default function QuizPlayPage() {
   const params = useParams();
@@ -207,6 +229,8 @@ export default function QuizPlayPage() {
 
   const [showQuestionReview, setShowQuestionReview] = useState(false);
   const [generatingScorecard, setGeneratingScorecard] = useState(false);
+  const [scorecardPreviewUrl, setScorecardPreviewUrl] = useState<string | null>(null);
+  const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [pendingClaimNotice, setPendingClaimNotice] = useState<string | null>(null);
 
@@ -386,7 +410,7 @@ export default function QuizPlayPage() {
           .select("id, title, slug, category, cover_image, quiz_questions(count)")
           .eq("is_published", true)
           .neq("slug", slug)
-          .limit(4),
+          .limit(6),
         supabase
           .from("architecture_catalog")
           .select("data")
@@ -630,7 +654,7 @@ export default function QuizPlayPage() {
   // Start game handler: prepares question pool and computes continuous allotted time
   const handleStartGame = (overrideDiff?: Difficulty, overrideCount?: number, overrideMode?: GameMode) => {
     // 2-Game Free Guest Limit Enforcement: Unregistered players get exactly 2 free games
-    if (!currentUser) {
+    if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
       const plays = Math.max(
         parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
         unclaimedScoresCount
@@ -897,18 +921,13 @@ export default function QuizPlayPage() {
 
     // Quiz-specific clue customization (Zero spoilers!)
     const isVisionariesQuiz = 
-      slug === "the-visionaries-faces-of-architecture" ||
-      slug.includes("visionar") ||
-      (quiz?.category || "").toLowerCase().includes("visionar") ||
-      (quiz?.title || "").toLowerCase().includes("visionar") ||
-      (quiz?.title || "").toLowerCase().includes("portrait");
+      slug === "the-visionaries-faces-of-architecture";
 
     const isMasterArchitects = 
       !isVisionariesQuiz && (
         slug === "master-architects-who-designed-it" || 
         slug === "master-architects-guess-the-creator" ||
-        (quiz?.category || "").toLowerCase().includes("master architect") || 
-        (quiz?.title || "").toLowerCase().includes("master architect")
+        (quiz?.category || "").toLowerCase().includes("master architect")
       );
 
     const isGeographyQuiz = 
@@ -1379,14 +1398,15 @@ export default function QuizPlayPage() {
   };
 
   // Client-side HTML5 Canvas Scorecard Generator (9:16 WhatsApp Status & Stories - 1080x1920)
-  const downloadScorecardImage = async () => {
+  const generateScorecardDataUrl = async (): Promise<string | null> => {
+    if (scorecardPreviewUrl) return scorecardPreviewUrl;
     setGeneratingScorecard(true);
     try {
       const canvas = document.createElement("canvas");
       canvas.width = 1080;
       canvas.height = 1920;
       const ctx = canvas.getContext("2d");
-      if (!ctx) return;
+      if (!ctx) return null;
 
       const roundRect = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, fill?: string | CanvasGradient, stroke?: string, lineWidth: number = 1.5) => {
         c.beginPath();
@@ -1803,18 +1823,311 @@ export default function QuizPlayPage() {
       ctx.closePath();
       ctx.fill();
 
-      // 14. Export High-Res PNG
+      // 14. Export High-Res PNG Data URL
       const dataUrl = canvas.toDataURL("image/png");
-      const link = document.createElement("a");
-      link.download = `ti2a-architecture-scorecard-story-${difficulty}.png`;
-      link.href = dataUrl;
-      link.click();
+      setScorecardPreviewUrl(dataUrl);
+      return dataUrl;
     } catch (err) {
       console.error("Scorecard generation error:", err);
+      return null;
     } finally {
       setGeneratingScorecard(false);
     }
   };
+
+  const handleViewScorecard = async () => {
+    if (scorecardPreviewUrl) {
+      setShowScorecardModal(true);
+      return;
+    }
+    const dataUrl = await generateScorecardDataUrl();
+    if (dataUrl) {
+      setShowScorecardModal(true);
+    }
+  };
+
+  const downloadScorecardImage = async () => {
+    let dataUrl = scorecardPreviewUrl;
+    if (!dataUrl) {
+      dataUrl = await generateScorecardDataUrl();
+    }
+    if (dataUrl) {
+      const link = document.createElement("a");
+      link.download = `ti2a-architecture-scorecard-story-${difficulty}.png`;
+      link.href = dataUrl;
+      link.click();
+    }
+  };
+
+  const renderLeaderboard = () => (
+    <div id="leaderboard-section" className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs scroll-mt-28">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+          <Trophy size={18} className="text-amber-500" /> Leaderboard
+        </h3>
+        <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
+          Live Points
+        </span>
+      </div>
+
+      {/* Scope selector: This Quiz vs Overall Quizzes */}
+      <div className="grid grid-cols-2 gap-1 bg-gray-100 p-1 rounded-xl mb-3">
+        <button
+          onClick={() => setLeaderboardScope("quiz")}
+          className={`py-1.5 text-xs font-bold rounded-lg transition ${
+            leaderboardScope === "quiz" ? "bg-white text-black shadow-xs" : "text-gray-500 hover:text-black"
+          }`}
+        >
+          🎯 This Quiz
+        </button>
+        <button
+          onClick={() => setLeaderboardScope("overall")}
+          className={`py-1.5 text-xs font-bold rounded-lg transition ${
+            leaderboardScope === "overall" ? "bg-white text-black shadow-xs" : "text-gray-500 hover:text-black"
+          }`}
+        >
+          🌐 Overall Quizzes
+        </button>
+      </div>
+
+      {/* 3-Tier Tabs: Easy / Medium / Hard */}
+      <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-3">
+        <button
+          type="button"
+          onClick={() => setLeaderboardDifficulty("easy")}
+          className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
+            leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
+              ? "bg-white text-emerald-900 shadow-xs" 
+              : "text-gray-500 hover:text-black"
+          }`}
+        >
+          Easy
+        </button>
+        <button
+          type="button"
+          onClick={() => setLeaderboardDifficulty("medium")}
+          className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
+            leaderboardDifficulty === "medium"
+              ? "bg-white text-amber-900 shadow-xs" 
+              : "text-gray-500 hover:text-black"
+          }`}
+        >
+          Medium
+        </button>
+        <button
+          type="button"
+          onClick={() => setLeaderboardDifficulty("hard")}
+          className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
+            leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
+              ? "bg-white text-blue-900 shadow-xs" 
+              : "text-gray-500 hover:text-black"
+          }`}
+        >
+          Hard
+        </button>
+      </div>
+
+      {/* Active Scope & Quiz Name Indicator */}
+      {leaderboardScope === "quiz" ? (
+        <div className="mb-3.5 px-3 py-2 bg-amber-50/90 border border-amber-200/90 rounded-xl text-xs font-bold text-amber-950 flex items-center gap-2 shadow-2xs">
+          <Trophy size={14} className="text-amber-600 shrink-0" />
+          <span className="truncate" title={quiz?.title || "This Quiz"}>
+            {quiz?.title || "This Quiz"}
+          </span>
+        </div>
+      ) : (
+        <div className="mb-3.5 px-3 py-2 bg-blue-50/90 border border-blue-200/90 rounded-xl text-xs font-bold text-blue-950 flex items-center gap-2 shadow-2xs">
+          <Globe size={14} className="text-blue-600 shrink-0" />
+          <span className="truncate">Overall Standings (All 7 Quizzes)</span>
+        </div>
+      )}
+
+      {loadingLeaderboard ? (
+        <div className="p-8 text-center text-xs text-gray-400 font-medium">
+          Updating ranks...
+        </div>
+      ) : leaderboard.length === 0 ? (
+        <div className="p-8 text-center text-xs text-gray-400">
+          Be among the first to enter the TI2A Quiz leaderboard!
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {leaderboard.slice(0, showExpandedLeaderboard ? 50 : 5).map((entry, idx) => {
+            const acc = entry.total_questions > 0 
+              ? Math.round((entry.score / entry.total_questions) * 100) 
+              : 0;
+
+            const isCurrentUserEntry = currentUser && (
+              entry.user_id === currentUser.id || 
+              (currentUser.username && entry.display_name === currentUser.username) ||
+              (currentUser.name && entry.display_name === currentUser.name)
+            );
+
+            return (
+              <div 
+                key={idx}
+                className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
+                  isCurrentUserEntry 
+                    ? "bg-blue-50/90 border-blue-400 ring-1 ring-blue-300 shadow-xs" 
+                    : "border-gray-100 hover:bg-gray-50"
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                    idx === 0 ? "bg-amber-400 text-amber-950 shadow-2xs" :
+                    idx === 1 ? "bg-gray-300 text-gray-800" :
+                    idx === 2 ? "bg-amber-700 text-white" :
+                    "text-gray-400"
+                  }`}>
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-gray-900 truncate flex items-center gap-1.5">
+                      <span className={isCurrentUserEntry ? "text-blue-900 font-black" : ""}>
+                        {entry.display_name}
+                      </span>
+                      {isCurrentUserEntry && (
+                        <span className="bg-blue-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-md">
+                          YOU
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[10px] text-gray-400 uppercase font-mono">
+                      {leaderboardScope === "overall" && entry.quizzes_count ? `${entry.quizzes_count} Quizzes • ` : ""}
+                      {entry.total_questions || 10} Qs • <span className="text-emerald-700 font-bold">{acc}% Acc</span>
+                    </p>
+                  </div>
+                </div>
+                <span className={`text-xs font-mono font-extrabold shrink-0 ${
+                  isCurrentUserEntry ? "text-blue-700" : "text-blue-600"
+                }`}>
+                  {entry.points} PTS
+                </span>
+              </div>
+            );
+          })}
+
+          {/* Expand/Collapse Standings Toggle */}
+          {leaderboard.length > 5 && (
+            <button
+              type="button"
+              onClick={() => setShowExpandedLeaderboard(!showExpandedLeaderboard)}
+              className="w-full mt-2 py-2 px-3 text-xs font-bold text-gray-700 hover:text-black bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-200 transition flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              {showExpandedLeaderboard ? (
+                <>
+                  <span>Show Top 5 Only</span>
+                  <ChevronUp size={14} className="text-gray-500" />
+                </>
+              ) : (
+                <>
+                  <span>View Full Standings ({Math.min(leaderboard.length, 50)} Players)</span>
+                  <ChevronDown size={14} className="text-gray-500" />
+                </>
+              )}
+            </button>
+          )}
+
+          {/* Current User Sticky Row */}
+          {(() => {
+            const displayLimit = showExpandedLeaderboard ? 50 : 5;
+            const userRank = leaderboard.findIndex(entry => currentUser && (
+              entry.user_id === currentUser.id ||
+              (currentUser.username && entry.display_name === currentUser.username) ||
+              (currentUser.name && entry.display_name === currentUser.name)
+            ));
+            if (userRank < 0 || userRank < displayLimit) return null;
+            const userEntry = leaderboard[userRank];
+            return (
+              <div className="pt-2 border-t-2 border-dashed border-blue-200 mt-2">
+                <div className="flex items-center justify-between p-2.5 rounded-xl border bg-blue-50/90 border-blue-400 ring-1 ring-blue-300 shadow-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 bg-blue-600 text-white shadow-2xs">
+                      {userRank + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-black text-blue-900 truncate flex items-center gap-1.5">
+                        <span>{userEntry.display_name}</span>
+                        <span className="bg-blue-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-md">
+                          YOU
+                        </span>
+                      </p>
+                      <p className="text-[10px] text-blue-700 uppercase font-mono">
+                        {leaderboardScope === "overall" && userEntry.quizzes_count ? `${userEntry.quizzes_count} Quizzes • ` : ""}
+                        {userEntry.total_questions || 10} Qs • <span className="text-emerald-700 font-bold">{userEntry.acc || 0}% Acc</span>
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-mono font-extrabold text-blue-700 shrink-0">
+                    {userEntry.points} PTS
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      )}
+
+      <div className="mt-5 pt-3 border-t border-gray-100 text-center">
+        <Link href="/quizzes" className="text-xs font-bold text-gray-600 hover:text-black flex items-center justify-center gap-1 transition">
+          View All Quizzes &amp; High Scores →
+        </Link>
+      </div>
+    </div>
+  );
+
+  const renderOtherQuizzes = () => (
+    otherQuizzes.length > 0 ? (
+      <div className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+            <span>🎯</span> Other Architecture Quizzes
+          </h3>
+          <Link href="/quizzes" className="text-[11px] font-bold text-blue-600 hover:underline">
+            View All
+          </Link>
+        </div>
+
+        <div className="space-y-3">
+          {otherQuizzes.map(oq => {
+            const qCount = oq.quiz_questions?.[0]?.count || 60;
+            const coverPhoto = getFeaturedQuizImage(oq.slug, oq.cover_image);
+            return (
+              <Link 
+                key={oq.id} 
+                href={`/quizzes/${oq.slug}`}
+                className="p-3 rounded-2xl border border-gray-200 hover:border-black hover:bg-gray-50/80 transition flex items-center gap-3 group shadow-2xs bg-white"
+              >
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden relative bg-slate-900 shrink-0 border border-gray-100">
+                  <img 
+                    referrerPolicy="no-referrer"
+                    src={coverPhoto} 
+                    alt={oq.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    onError={(e) => { (e.target as HTMLElement).style.display = "none"; }}
+                  />
+                  <span className="absolute bottom-1 right-1 bg-black/80 backdrop-blur-xs text-[9px] font-mono font-bold text-white px-1.5 py-0.2 rounded">
+                    {qCount} Qs
+                  </span>
+                </div>
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 inline-block mb-1">
+                    {oq.category}
+                  </span>
+                  <h4 className="text-xs sm:text-sm font-black text-gray-950 truncate group-hover:text-blue-600 transition leading-snug">
+                    {oq.title}
+                  </h4>
+                  <span className="text-[11px] font-bold text-gray-500 group-hover:text-black flex items-center gap-1 mt-1 transition">
+                    Play Quiz <ArrowRight size={12} className="group-hover:translate-x-1 transition" />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    ) : null
+  );
 
   const currentQ = questions[currentIndex];
   const qDiff = currentQ ? (getQuestionDifficulty(currentQ.correct_answer || currentQ.question_text || "", currentQ.accepted_aliases) as Difficulty) : difficulty;
@@ -1850,7 +2163,7 @@ export default function QuizPlayPage() {
         <Navbar />
       </div>
 
-      <div className={`min-h-screen bg-gray-50/70 ${gameStarted && !isGameOver ? "pt-2 md:pt-[80px] pb-4 md:pb-20" : "pt-[80px] pb-20"}`}>
+      <div className={`min-h-screen bg-gray-50/70 ${gameStarted && !isGameOver ? "pt-2 md:pt-[80px] pb-4 md:pb-20" : isGameOver ? "pt-[70px] md:pt-[76px] pb-12" : "pt-[80px] pb-20"}`}>
         
         {/* PENDING ATTEMPT CLAIM CONFIRMATION BANNER */}
         {pendingClaimNotice && !gameStarted && (
@@ -1862,10 +2175,10 @@ export default function QuizPlayPage() {
           </div>
         )}
 
-        <div className={`max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 ${gameStarted && !isGameOver ? "pt-1 md:pt-6" : "pt-6"}`}>
+        <div className={`max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 ${gameStarted && !isGameOver ? "pt-1 md:pt-6" : isGameOver ? "pt-1 md:pt-3" : "pt-6"}`}>
 
-          {/* TOP BREADCRUMB & TI2A CROSS-NAVIGATION PILLS */}
-          <div className={`${gameStarted && !isGameOver ? "hidden md:flex" : "flex"} flex-wrap items-center justify-between gap-4 mb-6 text-xs`}>
+          {/* TOP BREADCRUMB & TI2A CROSS-NAVIGATION PILLS (HIDDEN ON SCORECARD / GAME OVER SCREEN) */}
+          <div className={`${(gameStarted && !isGameOver) || isGameOver ? "hidden" : "flex"} flex-wrap items-center justify-between gap-4 mb-6 text-xs`}>
             <div className="flex items-center gap-2 text-gray-500">
               <Link href="/quizzes" className="hover:text-black font-semibold">
                 Quizzes
@@ -1966,7 +2279,7 @@ export default function QuizPlayPage() {
                     </span>
                   </div>
 
-                  {/* SLEEK CONSOLIDATED SECONDARY STATS STRIP */}
+                  {/* SLEEK CONSOLIDATED SECONDARY STATS STRIP (CLUES REMOVED AS REQUESTED) */}
                   <div className="grid grid-cols-3 gap-2 max-w-md mx-auto my-5 bg-gray-50 border border-gray-200 p-3 rounded-2xl text-center">
                     <div>
                       <span className="text-[10px] font-bold text-gray-500 uppercase block">Accuracy</span>
@@ -1981,7 +2294,7 @@ export default function QuizPlayPage() {
                     <div>
                       <span className="text-[10px] font-bold text-gray-500 uppercase block">Speed Bonus</span>
                       <span className="text-sm sm:text-base font-black text-amber-600 block">+{resultsSummary.timeBonus} PTS</span>
-                      <span className="text-[10px] text-purple-600 block">{resultsSummary.cluesUsed || 0} Clues Used</span>
+                      <span className="text-[10px] text-gray-400 block">{resultsSummary.timeBonus > 0 ? "Fast Bonus" : "Standard"}</span>
                     </div>
                   </div>
 
@@ -2069,22 +2382,35 @@ export default function QuizPlayPage() {
                   {/* SCORECARD DOWNLOAD & VIRAL SOCIAL SHARING */}
                   <div className="bg-gray-50 p-5 rounded-2xl border border-gray-200 mb-8">
                     <p className="text-xs font-extrabold text-gray-900 mb-3 flex items-center justify-center gap-1.5">
-                      <Share2 size={15} className="text-amber-500" /> Share Scorecard & Challenge Friends:
+                      <Share2 size={15} className="text-amber-500" /> Sharable Scorecard &amp; Social Challenge:
                     </p>
                     
                     <div className="flex flex-wrap items-center justify-center gap-2.5">
-                      {/* 1. Download High-Res Canvas Scorecard (9:16 WhatsApp Status) */}
+                      {/* 1. View & Share Scorecard (Opens dedicated preview modal) */}
                       <button
+                        type="button"
+                        onClick={handleViewScorecard}
+                        disabled={generatingScorecard}
+                        className="px-5 py-2.5 bg-black hover:bg-gray-800 text-white font-black rounded-xl text-xs transition flex items-center gap-2 shadow-md hover:shadow-lg cursor-pointer ring-2 ring-black/10"
+                        title="View your official vertical blueprint scorecard before sharing"
+                      >
+                        <Eye size={15} className="text-amber-400" />
+                        <span>{generatingScorecard ? "Generating Scorecard..." : "👁️ View & Share Scorecard"}</span>
+                      </button>
+
+                      {/* 2. Download High-Res Canvas Scorecard (9:16 WhatsApp Status) */}
+                      <button
+                        type="button"
                         onClick={downloadScorecardImage}
                         disabled={generatingScorecard}
                         className="px-4 py-2.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-extrabold rounded-xl text-xs transition flex items-center gap-2 shadow-xs cursor-pointer"
                         title="Download 9:16 vertical scorecard formatted for WhatsApp Status and Instagram Stories"
                       >
                         <Download size={15} /> 
-                        <span>{generatingScorecard ? "Generating Status Scorecard..." : "📱 Download Scorecard (WhatsApp Status & Stories)"}</span>
+                        <span>📱 Download PNG</span>
                       </button>
 
-                      {/* 2. WhatsApp Share */}
+                      {/* 3. WhatsApp Share */}
                       <a
                         href={getWhatsAppShareLink()}
                         target="_blank"
@@ -2676,33 +3002,57 @@ export default function QuizPlayPage() {
                   <div>
 
                     {/* COMPACT IN-GAME MOBILE TOP BAR (Sticky) */}
-                    <div className="md:hidden flex items-center justify-between gap-2 p-2 mb-3 bg-slate-950 text-white rounded-xl shadow-xs">
-                      <button
-                        type="button"
-                        onClick={() => finishGame(false)}
-                        className="text-[10px] font-black text-red-300 hover:text-white px-2 py-1 rounded-lg bg-red-950/70 border border-red-500/30 cursor-pointer"
-                      >
-                        ✕ Exit
-                      </button>
+                    <div className="md:hidden flex flex-col p-2 mb-3 bg-slate-950 text-white rounded-xl shadow-xs">
+                      {/* Top Depleting Countdown Progress Bar */}
+                      {gameMode === "challenge" && (
+                        <div className="w-full bg-slate-800 h-1 rounded-full overflow-hidden mb-2">
+                          <div 
+                            className={`h-full transition-all duration-1000 ${
+                              timerSeconds <= 30 ? "bg-red-500 animate-pulse" : timerSeconds <= 60 ? "bg-amber-400" : "bg-emerald-400"
+                            }`}
+                            style={{ width: `${Math.max(0, Math.min(100, (timerSeconds / totalAllottedTime) * 100))}%` }}
+                          />
+                        </div>
+                      )}
 
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-gray-200">
-                        <span>Q {currentIndex + 1}/{questions.length}</span>
-                        {qDiff === "master" || qDiff === "hard" ? (
-                          <span className="text-[9px] font-black bg-blue-500/20 text-blue-300 px-1.5 py-0.2 rounded border border-blue-400/30">Master</span>
-                        ) : (
-                          <span className="text-[9px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">100 pts</span>
-                        )}
-                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => finishGame(false)}
+                          className="text-[10px] font-black text-red-300 hover:text-white px-2 py-1 rounded-lg bg-red-950/70 border border-red-500/30 cursor-pointer"
+                        >
+                          ✕ Exit
+                        </button>
 
-                      <div className={`flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold ${
-                        !isQuestionReady 
-                          ? "bg-amber-500 text-black animate-pulse" 
-                          : timerSeconds <= 30 
-                          ? "bg-red-600 text-white animate-pulse" 
-                          : "bg-slate-800 text-emerald-400 border border-emerald-500/30"
-                      }`}>
-                        <Clock size={11} className={!isQuestionReady ? "animate-spin" : ""} />
-                        <span>{formatTime(timerSeconds)}</span>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-gray-200">
+                          <span>Q {currentIndex + 1}/{questions.length}</span>
+                          {qDiff === "master" || qDiff === "hard" ? (
+                            <span className="text-[9px] font-black bg-blue-500/20 text-blue-300 px-1.5 py-0.2 rounded border border-blue-400/30">Master</span>
+                          ) : (
+                            <span className="text-[9px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">100 pts</span>
+                          )}
+                        </div>
+
+                        {/* PROMINENT HIGHLIGHTED MOBILE TIMER */}
+                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-black shadow-md border ${
+                          !isQuestionReady 
+                            ? "bg-amber-500 text-black border-amber-400 animate-pulse" 
+                            : timerSeconds <= 30 
+                            ? "bg-red-600 text-white border-red-400 animate-pulse ring-2 ring-red-500/50" 
+                            : timerSeconds <= 60
+                            ? "bg-amber-500 text-slate-950 border-amber-300 animate-pulse"
+                            : "bg-slate-900 text-amber-300 border-amber-400/50"
+                        }`}>
+                          <span className="relative flex h-2 w-2">
+                            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
+                            <span className={`relative inline-flex rounded-full h-2 w-2 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
+                          </span>
+                          <Clock size={12} className={!isQuestionReady ? "animate-spin text-amber-600" : timerSeconds <= 30 ? "text-white" : "text-amber-400"} />
+                          <div className="flex flex-col text-left leading-tight">
+                            <span className="text-[7px] font-black uppercase tracking-wider text-amber-200/90 font-sans">Time Left</span>
+                            <span className="text-xs font-black font-mono tracking-wider">{formatTime(timerSeconds)}</span>
+                          </div>
+                        </div>
                       </div>
                     </div>
                     
@@ -2730,22 +3080,29 @@ export default function QuizPlayPage() {
                         )}
                       </div>
 
-                      {/* CONTINUOUS TOTAL TIMER CLOCK */}
+                      {/* CONTINUOUS TOTAL TIMER CLOCK (PROMINENT RUNNING DISPLAY) */}
                       <div className="flex items-center gap-2.5">
                         {gameMode === "challenge" ? (
-                          <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold shadow-xs transition ${
+                          <div className={`flex items-center gap-2 px-4 py-1.5 rounded-2xl text-xs font-mono font-bold shadow-md transition border-2 ${
                             !isQuestionReady
-                              ? "bg-amber-100 text-amber-900 border border-amber-300"
+                              ? "bg-amber-100 text-amber-900 border-amber-400"
                               : timerSeconds <= 30
-                              ? "bg-red-600 text-white animate-pulse"
+                              ? "bg-red-600 text-white border-red-400 animate-pulse ring-2 ring-red-500/40"
                               : timerSeconds <= 60
-                              ? "bg-amber-500 text-black"
-                              : "bg-gray-900 text-white"
+                              ? "bg-amber-500 text-slate-950 border-amber-600 animate-pulse"
+                              : "bg-slate-950 border-amber-400/50 text-amber-300"
                           }`}>
-                            <Clock size={12} className={!isQuestionReady ? "text-amber-600 animate-spin" : timerSeconds <= 30 ? "text-white" : "text-emerald-400"} />
-                            <span>{formatTime(timerSeconds)}</span>
+                            <span className="relative flex h-2.5 w-2.5">
+                              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
+                              <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
+                            </span>
+                            <Clock size={15} className={`shrink-0 ${!isQuestionReady ? "text-amber-600 animate-spin" : timerSeconds <= 30 ? "text-white" : "text-amber-400"}`} />
+                            <div className="flex items-baseline gap-1.5 font-mono">
+                              <span className="text-[10px] font-black uppercase tracking-wider text-gray-300 font-sans">TIME LEFT:</span>
+                              <span className="text-sm font-black tracking-wider text-white">{formatTime(timerSeconds)}</span>
+                            </div>
                             {!isQuestionReady && (
-                              <span className="text-[10px] font-sans font-black bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded-full uppercase ml-0.5">
+                              <span className="text-[10px] font-sans font-black bg-amber-200 text-amber-950 px-2 py-0.5 rounded-full uppercase ml-1">
                                 Paused • Photo Loading
                               </span>
                             )}
@@ -3332,358 +3689,114 @@ export default function QuizPlayPage() {
                 </div>
               )}
 
-              {/* 4. EXPLORE MORE ARCHITECTURE PORTALS (Matching Main Page - Hidden during active gameplay) */}
+              {/* MOBILE-FIRST POST-GAME ORDER (Scorecard -> Leaderboard -> Other Quizzes -> Explore Portals) */}
+              {isGameOver && (
+                <div className="lg:hidden flex flex-col gap-6 mb-2">
+                  {renderLeaderboard()}
+                  {renderOtherQuizzes()}
+                </div>
+              )}
+
+              {/* 4. EXPLORE MORE ARCHITECTURE PORTALS (Colorful engaging cards - Hidden during active gameplay) */}
               {(!gameStarted || isGameOver) && (
                 <div className="bg-white rounded-3xl border border-gray-200 p-6 sm:p-8 shadow-xs">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                    <Sparkles size={16} className="text-amber-500" /> Explore More Architecture Portals
-                  </h3>
-                  <span className="text-xs text-gray-400 font-medium">Careers & Portals</span>
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                      <Sparkles size={16} className="text-amber-500" /> Explore More Architecture Portals
+                    </h3>
+                    <span className="text-xs text-gray-400 font-medium">Careers &amp; Portals</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <Link 
+                      href="/jobs" 
+                      className="p-4 rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/60 via-indigo-50/30 to-white hover:border-blue-600 hover:shadow-md transition group flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center text-lg font-bold mb-3 shadow-xs">
+                          💼
+                        </div>
+                        <h4 className="text-sm font-black text-gray-900 group-hover:text-blue-600 transition">
+                          Architecture Jobs
+                        </h4>
+                        <p className="text-[11px] text-gray-600 mt-1 leading-normal">
+                          Browse active openings for Junior, Senior &amp; Project Architects across India.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-black text-blue-700 mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
+                        Explore Jobs →
+                      </span>
+                    </Link>
+
+                    <Link 
+                      href="/internships" 
+                      className="p-4 rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/60 via-teal-50/30 to-white hover:border-emerald-600 hover:shadow-md transition group flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg font-bold mb-3 shadow-xs">
+                          🎓
+                        </div>
+                        <h4 className="text-sm font-black text-gray-900 group-hover:text-emerald-600 transition">
+                          Architecture Internships
+                        </h4>
+                        <p className="text-[11px] text-gray-600 mt-1 leading-normal">
+                          Find verified architecture student internships, traineeships &amp; practical training.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-black text-emerald-700 mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
+                        View Internships →
+                      </span>
+                    </Link>
+
+                    <Link 
+                      href="/companies" 
+                      className="p-4 rounded-2xl border border-purple-200/80 bg-gradient-to-br from-purple-50/60 via-pink-50/30 to-white hover:border-purple-600 hover:shadow-md transition group flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center text-lg font-bold mb-3 shadow-xs">
+                          🏢
+                        </div>
+                        <h4 className="text-sm font-black text-gray-900 group-hover:text-purple-600 transition">
+                          Design Firms &amp; Studios
+                        </h4>
+                        <p className="text-[11px] text-gray-600 mt-1 leading-normal">
+                          Discover top architectural practices, verified studios, and office cultures.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-black text-purple-700 mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
+                        View Firms →
+                      </span>
+                    </Link>
+
+                    <Link 
+                      href="/practice-exams" 
+                      className="p-4 rounded-2xl border border-amber-200/80 bg-gradient-to-br from-amber-50/60 via-orange-50/30 to-white hover:border-amber-600 hover:shadow-md transition group flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="w-10 h-10 rounded-xl bg-amber-500 text-amber-950 flex items-center justify-center text-lg font-bold mb-3 shadow-xs">
+                          📝
+                        </div>
+                        <h4 className="text-sm font-black text-gray-900 group-hover:text-amber-700 transition">
+                          Practice Exams &amp; More
+                        </h4>
+                        <p className="text-[11px] text-gray-600 mt-1 leading-normal">
+                          GATE Architecture mock tests, study materials, and many new portals to come.
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-black text-amber-800 mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
+                        Start Prep →
+                      </span>
+                    </Link>
+                  </div>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  <Link 
-                    href="/jobs" 
-                    className="p-4 rounded-2xl border border-gray-200 hover:border-black hover:bg-gray-50/70 transition group flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-sm font-bold mb-2">
-                        💼
-                      </div>
-                      <h4 className="text-xs font-bold text-gray-900 group-hover:text-blue-600 transition">
-                        Architecture Jobs
-                      </h4>
-                      <p className="text-[11px] text-gray-500 mt-1 leading-normal">
-                        Browse active openings for Junior, Senior & Project Architects across India.
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-bold text-black mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
-                      Explore Jobs →
-                    </span>
-                  </Link>
-
-                  <Link 
-                    href="/internships" 
-                    className="p-4 rounded-2xl border border-gray-200 hover:border-black hover:bg-gray-50/70 transition group flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm font-bold mb-2">
-                        🎓
-                      </div>
-                      <h4 className="text-xs font-bold text-gray-900 group-hover:text-emerald-600 transition">
-                        Architecture Internships
-                      </h4>
-                      <p className="text-[11px] text-gray-500 mt-1 leading-normal">
-                        Find verified architecture student internships, traineeships & practical training.
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-bold text-black mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
-                      View Internships →
-                    </span>
-                  </Link>
-
-                  <Link 
-                    href="/companies" 
-                    className="p-4 rounded-2xl border border-gray-200 hover:border-black hover:bg-gray-50/70 transition group flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-sm font-bold mb-2">
-                        🏢
-                      </div>
-                      <h4 className="text-xs font-bold text-gray-900 group-hover:text-purple-600 transition">
-                        Design Firms & Studios
-                      </h4>
-                      <p className="text-[11px] text-gray-500 mt-1 leading-normal">
-                        Discover top architectural practices, verified studios, and office cultures.
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-bold text-black mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
-                      View Firms →
-                    </span>
-                  </Link>
-
-                  <Link 
-                    href="/practice-exams" 
-                    className="p-4 rounded-2xl border border-gray-200 hover:border-black hover:bg-gray-50/70 transition group flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-sm font-bold mb-2">
-                        📝
-                      </div>
-                      <h4 className="text-xs font-bold text-gray-900 group-hover:text-amber-600 transition">
-                        Practice Exams & More
-                      </h4>
-                      <p className="text-[11px] text-gray-500 mt-1 leading-normal">
-                        GATE Architecture mock tests, study materials, and many new portals to come.
-                      </p>
-                    </div>
-                    <span className="text-[11px] font-bold text-black mt-3 flex items-center gap-1 group-hover:translate-x-1 transition">
-                      Start Prep →
-                    </span>
-                  </Link>
-                </div>
-              </div>
               )}
 
             </div>
 
-            {/* RIGHT SIDEBAR (4 cols): 3-Tier Leaderboard + Other Quizzes (Hidden on mobile during active gameplay) */}
-            <div className={`${gameStarted && !isGameOver ? "hidden lg:flex" : "flex"} lg:col-span-4 flex-col gap-6 sticky top-[96px]`}>
-
-              {/* 3-TIER LIVE LEADERBOARD (EASY / MEDIUM / HARD) */}
-              <div id="leaderboard-section" className="bg-white rounded-3xl border border-gray-200 p-6 shadow-xs scroll-mt-28">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                    <Trophy size={18} className="text-amber-500" /> Leaderboard
-                  </h3>
-                  <span className="text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
-                    Live Points
-                  </span>
-                </div>
-
-                {/* Scope selector: This Quiz vs Overall Quizzes */}
-                <div className="grid grid-cols-2 gap-1 bg-gray-100 p-1 rounded-xl mb-3">
-                  <button
-                    onClick={() => setLeaderboardScope("quiz")}
-                    className={`py-1.5 text-xs font-bold rounded-lg transition ${
-                      leaderboardScope === "quiz" ? "bg-white text-black shadow-xs" : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    🎯 This Quiz
-                  </button>
-                  <button
-                    onClick={() => setLeaderboardScope("overall")}
-                    className={`py-1.5 text-xs font-bold rounded-lg transition ${
-                      leaderboardScope === "overall" ? "bg-white text-black shadow-xs" : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    🌐 Overall Quizzes
-                  </button>
-                </div>
-
-                {/* 3-Tier Tabs: Easy / Medium / Hard */}
-                <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-3">
-                  <button
-                    type="button"
-                    onClick={() => setLeaderboardDifficulty("easy")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
-                      leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
-                        ? "bg-white text-emerald-900 shadow-xs" 
-                        : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    Easy
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLeaderboardDifficulty("medium")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
-                      leaderboardDifficulty === "medium"
-                        ? "bg-white text-amber-900 shadow-xs" 
-                        : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    Medium
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLeaderboardDifficulty("hard")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
-                      leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
-                        ? "bg-white text-blue-900 shadow-xs" 
-                        : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    Hard
-                  </button>
-                </div>
-
-                {/* Active Scope & Quiz Name Indicator */}
-                {leaderboardScope === "quiz" ? (
-                  <div className="mb-3.5 px-3 py-2 bg-amber-50/90 border border-amber-200/90 rounded-xl text-xs font-bold text-amber-950 flex items-center gap-2 shadow-2xs">
-                    <Trophy size={14} className="text-amber-600 shrink-0" />
-                    <span className="truncate" title={quiz?.title || "This Quiz"}>
-                      {quiz?.title || "This Quiz"}
-                    </span>
-                  </div>
-                ) : (
-                  <div className="mb-3.5 px-3 py-2 bg-blue-50/90 border border-blue-200/90 rounded-xl text-xs font-bold text-blue-950 flex items-center gap-2 shadow-2xs">
-                    <Globe size={14} className="text-blue-600 shrink-0" />
-                    <span className="truncate">Overall Standings (All 7 Quizzes)</span>
-                  </div>
-                )}
-
-                {loadingLeaderboard ? (
-                  <div className="p-8 text-center text-xs text-gray-400 font-medium">
-                    Updating ranks...
-                  </div>
-                ) : leaderboard.length === 0 ? (
-                  <div className="p-8 text-center text-xs text-gray-400">
-                    Be among the first to enter the TI2A Quiz leaderboard!
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {leaderboard.slice(0, showExpandedLeaderboard ? 50 : 5).map((entry, idx) => {
-                      const acc = entry.total_questions > 0 
-                        ? Math.round((entry.score / entry.total_questions) * 100) 
-                        : 0;
-
-                      const isCurrentUserEntry = currentUser && (
-                        entry.user_id === currentUser.id || 
-                        (currentUser.username && entry.display_name === currentUser.username) ||
-                        (currentUser.name && entry.display_name === currentUser.name)
-                      );
-
-                      return (
-                        <div 
-                          key={idx}
-                          className={`flex items-center justify-between p-2.5 rounded-xl border transition ${
-                            isCurrentUserEntry 
-                              ? "bg-blue-50/90 border-blue-400 ring-1 ring-blue-300 shadow-xs" 
-                              : "border-gray-100 hover:bg-gray-50"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-                              idx === 0 ? "bg-amber-400 text-amber-950 shadow-2xs" :
-                              idx === 1 ? "bg-gray-300 text-gray-800" :
-                              idx === 2 ? "bg-amber-700 text-white" :
-                              "text-gray-400"
-                            }`}>
-                              {idx + 1}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-gray-900 truncate flex items-center gap-1.5">
-                                <span className={isCurrentUserEntry ? "text-blue-900 font-black" : ""}>
-                                  {entry.display_name}
-                                </span>
-                                {isCurrentUserEntry && (
-                                  <span className="bg-blue-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-md">
-                                    YOU
-                                  </span>
-                                )}
-                              </p>
-                              <p className="text-[10px] text-gray-400 uppercase font-mono">
-                                {leaderboardScope === "overall" && entry.quizzes_count ? `${entry.quizzes_count} Quizzes • ` : ""}
-                                {entry.total_questions || 10} Qs • <span className="text-emerald-700 font-bold">{acc}% Acc</span>
-                              </p>
-                            </div>
-                          </div>
-                          <span className={`text-xs font-mono font-extrabold shrink-0 ${
-                            isCurrentUserEntry ? "text-blue-700" : "text-blue-600"
-                          }`}>
-                            {entry.points} PTS
-                          </span>
-                        </div>
-                      );
-                    })}
-
-                    {/* Expand/Collapse Standings Toggle (5 default -> up to 50 players) */}
-                    {leaderboard.length > 5 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowExpandedLeaderboard(!showExpandedLeaderboard)}
-                        className="w-full mt-2 py-2 px-3 text-xs font-bold text-gray-700 hover:text-black bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-200 transition flex items-center justify-center gap-1.5 cursor-pointer"
-                      >
-                        {showExpandedLeaderboard ? (
-                          <>
-                            <span>Show Top 5 Only</span>
-                            <ChevronUp size={14} className="text-gray-500" />
-                          </>
-                        ) : (
-                          <>
-                            <span>View Full Standings ({Math.min(leaderboard.length, 50)} Players)</span>
-                            <ChevronDown size={14} className="text-gray-500" />
-                          </>
-                        )}
-                      </button>
-                    )}
-
-                    {/* STICKY ROW FOR CURRENT USER IF RANKED OUTSIDE VISIBLE STANDINGS */}
-                    {(() => {
-                      const displayLimit = showExpandedLeaderboard ? 50 : 5;
-                      const userRank = leaderboard.findIndex(entry => currentUser && (
-                        entry.user_id === currentUser.id ||
-                        (currentUser.username && entry.display_name === currentUser.username) ||
-                        (currentUser.name && entry.display_name === currentUser.name)
-                      ));
-                      if (userRank < 0 || userRank < displayLimit) return null;
-                      const userEntry = leaderboard[userRank];
-                      return (
-                        <div className="pt-2 border-t-2 border-dashed border-blue-200 mt-2">
-                          <div className="flex items-center justify-between p-2.5 rounded-xl border bg-blue-50/90 border-blue-400 ring-1 ring-blue-300 shadow-xs">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 bg-blue-600 text-white shadow-2xs">
-                                {userRank + 1}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="text-xs font-black text-blue-900 truncate flex items-center gap-1.5">
-                                  <span>{userEntry.display_name}</span>
-                                  <span className="bg-blue-600 text-white text-[9px] font-black px-1.5 py-0.2 rounded-md">
-                                    YOU
-                                  </span>
-                                </p>
-                                <p className="text-[10px] text-blue-700 uppercase font-mono">
-                                  {leaderboardScope === "overall" && userEntry.quizzes_count ? `${userEntry.quizzes_count} Quizzes • ` : ""}
-                                  {userEntry.total_questions || 10} Qs • <span className="text-emerald-700 font-bold">{userEntry.acc || 0}% Acc</span>
-                                </p>
-                              </div>
-                            </div>
-                            <span className="text-xs font-mono font-extrabold text-blue-700 shrink-0">
-                              {userEntry.points} PTS
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })()}
-                  </div>
-                )}
-
-                <div className="mt-5 pt-3 border-t border-gray-100 text-center">
-                  <Link href="/quizzes" className="text-xs font-bold text-gray-600 hover:text-black flex items-center justify-center gap-1 transition">
-                    View All Quizzes & High Scores →
-                  </Link>
-                </div>
-              </div>
-
-              {/* OTHER FEATURED QUIZZES */}
-              {otherQuizzes.length > 0 && (
-                <div className="bg-white rounded-3xl border border-gray-200 p-6 shadow-xs">
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                      <span>🎯</span> Other Quizzes
-                    </h3>
-                    <Link href="/quizzes" className="text-[11px] font-bold text-blue-600 hover:underline">
-                      View All
-                    </Link>
-                  </div>
-
-                  <div className="space-y-3">
-                    {otherQuizzes.map(oq => (
-                      <Link 
-                        key={oq.id} 
-                        href={`/quizzes/${oq.slug}`}
-                        className="p-3 rounded-2xl border border-gray-100 hover:border-black hover:bg-gray-50/50 transition flex items-center justify-between group"
-                      >
-                        <div className="min-w-0">
-                          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                            {oq.category}
-                          </span>
-                          <h4 className="text-xs font-bold text-gray-900 truncate mt-1 group-hover:text-blue-600 transition">
-                            {oq.title}
-                          </h4>
-                          <p className="text-[10px] text-gray-400 mt-0.5">
-                            {oq.quiz_questions?.[0]?.count || 45} Questions
-                          </p>
-                        </div>
-                        <ChevronRight size={14} className="text-gray-400 group-hover:translate-x-1 transition shrink-0" />
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-
+            {/* RIGHT SIDEBAR (4 cols): 3-Tier Leaderboard + Other Quizzes (Hidden on mobile during active gameplay, hidden on mobile when game over since shown above) */}
+            <div className={`${gameStarted && !isGameOver ? "hidden lg:flex" : isGameOver ? "hidden lg:flex" : "flex"} lg:col-span-4 flex-col gap-6 sticky top-[96px]`}>
+              {renderLeaderboard()}
+              {renderOtherQuizzes()}
             </div>
 
           </div>
@@ -3691,37 +3804,65 @@ export default function QuizPlayPage() {
         </div>
       </div>
 
-      {/* FULL-SIZE IMAGE ZOOM LIGHTBOX MODAL */}
+      {/* FULL WEBSITE FOOTER */}
+      {(!gameStarted || isGameOver) && <Footer />}
+
+      {/* FULL-SIZE IMAGE ZOOM LIGHTBOX MODAL (44px Top-Right Close Button) */}
       {zoomImageUrl && (
         <div 
           onClick={() => setZoomImageUrl(null)}
-          className="fixed inset-0 z-[70] bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-4 cursor-pointer animate-in fade-in duration-150"
+          className="fixed inset-0 z-[70] bg-black/95 backdrop-blur-md flex flex-col items-center justify-center p-3 sm:p-6 cursor-pointer animate-in fade-in duration-150"
         >
+          {/* ALWAYS VISIBLE 44px CLOSE BUTTON FIXED AT TOP RIGHT */}
+          <button 
+            type="button"
+            onClick={() => setZoomImageUrl(null)}
+            className="fixed top-3 right-3 sm:top-5 sm:right-5 z-[90] w-11 h-11 rounded-full bg-red-600 hover:bg-red-700 text-white flex items-center justify-center transition shadow-2xl border-2 border-white/60 cursor-pointer"
+            aria-label="Close zoomed photo"
+            title="Close (or tap anywhere)"
+          >
+            <X size={22} className="stroke-[2.5]" />
+          </button>
+
           <div 
             onClick={e => e.stopPropagation()} 
-            className="relative bg-gray-950 border border-white/20 rounded-3xl overflow-hidden max-w-4xl max-h-[85vh] flex flex-col shadow-2xl"
+            className="relative bg-slate-950 border border-white/20 rounded-3xl overflow-hidden max-w-4xl max-h-[85vh] w-full flex flex-col shadow-2xl"
           >
-            <div className="flex items-center justify-between p-4 border-b border-white/10 bg-black/60">
-              <p className="text-sm font-bold text-white truncate pr-4">
-                {zoomImageUrl.title || "Full Resolution Architectural Photograph"}
+            <div className="flex items-center justify-between p-3.5 sm:p-4 border-b border-white/10 bg-black/60">
+              <p className="text-xs sm:text-sm font-bold text-white truncate pr-4 flex items-center gap-2">
+                <ZoomIn size={14} className="text-amber-400 shrink-0" />
+                <span>{zoomImageUrl.title || "Architectural Landmark Visual Reference"}</span>
               </p>
               <button 
+                type="button"
                 onClick={() => setZoomImageUrl(null)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer shrink-0"
+                className="px-3 py-1 bg-white/20 hover:bg-white/30 text-white text-xs font-bold rounded-lg transition cursor-pointer"
               >
-                <X size={16} />
+                Close
               </button>
             </div>
-            <div className="p-3 flex-1 flex items-center justify-center overflow-auto bg-black">
+            
+            <div 
+              onClick={() => setZoomImageUrl(null)} 
+              className="p-2 sm:p-4 flex-1 flex items-center justify-center overflow-auto bg-black cursor-pointer"
+            >
               <img 
                 referrerPolicy="no-referrer"
                 src={zoomImageUrl.url} 
-                alt="Enlarged view" 
-                className="max-h-[72vh] w-auto object-contain rounded-xl"
+                alt="Enlarged architectural reference" 
+                className="max-h-[66vh] max-w-[92vw] w-auto h-auto object-contain rounded-xl select-none"
               />
             </div>
-            <div className="p-3 bg-gray-950/90 text-center text-xs text-gray-400 border-t border-white/10">
-              High-resolution photograph for visual architecture identification &amp; analysis
+            
+            <div className="p-2.5 sm:p-3 bg-slate-950 text-center text-[11px] sm:text-xs text-gray-400 border-t border-white/10 flex items-center justify-between px-4">
+              <span>High-resolution visual reference</span>
+              <button 
+                type="button"
+                onClick={() => setZoomImageUrl(null)}
+                className="text-amber-400 hover:underline font-bold"
+              >
+                Tap anywhere to dismiss
+              </button>
             </div>
           </div>
         </div>
@@ -4026,7 +4167,7 @@ export default function QuizPlayPage() {
             <button
               type="button"
               onClick={() => {
-                if (!currentUser) {
+                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
                   const plays = Math.max(
                     parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                     unclaimedScoresCount
@@ -4060,6 +4201,77 @@ export default function QuizPlayPage() {
               </button>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {/* SCORECARD PREVIEW & VIRAL SHARE MODAL */}
+      {showScorecardModal && scorecardPreviewUrl && (
+        <div 
+          onClick={() => setShowScorecardModal(false)}
+          className="fixed inset-0 z-[85] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 cursor-pointer animate-in fade-in duration-200"
+        >
+          <div 
+            onClick={e => e.stopPropagation()} 
+            className="relative bg-slate-950 border-2 border-amber-400/40 rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl flex flex-col items-center max-h-[92vh] overflow-y-auto"
+          >
+            {/* Close button */}
+            <button 
+              type="button"
+              onClick={() => setShowScorecardModal(false)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1.5 rounded-full hover:bg-white/10 transition cursor-pointer"
+              aria-label="Close scorecard preview"
+            >
+              <X size={20} />
+            </button>
+
+            <div className="text-center mb-3">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-950/80 border border-amber-500/30 px-3 py-1 rounded-full inline-block mb-1">
+                📱 9:16 WhatsApp Status &amp; Story Ready
+              </span>
+              <h3 className="text-base sm:text-lg font-black text-white">
+                Official Architectural Scorecard
+              </h3>
+            </div>
+
+            {/* Scorecard Preview Image */}
+            <div className="relative rounded-2xl overflow-hidden border border-white/20 bg-black shadow-xl max-h-[58vh] flex items-center justify-center mb-4">
+              <img 
+                src={scorecardPreviewUrl} 
+                alt="Architectural Quiz Scorecard" 
+                className="max-h-[58vh] w-auto object-contain rounded-xl"
+              />
+            </div>
+
+            {/* Actions */}
+            <div className="w-full space-y-2">
+              <button
+                type="button"
+                onClick={downloadScorecardImage}
+                className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-black font-black rounded-xl text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+              >
+                <Download size={16} />
+                <span>Download High-Res Scorecard (PNG)</span>
+              </button>
+
+              <a
+                href={getWhatsAppShareLink()}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 shadow-xs"
+              >
+                <MessageCircle size={15} />
+                <span>Share Scorecard on WhatsApp</span>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setShowScorecardModal(false)}
+                className="w-full py-2 bg-transparent hover:bg-white/10 text-gray-400 hover:text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Close Preview
+              </button>
+            </div>
           </div>
         </div>
       )}
