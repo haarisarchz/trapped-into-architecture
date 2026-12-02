@@ -12,9 +12,7 @@ import {
   Share2,
   Download,
   MessageCircle,
-  Copy,
   Check,
-  Printer,
   X,
   Briefcase,
   FileText,
@@ -36,16 +34,7 @@ interface ShareReportData {
   earnings: number;
   draftsCount: number;
   scheduledCount: number;
-  jobsList: any[];
 }
-
-const escapeHtml = (str: string) =>
-  String(str || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
 
 const formatShortDate = (dateStr: string) => {
   if (!dateStr) return "";
@@ -102,7 +91,7 @@ export default function AdminActivityPage() {
   // CEO Filter & Share Modal
   const [selectedAdminId, setSelectedAdminId] = useState<string>("all");
   const [shareReport, setShareReport] = useState<ShareReportData | null>(null);
-  const [copiedReportText, setCopiedReportText] = useState(false);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [sharingImage, setSharingImage] = useState(false);
 
   useEffect(() => {
@@ -285,23 +274,6 @@ export default function AdminActivityPage() {
     return presetNames[datePreset] || "Selected Period";
   };
 
-  const buildReportSummaryText = (r: ShareReportData) => {
-    return [
-      `*Trapped Into Architecture — Admin Activity Report*`,
-      ``,
-      `*Administrator:* ${r.adminName} (${r.adminRole})`,
-      `*Period:* ${r.periodLabel}`,
-      `*Rate:* ₹${r.ratePerPost} per single post (50% per multi-position slot)`,
-      ``,
-      `• *Jobs Posted:* ${r.publishedCount}`,
-      `• *Job Forms Submitted:* ${r.formsSubmittedCount}`,
-      `• *Drafts Saved:* ${r.draftsCount}`,
-      `• *Jobs Scheduled:* ${r.scheduledCount}`,
-      ``,
-      `*Total Amount Earned: ₹${r.earnings}*`,
-    ].join("\n");
-  };
-
   const generateReportPngBlob = (r: ShareReportData): Promise<Blob | null> => {
     return new Promise((resolve) => {
       const width = 920;
@@ -470,22 +442,37 @@ export default function AdminActivityPage() {
     }
   };
 
-  const handleNativeSharePng = async () => {
+  const handleShareViaWhatsAppImage = async () => {
     if (!shareReport) return;
     setSharingImage(true);
+    setShareNotice(null);
     try {
       const blob = await generateReportPngBlob(shareReport);
       if (!blob) return;
       const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
       const file = new File([blob], `TIA_Report_${safeName}.png`, { type: "image/png" });
+
+      // 1. Mobile / Native OS Share Sheet (shares the PNG image file directly to WhatsApp)
       if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           title: `${shareReport.adminName} — Activity Report`,
-          text: buildReportSummaryText(shareReport),
           files: [file],
         });
-      } else {
-        // Fallback to direct download if native file share isn't supported on desktop browser
+        return;
+      }
+
+      // 2. Desktop fallback: Copy PNG image to clipboard (or download) + open WhatsApp chat
+      let copiedToClipboard = false;
+      try {
+        if (typeof ClipboardItem !== "undefined" && navigator.clipboard && navigator.clipboard.write) {
+          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+          copiedToClipboard = true;
+        }
+      } catch {
+        copiedToClipboard = false;
+      }
+
+      if (!copiedToClipboard) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -495,129 +482,23 @@ export default function AdminActivityPage() {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
       }
-    } catch (err) {
-      // Ignore user cancel
+
+      const digits = (shareReport.adminPhone || "").replace(/[^0-9]/g, "");
+      const waUrl = digits
+        ? `https://wa.me/${digits.length === 10 ? "91" + digits : digits}`
+        : `https://wa.me/`;
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+
+      setShareNotice(
+        copiedToClipboard
+          ? "Report image copied! Press Ctrl+V inside the WhatsApp chat to send it."
+          : "Report PNG downloaded! Attach it inside the opened WhatsApp chat."
+      );
+    } catch {
+      // Ignore share cancellation
     } finally {
       setSharingImage(false);
     }
-  };
-
-  const handleCopyReportText = async () => {
-    if (!shareReport) return;
-    try {
-      await navigator.clipboard.writeText(buildReportSummaryText(shareReport));
-      setCopiedReportText(true);
-      setTimeout(() => setCopiedReportText(false), 2500);
-    } catch (err) {}
-  };
-
-  const handleSendWhatsApp = () => {
-    if (!shareReport) return;
-    const text = encodeURIComponent(buildReportSummaryText(shareReport));
-    const digits = (shareReport.adminPhone || "").replace(/[^0-9]/g, "");
-    const url = digits
-      ? `https://wa.me/${digits.length === 10 ? "91" + digits : digits}?text=${text}`
-      : `https://wa.me/?text=${text}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
-
-  const handlePrintStatement = () => {
-    if (!shareReport) return;
-    const sortedJobs = [...shareReport.jobsList].sort(
-      (a, b) => new Date(b.posted_date || b.created_at || 0).getTime() - new Date(a.posted_date || a.created_at || 0).getTime()
-    );
-    const rowsHtml = sortedJobs
-      .map((job, idx) => {
-        const dt = job.posted_date || job.scheduled_date || job.created_at;
-        const dtStr = dt ? formatShortDate(dt) : "-";
-        const statusLabel =
-          job.status === "published" ? "Published" : job.status === "draft" ? "Saved Draft" : "Scheduled";
-        const creditStr = job.creditedAmount > 0 ? `₹${job.creditedAmount}` : "-";
-        return `
-          <tr>
-            <td>${idx + 1}</td>
-            <td><strong>${escapeHtml(job.position || "-")}</strong></td>
-            <td>${escapeHtml(job.firm_name || "-")}</td>
-            <td>${escapeHtml(job.city || "-")}</td>
-            <td>${statusLabel}</td>
-            <td>${dtStr}</td>
-            <td style="text-align:right;font-weight:700;color:${job.creditedAmount > 0 ? "#047857" : "#94a3b8"}">${creditStr}</td>
-          </tr>
-        `;
-      })
-      .join("");
-
-    const win = window.open("", "_blank", "width=960,height=800");
-    if (!win) return;
-    win.document.write(`
-      <!doctype html>
-      <html>
-        <head>
-          <title>Payout Statement - ${escapeHtml(shareReport.adminName)}</title>
-          <style>
-            body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 32px; background: #fff; }
-            .header { background: #0f172a; color: #fff; padding: 24px 28px; border-radius: 16px; display: flex; justify-content: space-between; align-items: center; }
-            .brand { color: #34d399; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6px; }
-            .name { font-size: 24px; font-weight: 800; margin: 0; }
-            .sub { color: #cbd5e1; font-size: 13px; margin-top: 4px; }
-            .period { background: rgba(255,255,255,0.12); padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; text-align: right; }
-            .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 20px 0 28px; }
-            .kpi { border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; text-align: center; background: #f8fafc; }
-            .kpi.earn { background: #ecfdf5; border-color: #a7f3d0; }
-            .kpi-label { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; }
-            .kpi-val { font-size: 22px; font-weight: 800; margin-top: 6px; color: #0f172a; }
-            .kpi.earn .kpi-val { color: #047857; }
-            table { width: 100%; border-collapse: collapse; font-size: 13px; }
-            th { text-align: left; padding: 10px 12px; background: #f1f5f9; border-bottom: 2px solid #cbd5e1; font-size: 11px; text-transform: uppercase; color: #475569; }
-            td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
-            .footer { margin-top: 24px; font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
-            @media print { body { margin: 16px; } }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div>
-              <div class="brand">Trapped Into Architecture • Monthly Admin Payout Statement</div>
-              <h1 class="name">${escapeHtml(shareReport.adminName)}</h1>
-              <div class="sub">${escapeHtml(shareReport.adminRole)} • ${escapeHtml(shareReport.adminEmail)} • Base Rate: ₹${shareReport.ratePerPost}/post</div>
-            </div>
-            <div class="period">${escapeHtml(shareReport.periodLabel)}</div>
-          </div>
-
-          <div class="grid">
-            <div class="kpi earn"><div class="kpi-label">Amount Earned</div><div class="kpi-val">₹${shareReport.earnings}</div></div>
-            <div class="kpi"><div class="kpi-label">Jobs Posted</div><div class="kpi-val">${shareReport.publishedCount}</div></div>
-            <div class="kpi"><div class="kpi-label">Job Forms</div><div class="kpi-val">${shareReport.formsSubmittedCount}</div></div>
-            <div class="kpi"><div class="kpi-label">Drafts Saved</div><div class="kpi-val">${shareReport.draftsCount}</div></div>
-            <div class="kpi"><div class="kpi-label">Scheduled</div><div class="kpi-val">${shareReport.scheduledCount}</div></div>
-          </div>
-
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Position</th>
-                <th>Firm / Studio</th>
-                <th>City</th>
-                <th>Status</th>
-                <th>Date</th>
-                <th style="text-align:right">Credit</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rowsHtml || '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:24px;">No job records in this period.</td></tr>'}
-            </tbody>
-          </table>
-
-          <div class="footer">
-            <span>Trapped Into Architecture • Admin Activity Center</span>
-            <span>Printed on ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span>
-          </div>
-          <script>window.onload = () => { window.print(); };</script>
-        </body>
-      </html>
-    `);
-    win.document.close();
   };
 
   return (
@@ -775,7 +656,8 @@ export default function AdminActivityPage() {
                         {userRole === "ceo" && (
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              setShareNotice(null);
                               setShareReport({
                                 adminId: admin.id,
                                 adminName: resolvedDisplayName,
@@ -789,9 +671,8 @@ export default function AdminActivityPage() {
                                 earnings,
                                 draftsCount,
                                 scheduledCount,
-                                jobsList,
-                              })
-                            }
+                              });
+                            }}
                             className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition shadow-sm cursor-pointer"
                             title="Share Monthly Activity Report"
                           >
@@ -982,7 +863,7 @@ export default function AdminActivityPage() {
                 type="button"
                 onClick={() => {
                   setShareReport(null);
-                  setCopiedReportText(false);
+                  setShareNotice(null);
                 }}
                 className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
               >
@@ -1046,8 +927,15 @@ export default function AdminActivityPage() {
                 </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {shareNotice && (
+                <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                  <Check size={15} className="text-emerald-600 shrink-0" />
+                  <span>{shareNotice}</span>
+                </div>
+              )}
+
+              {/* Action Buttons: Download + Share Image via WhatsApp */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={handleDownloadReportPng}
@@ -1055,55 +943,19 @@ export default function AdminActivityPage() {
                   className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-900 hover:bg-black text-white text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   <Download size={16} />
-                  <span>{sharingImage ? "Generating PNG..." : "Download Report Image (PNG)"}</span>
+                  <span>{sharingImage ? "Generating..." : "Download Image"}</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={handleSendWhatsApp}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer"
+                  onClick={handleShareViaWhatsAppImage}
+                  disabled={sharingImage}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
                 >
                   <MessageCircle size={16} />
-                  <span>Send Summary on WhatsApp</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleNativeSharePng}
-                  disabled={sharingImage}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer"
-                >
-                  <Share2 size={15} />
-                  <span>Share Card via Device</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCopyReportText}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer"
-                >
-                  {copiedReportText ? (
-                    <>
-                      <Check size={15} className="text-emerald-600" />
-                      <span className="text-emerald-600 font-bold">Summary Copied!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={15} />
-                      <span>Copy Report Text</span>
-                    </>
-                  )}
+                  <span>{sharingImage ? "Preparing..." : "Share on WhatsApp"}</span>
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handlePrintStatement}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 text-xs sm:text-sm font-bold transition cursor-pointer"
-              >
-                <Printer size={15} />
-                <span>Print / Save Full Itemized PDF Statement ({shareReport.jobsList.length} records)</span>
-              </button>
             </div>
           </div>
         </div>
