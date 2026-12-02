@@ -275,6 +275,12 @@ if (loading) {
                   >
                     Manage Quizzes
                   </button>
+                  <button
+                    onClick={() => router.push("/admin/resources")}
+                    className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-gray-800 transition text-[13px] font-medium text-gray-200 hover:text-white"
+                  >
+                    Exam Resources
+                  </button>
                 </div>
               )}
             </div>
