@@ -12,6 +12,7 @@ import {
   Share2,
   Download,
   MessageCircle,
+  Copy,
   Check,
   X,
   Briefcase,
@@ -106,6 +107,7 @@ export default function AdminActivityPage() {
   const [cachedReportBlob, setCachedReportBlob] = useState<Blob | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [sharingImage, setSharingImage] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
 
   useEffect(() => {
     checkAccess();
@@ -482,66 +484,110 @@ export default function AdminActivityPage() {
     }
   };
 
-  const handleShareViaWhatsAppImage = async () => {
+  const buildSummaryText = (r: ShareReportData) =>
+    [
+      `*Trapped Into Architecture — Admin Activity Report*`,
+      `Admin: ${r.adminName} (${r.adminRole})`,
+      `Period: ${r.periodLabel}`,
+      `Jobs Posted: ${r.publishedCount} | Job Forms: ${r.formsSubmittedCount}`,
+      `Total Earned: ₹${r.earnings}`,
+    ].join("\n");
+
+  const handleShareButtonClick = async () => {
+    if (!shareReport) return;
+    setShareNotice(null);
+
+    const isMobile =
+      typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    // On mobile, directly open native share sheet with the PNG image
+    if (isMobile) {
+      setSharingImage(true);
+      try {
+        const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
+        if (blob) {
+          const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+          const file = new File([blob], `TIA_Report_${safeName}.png`, { type: "image/png" });
+          if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: `${shareReport.adminName} — Activity Report`,
+              files: [file],
+            });
+            return;
+          }
+        }
+      } catch {
+        // User cancelled or fallback to submenu
+      } finally {
+        setSharingImage(false);
+      }
+    }
+
+    // On desktop (or fallback), toggle clean share submenu
+    setShareMenuOpen((prev) => !prev);
+  };
+
+  const handleCopyReportImage = async () => {
     if (!shareReport) return;
     setSharingImage(true);
     setShareNotice(null);
+    setShareMenuOpen(false);
     try {
       const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
       if (!blob) return;
 
-      const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
-      const filename = `TIA_Report_${safeName}.png`;
-      const digits = (shareReport.adminPhone || "").replace(/[^0-9]/g, "");
-      const fullPhone = digits ? (digits.length === 10 ? "91" + digits : digits) : "";
-      const isMobile =
-        typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-      // 1. Mobile: Open WhatsApp Mobile App via native image share sheet (or wa.me fallback)
-      if (isMobile) {
-        const file = new File([blob], filename, { type: "image/png" });
-        if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            title: `${shareReport.adminName} — Activity Report`,
-            files: [file],
-          });
-          return;
-        }
-
-        downloadBlob(blob, filename);
-        const waMobileUrl = fullPhone ? `https://wa.me/${fullPhone}` : `https://wa.me/`;
-        window.open(waMobileUrl, "_blank", "noopener,noreferrer");
-        setShareNotice("Report PNG downloaded! Attach it in WhatsApp.");
-        return;
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        setShareNotice("Image copied! Paste (Ctrl+V) in WhatsApp, Facebook, or anywhere.");
+      } else {
+        const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+        downloadBlob(blob, `TIA_Report_${safeName}.png`);
+        setShareNotice("Clipboard image copy isn't supported here — downloaded PNG instead.");
       }
-
-      // 2. Desktop: Copy PNG image to clipboard (or download) and open WhatsApp Web directly
-      let copiedToClipboard = false;
-      try {
-        if (typeof ClipboardItem !== "undefined" && navigator.clipboard && navigator.clipboard.write) {
-          await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-          copiedToClipboard = true;
-        }
-      } catch {
-        copiedToClipboard = false;
-      }
-
-      if (!copiedToClipboard) {
-        downloadBlob(blob, filename);
-      }
-
-      const waWebUrl = fullPhone
-        ? `https://web.whatsapp.com/send?phone=${fullPhone}`
-        : `https://web.whatsapp.com`;
-      window.open(waWebUrl, "_blank", "noopener,noreferrer");
-
-      setShareNotice(
-        copiedToClipboard
-          ? "Report image copied! Press Ctrl+V inside WhatsApp Web to send it."
-          : "Report PNG downloaded! Attach it inside WhatsApp Web."
-      );
     } catch {
-      // Ignore share cancellation
+      setShareNotice("Could not copy image to clipboard. Use Download Image instead.");
+    } finally {
+      setSharingImage(false);
+    }
+  };
+
+  const handleSubmenuWhatsApp = () => {
+    if (!shareReport) return;
+    setShareMenuOpen(false);
+    const digits = (shareReport.adminPhone || "").replace(/[^0-9]/g, "");
+    const fullPhone = digits ? (digits.length === 10 ? "91" + digits : digits) : "";
+    const text = encodeURIComponent(buildSummaryText(shareReport));
+    const url = fullPhone
+      ? `https://wa.me/${fullPhone}?text=${text}`
+      : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleSubmenuFacebook = () => {
+    if (!shareReport) return;
+    setShareMenuOpen(false);
+    const text = encodeURIComponent(buildSummaryText(shareReport));
+    const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://trappedintoarchitecture.com")}&quote=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleSubmenuSystemShare = async () => {
+    if (!shareReport) return;
+    setShareMenuOpen(false);
+    setSharingImage(true);
+    try {
+      const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
+      if (!blob) return;
+      const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+      const file = new File([blob], `TIA_Report_${safeName}.png`, { type: "image/png" });
+      if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `${shareReport.adminName} — Activity Report`,
+          files: [file],
+        });
+      }
+    } catch {
+      // Ignore user cancel
     } finally {
       setSharingImage(false);
     }
@@ -704,6 +750,7 @@ export default function AdminActivityPage() {
                             type="button"
                             onClick={() => {
                               setShareNotice(null);
+                              setShareMenuOpen(false);
                               setShareReport({
                                 adminId: admin.id,
                                 adminName: resolvedDisplayName,
@@ -894,9 +941,9 @@ export default function AdminActivityPage() {
       {/* CEO SHARE REPORT MODAL */}
       {shareReport && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-visible animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
-            <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-slate-900 text-white rounded-t-3xl flex items-center justify-between">
               <div>
                 <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
                   CEO Share Report
@@ -910,6 +957,7 @@ export default function AdminActivityPage() {
                 onClick={() => {
                   setShareReport(null);
                   setShareNotice(null);
+                  setShareMenuOpen(false);
                 }}
                 className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
               >
@@ -918,7 +966,7 @@ export default function AdminActivityPage() {
             </div>
 
             {/* Clean Visual Preview of the Shareable Report */}
-            <div className="p-6 space-y-5 bg-slate-50">
+            <div className="p-6 space-y-5 bg-slate-50 rounded-b-3xl">
               <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
                 <div className="bg-slate-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -980,8 +1028,8 @@ export default function AdminActivityPage() {
                 </div>
               )}
 
-              {/* Action Buttons: Download + Share Image via WhatsApp */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Action Buttons: Download Image + Simple Share (submenu on desktop, native share on mobile) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative">
                 <button
                   type="button"
                   onClick={handleDownloadReportPng}
@@ -992,15 +1040,60 @@ export default function AdminActivityPage() {
                   <span>{sharingImage ? "Generating..." : "Download Image"}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleShareViaWhatsAppImage}
-                  disabled={sharingImage}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
-                >
-                  <MessageCircle size={16} />
-                  <span>{sharingImage ? "Preparing..." : "Share on WhatsApp"}</span>
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={handleShareButtonClick}
+                    disabled={sharingImage}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <Share2 size={16} />
+                    <span>{sharingImage ? "Preparing..." : "Share"}</span>
+                  </button>
+
+                  {/* Desktop Share Submenu */}
+                  {shareMenuOpen && (
+                    <div className="absolute right-0 bottom-full mb-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50 text-sm">
+                      <button
+                        type="button"
+                        onClick={handleCopyReportImage}
+                        className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-800 hover:bg-slate-50 font-semibold transition cursor-pointer"
+                      >
+                        <Copy size={15} className="text-indigo-600" />
+                        <span>Copy Image</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSubmenuWhatsApp}
+                        className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-800 hover:bg-emerald-50 font-semibold transition cursor-pointer"
+                      >
+                        <MessageCircle size={15} className="text-emerald-600" />
+                        <span>WhatsApp</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSubmenuFacebook}
+                        className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-800 hover:bg-blue-50 font-semibold transition cursor-pointer"
+                      >
+                        <Share2 size={15} className="text-blue-600" />
+                        <span>Facebook</span>
+                      </button>
+
+                      {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+                        <button
+                          type="button"
+                          onClick={handleSubmenuSystemShare}
+                          className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-600 hover:bg-slate-50 font-medium border-t border-slate-100 mt-1 pt-2.5 transition cursor-pointer"
+                        >
+                          <Share2 size={14} className="text-slate-500" />
+                          <span>More Apps...</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
