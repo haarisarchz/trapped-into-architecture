@@ -414,12 +414,22 @@ export default function AnalyticsPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    setVisibleGscKeywordsCount(10);
+    setVisibleGscPagesCount(10);
+
     async function fetchData() {
       setLoading(true);
       setError("");
       try {
-        const res = await fetch(`/api/ga/report?days=${days}`);
+        const res = await fetch(`/api/ga/report?days=${encodeURIComponent(days)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const text = await res.text();
+        if (cancelled) return;
         let json;
         try {
           json = JSON.parse(text);
@@ -432,27 +442,45 @@ export default function AnalyticsPage() {
           setData(json);
         }
       } catch (err: any) {
-        setError(err.message);
+        if (!cancelled && err?.name !== "AbortError") {
+          setError(err.message);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     async function fetchGsc() {
       setGscLoading(true);
       try {
-        const res = await fetch(`/api/gsc/report?days=${days}`);
+        const res = await fetch(`/api/gsc/report?days=${encodeURIComponent(days)}`, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
         const json = await res.json();
-        setGscData(json);
-      } catch (e) {
-        console.warn("GSC fetch error", e);
+        if (!cancelled) {
+          setGscData(json);
+        }
+      } catch (e: any) {
+        if (e?.name !== "AbortError") {
+          console.warn("GSC fetch error", e);
+        }
       } finally {
-        setGscLoading(false);
+        if (!cancelled) {
+          setGscLoading(false);
+        }
       }
     }
 
     fetchData();
     fetchGsc();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [days]);
 
   return (
@@ -486,6 +514,7 @@ export default function AnalyticsPage() {
                 { label: "This Month", full: "This Month (1st till today)", value: "this_month" },
                 { label: "1h", full: "Last 1 Hour", value: "1h" },
                 { label: "24h", full: "Last 24 Hours", value: "1" },
+                { label: "3d", full: "Last 3 Days", value: "3" },
                 { label: "7d", full: "Last 7 Days", value: "7" },
                 { label: "30d", full: "Last 30 Days", value: "30" },
                 { label: "90d", full: "Last 90 Days", value: "90" },
@@ -737,7 +766,7 @@ export default function AnalyticsPage() {
                             <InfoTooltip text="Granular breakdown of the selected metric across consecutive intervals (e.g., minute-by-minute, hour-by-hour, day-by-day)." />
                           </h3>
                           <span className="text-[11px] bg-black text-white px-2 py-0.5 rounded-full font-semibold">
-                            {days === "last_month" ? "Last Month" : days === "this_month" ? "This Month" : days === "1h" ? "1 Hour" : days === "1" ? "24 Hours" : days === "7" ? "7 Days" : days === "30" ? "30 Days" : days === "90" ? "90 Days" : days === "365" ? "1 Year" : "All Time"}
+                            {days === "last_month" ? "Last Month" : days === "this_month" ? "This Month" : days === "1h" ? "1 Hour" : days === "1" ? "24 Hours" : days === "3" ? "3 Days" : days === "7" ? "7 Days" : days === "30" ? "30 Days" : days === "90" ? "90 Days" : days === "365" ? "1 Year" : "All Time"}
                           </span>
                         </div>
 
@@ -926,7 +955,7 @@ export default function AnalyticsPage() {
                     <p className="text-[11px] text-gray-400 mt-1">
                       {days === 'lifetime' || days === 'all' 
                         ? 'All-time lifetime shares' 
-                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '7' ? 'Last 7 days' : 'In period'} · ${data.conversions?.totalLifetimeShares || 0} all-time`}
+                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeShares || 0} all-time`}
                     </p>
                   </div>
 
@@ -939,7 +968,7 @@ export default function AnalyticsPage() {
                     <p className="text-[11px] text-gray-400 mt-1">
                       {days === 'lifetime' || days === 'all' 
                         ? 'All-time lifetime bookmarks' 
-                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '7' ? 'Last 7 days' : 'In period'} · ${data.conversions?.totalLifetimeSaves || 0} all-time`}
+                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeSaves || 0} all-time`}
                     </p>
                   </div>
 
@@ -1314,14 +1343,24 @@ export default function AnalyticsPage() {
               <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
                   <div>
-                    <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
+                    <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex flex-wrap items-center gap-2">
                       <span>🔎 Google Search Console (SEO Keywords &amp; Google Rankings)</span>
                       <InfoTooltip text="Search engine performance on Google Search: impressions, clicks, CTR, and search ranking." />
                       <span className="text-[10px] bg-green-100 text-green-800 font-bold px-2 py-0.5 rounded-full">Connected</span>
+                      {gscData.windowLabel && (
+                        <span className="text-[10px] bg-gray-100 text-gray-700 font-semibold px-2 py-0.5 rounded-full">
+                          {gscData.windowLabel}
+                        </span>
+                      )}
                     </h2>
                     <p className="text-xs text-gray-500 mt-0.5">
                       Exact keywords people typed on Google Search, clicks, impressions, and your average Google ranking
                     </p>
+                    {gscData.hourlyNote && (
+                      <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1 mt-1.5 w-fit">
+                        {gscData.hourlyNote}
+                      </p>
+                    )}
                   </div>
                   <div className="flex bg-gray-100 p-1 rounded-full text-xs shrink-0">
                     <button 
@@ -1667,7 +1706,7 @@ export default function AnalyticsPage() {
                       </h3>
                       <p className="text-xs text-gray-500 mt-0.5">
                         {firmLeaderboardMode === "trending"
-                          ? `Ranked 100% by candidate shares & saves in ${days === '1h' ? 'the last hour' : days === '1' ? 'the last 24 hours' : days === '7' ? 'the last 7 days' : days === '30' ? 'the last 30 days' : 'this period'}`
+                          ? `Ranked 100% by candidate shares & saves in ${days === '1h' ? 'the last hour' : days === '1' ? 'the last 24 hours' : days === '3' ? 'the last 3 days' : days === '7' ? 'the last 7 days' : days === '30' ? 'the last 30 days' : days === '90' ? 'the last 90 days' : days === '365' ? 'the last year' : days === 'this_month' ? 'this month' : days === 'last_month' ? 'last month' : 'this period'}`
                           : "All-time leaderboard ranked 100% by candidate shares and saves"}
                       </p>
                     </div>
