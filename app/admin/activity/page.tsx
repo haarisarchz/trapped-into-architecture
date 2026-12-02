@@ -277,8 +277,17 @@ export default function AdminActivityPage() {
                 
                 // Strictly use the filtered date range jobs for counts
                 const draftsCount = filteredAdminJobs.filter(j => j.status === 'draft').length;
-                  const scheduledCount = filteredAdminJobs.filter(j => j.status === 'scheduled').length;
-                  const publishedCount = filteredAdminJobs.filter(j => j.status === 'published').length;
+                const scheduledCount = filteredAdminJobs.filter(j => j.status === 'scheduled').length;
+                const publishedJobs = filteredAdminJobs.filter(j => j.status === 'published');
+                const publishedCount = publishedJobs.length;
+                const formsSubmittedCount = new Set(
+                  publishedJobs.map(j => {
+                    if (j.admin_post_id) return j.admin_post_id;
+                    if (j.image && typeof j.image === 'string' && j.image.trim()) return j.image.trim();
+                    const dateKey = (j.posted_date || '').split('T')[0];
+                    return `${(j.firm_name || '').trim().toLowerCase()}_${dateKey || j.id}`;
+                  })
+                ).size;
                   
                   const price = admin.rupees_per_post ?? rupeesPerPost ?? 10;
                   let earnings = 0;
@@ -378,6 +387,10 @@ export default function AdminActivityPage() {
                         <div className="text-2xl font-bold text-gray-900">{publishedCount}</div>
                       </div>
                       <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
+                        <div className="text-sm text-gray-800 md:text-gray-500 mb-1">Job Forms Submitted</div>
+                        <div className="text-2xl font-bold text-indigo-600">{formsSubmittedCount}</div>
+                      </div>
+                      <div className="col-span-2 bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
                         <div className="text-sm text-gray-800 md:text-gray-500 mb-1">Amount Earned</div>
                         <div className="text-2xl font-bold text-green-600">₹{earnings}</div>
                       </div>
