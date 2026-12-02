@@ -36,9 +36,19 @@ interface ShareReportData {
   scheduledCount: number;
 }
 
+const toLocalYMD = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
 const formatShortDate = (dateStr: string) => {
   if (!dateStr) return "";
-  const d = new Date(dateStr);
+  const ymdMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  const d = ymdMatch
+    ? new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]))
+    : new Date(dateStr);
   if (isNaN(d.getTime())) return dateStr;
   return d.toLocaleDateString("en-GB", {
     day: "2-digit",
@@ -82,10 +92,12 @@ export default function AdminActivityPage() {
   const [datePreset, setDatePreset] = useState("this_month");
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
-    d.setDate(1);
-    return d.toISOString().split("T")[0]; // first of current month
+    return toLocalYMD(new Date(d.getFullYear(), d.getMonth(), 1)); // first of current month (local)
   });
-  const [endDate, setEndDate] = useState("");
+  const [endDate, setEndDate] = useState(() => {
+    const d = new Date();
+    return toLocalYMD(new Date(d.getFullYear(), d.getMonth() + 1, 0)); // end of current month (local)
+  });
   const [rupeesPerPost, setRupeesPerPost] = useState(10); // Global config fallback
   
   // CEO Filter & Share Modal
@@ -190,14 +202,23 @@ export default function AdminActivityPage() {
   };
 
   const filterByDate = (jobs: any[]) => {
+    const toLocalDateKey = (raw?: string | null) => {
+      if (!raw) return "";
+      const str = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) return toLocalYMD(parsed);
+      return str.split("T")[0].split(" ")[0];
+    };
+
     return jobs.filter(job => {
       let jobDate = "";
       if (job.status === "published") {
-        jobDate = (job.posted_date || "").split("T")[0].split(" ")[0];
+        jobDate = toLocalDateKey(job.posted_date);
       } else if (job.status === "scheduled") {
-        jobDate = (job.scheduled_date || "").split("T")[0].split(" ")[0];
+        jobDate = toLocalDateKey(job.scheduled_date);
       } else if (job.status === "draft") {
-        jobDate = (job.posted_date || job.created_at || "").split("T")[0].split(" ")[0]; 
+        jobDate = toLocalDateKey(job.posted_date || job.created_at);
       }
       
       if (!jobDate) return true; // If we can't find a date, include it
@@ -218,20 +239,20 @@ export default function AdminActivityPage() {
     let end = "";
     
     if (datePreset === "this_month") {
-      start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "previous_month") {
-      start = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 0));
     } else if (datePreset === "last_3_months") {
-      start = new Date(now.getFullYear(), now.getMonth() - 2, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "last_6_months") {
-      start = new Date(now.getFullYear(), now.getMonth() - 5, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 5, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "last_1_year") {
-      start = new Date(now.getFullYear() - 1, now.getMonth() + 1, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear() - 1, now.getMonth() + 1, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "lifetime") {
       start = "";
       end = "";
