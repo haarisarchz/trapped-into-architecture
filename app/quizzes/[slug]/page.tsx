@@ -168,8 +168,11 @@ export default function QuizPlayPage() {
   const [imageLoaded, setImageLoaded] = useState(false);
   const [imageLoadError, setImageLoadError] = useState(false);
   const [isQuestionReady, setIsQuestionReady] = useState(false);
+  const [preparingQuiz, setPreparingQuiz] = useState(false);
   const isQuestionReadyRef = useRef(false);
   const fallbackWatchdogRef = useRef<NodeJS.Timeout | null>(null);
+  const loadedImagesRef = useRef<Set<string>>(new Set());
+  const questionImgRef = useRef<HTMLImageElement | null>(null);
   const [isGoldTier, setIsGoldTier] = useState<boolean>(false);
   const [showGoldModal, setShowGoldModal] = useState<boolean>(false);
   const [isTimerDisabled, setIsTimerDisabled] = useState<boolean>(false);
@@ -319,7 +322,7 @@ export default function QuizPlayPage() {
     fetchQuizData();
   }, [slug]);
 
-  // Listen for login event from Navbar to link scores seamlessly without page reload
+  // Listen for login/registration event from Navbar to link scores seamlessly without page reload
   useEffect(() => {
     const handleAuthLogin = (e: any) => {
       setShowGuestGateModal(false);
@@ -332,8 +335,15 @@ export default function QuizPlayPage() {
         } catch (err) {}
       }
     };
+    const handleAuthRegistered = () => {
+      setShowGuestGateModal(false);
+    };
     window.addEventListener("ti2a-auth-login", handleAuthLogin);
-    return () => window.removeEventListener("ti2a-auth-login", handleAuthLogin);
+    window.addEventListener("ti2a-auth-registered", handleAuthRegistered);
+    return () => {
+      window.removeEventListener("ti2a-auth-login", handleAuthLogin);
+      window.removeEventListener("ti2a-auth-registered", handleAuthRegistered);
+    };
   }, [slug, guestId]);
 
   // Sync leaderboard when scope, difficulty tab, or quiz changes
@@ -391,6 +401,64 @@ export default function QuizPlayPage() {
     } catch (e) {
       console.warn("Failed claiming pending quiz attempt:", e);
     }
+  };
+
+  const isImageUrlLike = (val?: string) =>
+    Boolean(
+      val &&
+        (val.startsWith("/") ||
+          val.startsWith("http") ||
+          val.endsWith(".jpg") ||
+          val.endsWith(".jpeg") ||
+          val.endsWith(".png") ||
+          val.endsWith(".webp"))
+    );
+
+  const getQuestionRequiredImages = (q?: Question | null): string[] => {
+    if (!q) return [];
+    const urls: string[] = [];
+    const isPortfolio = slug === "architects-portfolio-match-celebrated-project-name";
+    const isVisualRec =
+      slug === "visual-recognition-match-architect-building-photo" ||
+      slug === "architects-oeuvre-pair-the-masterpieces";
+    if (!isPortfolio && !isVisualRec && q.media_url) {
+      urls.push(q.media_url);
+    }
+    if (isVisualRec && Array.isArray(q.options)) {
+      q.options.forEach(opt => {
+        if (isImageUrlLike(opt)) urls.push(opt);
+      });
+    }
+    return urls;
+  };
+
+  const preloadSingleImage = (url: string): Promise<boolean> => {
+    if (!url || typeof window === "undefined") return Promise.resolve(true);
+    if (loadedImagesRef.current.has(url)) return Promise.resolve(true);
+
+    return new Promise((resolve) => {
+      const img = new window.Image();
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        if (ok) loadedImagesRef.current.add(url);
+        resolve(ok);
+      };
+      img.onload = () => {
+        if (typeof img.decode === "function") {
+          img.decode().catch(() => {}).finally(() => done(true));
+        } else {
+          done(true);
+        }
+      };
+      img.onerror = () => done(false);
+      img.src = url;
+      if (img.complete && img.naturalWidth > 0) {
+        done(true);
+      }
+      setTimeout(() => done(false), 3500);
+    });
   };
 
   const fetchQuizData = async () => {
@@ -475,14 +543,15 @@ export default function QuizPlayPage() {
         setAllQuestionsPool(formatted);
         setQuestions(formatted);
 
-        // Immediate background preloading of initial questions
+        // Sequential background preloading of initial questions so browser cache is warm before launch
         if (typeof window !== "undefined") {
-          formatted.slice(0, 8).forEach(q => {
-            if (q.media_url) {
-              const preload = new Image();
-              preload.src = q.media_url;
+          (async () => {
+            for (const q of formatted.slice(0, 6)) {
+              for (const url of getQuestionRequiredImages(q)) {
+                await preloadSingleImage(url);
+              }
             }
-          });
+          })();
         }
       }
     } catch (err) {
@@ -651,10 +720,17 @@ export default function QuizPlayPage() {
     };
   }, [gameStarted, isGameOver, gameMode, isTimerDisabled]);
 
-  // Start game handler: prepares question pool and computes continuous allotted time
-  const handleStartGame = (overrideDiff?: Difficulty, overrideCount?: number, overrideMode?: GameMode) => {
+  // Start game handler: prepares question pool, preloads Q1 before revealing quiz, and computes allotted time
+  const handleStartGame = async (overrideDiff?: Difficulty, overrideCount?: number, overrideMode?: GameMode) => {
+    if (preparingQuiz) return;
+
     // 2-Game Free Guest Limit Enforcement: Unregistered players get exactly 2 free games
-    if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
+    if (
+      !currentUser &&
+      typeof window !== "undefined" &&
+      sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" &&
+      localStorage.getItem("ti2a_user_registered") !== "true"
+    ) {
       const plays = Math.max(
         parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
         unclaimedScoresCount
@@ -677,18 +753,30 @@ export default function QuizPlayPage() {
       options: shouldShuffleChoices ? shuffleArray(q.options || []) : (q.options || [])
     }));
 
+    // Preload Q1 (and its option images if visual quiz) BEFORE opening the quiz & starting the timer
+    const firstQImages = getQuestionRequiredImages(sampled[0]);
+    if (firstQImages.length > 0 && !firstQImages.every(u => loadedImagesRef.current.has(u))) {
+      setPreparingQuiz(true);
+      try {
+        await Promise.race([
+          Promise.all(firstQImages.map(preloadSingleImage)),
+          new Promise(resolve => setTimeout(resolve, 2500))
+        ]);
+      } finally {
+        setPreparingQuiz(false);
+      }
+    }
+
+    const firstReady = firstQImages.length === 0 || firstQImages.every(u => loadedImagesRef.current.has(u));
+
     setQuestions(sampled);
-    setGameStarted(true);
+    setImageLoadError(false);
+    setImageLoaded(firstReady);
+    setIsQuestionReady(firstReady);
+    isQuestionReadyRef.current = firstReady;
     setGameMode(activeMode);
     setDifficulty(activeDiff);
     setQuestionCountChoice(activeCount);
-    trackEvent("quiz_start_click", {
-      quiz_slug: slug,
-      quiz_title: quiz?.title,
-      difficulty: activeDiff,
-      game_mode: activeMode,
-      question_count: sampled.length,
-    });
     setIsGameOver(false);
     setCurrentIndex(0);
     setUserAnswers({});
@@ -698,39 +786,35 @@ export default function QuizPlayPage() {
     setFillInput("");
     setResultsSummary(null);
     setShowQuestionReview(false);
+    setGameStarted(true);
+
+    trackEvent("quiz_start_click", {
+      quiz_slug: slug,
+      quiz_title: quiz?.title,
+      difficulty: activeDiff,
+      game_mode: activeMode,
+      question_count: sampled.length,
+    });
     try {
       localStorage.removeItem(`ti2a_last_result_${slug}`);
     } catch (e) {}
 
-    // Preload ALL questions in this round immediately so all question transitions are instant
-    // Preload all quiz images (both question photos and option photos for Visual Recognition)
+    // Sequentially preload remaining round questions in small non-blocking batches so Q2..Qn are ready smoothly
     if (typeof window !== "undefined") {
-      sampled.forEach(q => {
-        if (q.media_url) {
-          const img = new Image();
-          img.src = q.media_url;
+      (async () => {
+        for (let i = 1; i < sampled.length; i++) {
+          const urls = getQuestionRequiredImages(sampled[i]);
+          if (urls.length > 0) {
+            await Promise.all(urls.map(preloadSingleImage));
+          }
         }
-        if (Array.isArray(q.options)) {
-          q.options.forEach((opt: string) => {
-            if (opt && (opt.startsWith('/') || opt.startsWith('http') || opt.endsWith('.jpg') || opt.endsWith('.png'))) {
-              const optImg = new Image();
-              optImg.src = opt;
-            }
-          });
-        }
-      });
+      })();
     }
-
-    // Instant zero-lag question readiness (questions and choices never freeze behind image downloads)
-    setImageLoaded(true);
-    setIsQuestionReady(true);
-    isQuestionReadyRef.current = true;
 
     // Quiz play timer: Continuous session timer for the whole quiz play
     // Rounded to the nearer 30 minutes (minimum 30 minutes = 1800s)
-    // No strict per-question cutoffs; answers can take 2s or 30s freely without rushing
     const sessionMinutes = getQuizPlaySessionMinutes(sampled.length);
-    const totalAllotted = sessionMinutes * 60; // in seconds (e.g. 1800s for 30 mins)
+    const totalAllotted = sessionMinutes * 60;
     setTotalAllottedTime(totalAllotted);
     setTimerSeconds(totalAllotted);
     setTotalTimeElapsed(0);
@@ -747,7 +831,7 @@ export default function QuizPlayPage() {
     }
   }, [allQuestionsPool, searchParams]);
 
-  // Synchronized question readiness, image loading, and aggressive queue preloading
+  // Synchronized question readiness, cached image check, genuine timer pause while loading, and sequential queue prefetch
   useEffect(() => {
     if (!gameStarted || isGameOver) return;
     const currentQ = questions[currentIndex];
@@ -755,53 +839,94 @@ export default function QuizPlayPage() {
 
     if (fallbackWatchdogRef.current) {
       clearTimeout(fallbackWatchdogRef.current);
+      fallbackWatchdogRef.current = null;
     }
 
-    const hasNoPromptPhoto = 
-      slug === "visual-recognition-match-architect-building-photo" || 
-      slug === "architects-portfolio-match-celebrated-project-name" || 
-      slug === "architects-oeuvre-pair-the-masterpieces" || 
-      !currentQ.media_url;
+    const requiredUrls = getQuestionRequiredImages(currentQ);
+    const allCached =
+      requiredUrls.length === 0 ||
+      requiredUrls.every(u => loadedImagesRef.current.has(u)) ||
+      (requiredUrls.length === 1 &&
+        Boolean(questionImgRef.current?.complete && (questionImgRef.current?.naturalWidth || 0) > 0));
 
     setImageLoadError(false);
-    // Instant zero-lag question readiness: questions and options render at 0ms without waiting for image network roundtrip
-    setIsQuestionReady(true);
-    isQuestionReadyRef.current = true;
-    if (hasNoPromptPhoto) {
-      setImageLoaded(true);
-    } else {
-      setImageLoaded(false);
 
-      // Preload next 4 questions' images and choice thumbnails ahead in queue
-      if (typeof window !== "undefined") {
-        for (let i = 1; i <= 4; i++) {
-          const nextQ = questions[currentIndex + i];
-          if (nextQ?.media_url) {
-            const img = new Image();
-            img.src = nextQ.media_url;
-          }
-          if (Array.isArray(nextQ?.options)) {
-            nextQ.options.forEach((opt: string) => {
-              if (opt && (opt.startsWith('/') || opt.startsWith('http') || opt.endsWith('.jpg') || opt.endsWith('.png'))) {
-                const optImg = new Image();
-                optImg.src = opt;
-              }
-            });
+    if (allCached) {
+      requiredUrls.forEach(u => loadedImagesRef.current.add(u));
+      setImageLoaded(true);
+      setIsQuestionReady(true);
+      isQuestionReadyRef.current = true;
+    } else {
+      // Truly pause the countdown timer & elapsed stopwatch until this photo finishes loading!
+      setImageLoaded(false);
+      setIsQuestionReady(false);
+      isQuestionReadyRef.current = false;
+
+      let cancelled = false;
+      Promise.all(requiredUrls.map(preloadSingleImage)).then((results) => {
+        if (cancelled) return;
+        const anySucceeded = results.some(Boolean);
+        if (anySucceeded) {
+          setImageLoaded(true);
+          setIsQuestionReady(true);
+          isQuestionReadyRef.current = true;
+          if (fallbackWatchdogRef.current) {
+            clearTimeout(fallbackWatchdogRef.current);
+            fallbackWatchdogRef.current = null;
           }
         }
-      }
+      });
+
+      // Safety watchdog: never leave timer paused forever if a photo stalls on network
+      fallbackWatchdogRef.current = setTimeout(() => {
+        if (cancelled) return;
+        if (questionImgRef.current?.complete && (questionImgRef.current?.naturalWidth || 0) > 0) {
+          requiredUrls.forEach(u => loadedImagesRef.current.add(u));
+          setImageLoaded(true);
+        } else {
+          setImageLoadError(true);
+        }
+        setIsQuestionReady(true);
+        isQuestionReadyRef.current = true;
+      }, 5000);
+
+      return () => {
+        cancelled = true;
+        if (fallbackWatchdogRef.current) {
+          clearTimeout(fallbackWatchdogRef.current);
+          fallbackWatchdogRef.current = null;
+        }
+      };
+    }
+
+    // Sequentially warm up next 3 upcoming questions ahead in queue
+    if (typeof window !== "undefined") {
+      (async () => {
+        for (let i = 1; i <= 3; i++) {
+          const nextQ = questions[currentIndex + i];
+          const nextUrls = getQuestionRequiredImages(nextQ);
+          if (nextUrls.length > 0) {
+            await Promise.all(nextUrls.map(preloadSingleImage));
+          }
+        }
+      })();
     }
 
     return () => {
       if (fallbackWatchdogRef.current) {
         clearTimeout(fallbackWatchdogRef.current);
+        fallbackWatchdogRef.current = null;
       }
     };
   }, [currentIndex, questions, gameStarted, isGameOver]);
 
-  const handleImageLoaded = () => {
+  const handleImageLoaded = (loadedUrl?: string) => {
+    if (loadedUrl) {
+      loadedImagesRef.current.add(loadedUrl);
+    }
     if (fallbackWatchdogRef.current) {
       clearTimeout(fallbackWatchdogRef.current);
+      fallbackWatchdogRef.current = null;
     }
     setImageLoaded(true);
     setIsQuestionReady(true);
@@ -2747,10 +2872,20 @@ export default function QuizPlayPage() {
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <button
                         onClick={() => handleStartGame(difficulty, questionCountChoice, gameMode)}
-                        className="w-full sm:w-auto px-10 py-4 bg-black hover:bg-gray-800 text-white text-base font-extrabold rounded-2xl transition shadow-lg flex items-center justify-center gap-2.5 cursor-pointer"
+                        disabled={preparingQuiz}
+                        className="w-full sm:w-auto px-10 py-4 bg-black hover:bg-gray-800 disabled:opacity-75 text-white text-base font-extrabold rounded-2xl transition shadow-lg flex items-center justify-center gap-2.5 cursor-pointer"
                       >
-                        <Play size={18} fill="currentColor" />
-                        <span>Quick Start Quiz</span>
+                        {preparingQuiz ? (
+                          <>
+                            <span className="w-4 h-4 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+                            <span>Preparing Quiz Photos...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play size={18} fill="currentColor" />
+                            <span>Quick Start Quiz</span>
+                          </>
+                        )}
                       </button>
                       <button
                         type="button"
@@ -2985,10 +3120,20 @@ export default function QuizPlayPage() {
                         <div className="pt-2 text-center">
                           <button
                             onClick={() => handleStartGame()}
-                            className="w-full sm:w-auto px-8 py-3 bg-black hover:bg-gray-800 text-white text-sm font-extrabold rounded-2xl transition shadow-md flex items-center justify-center gap-2 mx-auto cursor-pointer"
+                            disabled={preparingQuiz}
+                            className="w-full sm:w-auto px-8 py-3 bg-black hover:bg-gray-800 disabled:opacity-75 text-white text-sm font-extrabold rounded-2xl transition shadow-md flex items-center justify-center gap-2 mx-auto cursor-pointer"
                           >
-                            <Play size={15} fill="currentColor" />
-                            <span>Start with Custom Settings</span>
+                            {preparingQuiz ? (
+                              <>
+                                <span className="w-4 h-4 rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
+                                <span>Preparing Quiz Photos...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play size={15} fill="currentColor" />
+                                <span>Start with Custom Settings</span>
+                              </>
+                            )}
                           </button>
                         </div>
                       </div>
@@ -3001,14 +3146,20 @@ export default function QuizPlayPage() {
                 <div className="bg-white rounded-2xl sm:rounded-3xl border-2 border-gray-200 p-3 sm:p-8 shadow-sm flex flex-col justify-between">
                   <div>
 
-                    {/* COMPACT IN-GAME MOBILE TOP BAR (Sticky) */}
-                    <div className="md:hidden flex flex-col p-2 mb-3 bg-slate-950 text-white rounded-xl shadow-xs">
+                    {/* STICKY EYE-CATCHING IN-GAME MOBILE HUD WITH ROUND CIRCULAR DIAL TIMER */}
+                    <div className="md:hidden sticky top-2 z-30 flex flex-col p-2.5 mb-3 bg-slate-950/95 backdrop-blur-md text-white rounded-2xl shadow-xl border border-white/15">
                       {/* Top Depleting Countdown Progress Bar */}
                       {gameMode === "challenge" && (
-                        <div className="w-full bg-slate-800 h-1 rounded-full overflow-hidden mb-2">
+                        <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden mb-2">
                           <div 
                             className={`h-full transition-all duration-1000 ${
-                              timerSeconds <= 30 ? "bg-red-500 animate-pulse" : timerSeconds <= 60 ? "bg-amber-400" : "bg-emerald-400"
+                              !isQuestionReady
+                                ? "bg-amber-400 animate-pulse"
+                                : timerSeconds <= 30
+                                ? "bg-red-500 animate-pulse"
+                                : timerSeconds <= 60
+                                ? "bg-amber-400"
+                                : "bg-emerald-400"
                             }`}
                             style={{ width: `${Math.max(0, Math.min(100, (timerSeconds / totalAllottedTime) * 100))}%` }}
                           />
@@ -3016,47 +3167,105 @@ export default function QuizPlayPage() {
                       )}
 
                       <div className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => finishGame(false)}
-                          className="text-[10px] font-black text-red-300 hover:text-white px-2 py-1 rounded-lg bg-red-950/70 border border-red-500/30 cursor-pointer"
-                        >
-                          ✕ Exit
-                        </button>
-
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-gray-200">
-                          <span>Q {currentIndex + 1}/{questions.length}</span>
-                          {qDiff === "master" || qDiff === "hard" ? (
-                            <span className="text-[9px] font-black bg-blue-500/20 text-blue-300 px-1.5 py-0.2 rounded border border-blue-400/30">Master</span>
-                          ) : (
-                            <span className="text-[9px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">100 pts</span>
-                          )}
-                        </div>
-
-                        {/* PROMINENT HIGHLIGHTED MOBILE TIMER */}
-                        <div className={`flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-mono font-black shadow-md border ${
-                          !isQuestionReady 
-                            ? "bg-amber-500 text-black border-amber-400 animate-pulse" 
-                            : timerSeconds <= 30 
-                            ? "bg-red-600 text-white border-red-400 animate-pulse ring-2 ring-red-500/50" 
-                            : timerSeconds <= 60
-                            ? "bg-amber-500 text-slate-950 border-amber-300 animate-pulse"
-                            : "bg-slate-900 text-amber-300 border-amber-400/50"
-                        }`}>
-                          <span className="relative flex h-2 w-2">
-                            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
-                            <span className={`relative inline-flex rounded-full h-2 w-2 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
-                          </span>
-                          <Clock size={12} className={!isQuestionReady ? "animate-spin text-amber-600" : timerSeconds <= 30 ? "text-white" : "text-amber-400"} />
-                          <div className="flex flex-col text-left leading-tight">
-                            <span className="text-[7px] font-black uppercase tracking-wider text-amber-200/90 font-sans">Time Left</span>
-                            <span className="text-xs font-black font-mono tracking-wider">{formatTime(timerSeconds)}</span>
+                        <div className="flex flex-col items-start gap-1">
+                          <button
+                            type="button"
+                            onClick={() => finishGame(false)}
+                            className="text-[10px] font-black text-red-300 hover:text-white px-2 py-0.5 rounded-lg bg-red-950/80 border border-red-500/40 cursor-pointer"
+                          >
+                            ✕ Exit
+                          </button>
+                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-gray-200">
+                            <span>Q {currentIndex + 1}/{questions.length}</span>
+                            {qDiff === "master" || qDiff === "hard" ? (
+                              <span className="text-[9px] font-black bg-blue-500/20 text-blue-300 px-1.5 py-0.2 rounded border border-blue-400/30">Master</span>
+                            ) : (
+                              <span className="text-[9px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.2 rounded border border-amber-400/30">100 pts</span>
+                            )}
                           </div>
                         </div>
+
+                        {/* PROMINENT ROUND CIRCULAR SVG COUNTDOWN DIAL (Mobile Focal Element) */}
+                        {(() => {
+                          const isPaused = !isQuestionReady;
+                          const isCritical = timerSeconds <= 30;
+                          const isWarn = timerSeconds <= 60;
+                          const size = 58;
+                          const stroke = 4.5;
+                          const radius = (size - stroke) / 2;
+                          const circ = 2 * Math.PI * radius;
+                          const pct = gameMode === "challenge" && totalAllottedTime > 0
+                            ? Math.max(0, Math.min(1, timerSeconds / totalAllottedTime))
+                            : 1;
+                          const offset = circ * (1 - pct);
+                          const displayTime = gameMode === "challenge" ? formatTime(timerSeconds) : isTimerDisabled ? "∞" : formatTime(totalTimeElapsed);
+                          const strokeColor = isPaused
+                            ? "#f59e0b"
+                            : isCritical
+                            ? "#ef4444"
+                            : isWarn
+                            ? "#fbbf24"
+                            : "#34d399";
+
+                          return (
+                            <div className="flex items-center gap-2">
+                              {isPaused && (
+                                <span className="text-[9px] font-black uppercase bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full animate-pulse">
+                                  Paused
+                                </span>
+                              )}
+                              <div
+                                className={`relative rounded-full flex items-center justify-center bg-slate-900 shadow-lg shrink-0 ${
+                                  isPaused
+                                    ? "ring-2 ring-amber-400"
+                                    : isCritical
+                                    ? "ring-2 ring-red-500 animate-pulse shadow-red-500/40"
+                                    : isWarn
+                                    ? "ring-2 ring-amber-400/70"
+                                    : "ring-2 ring-emerald-400/50"
+                                }`}
+                                style={{ width: size, height: size }}
+                              >
+                                <svg width={size} height={size} className="-rotate-90 block">
+                                  <circle
+                                    cx={size / 2}
+                                    cy={size / 2}
+                                    r={radius}
+                                    fill="none"
+                                    stroke="rgba(255,255,255,0.12)"
+                                    strokeWidth={stroke}
+                                  />
+                                  <circle
+                                    cx={size / 2}
+                                    cy={size / 2}
+                                    r={radius}
+                                    fill="none"
+                                    stroke={strokeColor}
+                                    strokeWidth={stroke}
+                                    strokeLinecap="round"
+                                    strokeDasharray={circ}
+                                    strokeDashoffset={offset}
+                                    className="transition-all duration-700"
+                                  />
+                                </svg>
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+                                  <span className={`text-[7px] font-black uppercase tracking-wider mb-0.5 ${
+                                    isPaused ? "text-amber-300" : isCritical ? "text-red-300" : "text-emerald-300"
+                                  }`}>
+                                    {isPaused ? "PAUSED" : gameMode === "challenge" ? "TIME" : "ELAPSED"}
+                                  </span>
+                                  <span className="text-[11px] font-black font-mono text-white tracking-tight">
+                                    {displayTime}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                     
-                    {/* CONTINUOUS COUNTDOWN TIMER & HEADER (Desktop) */}
+                    {/* CONTINUOUS COUNTDOWN TIMER & HEADER (Desktop - Distinct Round Circular Dial) */}
                     <div className="hidden md:flex items-center justify-between gap-3 mb-4 pb-3 border-b border-gray-100 flex-wrap">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-xs font-bold text-gray-500">
@@ -3080,33 +3289,85 @@ export default function QuizPlayPage() {
                         )}
                       </div>
 
-                      {/* CONTINUOUS TOTAL TIMER CLOCK (PROMINENT RUNNING DISPLAY) */}
-                      <div className="flex items-center gap-2.5">
+                      {/* ROUND CIRCULAR COUNTDOWN DIAL (Desktop) */}
+                      <div className="flex items-center gap-3">
                         {gameMode === "challenge" ? (
-                          <div className={`flex items-center gap-2 px-4 py-1.5 rounded-2xl text-xs font-mono font-bold shadow-md transition border-2 ${
-                            !isQuestionReady
-                              ? "bg-amber-100 text-amber-900 border-amber-400"
-                              : timerSeconds <= 30
-                              ? "bg-red-600 text-white border-red-400 animate-pulse ring-2 ring-red-500/40"
-                              : timerSeconds <= 60
-                              ? "bg-amber-500 text-slate-950 border-amber-600 animate-pulse"
-                              : "bg-slate-950 border-amber-400/50 text-amber-300"
-                          }`}>
-                            <span className="relative flex h-2.5 w-2.5">
-                              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
-                              <span className={`relative inline-flex rounded-full h-2.5 w-2.5 ${timerSeconds <= 30 ? "bg-white" : "bg-amber-400"}`}></span>
-                            </span>
-                            <Clock size={15} className={`shrink-0 ${!isQuestionReady ? "text-amber-600 animate-spin" : timerSeconds <= 30 ? "text-white" : "text-amber-400"}`} />
-                            <div className="flex items-baseline gap-1.5 font-mono">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-gray-300 font-sans">TIME LEFT:</span>
-                              <span className="text-sm font-black tracking-wider text-white">{formatTime(timerSeconds)}</span>
-                            </div>
-                            {!isQuestionReady && (
-                              <span className="text-[10px] font-sans font-black bg-amber-200 text-amber-950 px-2 py-0.5 rounded-full uppercase ml-1">
-                                Paused • Photo Loading
-                              </span>
-                            )}
-                          </div>
+                          (() => {
+                            const isPaused = !isQuestionReady;
+                            const isCritical = timerSeconds <= 30;
+                            const isWarn = timerSeconds <= 60;
+                            const size = 68;
+                            const stroke = 5;
+                            const radius = (size - stroke) / 2;
+                            const circ = 2 * Math.PI * radius;
+                            const pct = totalAllottedTime > 0
+                              ? Math.max(0, Math.min(1, timerSeconds / totalAllottedTime))
+                              : 1;
+                            const offset = circ * (1 - pct);
+                            const strokeColor = isPaused
+                              ? "#f59e0b"
+                              : isCritical
+                              ? "#ef4444"
+                              : isWarn
+                              ? "#fbbf24"
+                              : "#34d399";
+
+                            return (
+                              <div className="flex items-center gap-2.5">
+                                {isPaused && (
+                                  <span className="text-[10px] font-sans font-black bg-amber-200 text-amber-950 px-2.5 py-1 rounded-full uppercase border border-amber-400 animate-pulse">
+                                    ⏸ Paused • Loading Photo
+                                  </span>
+                                )}
+                                <div
+                                  className={`relative rounded-full flex items-center justify-center bg-slate-950 shadow-lg shrink-0 ${
+                                    isPaused
+                                      ? "ring-2 ring-amber-400"
+                                      : isCritical
+                                      ? "ring-4 ring-red-500/50 animate-pulse"
+                                      : isWarn
+                                      ? "ring-2 ring-amber-400"
+                                      : "ring-2 ring-emerald-400/50"
+                                  }`}
+                                  style={{ width: size, height: size }}
+                                  title="Remaining Challenge Time"
+                                >
+                                  <svg width={size} height={size} className="-rotate-90 block">
+                                    <circle
+                                      cx={size / 2}
+                                      cy={size / 2}
+                                      r={radius}
+                                      fill="none"
+                                      stroke="rgba(255,255,255,0.12)"
+                                      strokeWidth={stroke}
+                                    />
+                                    <circle
+                                      cx={size / 2}
+                                      cy={size / 2}
+                                      r={radius}
+                                      fill="none"
+                                      stroke={strokeColor}
+                                      strokeWidth={stroke}
+                                      strokeLinecap="round"
+                                      strokeDasharray={circ}
+                                      strokeDashoffset={offset}
+                                      className="transition-all duration-700"
+                                    />
+                                  </svg>
+                                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center leading-none">
+                                    <span className={`text-[8px] font-black uppercase tracking-wider mb-0.5 ${
+                                      isPaused ? "text-amber-300" : isCritical ? "text-red-300" : "text-emerald-300"
+                                    }`}>
+                                      {isPaused ? "PAUSED" : "TIME LEFT"}
+                                    </span>
+                                    <span className="text-xs font-black font-mono text-white tracking-tight">
+                                      {formatTime(timerSeconds)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()
                         ) : isTimerDisabled ? (
                           <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-full text-xs font-bold shadow-2xs">
                             <Crown size={12} className="text-amber-600" />
@@ -3430,6 +3691,9 @@ export default function QuizPlayPage() {
                                         alt={`Choice ${String.fromCharCode(65 + optIdx)}`}
                                         className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
                                         draggable={false}
+                                        onLoad={() => {
+                                          loadedImagesRef.current.add(optPhoto);
+                                        }}
                                       />
                                       <div className={`absolute top-2 left-2 w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 border ${
                                         isSelected ? "bg-black text-white border-black" : "bg-black/75 text-white border-white/20 backdrop-blur-xs"
@@ -3534,12 +3798,13 @@ export default function QuizPlayPage() {
                                   </div>
                                 ) : (
                                   <img 
+                                    ref={questionImgRef}
                                     key={`photo-img-${currentQ.id || currentIndex}-${currentQ.media_url}`}
                                     referrerPolicy="no-referrer"
                                     src={currentQ.media_url} 
                                     alt="Question photo" 
                                     className={`w-full h-full object-contain transition-transform duration-200 group-hover:scale-[1.02] ${imageLoaded ? "opacity-100" : "opacity-0"}`}
-                                    onLoad={handleImageLoaded}
+                                    onLoad={() => handleImageLoaded(currentQ.media_url)}
                                     onError={() => {
                                       setImageLoadError(true);
                                       handleImageLoaded();
@@ -4167,7 +4432,7 @@ export default function QuizPlayPage() {
             <button
               type="button"
               onClick={() => {
-                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
+                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" && localStorage.getItem("ti2a_user_registered") !== "true") {
                   const plays = Math.max(
                     parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                     unclaimedScoresCount

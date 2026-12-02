@@ -31,6 +31,7 @@ export default function GuestGateModal({
         sessionStorage.setItem("ti2a_guest_gate_dismissed", "true");
       }
     } catch (e) {}
+    onClose();
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("openAuth", { detail: tab }));
       window.dispatchEvent(new CustomEvent("open-auth", { detail: tab }));

@@ -1052,6 +1052,12 @@ useEffect(() => {
   }, []);
 
   useEffect(() => {
+    if (showAuthPopup) {
+      window.dispatchEvent(new CustomEvent("ti2a-auth-modal-opened"));
+    }
+  }, [showAuthPopup]);
+
+  useEffect(() => {
     const handleOpenAuth = (e: any) => {
       const tab = e?.detail === "login" ? "login" : "register";
       setAuthTab(tab);
@@ -2110,10 +2116,13 @@ if (data.user) {
 
 setShowAuthPopup(false);
 
-// If currently on a quiz page, do NOT reload (which would wipe out the active quiz or scorecard)
-if (window.location.pathname.startsWith("/quizzes")) {
+try {
+  localStorage.setItem("ti2a_user_registered", "true");
   window.dispatchEvent(new CustomEvent("ti2a-auth-login", { detail: data.user }));
-} else {
+} catch (e) {}
+
+// If currently on a quiz page, do NOT reload (which would wipe out the active quiz or scorecard)
+if (!window.location.pathname.startsWith("/quizzes")) {
   window.location.reload();
 }
 
@@ -3025,6 +3034,10 @@ if (window.location.pathname.startsWith("/quizzes")) {
           setVerifyStatusMessage(null);
 
           await supabase.auth.signOut();
+          try {
+            localStorage.setItem("ti2a_user_registered", "true");
+            window.dispatchEvent(new CustomEvent("ti2a-auth-registered", { detail: { userId: authData.user.id, email } }));
+          } catch (e) {}
           trackEvent("register_success", { userId: authData.user.id });
           setAuthTab("success");
         }

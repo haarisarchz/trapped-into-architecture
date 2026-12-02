@@ -4,11 +4,23 @@ import React, { useState, useEffect, useRef } from "react";
 import { X, Sparkles, ArrowRight } from "lucide-react";
 import { usePathname } from "next/navigation";
 
+const SLIDER_STORAGE_KEY = "ti2a_guest_slider_state_v2";
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+interface SliderState {
+  dayStart: number;
+  shownCount: number;
+  firstShownAt?: number;
+  firstDismissedAt?: number;
+}
+
 export default function GuestEngagementSlider() {
   const [visible, setVisible] = useState(false);
+  const [isQuizActive, setIsQuizActive] = useState(false);
+  const isQuizActiveRef = useRef(false);
+  const pendingShowRef = useRef<{ showNumber: number; source: string } | null>(null);
   const pathname = usePathname();
-  const firstTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const secondTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const activeTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Helper to safely dispatch Google Analytics events
   const trackGaEvent = (eventName: string, params: Record<string, any>) => {
@@ -26,107 +38,212 @@ export default function GuestEngagementSlider() {
     } catch (e) {}
   };
 
-  useEffect(() => {
-    // 1. Never show on admin pages
-    if (pathname && pathname.startsWith("/admin")) return;
-
-    // 2. Never show if user is registered and logged in
+  const isUserLoggedInOrRegistered = () => {
     try {
-      const userStr = localStorage.getItem("currentUser");
-      if (userStr) return;
+      if (typeof window === "undefined") return false;
+      if (localStorage.getItem("currentUser")) return true;
+      if (localStorage.getItem("ti2a_user_registered") === "true") return true;
+    } catch (e) {}
+    return false;
+  };
 
-      // 3. Track how many times it has been shown in this browsing session
-      const rawCount = sessionStorage.getItem("ti2a_slider_session_shows");
-      const shownCount = rawCount ? parseInt(rawCount, 10) : 0;
-
-      // Max 2 shows per session
-      if (shownCount >= 2) return;
-
-      if (shownCount === 0) {
-        // FIRST SHOW: Exactly 20 seconds after user arrives (or 40% scroll)
-        firstTimerRef.current = setTimeout(() => {
-          triggerShow(1, "slider_first_20s");
-        }, 20000); // 20 seconds
-
-        const handleScroll = () => {
-          const scrollPosition = window.scrollY + window.innerHeight;
-          const totalHeight = document.documentElement.scrollHeight || document.body.scrollHeight;
-          if (totalHeight > 0 && scrollPosition / totalHeight >= 0.45) {
-            if (firstTimerRef.current) clearTimeout(firstTimerRef.current);
-            triggerShow(1, "slider_first_scroll");
-            window.removeEventListener("scroll", handleScroll);
-          }
-        };
-
-        window.addEventListener("scroll", handleScroll, { passive: true });
-
-        return () => {
-          if (firstTimerRef.current) clearTimeout(firstTimerRef.current);
-          window.removeEventListener("scroll", handleScroll);
-        };
-      } else if (shownCount === 1) {
-        // SECOND SHOW: If user navigated or stayed longer, wait 60s for the 2nd (final) reminder
-        secondTimerRef.current = setTimeout(() => {
-          triggerShow(2, "slider_second_reminder");
-        }, 60000); // 60 seconds of continued browsing
-
-        return () => {
-          if (secondTimerRef.current) clearTimeout(secondTimerRef.current);
-        };
+  const readSliderState = (): SliderState => {
+    const now = Date.now();
+    try {
+      const raw = localStorage.getItem(SLIDER_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SliderState;
+        if (parsed && typeof parsed.dayStart === "number" && now - parsed.dayStart < ONE_DAY_MS) {
+          return parsed;
+        }
       }
     } catch (e) {}
-  }, [pathname]);
+    const fresh: SliderState = { dayStart: now, shownCount: 0 };
+    try {
+      localStorage.setItem(SLIDER_STORAGE_KEY, JSON.stringify(fresh));
+    } catch (e) {}
+    return fresh;
+  };
 
+  const writeSliderState = (next: SliderState) => {
+    try {
+      localStorage.setItem(SLIDER_STORAGE_KEY, JSON.stringify(next));
+    } catch (e) {}
+  };
+
+  const isJobsBrowsingPath = (path: string | null) => {
+    if (!path) return false;
+    return (
+      path.startsWith("/jobs") ||
+      path.startsWith("/internships") ||
+      path.startsWith("/companies")
+    );
+  };
+
+  const triggerShow = (showNumber: number, source: string) => {
+    if (isUserLoggedInOrRegistered()) return;
+    if (isQuizActiveRef.current) {
+      // Defer until the active quiz round ends
+      pendingShowRef.current = { showNumber, source };
+      return;
+    }
+
+    const state = readSliderState();
+    if (state.shownCount >= showNumber || state.shownCount >= 2) return;
+
+    writeSliderState({
+      ...state,
+      shownCount: showNumber,
+      firstShownAt: showNumber === 1 ? Date.now() : state.firstShownAt,
+    });
+    setVisible(true);
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ti2a_guest_slider_state", { detail: { visible: true } }));
+    }
+
+    trackGaEvent("guest_popup_view", {
+      source,
+      show_number: showNumber,
+    });
+  };
+
+  // Global event listeners: hide immediately on auth/register/login/chat or active quiz
   useEffect(() => {
-    // Hide register popup immediately if user opens live chat
-    const handleChatOpened = () => {
+    const hideImmediately = () => {
+      if (activeTimerRef.current) clearTimeout(activeTimerRef.current);
+      pendingShowRef.current = null;
       setVisible(false);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("ti2a_guest_slider_state", { detail: { visible: false } }));
       }
     };
-    window.addEventListener("ti2a_chat_opened", handleChatOpened);
-    return () => window.removeEventListener("ti2a_chat_opened", handleChatOpened);
+
+    const handleAuthComplete = () => {
+      try {
+        localStorage.setItem("ti2a_user_registered", "true");
+      } catch (e) {}
+      hideImmediately();
+    };
+
+    const handleOpenAuth = () => {
+      setVisible(false);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("ti2a_guest_slider_state", { detail: { visible: false } }));
+      }
+    };
+
+    const handleQuizStart = () => {
+      isQuizActiveRef.current = true;
+      setIsQuizActive(true);
+      setVisible(false);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("ti2a_guest_slider_state", { detail: { visible: false } }));
+      }
+    };
+
+    const handleQuizEnd = () => {
+      isQuizActiveRef.current = false;
+      setIsQuizActive(false);
+      if (pendingShowRef.current && !isUserLoggedInOrRegistered()) {
+        const pending = pendingShowRef.current;
+        pendingShowRef.current = null;
+        setTimeout(() => {
+          triggerShow(pending.showNumber, pending.source);
+        }, 1200);
+      }
+    };
+
+    window.addEventListener("ti2a_chat_opened", handleOpenAuth);
+    window.addEventListener("ti2a-auth-modal-opened", handleOpenAuth);
+    window.addEventListener("openAuth", handleOpenAuth);
+    window.addEventListener("open-auth", handleOpenAuth);
+    window.addEventListener("ti2a-auth-registered", handleAuthComplete);
+    window.addEventListener("ti2a-auth-login", handleAuthComplete);
+    window.addEventListener("ti2a-quiz-started", handleQuizStart);
+    window.addEventListener("ti2a-quiz-ended", handleQuizEnd);
+
+    return () => {
+      window.removeEventListener("ti2a_chat_opened", handleOpenAuth);
+      window.removeEventListener("ti2a-auth-modal-opened", handleOpenAuth);
+      window.removeEventListener("openAuth", handleOpenAuth);
+      window.removeEventListener("open-auth", handleOpenAuth);
+      window.removeEventListener("ti2a-auth-registered", handleAuthComplete);
+      window.removeEventListener("ti2a-auth-login", handleAuthComplete);
+      window.removeEventListener("ti2a-quiz-started", handleQuizStart);
+      window.removeEventListener("ti2a-quiz-ended", handleQuizEnd);
+    };
   }, []);
 
-  const triggerShow = (showNumber: number, source: string) => {
-    try {
-      const userStr = localStorage.getItem("currentUser");
-      if (userStr) return;
+  // Session-wide non-resetting scheduler:
+  // - Jobs browsing: 1st popup @ 10s, 2nd popup @ 5 mins after 1st dismissed
+  // - Quizzes / General: 1st popup @ 30s, 2nd popup @ 10 mins after 1st dismissed
+  // - Never pops up immediately when navigating between pages
+  useEffect(() => {
+    if (activeTimerRef.current) {
+      clearTimeout(activeTimerRef.current);
+      activeTimerRef.current = null;
+    }
 
-      sessionStorage.setItem("ti2a_slider_session_shows", String(showNumber));
-      setVisible(true);
+    if (pathname && pathname.startsWith("/admin")) return;
+    if (isUserLoggedInOrRegistered()) {
+      setVisible(false);
+      return;
+    }
 
-      // Notify other floating widgets (e.g. chat on mobile)
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("ti2a_guest_slider_state", { detail: { visible: true } }));
+    const state = readSliderState();
+    if (state.shownCount >= 2) return;
+
+    const jobsMode = isJobsBrowsingPath(pathname);
+    const now = Date.now();
+
+    if (state.shownCount === 0) {
+      const firstDelayMs = jobsMode ? 10 * 1000 : 30 * 1000;
+      const elapsed = now - state.dayStart;
+      // If user already spent > delay browsing earlier in session and navigated, enforce at least a short non-intrusive buffer or exact remaining time
+      const remaining = Math.max(2500, firstDelayMs - elapsed);
+      activeTimerRef.current = setTimeout(() => {
+        triggerShow(1, jobsMode ? "slider_first_jobs_10s" : "slider_first_30s");
+      }, remaining);
+    } else if (state.shownCount === 1 && state.firstDismissedAt) {
+      const secondIntervalMs = jobsMode ? 5 * 60 * 1000 : 10 * 60 * 1000;
+      const targetTime = state.firstDismissedAt + secondIntervalMs;
+      const remaining = Math.max(0, targetTime - now);
+      activeTimerRef.current = setTimeout(() => {
+        triggerShow(2, jobsMode ? "slider_second_jobs_5m" : "slider_second_10m");
+      }, remaining);
+    }
+
+    return () => {
+      if (activeTimerRef.current) {
+        clearTimeout(activeTimerRef.current);
+        activeTimerRef.current = null;
       }
-
-      // Track in GA4
-      trackGaEvent("guest_popup_view", {
-        source,
-        show_number: showNumber,
-      });
-    } catch (e) {}
-  };
+    };
+  }, [pathname]);
 
   const handleDismiss = () => {
     setVisible(false);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("ti2a_guest_slider_state", { detail: { visible: false } }));
     }
-    try {
-      const rawCount = sessionStorage.getItem("ti2a_slider_session_shows");
-      const shownCount = rawCount ? parseInt(rawCount, 10) : 1;
 
-      // If this was the first show, start the timer for the 2nd show if they stay for long
-      if (shownCount < 2) {
-        if (secondTimerRef.current) clearTimeout(secondTimerRef.current);
-        secondTimerRef.current = setTimeout(() => {
-          triggerShow(2, "slider_second_reminder");
-        }, 60000); // 60 seconds after closing the first one
-      }
-    } catch (e) {}
+    const state = readSliderState();
+    const now = Date.now();
+    const updated: SliderState = {
+      ...state,
+      firstDismissedAt: state.shownCount === 1 ? now : state.firstDismissedAt,
+    };
+    writeSliderState(updated);
+
+    if (updated.shownCount === 1 && !isUserLoggedInOrRegistered()) {
+      const jobsMode = isJobsBrowsingPath(pathname);
+      const secondIntervalMs = jobsMode ? 5 * 60 * 1000 : 10 * 60 * 1000;
+      if (activeTimerRef.current) clearTimeout(activeTimerRef.current);
+      activeTimerRef.current = setTimeout(() => {
+        triggerShow(2, jobsMode ? "slider_second_jobs_5m" : "slider_second_10m");
+      }, secondIntervalMs);
+    }
   };
 
   const handleRegisterClick = () => {
@@ -134,10 +251,12 @@ export default function GuestEngagementSlider() {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("ti2a_guest_slider_state", { detail: { visible: false } }));
     }
-    try {
-      // Mark as completed for this session
-      sessionStorage.setItem("ti2a_slider_session_shows", "2");
-    } catch (e) {}
+    const state = readSliderState();
+    writeSliderState({
+      ...state,
+      shownCount: 2,
+      firstDismissedAt: state.firstDismissedAt || Date.now(),
+    });
 
     // Track conversion click
     trackGaEvent("guest_register_click", {
@@ -155,7 +274,7 @@ export default function GuestEngagementSlider() {
     }
   };
 
-  if (!visible) return null;
+  if (!visible || isQuizActive || isUserLoggedInOrRegistered()) return null;
 
   const isJobPage = pathname && pathname.startsWith("/jobs/");
 

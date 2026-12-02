@@ -99,7 +99,7 @@ export default function QuizzesHubPage() {
     } catch (e) {}
   }, []);
 
-  // Listen for login event from Navbar to update auth state and dismiss guest modal
+  // Listen for login/registration event from Navbar to update auth state and dismiss guest modal
   useEffect(() => {
     const handleAuthLogin = () => {
       setShowGuestGateModal(false);
@@ -112,8 +112,15 @@ export default function QuizzesHubPage() {
         } catch (e) {}
       }
     };
+    const handleAuthRegistered = () => {
+      setShowGuestGateModal(false);
+    };
     window.addEventListener("ti2a-auth-login", handleAuthLogin);
-    return () => window.removeEventListener("ti2a-auth-login", handleAuthLogin);
+    window.addEventListener("ti2a-auth-registered", handleAuthRegistered);
+    return () => {
+      window.removeEventListener("ti2a-auth-login", handleAuthLogin);
+      window.removeEventListener("ti2a-auth-registered", handleAuthRegistered);
+    };
   }, []);
 
   useEffect(() => {
@@ -632,7 +639,7 @@ export default function QuizzesHubPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
+                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" && localStorage.getItem("ti2a_user_registered") !== "true") {
                                   const plays = Math.max(
                                     parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                                     unclaimedScoresCount
@@ -656,7 +663,7 @@ export default function QuizzesHubPage() {
                             <button 
                               type="button"
                               onClick={() => {
-                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
+                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" && localStorage.getItem("ti2a_user_registered") !== "true") {
                                   const plays = Math.max(
                                     parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                                     unclaimedScoresCount
@@ -1329,7 +1336,7 @@ export default function QuizzesHubPage() {
               <button
                 type="button"
                 onClick={() => {
-                  if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true") {
+                  if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" && localStorage.getItem("ti2a_user_registered") !== "true") {
                     const plays = Math.max(
                       parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
                       unclaimedScoresCount

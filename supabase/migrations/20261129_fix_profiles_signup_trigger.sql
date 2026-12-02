@@ -8,9 +8,12 @@
 --   3. Wraps trigger in safe exception block so auth signups are never aborted.
 -- ==============================================================================
 
--- 1. ADD updated_at COLUMN TO public.profiles IF NOT EXISTS
+-- 1. ADD updated_at COLUMN TO public.profiles IF NOT EXISTS & REMOVE ANY CONFLICTING LEGACY CHECK
 ALTER TABLE IF EXISTS public.profiles 
 ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW();
+
+ALTER TABLE IF EXISTS public.profiles
+DROP CONSTRAINT IF EXISTS valid_profession_check;
 
 -- 2. UPDATE TRIGGER FUNCTION WITH SAFE USERNAME FALLBACK & METADATA EXTRACTION
 CREATE OR REPLACE FUNCTION public.handle_new_user_profile()
