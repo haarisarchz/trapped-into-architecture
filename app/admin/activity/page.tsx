@@ -91,12 +91,27 @@ export default function AdminActivityPage() {
   // CEO Filter & Share Modal
   const [selectedAdminId, setSelectedAdminId] = useState<string>("all");
   const [shareReport, setShareReport] = useState<ShareReportData | null>(null);
+  const [cachedReportBlob, setCachedReportBlob] = useState<Blob | null>(null);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [sharingImage, setSharingImage] = useState(false);
 
   useEffect(() => {
     checkAccess();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!shareReport) {
+      setCachedReportBlob(null);
+      return;
+    }
+    generateReportPngBlob(shareReport).then((blob) => {
+      if (active) setCachedReportBlob(blob);
+    });
+    return () => {
+      active = false;
+    };
+  }, [shareReport]);
 
   const checkAccess = async () => {
     const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
@@ -422,21 +437,25 @@ export default function AdminActivityPage() {
     });
   };
 
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const handleDownloadReportPng = async () => {
     if (!shareReport) return;
     setSharingImage(true);
     try {
-      const blob = await generateReportPngBlob(shareReport);
+      const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
       if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
       const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
-      a.href = url;
-      a.download = `TIA_Report_${safeName}.png`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadBlob(blob, `TIA_Report_${safeName}.png`);
     } finally {
       setSharingImage(false);
     }
@@ -447,21 +466,35 @@ export default function AdminActivityPage() {
     setSharingImage(true);
     setShareNotice(null);
     try {
-      const blob = await generateReportPngBlob(shareReport);
+      const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
       if (!blob) return;
-      const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
-      const file = new File([blob], `TIA_Report_${safeName}.png`, { type: "image/png" });
 
-      // 1. Mobile / Native OS Share Sheet (shares the PNG image file directly to WhatsApp)
-      if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          title: `${shareReport.adminName} — Activity Report`,
-          files: [file],
-        });
+      const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+      const filename = `TIA_Report_${safeName}.png`;
+      const digits = (shareReport.adminPhone || "").replace(/[^0-9]/g, "");
+      const fullPhone = digits ? (digits.length === 10 ? "91" + digits : digits) : "";
+      const isMobile =
+        typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+      // 1. Mobile: Open WhatsApp Mobile App via native image share sheet (or wa.me fallback)
+      if (isMobile) {
+        const file = new File([blob], filename, { type: "image/png" });
+        if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: `${shareReport.adminName} — Activity Report`,
+            files: [file],
+          });
+          return;
+        }
+
+        downloadBlob(blob, filename);
+        const waMobileUrl = fullPhone ? `https://wa.me/${fullPhone}` : `https://wa.me/`;
+        window.open(waMobileUrl, "_blank", "noopener,noreferrer");
+        setShareNotice("Report PNG downloaded! Attach it in WhatsApp.");
         return;
       }
 
-      // 2. Desktop fallback: Copy PNG image to clipboard (or download) + open WhatsApp chat
+      // 2. Desktop: Copy PNG image to clipboard (or download) and open WhatsApp Web directly
       let copiedToClipboard = false;
       try {
         if (typeof ClipboardItem !== "undefined" && navigator.clipboard && navigator.clipboard.write) {
@@ -473,26 +506,18 @@ export default function AdminActivityPage() {
       }
 
       if (!copiedToClipboard) {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `TIA_Report_${safeName}.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, filename);
       }
 
-      const digits = (shareReport.adminPhone || "").replace(/[^0-9]/g, "");
-      const waUrl = digits
-        ? `https://wa.me/${digits.length === 10 ? "91" + digits : digits}`
-        : `https://wa.me/`;
-      window.open(waUrl, "_blank", "noopener,noreferrer");
+      const waWebUrl = fullPhone
+        ? `https://web.whatsapp.com/send?phone=${fullPhone}`
+        : `https://web.whatsapp.com`;
+      window.open(waWebUrl, "_blank", "noopener,noreferrer");
 
       setShareNotice(
         copiedToClipboard
-          ? "Report image copied! Press Ctrl+V inside the WhatsApp chat to send it."
-          : "Report PNG downloaded! Attach it inside the opened WhatsApp chat."
+          ? "Report image copied! Press Ctrl+V inside WhatsApp Web to send it."
+          : "Report PNG downloaded! Attach it inside WhatsApp Web."
       );
     } catch {
       // Ignore share cancellation
