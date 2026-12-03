@@ -43,7 +43,7 @@ export async function GET() {
     // 2. Fetch unverified profiles that have a phone number
     const { data: unverifiedProfiles, error: profErr } = await supabaseAdmin
       .from("profiles")
-      .select("id, full_name, username, email, phone, whatsapp_number, phone_verified, is_phone_verified, updated_at, created_at")
+      .select("id, full_name, username, email, phone, whatsapp_number, phone_verified, updated_at, created_at")
       .not("phone", "is", null)
       .neq("phone", "")
       .order("updated_at", { ascending: false })
@@ -52,7 +52,7 @@ export async function GET() {
     if (profErr) throw profErr;
 
     const pending = (unverifiedProfiles || [])
-      .filter((p: any) => !p.phone_verified && !p.is_phone_verified)
+      .filter((p: any) => !p.phone_verified)
       .map((p: any) => {
         const reqInfo = requestByUserId.get(p.id);
         return {
@@ -250,7 +250,6 @@ export async function POST(req: Request) {
         .from("profiles")
         .update({
           phone_verified: true,
-          is_phone_verified: true,
           phone: targetPhone,
         })
         .eq("id", matchedPayload.userId)
@@ -296,7 +295,6 @@ export async function POST(req: Request) {
 
       const updatePayload: any = {
         phone_verified: true,
-        is_phone_verified: true,
       };
       if (phone && phone.trim()) {
         updatePayload.phone = phone.trim();

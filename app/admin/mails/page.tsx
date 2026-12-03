@@ -256,8 +256,8 @@ function AdminMailsContent() {
       const [verifiedRes, pendingRes] = await Promise.all([
         supabase
           .from("profiles")
-          .select("id, full_name, username, email, phone, phone_verified, is_phone_verified, updated_at")
-          .or("phone_verified.eq.true,is_phone_verified.eq.true")
+          .select("id, full_name, username, email, phone, phone_verified, updated_at")
+          .eq("phone_verified", true)
           .order("updated_at", { ascending: false })
           .limit(50),
         fetch("/api/auth/phone-verification").then((r) => r.json()).catch(() => ({ pending: [] })),
