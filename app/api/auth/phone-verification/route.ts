@@ -153,12 +153,61 @@ export async function POST(req: Request) {
     }
 
     // =========================================================================
-    // 2. VERIFY VIA SECRET LINK TOKEN (USER CLICKED WHATSAPP LINK)
+    // 2A. INSPECT TOKEN (CHECK IF VALID WITHOUT VERIFYING YET)
     // =========================================================================
-    if (action === "verify-token") {
+    if (action === "inspect-token") {
       const token = (body.token || "").trim();
       if (!token) {
         return NextResponse.json({ error: "Verification token is missing." }, { status: 400 });
+      }
+
+      const { data: reqRows } = await supabaseAdmin
+        .from("contact_inquiries")
+        .select("id, name, email, phone, message, is_read")
+        .eq("subject", REQ_SUBJECT)
+        .order("created_at", { ascending: false })
+        .limit(150);
+
+      let matchedPayload: any = null;
+      let matchedRow: any = null;
+
+      for (const r of reqRows || []) {
+        const parsed = parseReqPayload(r.message);
+        if (parsed?.token === token) {
+          matchedRow = r;
+          matchedPayload = parsed;
+          break;
+        }
+      }
+
+      if (!matchedRow || !matchedPayload?.userId) {
+        return NextResponse.json({ error: "Invalid or expired verification link." }, { status: 404 });
+      }
+
+      if (matchedPayload.expiresAt && Date.now() > new Date(matchedPayload.expiresAt).getTime()) {
+        return NextResponse.json({ error: "This verification link has expired. Please request a new one from your profile." }, { status: 400 });
+      }
+
+      return NextResponse.json({
+        success: true,
+        userId: matchedPayload.userId,
+        phone: matchedPayload.phone || matchedRow.phone,
+        username: matchedPayload.username || matchedRow.name,
+        alreadyUsed: Boolean(matchedRow.is_read),
+      });
+    }
+
+    // =========================================================================
+    // 2B. VERIFY VIA SECRET LINK TOKEN (REQUIRES MATCHING LOGGED-IN USER)
+    // =========================================================================
+    if (action === "verify-token") {
+      const token = (body.token || "").trim();
+      const loggedInUserId = (body.loggedInUserId || "").trim();
+      if (!token) {
+        return NextResponse.json({ error: "Verification token is missing." }, { status: 400 });
+      }
+      if (!loggedInUserId) {
+        return NextResponse.json({ error: "You must be logged in to confirm this phone verification." }, { status: 401 });
       }
 
       const { data: reqRows } = await supabaseAdmin
@@ -182,6 +231,13 @@ export async function POST(req: Request) {
 
       if (!matchedRow || !matchedPayload?.userId) {
         return NextResponse.json({ error: "Invalid or expired verification link." }, { status: 404 });
+      }
+
+      if (matchedPayload.userId !== loggedInUserId) {
+        return NextResponse.json(
+          { error: "This verification link belongs to a different account. Please log in to the account that requested verification." },
+          { status: 403 }
+        );
       }
 
       if (matchedPayload.expiresAt && Date.now() > new Date(matchedPayload.expiresAt).getTime()) {
