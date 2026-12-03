@@ -79,7 +79,14 @@ export default function Navbar() {
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [verifyStatusMessage, setVerifyStatusMessage] = useState<{ text: string; type: "error" | "success" } | null>(null);
   const [resendingCode, setResendingCode] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [agreedToPolicy, setAgreedToPolicy] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotif, setShowNotif] = useState(false);
@@ -1181,7 +1188,7 @@ useEffect(() => {
   };
 
   const handleResendVerificationCode = async () => {
-    if (!verificationEmail) return;
+    if (!verificationEmail || resendCooldown > 0) return;
     setResendingCode(true);
     try {
       const res = await fetch("/api/auth/send-verification-code", {
@@ -1197,6 +1204,7 @@ useEffect(() => {
       const data = await res.json();
       if (res.ok && data.success) {
         trackEvent("register_verified", { email: verificationEmail });
+        setResendCooldown(60);
         setVerifyStatusMessage({ text: "A fresh 6-digit code has been sent to your email!", type: "success" });
       } else {
         setVerifyStatusMessage({ text: data.error || "Failed to resend code.", type: "error" });
@@ -2215,11 +2223,15 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         <div className="flex items-center justify-between text-xs text-gray-500 pt-2 px-1">
           <button
             type="button"
-            disabled={resendingCode}
+            disabled={resendingCode || resendCooldown > 0}
             onClick={handleResendVerificationCode}
-            className="hover:text-black font-semibold underline underline-offset-4 cursor-pointer disabled:opacity-50"
+            className="hover:text-black font-semibold underline underline-offset-4 cursor-pointer disabled:opacity-50 disabled:no-underline"
           >
-            {resendingCode ? "Sending fresh code..." : "Resend Code"}
+            {resendingCode
+              ? "Sending fresh code..."
+              : resendCooldown > 0
+              ? `Resend in ${resendCooldown}s`
+              : "Resend Code"}
           </button>
 
           <button

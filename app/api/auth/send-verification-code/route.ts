@@ -149,17 +149,28 @@ export async function POST(req: Request) {
       if (sendResult.error) {
         console.warn("Resend send error:", sendResult.error.message);
       } else {
-        // Log notification for CEO activity feed
+        // Log notification for CEO activity feed (deduplicated within 10 minutes per email)
         try {
-          await supabase.from("contact_inquiries").insert([
-            {
-              name: recipientName,
-              email: cleanEmail,
-              subject: "USER_VERIFICATION_SENT",
-              message: `Verification link & code dispatched to: ${cleanEmail} (${recipientName})`,
-              is_read: false,
-            },
-          ]);
+          const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+          const { data: recentLogs } = await supabase
+            .from("contact_inquiries")
+            .select("id")
+            .eq("subject", "USER_VERIFICATION_SENT")
+            .eq("email", cleanEmail)
+            .gte("created_at", tenMinsAgo)
+            .limit(1);
+
+          if (!recentLogs || recentLogs.length === 0) {
+            await supabase.from("contact_inquiries").insert([
+              {
+                name: recipientName,
+                email: cleanEmail,
+                subject: "USER_VERIFICATION_SENT",
+                message: `Verification link & code dispatched to: ${cleanEmail} (${recipientName})`,
+                is_read: false,
+              },
+            ]);
+          }
         } catch (e) {}
       }
 

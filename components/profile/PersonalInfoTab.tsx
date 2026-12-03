@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   ShieldCheck,
@@ -19,6 +19,7 @@ import {
   Clock,
   RotateCcw,
   HelpCircle,
+  Mail,
 } from "lucide-react";
 import { LinkedInBrandIcon, InstagramBrandIcon } from "@/components/icons/BrandIcons";
 import MultiChipSelector, { ChipOption } from "./MultiChipSelector";
@@ -228,12 +229,23 @@ export default function PersonalInfoTab({
   const [verifyingEmail, setVerifyingEmail] = useState(false);
   const [verifyingPhone, setVerifyingPhone] = useState(false);
   const [phoneModalOpen, setPhoneModalOpen] = useState(false);
-  const [phoneCode, setPhoneCode] = useState("");
-  const [inputPhoneCode, setInputPhoneCode] = useState("");
   const [waMessageSent, setWaMessageSent] = useState(false);
   const [phoneVerifyError, setPhoneVerifyError] = useState("");
-  const [phoneVerifySuccess, setPhoneVerifySuccess] = useState(false);
-  const [codeCopied, setCodeCopied] = useState(false);
+  const [phoneRequestSaved, setPhoneRequestSaved] = useState(false);
+
+  // Email Verification Modal State
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailOtpInput, setEmailOtpInput] = useState("");
+  const [emailVerifyError, setEmailVerifyError] = useState("");
+  const [emailVerifySuccess, setEmailVerifySuccess] = useState(false);
+  const [emailResendCooldown, setEmailResendCooldown] = useState(0);
+  const [resendingEmailOtp, setResendingEmailOtp] = useState(false);
+
+  useEffect(() => {
+    if (emailResendCooldown <= 0) return;
+    const t = setTimeout(() => setEmailResendCooldown((prev) => prev - 1), 1000);
+    return () => clearTimeout(t);
+  }, [emailResendCooldown]);
 
   const handleVerifyEmail = async () => {
     if (!user.email) {
@@ -241,6 +253,9 @@ export default function PersonalInfoTab({
       return;
     }
     setVerifyingEmail(true);
+    setEmailVerifyError("");
+    setEmailVerifySuccess(false);
+    setEmailOtpInput("");
     try {
       const res = await fetch("/api/auth/send-verification-code", {
         method: "POST",
@@ -257,143 +272,109 @@ export default function PersonalInfoTab({
         throw new Error(data.error || "Failed to send verification code.");
       }
 
-      const enteredCode = window.prompt(
-        `✉️ Verification code sent to ${user.email}!\n\nPlease enter the 6-digit verification code below to verify your email and unlock +5% profile completion score:`
-      );
+      setEmailResendCooldown(60);
+      setEmailModalOpen(true);
+    } catch (e: any) {
+      alert(e.message || "Failed to send verification code. Please try again.");
+    } finally {
+      setVerifyingEmail(false);
+    }
+  };
 
-      if (!enteredCode || !enteredCode.trim()) {
-        setVerifyingEmail(false);
-        return;
-      }
-
+  const handleConfirmEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailOtpInput.trim() || emailOtpInput.trim().length !== 6) {
+      setEmailVerifyError("Please enter the 6-digit verification code sent to your email.");
+      return;
+    }
+    setVerifyingEmail(true);
+    setEmailVerifyError("");
+    try {
       const verifyRes = await fetch("/api/auth/verify-code", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: user.email,
           userId: user.id,
-          code: enteredCode.trim(),
+          code: emailOtpInput.trim(),
         }),
       });
       const verifyData = await verifyRes.json();
       if (verifyRes.ok && verifyData.success) {
-        alert("🎉 Congratulations! Your email has been verified and your profile score increased by +5%.");
+        setEmailVerifySuccess(true);
         const updatedUser = { ...user, email_verified: true, verified: true };
         setFormData((prev: any) => ({ ...prev, email_verified: true, verified: true }));
         if (typeof onUserUpdate === "function") {
           onUserUpdate(updatedUser);
-        } else {
-          window.location.reload();
         }
+        setTimeout(() => {
+          setEmailModalOpen(false);
+        }, 1600);
       } else {
-        alert(verifyData.error || "Incorrect or expired verification code. Please try again.");
+        setEmailVerifyError(verifyData.error || "Incorrect or expired verification code. Please try again.");
       }
     } catch (e: any) {
-      alert(e.message || "Failed to process verification. Please try again.");
+      setEmailVerifyError(e.message || "Failed to verify code. Please try again.");
     } finally {
       setVerifyingEmail(false);
     }
   };
 
-    const handleStartPhoneVerification = () => {
+  const handleResendEmailOtp = async () => {
+    if (!user.email || emailResendCooldown > 0) return;
+    setResendingEmailOtp(true);
+    setEmailVerifyError("");
+    try {
+      const res = await fetch("/api/auth/send-verification-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: user.email,
+          fullName: user.full_name || user.username,
+          userId: user.id,
+          isExistingUser: true,
+          isResend: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to resend code.");
+      setEmailResendCooldown(60);
+    } catch (e: any) {
+      setEmailVerifyError(e.message || "Could not resend code.");
+    } finally {
+      setResendingEmailOtp(false);
+    }
+  };
+
+  const handleStartPhoneVerification = async () => {
     const targetPhone = (formData.phone || user.phone || "").trim();
     if (!targetPhone) {
       alert("Please enter and save your contact phone/WhatsApp number in your profile first.");
       return;
     }
-    // Generate secure 6-digit code
-    const randomCode = Math.floor(100000 + Math.random() * 900000).toString();
-    setPhoneCode(randomCode);
-    setInputPhoneCode("");
     setWaMessageSent(false);
     setPhoneVerifyError("");
-    setPhoneVerifySuccess(false);
-    setCodeCopied(false);
+    setPhoneRequestSaved(false);
     setPhoneModalOpen(true);
-  };
-
-  const handleCopyCode = () => {
-    if (phoneCode) {
-      navigator.clipboard.writeText(phoneCode);
-      setCodeCopied(true);
-      setTimeout(() => setCodeCopied(false), 2000);
-    }
-  };
-
-  const handleConfirmPhoneVerification = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPhoneVerifyError("");
-
-    if (!inputPhoneCode.trim()) {
-      setPhoneVerifyError("Please enter the 6-digit verification code.");
-      return;
-    }
-
-    if (inputPhoneCode.trim() !== phoneCode) {
-      setPhoneVerifyError("Verification code does not match. Please enter the exact 6-digit code shown above.");
-      return;
-    }
-
-    const targetPhone = (formData.phone || user.phone || "").trim();
-    setVerifyingPhone(true);
 
     try {
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          phone_verified: true,
-          is_phone_verified: true,
-          phone: targetPhone,
-          whatsapp_number: formData.whatsapp_same_as_phone ? targetPhone : (formData.whatsapp_number || targetPhone),
-        })
-        .eq("id", user.id);
-
-      if (error) throw error;
-
-      setPhoneVerifySuccess(true);
-
-      // Dispatch CEO notification for phone verification
-      fetch("/api/notify/ceo", {
+      const res = await fetch("/api/auth/phone-verification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          type: "USER_PHONE_VERIFIED",
-          data: {
-            userId: user.id,
-            fullName: user.full_name || user.username || "Architect",
-            username: user.username,
-            email: user.email || "",
-            phone: targetPhone,
-          },
+          action: "request",
+          userId: user.id,
+          phone: targetPhone,
+          fullName: user.full_name || user.username,
+          username: user.username,
+          email: user.email,
         }),
-      }).catch((e) => console.warn("Failed to notify CEO of phone verification:", e));
-
-      const updatedUser = {
-        ...user,
-        phone_verified: true,
-        is_phone_verified: true,
-        phone: targetPhone,
-      };
-
-      setFormData((prev: any) => ({
-        ...prev,
-        phone_verified: true,
-        is_phone_verified: true,
-        phone: targetPhone,
-      }));
-
-      if (onUserUpdate) {
-        onUserUpdate(updatedUser);
+      });
+      if (res.ok) {
+        setPhoneRequestSaved(true);
       }
-
-      setTimeout(() => {
-        setPhoneModalOpen(false);
-        setPhoneVerifySuccess(false);
-      }, 2000);
-    } catch (err: any) {
-      setPhoneVerifyError(err.message || "Failed to verify phone. Please try again.");
-    } finally {
-      setVerifyingPhone(false);
+    } catch (e) {
+      console.warn("Could not register phone verification request:", e);
     }
   };
 
@@ -1175,7 +1156,7 @@ export default function PersonalInfoTab({
         </div>
       </div>
 
-      {/* PHONE / WHATSAPP VERIFICATION MODAL */}
+      {/* PHONE / WHATSAPP VERIFICATION MODAL (NO PIN DISCLOSED ON WEBSITE) */}
       {phoneModalOpen && (
         <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-5 animate-in fade-in zoom-in-95 duration-150 relative">
@@ -1193,7 +1174,7 @@ export default function PersonalInfoTab({
               </div>
               <div>
                 <h3 className="text-base font-extrabold text-gray-900">
-                  Verify Phone Number
+                  Verify WhatsApp / Phone
                 </h3>
                 <p className="text-xs text-gray-500">
                   Unlock +5% Profile Score &amp; Verified Badge
@@ -1205,7 +1186,7 @@ export default function PersonalInfoTab({
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                  Target Number
+                  Your Registered Number
                 </span>
                 <span className="text-sm font-extrabold text-gray-900 font-mono">
                   {formData.phone || user.phone}
@@ -1216,95 +1197,151 @@ export default function PersonalInfoTab({
               </span>
             </div>
 
-            {/* STEP 1: SEND ON WHATSAPP */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-gray-700">
-                  Step 1: Your 6-Digit Verification PIN
-                </span>
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="text-[11px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1 cursor-pointer"
-                >
-                  {codeCopied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                  <span>{codeCopied ? "Copied!" : "Copy PIN"}</span>
-                </button>
-              </div>
-
-              <div className="bg-gray-100 border border-gray-200 rounded-2xl p-3 text-center">
-                <span className="text-2xl font-black tracking-widest text-gray-900 font-mono select-all">
-                  {phoneCode}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const targetMsg = `Hi Ti2A! Please verify my phone number for my profile (@${user.username || user.full_name || "candidate"}). My verification code is: ${phoneCode}`;
-                  window.open(
-                    `https://wa.me/918608609661?text=${encodeURIComponent(targetMsg)}`,
-                    "_blank"
-                  );
-                  setWaMessageSent(true);
-                }}
-                className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-              >
-                <MessageCircle size={15} />
-                <span>Open WhatsApp &amp; Send to Ti2A Helpline (+91 8608609661)</span>
-              </button>
-              <p className="text-[10px] text-gray-400 text-center">
-                Official Ti2A Helpline: +91 8608609661 • 100% Free
+            <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 text-xs text-emerald-950 space-y-1.5 leading-relaxed">
+              <p className="font-bold text-emerald-900">How verification works:</p>
+              <p>
+                1. Click below to send a verification request from your WhatsApp number (<strong>{formData.phone || user.phone}</strong>).
+              </p>
+              <p>
+                2. Admin will either mark your number verified immediately or send a <strong>1-click verification link</strong> directly to your WhatsApp.
               </p>
             </div>
 
-            {/* STEP 2: CONFIRM PIN */}
-            <form onSubmit={handleConfirmPhoneVerification} className="space-y-3 pt-1 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={() => {
+                const targetPhone = (formData.phone || user.phone || "").trim();
+                const targetMsg = `Hi Ti2A! Please verify my WhatsApp number (${targetPhone}) for my profile (@${user.username || user.full_name || "candidate"}).`;
+                window.open(
+                  `https://wa.me/918608609661?text=${encodeURIComponent(targetMsg)}`,
+                  "_blank"
+                );
+                setWaMessageSent(true);
+              }}
+              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            >
+              <MessageCircle size={16} />
+              <span>Send Verification Request on WhatsApp</span>
+              <ExternalLink size={13} />
+            </button>
+
+            {waMessageSent && (
+              <div className="p-3 bg-blue-50 border border-blue-200 text-blue-900 text-xs rounded-xl font-medium leading-relaxed">
+                ✓ Request ready! Once you send the message in WhatsApp, Admin will verify your profile or send your verification link on WhatsApp.
+              </div>
+            )}
+
+            {phoneVerifyError && (
+              <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-1.5 font-medium">
+                <AlertCircle size={14} className="shrink-0" />
+                <span>{phoneVerifyError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between pt-1 text-[11px] text-gray-400">
+              <span>{phoneRequestSaved ? "✓ Request logged for Admin" : "Official Helpline: +91 8608609661"}</span>
+              <button
+                type="button"
+                onClick={() => setPhoneModalOpen(false)}
+                className="text-gray-600 hover:text-black font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* EMAIL VERIFICATION MODAL (REPLACES BROWSER PROMPT) */}
+      {emailModalOpen && (
+        <div className="fixed inset-0 z-[150] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4 animate-in fade-in zoom-in-95 duration-150 relative">
+            <button
+              type="button"
+              onClick={() => setEmailModalOpen(false)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-black p-1 rounded-full cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center shrink-0">
+                <Mail size={20} />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-gray-900">
+                  Verify Your Email
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Unlock +5% Profile Score &amp; Verified Badge
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3.5 text-xs text-blue-900 leading-relaxed">
+              ✉️ We sent a <strong>6-digit verification code</strong> and a <strong>1-click link</strong> to{" "}
+              <strong className="break-all">{user.email}</strong>. Please check your Inbox or Spam folder.
+            </div>
+
+            <form onSubmit={handleConfirmEmailOtp} className="space-y-3">
               <div>
                 <label className="text-xs font-bold text-gray-700 block mb-1">
-                  Step 2: Enter PIN to Confirm
+                  Enter 6-Digit Code
                 </label>
                 <input
                   type="text"
                   maxLength={6}
-                  value={inputPhoneCode}
-                  onChange={(e) => setInputPhoneCode(e.target.value.replace(/\D/g, ""))}
-                  placeholder="Enter 6-digit PIN"
-                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-center text-lg font-black tracking-widest font-mono bg-white outline-none focus:border-black"
+                  value={emailOtpInput}
+                  onChange={(e) => setEmailOtpInput(e.target.value.replace(/\D/g, ""))}
+                  placeholder="• • • • • •"
+                  className="w-full border-2 border-gray-200 rounded-2xl px-4 py-3 text-center text-xl font-black tracking-[10px] font-mono bg-gray-50 outline-none focus:border-black focus:bg-white transition"
                 />
               </div>
 
-              {phoneVerifyError && (
+              {emailVerifyError && (
                 <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-1.5 font-medium">
                   <AlertCircle size={14} className="shrink-0" />
-                  <span>{phoneVerifyError}</span>
+                  <span>{emailVerifyError}</span>
                 </div>
               )}
 
-              {phoneVerifySuccess && (
+              {emailVerifySuccess && (
                 <div className="p-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-1.5 font-bold">
                   <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
-                  <span>🎉 Phone verified successfully! +5% profile completion score added.</span>
+                  <span>🎉 Email verified! +5% profile score unlocked.</span>
                 </div>
               )}
 
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setPhoneModalOpen(false)}
-                  className="flex-1 py-2.5 border border-gray-200 text-gray-600 hover:text-black font-bold text-xs rounded-xl transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={verifyingPhone || phoneVerifySuccess}
-                  className="flex-1 py-2.5 bg-black hover:bg-gray-800 text-white font-extrabold text-xs rounded-xl transition shadow-xs cursor-pointer disabled:opacity-50"
-                >
-                  {verifyingPhone ? "Verifying..." : "Confirm & Claim +5%"}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={verifyingEmail || emailVerifySuccess || emailOtpInput.length !== 6}
+                className="w-full py-3 bg-black hover:bg-gray-800 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl transition shadow-xs cursor-pointer"
+              >
+                {verifyingEmail ? "Verifying..." : "Verify Email (+5% Score)"}
+              </button>
             </form>
+
+            <div className="flex items-center justify-between text-xs text-gray-500 pt-1">
+              <button
+                type="button"
+                disabled={resendingEmailOtp || emailResendCooldown > 0}
+                onClick={handleResendEmailOtp}
+                className="font-semibold underline underline-offset-4 hover:text-black cursor-pointer disabled:opacity-50 disabled:no-underline"
+              >
+                {resendingEmailOtp
+                  ? "Sending..."
+                  : emailResendCooldown > 0
+                  ? `Resend in ${emailResendCooldown}s`
+                  : "Resend Code"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmailModalOpen(false)}
+                className="text-gray-400 hover:text-gray-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

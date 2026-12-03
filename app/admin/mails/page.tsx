@@ -157,6 +157,8 @@ function AdminMailsContent() {
   const [waNextBatch, setWaNextBatch] = useState<WhatsAppStudio[]>([]);
   const [waDispatchedHistory, setWaDispatchedHistory] = useState<DispatchedRecord[]>([]);
   const [phoneVerifications, setPhoneVerifications] = useState<any[]>([]);
+  const [pendingPhoneVerifications, setPendingPhoneVerifications] = useState<any[]>([]);
+  const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
   const [waSearchQuery, setWaSearchQuery] = useState("");
 
   // Stepper Modal State for WhatsApp Rapid Batch
@@ -251,17 +253,78 @@ function AdminMailsContent() {
 
   const loadPhoneVerifications = async () => {
     try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, full_name, username, email, phone, phone_verified, is_phone_verified, updated_at")
-        .or("phone_verified.eq.true,is_phone_verified.eq.true")
-        .order("updated_at", { ascending: false })
-        .limit(50);
+      const [verifiedRes, pendingRes] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("id, full_name, username, email, phone, phone_verified, is_phone_verified, updated_at")
+          .or("phone_verified.eq.true,is_phone_verified.eq.true")
+          .order("updated_at", { ascending: false })
+          .limit(50),
+        fetch("/api/auth/phone-verification").then((r) => r.json()).catch(() => ({ pending: [] })),
+      ]);
 
-      if (error) throw error;
-      setPhoneVerifications(data || []);
+      if (verifiedRes.error) throw verifiedRes.error;
+      setPhoneVerifications(verifiedRes.data || []);
+      setPendingPhoneVerifications(pendingRes.pending || []);
     } catch (err) {
       console.error("Error loading phone verifications:", err);
+    }
+  };
+
+  const handleAdminMarkPhoneVerified = async (u: any) => {
+    setVerifyingUserId(u.id);
+    try {
+      const res = await fetch("/api/auth/phone-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "admin-verify",
+          userId: u.id,
+          phone: u.phone,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to verify phone");
+      await loadPhoneVerifications();
+    } catch (err: any) {
+      alert(err.message || "Error verifying phone");
+    } finally {
+      setVerifyingUserId(null);
+    }
+  };
+
+  const handleAdminSendVerifyLink = async (u: any) => {
+    setVerifyingUserId(u.id);
+    try {
+      let verifyUrl = u.verifyUrl;
+      if (!verifyUrl) {
+        const res = await fetch("/api/auth/phone-verification", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "request",
+            userId: u.id,
+            phone: u.phone,
+            fullName: u.full_name || u.username,
+            username: u.username,
+            email: u.email,
+            isAdminRequest: true,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to generate link");
+        verifyUrl = data.verifyUrl;
+      }
+
+      const digits = (u.phone || "").replace(/\D/g, "");
+      const waPhone = digits.length === 10 ? `91${digits}` : digits;
+      const msg = `Hi ${u.full_name || u.username || "there"}! Click this 1-click link to verify your WhatsApp number on Trapped Into Architecture (+5% profile score):\n\n${verifyUrl}`;
+      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+      await loadPhoneVerifications();
+    } catch (err: any) {
+      alert(err.message || "Could not open WhatsApp verification link");
+    } finally {
+      setVerifyingUserId(null);
     }
   };
 
@@ -1481,66 +1544,147 @@ function AdminMailsContent() {
 
             {/* TAB: PHONE VERIFICATIONS */}
             {waTab === "verifications" && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h4 className="text-sm font-extrabold text-gray-900">Verified Mobile &amp; WhatsApp Users</h4>
-                    <p className="text-xs text-gray-500">
-                      Candidates and architects who completed phone verification (+5% profile score).
-                    </p>
+              <div className="space-y-6">
+                {/* PENDING PHONE VERIFICATIONS */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-extrabold text-gray-900">
+                        Pending Phone Verifications ({pendingPhoneVerifications.length})
+                      </h4>
+                      <p className="text-xs text-gray-500">
+                        Send a secret 1-click verification link to their WhatsApp, or verify in 1 click once they message you from that number.
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-xs text-gray-500 font-semibold">
-                    Total Verified: {phoneVerifications.length}
-                  </span>
+
+                  {pendingPhoneVerifications.length === 0 ? (
+                    <div className="p-6 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
+                      No pending phone verifications right now.
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-amber-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                      {pendingPhoneVerifications.map((u) => (
+                        <div
+                          key={u.id}
+                          className="px-4 py-3 hover:bg-amber-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-center gap-3 min-w-[200px]">
+                            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                              <Phone size={15} />
+                            </div>
+                            <div className="truncate">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-extrabold text-gray-900 truncate">
+                                  {u.full_name || u.username || "Candidate"}
+                                </span>
+                                {u.requestedExplicitly && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                    Requested
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-gray-400 block truncate">
+                                {u.username ? `@${u.username} • ` : ""}{u.email}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-gray-800 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-200">
+                              {u.phone}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={verifyingUserId === u.id}
+                              onClick={() => handleAdminSendVerifyLink(u)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-lg border border-emerald-200 transition cursor-pointer disabled:opacity-50"
+                            >
+                              <MessageCircle size={12} />
+                              <span>Send Verify Link on WhatsApp</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={verifyingUserId === u.id}
+                              onClick={() => handleAdminMarkPhoneVerified(u)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition cursor-pointer disabled:opacity-50 shadow-2xs"
+                            >
+                              <Check size={12} />
+                              <span>{verifyingUserId === u.id ? "Verifying..." : "Mark Verified Now"}</span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {phoneVerifications.length === 0 ? (
-                  <div className="p-12 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
-                    No phone verified users found.
+                {/* VERIFIED MOBILE & WHATSAPP USERS */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h4 className="text-sm font-extrabold text-gray-900">Verified Mobile &amp; WhatsApp Users</h4>
+                      <p className="text-xs text-gray-500">
+                        Candidates and architects who completed phone verification (+5% profile score).
+                      </p>
+                    </div>
+                    <span className="text-xs text-gray-500 font-semibold">
+                      Total Verified: {phoneVerifications.length}
+                    </span>
                   </div>
-                ) : (
-                  <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
-                    {phoneVerifications.map((u) => (
-                      <div
-                        key={u.id}
-                        className="px-4 py-3 hover:bg-slate-50 transition flex items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="flex items-center gap-3 min-w-[220px] max-w-[260px] shrink-0">
-                          <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                            <ShieldCheck size={16} />
+
+                  {phoneVerifications.length === 0 ? (
+                    <div className="p-12 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
+                      No phone verified users found.
+                    </div>
+                  ) : (
+                    <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                      {phoneVerifications.map((u) => (
+                        <div
+                          key={u.id}
+                          className="px-4 py-3 hover:bg-slate-50 transition flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-center gap-3 min-w-[220px] max-w-[260px] shrink-0">
+                            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                              <ShieldCheck size={16} />
+                            </div>
+                            <div className="truncate">
+                              <span className="font-extrabold text-gray-900 block truncate">
+                                {u.full_name || u.username || "Candidate"}
+                              </span>
+                              <span className="text-[11px] text-gray-400 block truncate">{u.email}</span>
+                            </div>
                           </div>
-                          <div className="truncate">
-                            <span className="font-extrabold text-gray-900 block truncate">
-                              {u.full_name || u.username || "Candidate"}
+
+                          <div className="flex-1 min-w-0 flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-gray-800 bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
+                              {u.phone || "Not on file"}
                             </span>
-                            <span className="text-[11px] text-gray-400 block truncate">{u.email}</span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                              ✓ Phone Verified (+5%)
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <a
+                              href={`https://wa.me/${(u.phone || "").replace(/\D/g, "")}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-lg border border-emerald-200"
+                            >
+                              <MessageCircle size={12} />
+                              <span>Chat</span>
+                            </a>
                           </div>
                         </div>
-
-                        <div className="flex-1 min-w-0 flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-gray-800 bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
-                            {u.phone || "Not on file"}
-                          </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                            ✓ Phone Verified (+5%)
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <a
-                            href={`https://wa.me/${(u.phone || "").replace(/\D/g, "")}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-lg border border-emerald-200"
-                          >
-                            <MessageCircle size={12} />
-                            <span>Chat</span>
-                          </a>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </>
