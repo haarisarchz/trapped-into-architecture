@@ -759,45 +759,32 @@ export default function AdminUsersPage() {
     const userId = userToDelete.id;
 
     try {
-      // 1. Unlink foreign references safely
-      try {
-        await supabase.from("jobs").update({ author_id: null }).eq("author_id", userId);
-      } catch (e) {}
-      try {
-        await supabase.from("companies").update({ created_by: null }).eq("created_by", userId);
-        await supabase.from("companies").update({ updated_by: null }).eq("updated_by", userId);
-        await supabase.from("companies").update({ claimed_by: null, is_claimed: false }).eq("claimed_by", userId);
-      } catch (e) {}
-      try {
-        await supabase.from("company_claim_requests").update({ reviewed_by: null }).eq("reviewed_by", userId);
-        await supabase.from("company_claim_requests").delete().eq("user_id", userId);
-      } catch (e) {}
-      try {
-        await supabase.from("saved_jobs").delete().eq("user_id", userId);
-      } catch (e) {}
-      try {
-        await supabase.from("favorite_companies").delete().eq("user_id", userId);
-      } catch (e) {}
-      try {
-        await supabase.from("profile_likes").delete().or(`user_id.eq.${userId},profile_id.eq.${userId}`);
-      } catch (e) {}
-      try {
-        await supabase.from("candidate_education").delete().eq("user_id", userId);
-      } catch (e) {}
-      try {
-        await supabase.from("candidate_experience").delete().eq("user_id", userId);
-      } catch (e) {}
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
 
-      // 2. Delete the profile
-      const { error } = await supabase.from("profiles").delete().eq("id", userId);
-      if (error) throw error;
+      const res = await fetch("/api/admin/users/delete", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          userId,
+          adminId: loggedUser?.id,
+        }),
+      });
 
-      // 3. Update local list state
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Could not delete user from database.");
+      }
+
+      // Update local list state only after confirmed DB deletion
       setUsers((prev) => prev.filter((u) => u.id !== userId));
       if (selectedUser?.id === userId) {
         setSelectedUser(null);
       }
-      setSaveMsg(`User "${userToDelete.full_name || userToDelete.username || userToDelete.email || "User"}" was removed successfully.`);
+      setSaveMsg(`User "${userToDelete.full_name || userToDelete.username || userToDelete.email || "User"}" was permanently removed.`);
       setTimeout(() => setSaveMsg(""), 5000);
       setUserToDelete(null);
     } catch (err: any) {
