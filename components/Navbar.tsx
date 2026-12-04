@@ -324,13 +324,13 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Job Published
+  // Job Published (plain neutral, matching company email dispatches)
   return {
-    row: `border-l-4 border-l-cyan-600 ${isUnread ? "bg-cyan-50/50 hover:bg-cyan-50" : "bg-cyan-50/15 hover:bg-cyan-50/30"}`,
-    modalCard: `border-l-4 border-l-cyan-600 ${isUnread ? "bg-cyan-50/50 border-cyan-200 shadow-xs" : "bg-cyan-50/15 border-gray-200 hover:border-cyan-200"}`,
-    badge: "text-cyan-800 bg-cyan-100 border-cyan-200",
-    dot: "bg-cyan-600",
-    action: "text-cyan-700",
+    row: isUnread ? "bg-gray-50/70 hover:bg-gray-100/70" : "bg-white hover:bg-gray-50",
+    modalCard: isUnread ? "bg-gray-50/70 border-gray-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-gray-300",
+    badge: "text-gray-600 bg-gray-100 border-gray-200",
+    dot: "bg-gray-500",
+    action: "text-gray-700",
   };
 }
 
