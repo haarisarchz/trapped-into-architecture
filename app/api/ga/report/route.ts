@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { BetaAnalyticsDataClient } from "@google-analytics/data";
 import { createClient } from "@supabase/supabase-js";
+import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
 
 export const dynamic = "force-dynamic";
 
@@ -532,6 +533,7 @@ export async function GET(request: Request) {
     let totalSubscribersCount = 0;
     let periodClaimsCount = 0;
     let periodUserJobsCount = 0;
+    let quizAnalytics: any = null;
     const jobInfoMap: Record<string, string> = {};
 
     if (supabaseUrl && supabaseAnonKey) {
@@ -1053,6 +1055,9 @@ export async function GET(request: Request) {
           if (untilDate) uJobsQuery = uJobsQuery.lte("created_at", untilDate);
           const { count: ujCount } = await uJobsQuery;
           periodUserJobsCount = ujCount || 0;
+
+          // 5. Quiz & Player Analytics (Challenge + Practice starts, drops, completions & registration funnel)
+          quizAnalytics = await buildQuizAnalytics(sb, sinceDate, untilDate);
         } catch (fErr) {
           console.warn("Funnel Supabase query error:", fErr);
         }
@@ -2160,6 +2165,7 @@ export async function GET(request: Request) {
       },
       cities: finalCities,
       devices: finalDevices,
+      quizAnalytics,
     });
 
   } catch (error: any) {

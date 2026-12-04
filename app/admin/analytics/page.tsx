@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import QuizAnalyticsTab from "@/components/admin/QuizAnalyticsTab";
 import { getClubbedPositionInfo } from "@/utils/positionNormalize";
 
 const formatDuration = (seconds: any) => {
@@ -404,6 +405,23 @@ export default function AnalyticsPage() {
     "applyClicks" | "emailClicks" | "contactClicks" | "shareClicks" | "saveClicks"
   >("applyClicks");
   const [isCeoOrSuper, setIsCeoOrSuper] = useState(false);
+  const [activeMainTab, setActiveMainTab] = useState<"overview" | "quizzes">(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t === "quizzes") return "quizzes";
+    }
+    return "overview";
+  });
+
+  const handleSwitchMainTab = (tab: "overview" | "quizzes") => {
+    setActiveMainTab(tab);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (tab === "overview") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", tab);
+      window.history.replaceState({}, "", url.pathname + url.search);
+    }
+  };
 
   useEffect(() => {
     try {
@@ -514,7 +532,6 @@ export default function AnalyticsPage() {
                 { label: "This Month", full: "This Month (1st till today)", value: "this_month" },
                 { label: "1h", full: "Last 1 Hour", value: "1h" },
                 { label: "24h", full: "Last 24 Hours", value: "1" },
-                { label: "3d", full: "Last 3 Days", value: "3" },
                 { label: "7d", full: "Last 7 Days", value: "7" },
                 { label: "30d", full: "Last 30 Days", value: "30" },
                 { label: "90d", full: "Last 90 Days", value: "90" },
@@ -536,6 +553,45 @@ export default function AnalyticsPage() {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* DOMAIN VIEW TABS (OPTION A: KEEP ALL ANALYTICS IN OVERVIEW + DEDICATED QUIZZES & PLAYERS TAB) */}
+          <div className="flex items-center gap-2 mt-2.5 pt-2 border-t border-gray-200/70">
+            <button
+              type="button"
+              onClick={() => handleSwitchMainTab("overview")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                activeMainTab === "overview"
+                  ? "bg-black text-white shadow-xs"
+                  : "bg-white text-gray-600 border border-gray-200 hover:text-black hover:bg-gray-100"
+              }`}
+            >
+              <span>📊</span>
+              <span>Overview (All Analytics)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMainTab("quizzes")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                activeMainTab === "quizzes"
+                  ? "bg-black text-white shadow-xs"
+                  : "bg-white text-gray-600 border border-gray-200 hover:text-black hover:bg-gray-100"
+              }`}
+            >
+              <span>🧩</span>
+              <span>Quizzes &amp; Players</span>
+              {data?.quizAnalytics?.summary && (
+                <span
+                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                    activeMainTab === "quizzes"
+                      ? "bg-white/20 text-white"
+                      : "bg-rose-100 text-rose-800"
+                  }`}
+                >
+                  {data.quizAnalytics.summary.totalTried || 0} tried · {data.quizAnalytics.summary.totalCompleted || 0} done
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
@@ -566,7 +622,14 @@ export default function AnalyticsPage() {
             )}
 
             <div className={`space-y-4 sm:space-y-5 transition-opacity duration-300 ${loading ? "opacity-30 pointer-events-none" : "opacity-100"}`}>
-            
+
+            {activeMainTab === "quizzes" ? (
+              <QuizAnalyticsTab
+                quizAnalytics={data.quizAnalytics}
+                gaQuizEvents={data.conversions?.funnels?.quizzes}
+              />
+            ) : (
+            <>
             {/* OVERVIEW METRICS WITH VERTICAL BAR SPARKLINES & INTERACTIVE CHART */}
             <div className="space-y-4">
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 sm:gap-4">
@@ -1090,20 +1153,31 @@ export default function AnalyticsPage() {
                       </div>
 
                       {/* CARD 5: QUIZZES */}
-                      <div className="bg-rose-50/50 p-4 rounded-xl border border-rose-100/90 flex flex-col justify-between">
+                      <div
+                        onClick={() => handleSwitchMainTab("quizzes")}
+                        className="bg-rose-50/50 p-4 rounded-xl border border-rose-100/90 flex flex-col justify-between cursor-pointer hover:border-rose-300 hover:shadow-xs transition"
+                        title="Open Quizzes & Players Analytics"
+                      >
                         <div>
-                          <span className="text-xs font-bold text-rose-900 uppercase tracking-wider flex items-center mb-1">
-                            Quizzes Pipeline
-                            <InfoTooltip text="Candidate quiz plays started vs final scorecards reached." />
+                          <span className="text-xs font-bold text-rose-900 uppercase tracking-wider flex items-center justify-between mb-1">
+                            <span className="flex items-center">
+                              Quizzes Pipeline
+                              <InfoTooltip text="Candidate quiz plays started vs final scorecards reached. Click to open full Quizzes & Players tab." />
+                            </span>
+                            <span className="text-[10px] font-bold text-rose-700 underline">Details →</span>
                           </span>
                           <div className="flex items-baseline gap-1.5">
-                            <p className="text-2xl font-black text-rose-950">{quiz.completions || 0}</p>
+                            <p className="text-2xl font-black text-rose-950">
+                              {data.quizAnalytics?.summary?.totalCompleted ?? quiz.completions ?? 0}
+                            </p>
                             <span className="text-xs font-bold text-rose-700">completed</span>
                           </div>
                         </div>
                         <div className="mt-2 pt-2 border-t border-rose-200/50 text-[11px] text-rose-900/80 flex items-center justify-between">
-                          <span>{quiz.starts || 0} plays started</span>
-                          <span className="font-bold font-mono text-rose-800">{quiz.completionRate || 0}% finished</span>
+                          <span>{data.quizAnalytics?.summary?.totalTried ?? quiz.starts ?? 0} plays started</span>
+                          <span className="font-bold font-mono text-rose-800">
+                            {data.quizAnalytics?.summary?.completionRate ?? quiz.completionRate ?? 0}% finished
+                          </span>
                         </div>
                       </div>
 
@@ -2351,6 +2425,8 @@ export default function AnalyticsPage() {
                 </div>
               </div>
  </div>
+            </>
+            )}
           </div>
           </div>
         ) : null}

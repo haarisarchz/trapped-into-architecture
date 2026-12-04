@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { trackEvent } from "@/utils/analytics";
+import { startQuizRegContext, trackQuizRegStep } from "@/utils/quizAnalytics";
 import { 
   Trophy, Play, Clock, HelpCircle, Users, Sparkles, 
   ArrowRight, ArrowDown, Filter, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Award, Flame, Search, Lock, 
@@ -385,7 +386,15 @@ export default function QuizzesHubPage() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent('openAuth', { detail: 'register' }))}
+                onClick={() => {
+                  startQuizRegContext({
+                    entrySource: "quizzes_banner",
+                    quizSlug: pendingScore.slug || null,
+                    quizTitle: pendingScore.quizTitle || null,
+                  });
+                  trackQuizRegStep("form_opened");
+                  window.dispatchEvent(new CustomEvent('openAuth', { detail: 'register' }));
+                }}
                 className="px-4 py-2 bg-black hover:bg-gray-900 text-white text-xs font-black rounded-xl transition shadow-xs cursor-pointer"
               >
                 Claim Score &amp; Join Leaderboard →
@@ -1429,6 +1438,8 @@ export default function QuizzesHubPage() {
           isOpen={showGuestGateModal}
           onClose={() => setShowGuestGateModal(false)}
           savedScoresCount={unclaimedScoresCount}
+          quizSlug={pendingScore?.slug || null}
+          quizTitle={pendingScore?.quizTitle || null}
         />
 
       </div>

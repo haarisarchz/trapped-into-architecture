@@ -6,6 +6,12 @@ import { supabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { trackEvent } from "@/utils/analytics";
+import {
+  generateTrackingToken,
+  sendQuizAnalytics,
+  startQuizRegContext,
+  trackQuizRegStep,
+} from "@/utils/quizAnalytics";
 import { 
   Trophy, Play, Clock, HelpCircle, ArrowRight, ArrowLeft, 
   CheckCircle2, XCircle, Share2, MessageCircle, Copy, 
@@ -243,10 +249,78 @@ export default function QuizPlayPage() {
   const [showGuestGateModal, setShowGuestGateModal] = useState(false);
   const [unclaimedScoresCount, setUnclaimedScoresCount] = useState(0);
 
-  // Refs for timers
+  // Refs for timers & analytics tracking
   const totalTimerRef = useRef<NodeJS.Timeout | null>(null);
   const sessionStopwatchRef = useRef<NodeJS.Timeout | null>(null);
   const scorecardCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const attemptTokenRef = useRef<string | null>(null);
+  const attemptProgressRef = useRef<{
+    answered: number;
+    lastQ: number;
+    elapsed: number;
+    started: boolean;
+    over: boolean;
+  }>({ answered: 0, lastQ: 1, elapsed: 0, started: false, over: false });
+
+  // Sync progress ref & send abandon beacon if player leaves mid-quiz
+  useEffect(() => {
+    const answeredCount = Object.values(userAnswers).filter((v) => v && v !== "__SKIPPED__" && v !== "__TIMEOUT__").length;
+    const visitedNums = Object.keys(visitedQuestions).map((k) => Number(k) + 1);
+    const maxQ = Math.max(1, currentIndex + 1, ...(visitedNums.length ? visitedNums : [1]));
+    attemptProgressRef.current = {
+      answered: answeredCount,
+      lastQ: maxQ,
+      elapsed: totalTimeElapsed,
+      started: gameStarted,
+      over: isGameOver,
+    };
+
+    if (gameStarted && !isGameOver && attemptTokenRef.current && (answeredCount > 0 || maxQ > 1)) {
+      sendQuizAnalytics({
+        kind: "attempt_progress",
+        attemptToken: attemptTokenRef.current,
+        questionsAnswered: answeredCount,
+        lastQuestionIndex: maxQ,
+        timeTakenSeconds: totalTimeElapsed,
+      });
+    }
+  }, [userAnswers, currentIndex, visitedQuestions, gameStarted, isGameOver]);
+
+  useEffect(() => {
+    attemptProgressRef.current.elapsed = totalTimeElapsed;
+  }, [totalTimeElapsed]);
+
+  useEffect(() => {
+    const handleLeave = () => {
+      const p = attemptProgressRef.current;
+      if (attemptTokenRef.current && p.started && !p.over) {
+        sendQuizAnalytics(
+          {
+            kind: "attempt_abandon",
+            attemptToken: attemptTokenRef.current,
+            questionsAnswered: p.answered,
+            lastQuestionIndex: p.lastQ,
+            timeTakenSeconds: p.elapsed,
+          },
+          true
+        );
+        trackEvent("quiz_abandon", {
+          quiz_slug: slug,
+          questions_answered: p.answered,
+          last_question: p.lastQ,
+          time_elapsed: p.elapsed,
+        });
+      }
+    };
+
+    window.addEventListener("pagehide", handleLeave);
+    window.addEventListener("beforeunload", handleLeave);
+    return () => {
+      window.removeEventListener("pagehide", handleLeave);
+      window.removeEventListener("beforeunload", handleLeave);
+      handleLeave();
+    };
+  }, [slug]);
 
   // Initialize user & guest session
   useEffect(() => {
@@ -788,12 +862,39 @@ export default function QuizPlayPage() {
     setShowQuestionReview(false);
     setGameStarted(true);
 
+    const activeAttemptToken = generateTrackingToken("qa");
+    attemptTokenRef.current = activeAttemptToken;
+    attemptProgressRef.current = {
+      answered: 0,
+      lastQ: 1,
+      elapsed: 0,
+      started: true,
+      over: false,
+    };
+
+    sendQuizAnalytics({
+      kind: "attempt_start",
+      attemptToken: activeAttemptToken,
+      quizId: quiz?.id || null,
+      quizSlug: slug,
+      quizTitle: quiz?.title || slug,
+      userId: currentUser?.id || null,
+      guestSessionId: guestId || localStorage.getItem("quiz_guest_id") || null,
+      playerType: currentUser?.id ? "registered" : "guest",
+      displayName: currentUser?.displayName || currentUser?.name || currentUser?.username || null,
+      userRole: currentUser?.role || (currentUser?.id ? "user" : "guest"),
+      gameMode: activeMode,
+      difficulty: activeDiff,
+      totalQuestions: sampled.length,
+    });
+
     trackEvent("quiz_start_click", {
       quiz_slug: slug,
       quiz_title: quiz?.title,
       difficulty: activeDiff,
       game_mode: activeMode,
       question_count: sampled.length,
+      player_type: currentUser?.id ? "registered" : "guest",
     });
     try {
       localStorage.removeItem(`ti2a_last_result_${slug}`);
@@ -1264,6 +1365,7 @@ export default function QuizPlayPage() {
 
   // Finish quiz and calculate final scores
   const finishGame = async (timedOut: boolean = false) => {
+    attemptProgressRef.current.over = true;
     setIsGameOver(true);
     if (totalTimerRef.current) clearInterval(totalTimerRef.current);
     if (sessionStopwatchRef.current) clearInterval(sessionStopwatchRef.current);
@@ -1466,10 +1568,33 @@ export default function QuizPlayPage() {
       console.warn("Failed caching quiz result in storage:", saveErr);
     }
 
+    if (attemptTokenRef.current) {
+      const answeredCount = Object.values(userAnswers).filter((v) => v && v !== "__SKIPPED__" && v !== "__TIMEOUT__").length;
+      const visitedNums = Object.keys(visitedQuestions).map((k) => Number(k) + 1);
+      const maxVisitedQ = Math.max(answeredCount, currentIndex + 1, ...(visitedNums.length ? visitedNums : [1]));
+      sendQuizAnalytics({
+        kind: "attempt_complete",
+        attemptToken: attemptTokenRef.current,
+        userId: currentUser?.id || null,
+        displayName: currentUser?.displayName || currentUser?.name || currentUser?.username || undefined,
+        userRole: currentUser?.role || (currentUser?.id ? "user" : "guest"),
+        questionsAnswered: answeredCount,
+        lastQuestionIndex: Math.min(questions.length || maxVisitedQ, maxVisitedQ),
+        score: correctCount,
+        accuracy: accuracyPercentage,
+        points: totalPoints,
+        cluesUsed: totalCluesUsed,
+        timeTakenSeconds: totalTimeElapsed,
+        timedOut,
+      });
+    }
+
     trackEvent("quiz_complete", {
       quiz_slug: slug,
       quiz_title: quiz?.title,
       difficulty,
+      game_mode: gameMode,
+      player_type: currentUser?.id ? "registered" : "guest",
       total_points: totalPoints,
       accuracy: accuracyPercentage,
       correct_count: correctCount,
@@ -2484,6 +2609,13 @@ export default function QuizPlayPage() {
                           <button 
                             type="button"
                             onClick={() => {
+                              startQuizRegContext({
+                                entrySource: "scorecard_claim",
+                                quizSlug: slug,
+                                quizTitle: quiz?.title || null,
+                                guestSessionId: guestId || null,
+                              });
+                              trackQuizRegStep("form_opened");
                               window.dispatchEvent(new CustomEvent('openAuth', { detail: 'register' }));
                             }}
                             className="px-5 py-3 bg-black hover:bg-gray-800 text-white text-xs font-extrabold rounded-xl transition shadow-md text-center cursor-pointer"
@@ -2650,7 +2782,16 @@ export default function QuizPlayPage() {
                               <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
                                 <button
                                   type="button"
-                                  onClick={() => window.dispatchEvent(new CustomEvent('openAuth', { detail: 'register' }))}
+                                  onClick={() => {
+                                    startQuizRegContext({
+                                      entrySource: "scorecard_solutions",
+                                      quizSlug: slug,
+                                      quizTitle: quiz?.title || null,
+                                      guestSessionId: guestId || null,
+                                    });
+                                    trackQuizRegStep("form_opened");
+                                    window.dispatchEvent(new CustomEvent('openAuth', { detail: 'register' }));
+                                  }}
                                   className="w-full sm:w-auto px-6 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-black shadow-md transition cursor-pointer"
                                 >
                                   Create Free Account
@@ -4552,6 +4693,8 @@ export default function QuizPlayPage() {
         isOpen={showGuestGateModal}
         onClose={() => setShowGuestGateModal(false)}
         savedScoresCount={unclaimedScoresCount}
+        quizSlug={slug}
+        quizTitle={quiz?.title || null}
       />
     </>
   );

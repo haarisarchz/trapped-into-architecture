@@ -2,13 +2,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Eye, EyeOff, Bell, Menu, X, ChevronDown, Check, ArrowRight, Mail, MailOpen, ShieldCheck, RefreshCw, AlertCircle, ExternalLink, Maximize2, Search } from "lucide-react";
 import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
 import { trackEvent } from "@/utils/analytics";
+import { trackQuizRegStep, clearQuizRegContext } from "@/utils/quizAnalytics";
 
 export default function Navbar() {
   const router = useRouter();
@@ -59,6 +60,13 @@ export default function Navbar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const lastQuizRegFieldRef = useRef<string | null>(null);
+  const handleQuizRegFieldTouch = (fieldName: string) => {
+    if (lastQuizRegFieldRef.current !== fieldName) {
+      lastQuizRegFieldRef.current = fieldName;
+      trackQuizRegStep("form_started", { lastFieldTouched: fieldName });
+    }
+  };
 
   useEffect(() => {
     if (currentUser && typeof window !== 'undefined') {
@@ -1069,6 +1077,10 @@ useEffect(() => {
       const tab = e?.detail === "login" ? "login" : "register";
       setAuthTab(tab);
       setShowAuthPopup(true);
+      if (tab === "register") {
+        lastQuizRegFieldRef.current = null;
+        trackQuizRegStep("form_opened");
+      }
     };
     window.addEventListener('openAuth', handleOpenAuth);
     window.addEventListener('open-auth', handleOpenAuth);
@@ -1170,6 +1182,14 @@ useEffect(() => {
       const data = await res.json();
       if (res.ok && data.success) {
         trackEvent("register_verified", { email: verificationEmail });
+        trackQuizRegStep("email_verified", {
+          completed: true,
+          emailVerified: true,
+          registeredEmail: verificationEmail,
+          userId: verificationUserId,
+          dropReason: null,
+        });
+        clearQuizRegContext();
         setVerifyStatusMessage({
           text: data.message || "Email verified successfully! You've unlocked your Verified Badge (+5%).",
           type: "success",
@@ -1759,9 +1779,17 @@ useEffect(() => {
             {/* CLOSE BUTTON */}
 
             <button
-              onClick={() =>
-                setShowAuthPopup(false)
-              }
+              onClick={() => {
+                if (authTab === "register") {
+                  trackQuizRegStep("form_started", {
+                    lastFieldTouched: lastQuizRegFieldRef.current,
+                    dropReason: lastQuizRegFieldRef.current
+                      ? `Closed register modal at: ${lastQuizRegFieldRef.current}`
+                      : "Closed register modal before typing",
+                  });
+                }
+                setShowAuthPopup(false);
+              }}
               className="absolute top-3 right-3 w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-md text-3xl hover:bg-gray-100 transition z-50"
              aria-label="Close dialog">
               <X size={20} />
@@ -1786,9 +1814,11 @@ useEffect(() => {
               </button>
 
               <button
-                onClick={() =>
-                  setAuthTab("register")
-                }
+                onClick={() => {
+                  setAuthTab("register");
+                  lastQuizRegFieldRef.current = null;
+                  trackQuizRegStep("form_opened");
+                }}
                 className={`flex-1 py-3 font-semibold transition
                 ${
                   authTab === "register"
@@ -2320,6 +2350,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         id="register-name"
         type="text"
         placeholder="Enter full name"
+        onChange={() => handleQuizRegFieldTouch("Full Name")}
         className="w-full border rounded-xl px-4 py-3"
         required
       />
@@ -2375,7 +2406,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
     minLength={5}
     maxLength={12}
     onChange={(e) => {
-
+      handleQuizRegFieldTouch("Username");
       const value =
         e.target.value.toLowerCase();
 
@@ -2438,6 +2469,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
     </label>
     <select
       id="register-profession"
+      onChange={() => handleQuizRegFieldTouch("Profession")}
       className="w-full border rounded-xl px-4 py-3"
       required
     >
@@ -2500,7 +2532,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
       placeholder="Enter email"
       className="w-full border rounded-xl px-4 py-3"
       onChange={(e) => {
-
+        handleQuizRegFieldTouch("Email");
         const value =
           e.target.value.toLowerCase();
 
@@ -2575,7 +2607,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
       placeholder="9876543210"
       className="flex-1 border rounded-xl px-4 py-3"
       onChange={(e) => {
-
+        handleQuizRegFieldTouch("Phone Number");
         const value =
           e.target.value;
 
@@ -2687,7 +2719,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
     minLength={8}
     maxLength={16}
     onChange={(e) => {
-
+      handleQuizRegFieldTouch("Password");
       const value = e.target.value;
 
       const passwordMessage =
@@ -2770,7 +2802,10 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         type="checkbox"
         id="agree-privacy-policy"
         checked={agreedToPolicy}
-        onChange={(e) => setAgreedToPolicy(e.target.checked)}
+        onChange={(e) => {
+          handleQuizRegFieldTouch("Privacy Policy");
+          setAgreedToPolicy(e.target.checked);
+        }}
         className="w-4 h-4 mt-0.5 rounded border-gray-300 text-black focus:ring-black accent-black cursor-pointer shrink-0"
       />
       <span className="leading-snug">
@@ -2840,6 +2875,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         /* VALIDATIONS */
 
         if (!fullName) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Full Name", dropReason: "Validation: Missing full name" });
           alert("Enter full name");
           return;
         }
@@ -2847,6 +2883,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         /* USERNAME RULES */
 
         if (!profession) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Profession", dropReason: "Validation: Profession not selected" });
           alert("Select profession");
           return;
         }
@@ -2854,6 +2891,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         const usernameRegex = /^[a-zA-Z0-9._]{5,12}$/;
 
         if (!usernameRegex.test(username)) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Username", dropReason: "Validation: Username rule (5-12 chars)" });
           alert(
             "Username must be 5 to 12 characters and only contain letters, numbers, dots, or underscores."
           );
@@ -2866,6 +2904,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           /^[a-zA-Z0-9!@#$%^&*()_+={}:;"'<>,.?/-]{8,16}$/;
 
         if (!passwordRegex.test(password)) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Password", dropReason: "Validation: Password rule (8-16 chars)" });
           alert("Password must be 8 to 16 characters.");
           return;
         }
@@ -2873,16 +2912,19 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         /* EMAIL & PHONE VALIDATION */
 
         if (!email) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Email", dropReason: "Validation: Missing email address" });
           alert("Enter email address");
           return;
         }
 
         if (!phone) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Phone Number", dropReason: "Validation: Missing phone number" });
           alert("Enter phone number");
           return;
         }
 
         if (!agreedToPolicy) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Privacy Policy", dropReason: "Validation: Privacy Policy unchecked" });
           alert("Please tick the checkbox to agree to the Privacy Policy before registering.");
           return;
         }
@@ -2897,6 +2939,11 @@ if (!window.location.pathname.startsWith("/quizzes")) {
 
         /* CREATE USER IN SUPABASE AUTH */
         trackEvent("register_submit_click", { profession });
+        trackQuizRegStep("submit_clicked", {
+          profession,
+          registeredName: finalDisplayName || fullName,
+          registeredEmail: email,
+        });
 
         const { data: authData, error: authError } =
           await supabase.auth.signUp({
@@ -2914,6 +2961,12 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           });
 
         if (authError) {
+          trackQuizRegStep("auth_failed", {
+            dropReason: `Signup error: ${authError.message}`,
+            registeredName: finalDisplayName || fullName,
+            registeredEmail: email,
+            profession,
+          });
           alert(authError.message);
           return;
         }
@@ -2986,6 +3039,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           console.log("PROFILE CREATED SUCCESSFULLY");
 
           // Score Preservation: Instantly claim any pending guest quiz attempt upon registration
+          let claimedQuizScore = false;
           try {
             const pendingStr = localStorage.getItem("pending_quiz_attempt");
             const guestId = localStorage.getItem("quiz_guest_id");
@@ -2995,30 +3049,55 @@ if (!window.location.pathname.startsWith("/quizzes")) {
               const activeGuestId = pendingObj?.guestSessionId || guestId;
               if (activeGuestId) {
                 const targetName = displayName || fullName || username || "Architect";
-                await supabase
+                const { data: claimedGuestRows } = await supabase
                   .from("quiz_scores")
                   .update({
                     user_id: authData.user.id,
                     display_name: targetName,
                   })
                   .is("user_id", null)
+                  .eq("guest_session_id", activeGuestId)
+                  .select("id");
+                if (claimedGuestRows && claimedGuestRows.length > 0) claimedQuizScore = true;
+
+                // Also link any guest quiz_attempts rows to this registered user
+                await supabase
+                  .from("quiz_attempts")
+                  .update({
+                    user_id: authData.user.id,
+                    display_name: targetName,
+                    player_type: "registered",
+                  })
+                  .is("user_id", null)
                   .eq("guest_session_id", activeGuestId);
 
                 if (pendingObj?.attemptId) {
-                  await supabase
+                  const { data: claimedIdRows } = await supabase
                     .from("quiz_scores")
                     .update({
                       user_id: authData.user.id,
                       display_name: targetName,
                     })
                     .is("user_id", null)
-                    .eq("id", pendingObj.attemptId);
+                    .eq("id", pendingObj.attemptId)
+                    .select("id");
+                  if (claimedIdRows && claimedIdRows.length > 0) claimedQuizScore = true;
                 }
               }
             }
           } catch (claimErr) {
             console.warn("Registration quiz score claim error:", claimErr);
           }
+
+          trackQuizRegStep("account_created", {
+            completed: true,
+            scoresClaimed: claimedQuizScore,
+            userId: authData.user.id,
+            registeredName: finalDisplayName || fullName,
+            registeredEmail: email,
+            profession,
+            dropReason: null,
+          });
 
           // Dispatch CEO Alert for New User Registration
           fetch("/api/notify/ceo", {

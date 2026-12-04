@@ -1,22 +1,45 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Trophy, Sparkles, CheckCircle2, ArrowRight, X, ShieldAlert } from "lucide-react";
+import { startQuizRegContext, trackQuizRegStep } from "@/utils/quizAnalytics";
 
 interface GuestGateModalProps {
   isOpen: boolean;
   onClose: () => void;
   savedScoresCount?: number;
+  quizSlug?: string | null;
+  quizTitle?: string | null;
 }
 
 export default function GuestGateModal({
   isOpen,
   onClose,
-  savedScoresCount = 0
+  savedScoresCount = 0,
+  quizSlug = null,
+  quizTitle = null,
 }: GuestGateModalProps) {
+  useEffect(() => {
+    if (isOpen) {
+      startQuizRegContext({
+        entrySource: "guest_gate_modal",
+        quizSlug,
+        quizTitle,
+      });
+      trackQuizRegStep("prompt_shown", {
+        entrySource: "guest_gate_modal",
+        quizSlug,
+        quizTitle,
+      });
+    }
+  }, [isOpen, quizSlug, quizTitle]);
+
   if (!isOpen) return null;
 
   const handleClose = () => {
+    trackQuizRegStep("prompt_dismissed", {
+      dropReason: "Dismissed 2-game guest registration gate popup",
+    });
     try {
       if (typeof window !== "undefined") {
         sessionStorage.setItem("ti2a_guest_gate_dismissed", "true");
@@ -26,6 +49,17 @@ export default function GuestGateModal({
   };
 
   const handleOpenAuth = (tab: "register" | "login") => {
+    if (tab === "register") {
+      trackQuizRegStep("form_opened", {
+        entrySource: "guest_gate_modal",
+        quizSlug,
+        quizTitle,
+      });
+    } else {
+      trackQuizRegStep("prompt_dismissed", {
+        dropReason: "Switched to existing Login from guest gate popup",
+      });
+    }
     try {
       if (typeof window !== "undefined") {
         sessionStorage.setItem("ti2a_guest_gate_dismissed", "true");
