@@ -192,6 +192,148 @@ function formatPositionsText(positions: string[]) {
   return `${positions.length} positions ("${positions[0]}", "${positions[1]}" +${positions.length - 2} more)`;
 }
 
+function getNotifColorStyle(n: any, isUnread: boolean) {
+  const id = String(n?.id || "");
+  const cat = String(n?.category || "");
+  const label = String(n?.categoryLabel || "");
+
+  // Keep automatic company email dispatches plain/neutral as requested
+  if (cat === "dispatches" && label === "Dispatches") {
+    return {
+      row: isUnread ? "bg-gray-50/70 hover:bg-gray-100/70" : "bg-white hover:bg-gray-50",
+      modalCard: isUnread ? "bg-gray-50/70 border-gray-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-gray-300",
+      badge: "text-gray-600 bg-gray-100 border-gray-200",
+      dot: "bg-gray-500",
+      action: "text-gray-700",
+    };
+  }
+
+  // Approvals subcategories
+  if (cat === "approvals") {
+    if (id.startsWith("claim-")) {
+      return {
+        row: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 hover:bg-rose-50" : "bg-rose-50/20 hover:bg-rose-50/40"}`,
+        modalCard: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 border-rose-200 shadow-xs" : "bg-rose-50/20 border-gray-200 hover:border-rose-200"}`,
+        badge: "text-rose-800 bg-rose-100 border-rose-200",
+        dot: "bg-rose-600",
+        action: "text-rose-700",
+      };
+    }
+    if (id.startsWith("pending-job-")) {
+      return {
+        row: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/60 hover:bg-amber-50" : "bg-amber-50/20 hover:bg-amber-50/40"}`,
+        modalCard: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/60 border-amber-200 shadow-xs" : "bg-amber-50/20 border-gray-200 hover:border-amber-200"}`,
+        badge: "text-amber-800 bg-amber-100 border-amber-200",
+        dot: "bg-amber-600",
+        action: "text-amber-700",
+      };
+    }
+    if (id.startsWith("phone-req-")) {
+      return {
+        row: `border-l-4 border-l-indigo-500 ${isUnread ? "bg-indigo-50/60 hover:bg-indigo-50" : "bg-indigo-50/20 hover:bg-indigo-50/40"}`,
+        modalCard: `border-l-4 border-l-indigo-500 ${isUnread ? "bg-indigo-50/60 border-indigo-200 shadow-xs" : "bg-indigo-50/20 border-gray-200 hover:border-indigo-200"}`,
+        badge: "text-indigo-800 bg-indigo-100 border-indigo-200",
+        dot: "bg-indigo-600",
+        action: "text-indigo-700",
+      };
+    }
+    return {
+      row: `border-l-4 border-l-orange-500 ${isUnread ? "bg-orange-50/60 hover:bg-orange-50" : "bg-orange-50/20 hover:bg-orange-50/40"}`,
+      modalCard: `border-l-4 border-l-orange-500 ${isUnread ? "bg-orange-50/60 border-orange-200 shadow-xs" : "bg-orange-50/20 border-gray-200 hover:border-orange-200"}`,
+      badge: "text-orange-800 bg-orange-100 border-orange-200",
+      dot: "bg-orange-600",
+      action: "text-orange-700",
+    };
+  }
+
+  // Messages subcategories
+  if (cat === "replies") {
+    if (id.startsWith("direct-chat-") || id.startsWith("chat-")) {
+      return {
+        row: `border-l-4 border-l-sky-500 ${isUnread ? "bg-sky-50/60 hover:bg-sky-50" : "bg-sky-50/20 hover:bg-sky-50/40"}`,
+        modalCard: `border-l-4 border-l-sky-500 ${isUnread ? "bg-sky-50/60 border-sky-200 shadow-xs" : "bg-sky-50/20 border-gray-200 hover:border-sky-200"}`,
+        badge: "text-sky-800 bg-sky-100 border-sky-200",
+        dot: "bg-sky-600",
+        action: "text-sky-700",
+      };
+    }
+    return {
+      row: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 hover:bg-blue-50" : "bg-blue-50/20 hover:bg-blue-50/40"}`,
+      modalCard: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 border-blue-200 shadow-xs" : "bg-blue-50/20 border-gray-200 hover:border-blue-200"}`,
+      badge: "text-blue-800 bg-blue-100 border-blue-200",
+      dot: "bg-blue-600",
+      action: "text-blue-700",
+    };
+  }
+
+  // Growth subcategories
+  if (cat === "growth") {
+    if (id.startsWith("growth-reg-")) {
+      return {
+        row: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 hover:bg-emerald-50" : "bg-emerald-50/20 hover:bg-emerald-50/40"}`,
+        modalCard: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 border-emerald-200 shadow-xs" : "bg-emerald-50/20 border-gray-200 hover:border-emerald-200"}`,
+        badge: "text-emerald-800 bg-emerald-100 border-emerald-200",
+        dot: "bg-emerald-600",
+        action: "text-emerald-700",
+      };
+    }
+    if (id.startsWith("growth-verif-")) {
+      return {
+        row: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/60 hover:bg-teal-50" : "bg-teal-50/20 hover:bg-teal-50/40"}`,
+        modalCard: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/60 border-teal-200 shadow-xs" : "bg-teal-50/20 border-gray-200 hover:border-teal-200"}`,
+        badge: "text-teal-800 bg-teal-100 border-teal-200",
+        dot: "bg-teal-600",
+        action: "text-teal-700",
+      };
+    }
+    if (id.startsWith("growth-phone-")) {
+      return {
+        row: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 hover:bg-green-50" : "bg-green-50/20 hover:bg-green-50/40"}`,
+        modalCard: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 border-green-200 shadow-xs" : "bg-green-50/20 border-gray-200 hover:border-green-200"}`,
+        badge: "text-green-800 bg-green-100 border-green-200",
+        dot: "bg-green-600",
+        action: "text-green-700",
+      };
+    }
+    return {
+      row: `border-l-4 border-l-purple-500 ${isUnread ? "bg-purple-50/60 hover:bg-purple-50" : "bg-purple-50/20 hover:bg-purple-50/40"}`,
+      modalCard: `border-l-4 border-l-purple-500 ${isUnread ? "bg-purple-50/60 border-purple-200 shadow-xs" : "bg-purple-50/20 border-gray-200 hover:border-purple-200"}`,
+      badge: "text-purple-800 bg-purple-100 border-purple-200",
+      dot: "bg-purple-600",
+      action: "text-purple-700",
+    };
+  }
+
+  // Remaining Dispatches (Job Published, Verification Mail, Needs Revision)
+  if (id.startsWith("job-rej-")) {
+    return {
+      row: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/50 hover:bg-red-50" : "bg-red-50/15 hover:bg-red-50/30"}`,
+      modalCard: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/50 border-red-200 shadow-xs" : "bg-red-50/15 border-gray-200 hover:border-red-200"}`,
+      badge: "text-red-800 bg-red-100 border-red-200",
+      dot: "bg-red-600",
+      action: "text-red-700",
+    };
+  }
+  if (label === "Verification Mail") {
+    return {
+      row: `border-l-4 border-l-violet-500 ${isUnread ? "bg-violet-50/50 hover:bg-violet-50" : "bg-violet-50/15 hover:bg-violet-50/30"}`,
+      modalCard: `border-l-4 border-l-violet-500 ${isUnread ? "bg-violet-50/50 border-violet-200 shadow-xs" : "bg-violet-50/15 border-gray-200 hover:border-violet-200"}`,
+      badge: "text-violet-800 bg-violet-100 border-violet-200",
+      dot: "bg-violet-600",
+      action: "text-violet-700",
+    };
+  }
+
+  // Job Published
+  return {
+    row: `border-l-4 border-l-cyan-600 ${isUnread ? "bg-cyan-50/50 hover:bg-cyan-50" : "bg-cyan-50/15 hover:bg-cyan-50/30"}`,
+    modalCard: `border-l-4 border-l-cyan-600 ${isUnread ? "bg-cyan-50/50 border-cyan-200 shadow-xs" : "bg-cyan-50/15 border-gray-200 hover:border-cyan-200"}`,
+    badge: "text-cyan-800 bg-cyan-100 border-cyan-200",
+    dot: "bg-cyan-600",
+    action: "text-cyan-700",
+  };
+}
+
   useEffect(() => {
     const fetchNotifs = async () => {
       if (!currentUser) return;
@@ -959,7 +1101,7 @@ function formatPositionsText(positions: string[]) {
                 : "text-gray-600 hover:text-black hover:bg-gray-200/60"
             }`}
           >
-            <span>💬 Replies</span>
+            <span>💬 Messages</span>
             {replyCount > 0 && (
               <span
                 className={`text-[10px] px-1 rounded-full ${
@@ -1028,19 +1170,18 @@ function formatPositionsText(positions: string[]) {
         ) : (
           displayedNotifs.map((n: any) => {
             const isItemUnread = isNotifUnread(n);
+            const cStyle = getNotifColorStyle(n, isItemUnread);
             return (
               <div
                 key={n.id}
                 onClick={() => handleNotificationClick(n)}
-                className={`p-3.5 transition text-left cursor-pointer group flex items-start gap-3 ${
-                  isItemUnread ? "bg-blue-50/40 hover:bg-blue-50/80" : "hover:bg-gray-50"
-                }`}
+                className={`p-3.5 transition text-left cursor-pointer group flex items-start gap-3 ${cStyle.row}`}
               >
                 <div className="text-xl shrink-0 mt-0.5">{n.icon || "🔔"}</div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2 mb-1">
                     {n.categoryLabel && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded">
+                      <span className={`text-[10px] font-bold uppercase tracking-wider border px-1.5 py-0.5 rounded ${cStyle.badge}`}>
                         {n.categoryLabel}
                       </span>
                     )}
@@ -1052,7 +1193,7 @@ function formatPositionsText(positions: string[]) {
                     {n.message}
                   </p>
                   {n.actionText && (
-                    <div className="mt-1.5 text-xs font-bold text-blue-600 group-hover:text-black group-hover:underline flex items-center gap-1">
+                    <div className={`mt-1.5 text-xs font-bold ${cStyle.action} group-hover:text-black group-hover:underline flex items-center gap-1`}>
                       <span>{n.actionText}</span>
                       <ExternalLink size={11} className="inline-block" />
                     </div>
@@ -1068,14 +1209,14 @@ function formatPositionsText(positions: string[]) {
                     title={isItemUnread ? "Mark as read" : "Mark as unread"}
                     className={`p-1 rounded-md transition cursor-pointer ${
                       isItemUnread
-                        ? "text-blue-600 hover:bg-blue-100 hover:text-blue-800"
+                        ? `${cStyle.action} hover:bg-black/5`
                         : "text-gray-400 hover:bg-gray-200/70 hover:text-gray-700"
                     }`}
                   >
                     {isItemUnread ? <MailOpen size={13} /> : <Mail size={13} />}
                   </button>
                   {isItemUnread && (
-                    <span className="w-2 h-2 rounded-full bg-blue-600" />
+                    <span className={`w-2 h-2 rounded-full ${cStyle.dot}`} />
                   )}
                 </div>
               </div>
@@ -3412,7 +3553,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
                       notifActiveTab === "replies" ? "bg-blue-600 text-white shadow-xs" : "bg-white text-gray-600 border border-gray-200 hover:text-black"
                     }`}
                   >
-                    <span>💬 Replies</span>
+                    <span>💬 Messages</span>
                     {replyCount > 0 && <span className="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.2 rounded-full font-black">{replyCount}</span>}
                   </button>
                   <button
@@ -3449,21 +3590,18 @@ if (!window.location.pathname.startsWith("/quizzes")) {
               ) : (
                 modalFilteredNotifs.map((n: any) => {
                   const isItemUnread = isNotifUnread(n);
+                  const cStyle = getNotifColorStyle(n, isItemUnread);
                   return (
                     <div
                       key={n.id}
-                      className={`p-4 sm:p-5 rounded-2xl border transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
-                        isItemUnread
-                          ? "bg-blue-50/50 border-blue-200 shadow-xs"
-                          : "bg-white border-gray-200/80 hover:border-gray-300"
-                      }`}
+                      className={`p-4 sm:p-5 rounded-2xl border transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${cStyle.modalCard}`}
                     >
                       <div className="flex items-start gap-3.5 flex-1 min-w-0">
                         <div className="text-2xl shrink-0 mt-0.5">{n.icon || "🔔"}</div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                             {n.categoryLabel && (
-                              <span className="text-[11px] font-black uppercase tracking-wider text-gray-700 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-md">
+                              <span className={`text-[11px] font-black uppercase tracking-wider border px-2 py-0.5 rounded-md ${cStyle.badge}`}>
                                 {n.categoryLabel}
                               </span>
                             )}
@@ -3482,7 +3620,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
                               {timeAgo(n.time)}
                             </span>
                             {isItemUnread && (
-                              <span className="text-[10px] font-black uppercase bg-blue-600 text-white px-2 py-0.5 rounded-full ml-auto">
+                              <span className={`text-[10px] font-black uppercase text-white px-2 py-0.5 rounded-full ml-auto ${cStyle.dot}`}>
                                 New
                               </span>
                             )}
