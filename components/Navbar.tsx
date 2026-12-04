@@ -447,11 +447,29 @@ function formatPositionsText(positions: string[]) {
             "NEW_STUDIO_REGISTERED",
           ]);
 
+          const seenDirectChatSessions = new Set<string>();
+
           (contactMsgs || []).forEach((log: any) => {
             const subj = (log.subject || "").trim();
             const logTime = new Date(log.created_at);
 
-            if (!SYSTEM_SUBJECTS.has(subj) && !subj.startsWith("[Direct Chat]")) {
+            if (subj.startsWith("[Direct Chat]")) {
+              const sessionId = subj.replace("[Direct Chat]", "").trim() || log.id;
+              if (!log.is_read && !seenDirectChatSessions.has(sessionId)) {
+                seenDirectChatSessions.add(sessionId);
+                const preview = log.message ? (log.message.length > 65 ? log.message.slice(0, 65) + "..." : log.message) : "New visitor message";
+                notifs.push({
+                  id: `direct-chat-${sessionId}`,
+                  category: "replies",
+                  categoryLabel: "Needs Reply",
+                  icon: "⚡",
+                  message: `Live Chat from ${log.name || "Visitor"}: "${preview}"`,
+                  time: log.created_at,
+                  link: `/admin/contact?tab=chat&session=${encodeURIComponent(sessionId)}`,
+                  actionText: "Open Live Chat →"
+                });
+              }
+            } else if (!SYSTEM_SUBJECTS.has(subj)) {
               const preview = log.message ? (log.message.length > 70 ? log.message.slice(0, 70) + "..." : log.message) : "";
               notifs.push({
                 id: `inquiry-${log.id}`,
