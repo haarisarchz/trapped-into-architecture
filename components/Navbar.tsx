@@ -193,70 +193,21 @@ function formatPositionsText(positions: string[]) {
 }
 
 function getNotifColorStyle(n: any, isUnread: boolean) {
-  const id = String(n?.id || "");
   const cat = String(n?.category || "");
-  const label = String(n?.categoryLabel || "");
 
-  // Keep automatic company email dispatches plain/neutral as requested
-  if (cat === "dispatches" && label === "Dispatches") {
-    return {
-      row: isUnread ? "bg-gray-50/70 hover:bg-gray-100/70" : "bg-white hover:bg-gray-50",
-      modalCard: isUnread ? "bg-gray-50/70 border-gray-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-gray-300",
-      badge: "text-gray-600 bg-gray-100 border-gray-200",
-      dot: "bg-gray-500",
-      action: "text-gray-700",
-    };
-  }
-
-  // Approvals subcategories
+  // Approvals -> Rose/Red
   if (cat === "approvals") {
-    if (id.startsWith("claim-")) {
-      return {
-        row: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 hover:bg-rose-50" : "bg-rose-50/20 hover:bg-rose-50/40"}`,
-        modalCard: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 border-rose-200 shadow-xs" : "bg-rose-50/20 border-gray-200 hover:border-rose-200"}`,
-        badge: "text-rose-800 bg-rose-100 border-rose-200",
-        dot: "bg-rose-600",
-        action: "text-rose-700",
-      };
-    }
-    if (id.startsWith("pending-job-")) {
-      return {
-        row: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/60 hover:bg-amber-50" : "bg-amber-50/20 hover:bg-amber-50/40"}`,
-        modalCard: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/60 border-amber-200 shadow-xs" : "bg-amber-50/20 border-gray-200 hover:border-amber-200"}`,
-        badge: "text-amber-800 bg-amber-100 border-amber-200",
-        dot: "bg-amber-600",
-        action: "text-amber-700",
-      };
-    }
-    if (id.startsWith("phone-req-")) {
-      return {
-        row: `border-l-4 border-l-indigo-500 ${isUnread ? "bg-indigo-50/60 hover:bg-indigo-50" : "bg-indigo-50/20 hover:bg-indigo-50/40"}`,
-        modalCard: `border-l-4 border-l-indigo-500 ${isUnread ? "bg-indigo-50/60 border-indigo-200 shadow-xs" : "bg-indigo-50/20 border-gray-200 hover:border-indigo-200"}`,
-        badge: "text-indigo-800 bg-indigo-100 border-indigo-200",
-        dot: "bg-indigo-600",
-        action: "text-indigo-700",
-      };
-    }
     return {
-      row: `border-l-4 border-l-orange-500 ${isUnread ? "bg-orange-50/60 hover:bg-orange-50" : "bg-orange-50/20 hover:bg-orange-50/40"}`,
-      modalCard: `border-l-4 border-l-orange-500 ${isUnread ? "bg-orange-50/60 border-orange-200 shadow-xs" : "bg-orange-50/20 border-gray-200 hover:border-orange-200"}`,
-      badge: "text-orange-800 bg-orange-100 border-orange-200",
-      dot: "bg-orange-600",
-      action: "text-orange-700",
+      row: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 hover:bg-rose-50" : "bg-rose-50/20 hover:bg-rose-50/40"}`,
+      modalCard: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 border-rose-200 shadow-xs" : "bg-rose-50/20 border-gray-200 hover:border-rose-200"}`,
+      badge: "text-rose-800 bg-rose-100 border-rose-200",
+      dot: "bg-rose-600",
+      action: "text-rose-700",
     };
   }
 
-  // Messages subcategories
+  // Messages -> Blue
   if (cat === "replies") {
-    if (id.startsWith("direct-chat-") || id.startsWith("chat-")) {
-      return {
-        row: `border-l-4 border-l-sky-500 ${isUnread ? "bg-sky-50/60 hover:bg-sky-50" : "bg-sky-50/20 hover:bg-sky-50/40"}`,
-        modalCard: `border-l-4 border-l-sky-500 ${isUnread ? "bg-sky-50/60 border-sky-200 shadow-xs" : "bg-sky-50/20 border-gray-200 hover:border-sky-200"}`,
-        badge: "text-sky-800 bg-sky-100 border-sky-200",
-        dot: "bg-sky-600",
-        action: "text-sky-700",
-      };
-    }
     return {
       row: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 hover:bg-blue-50" : "bg-blue-50/20 hover:bg-blue-50/40"}`,
       modalCard: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 border-blue-200 shadow-xs" : "bg-blue-50/20 border-gray-200 hover:border-blue-200"}`,
@@ -266,65 +217,18 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Growth subcategories
+  // Growth -> Emerald/Green
   if (cat === "growth") {
-    if (id.startsWith("growth-reg-")) {
-      return {
-        row: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 hover:bg-emerald-50" : "bg-emerald-50/20 hover:bg-emerald-50/40"}`,
-        modalCard: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 border-emerald-200 shadow-xs" : "bg-emerald-50/20 border-gray-200 hover:border-emerald-200"}`,
-        badge: "text-emerald-800 bg-emerald-100 border-emerald-200",
-        dot: "bg-emerald-600",
-        action: "text-emerald-700",
-      };
-    }
-    if (id.startsWith("growth-verif-")) {
-      return {
-        row: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/60 hover:bg-teal-50" : "bg-teal-50/20 hover:bg-teal-50/40"}`,
-        modalCard: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/60 border-teal-200 shadow-xs" : "bg-teal-50/20 border-gray-200 hover:border-teal-200"}`,
-        badge: "text-teal-800 bg-teal-100 border-teal-200",
-        dot: "bg-teal-600",
-        action: "text-teal-700",
-      };
-    }
-    if (id.startsWith("growth-phone-")) {
-      return {
-        row: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 hover:bg-green-50" : "bg-green-50/20 hover:bg-green-50/40"}`,
-        modalCard: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 border-green-200 shadow-xs" : "bg-green-50/20 border-gray-200 hover:border-green-200"}`,
-        badge: "text-green-800 bg-green-100 border-green-200",
-        dot: "bg-green-600",
-        action: "text-green-700",
-      };
-    }
     return {
-      row: `border-l-4 border-l-purple-500 ${isUnread ? "bg-purple-50/60 hover:bg-purple-50" : "bg-purple-50/20 hover:bg-purple-50/40"}`,
-      modalCard: `border-l-4 border-l-purple-500 ${isUnread ? "bg-purple-50/60 border-purple-200 shadow-xs" : "bg-purple-50/20 border-gray-200 hover:border-purple-200"}`,
-      badge: "text-purple-800 bg-purple-100 border-purple-200",
-      dot: "bg-purple-600",
-      action: "text-purple-700",
+      row: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 hover:bg-emerald-50" : "bg-emerald-50/20 hover:bg-emerald-50/40"}`,
+      modalCard: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 border-emerald-200 shadow-xs" : "bg-emerald-50/20 border-gray-200 hover:border-emerald-200"}`,
+      badge: "text-emerald-800 bg-emerald-100 border-emerald-200",
+      dot: "bg-emerald-600",
+      action: "text-emerald-700",
     };
   }
 
-  // Remaining Dispatches (Job Published, Verification Mail, Needs Revision)
-  if (id.startsWith("job-rej-")) {
-    return {
-      row: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/50 hover:bg-red-50" : "bg-red-50/15 hover:bg-red-50/30"}`,
-      modalCard: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/50 border-red-200 shadow-xs" : "bg-red-50/15 border-gray-200 hover:border-red-200"}`,
-      badge: "text-red-800 bg-red-100 border-red-200",
-      dot: "bg-red-600",
-      action: "text-red-700",
-    };
-  }
-  if (label === "Verification Mail") {
-    return {
-      row: `border-l-4 border-l-violet-500 ${isUnread ? "bg-violet-50/50 hover:bg-violet-50" : "bg-violet-50/15 hover:bg-violet-50/30"}`,
-      modalCard: `border-l-4 border-l-violet-500 ${isUnread ? "bg-violet-50/50 border-violet-200 shadow-xs" : "bg-violet-50/15 border-gray-200 hover:border-violet-200"}`,
-      badge: "text-violet-800 bg-violet-100 border-violet-200",
-      dot: "bg-violet-600",
-      action: "text-violet-700",
-    };
-  }
-
-  // Job Published (plain neutral, matching company email dispatches)
+  // Dispatches (company email dispatches & job published) -> Plain Neutral
   return {
     row: isUnread ? "bg-gray-50/70 hover:bg-gray-100/70" : "bg-white hover:bg-gray-50",
     modalCard: isUnread ? "bg-gray-50/70 border-gray-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-gray-300",
