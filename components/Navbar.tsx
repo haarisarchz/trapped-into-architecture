@@ -430,7 +430,7 @@ function formatPositionsText(positions: string[]) {
 
           const { data: contactMsgs } = await supabase
             .from("contact_inquiries")
-            .select("id, name, email, subject, message, created_at, is_read")
+            .select("id, name, email, phone, subject, message, created_at, is_read")
             .order("created_at", { ascending: false })
             .limit(50);
 
@@ -441,6 +441,7 @@ function formatPositionsText(positions: string[]) {
             "NEW_USER_REGISTERED",
             "USER_VERIFIED",
             "USER_PHONE_VERIFIED",
+            "PHONE_VERIFICATION_REQUEST",
             "STUDIO_CLAIM_REQUEST",
             "NEW_STUDIO_REGISTERED",
           ]);
@@ -461,6 +462,27 @@ function formatPositionsText(positions: string[]) {
                 link: `/admin/contact?tab=inbox`,
                 actionText: "Reply in Inbox →"
               });
+            } else if (subj === "PHONE_VERIFICATION_REQUEST") {
+              if (!log.is_read) {
+                let parsedPhone = log.phone || "";
+                let parsedUsername = "";
+                try {
+                  const parsed = JSON.parse(log.message || "{}");
+                  if (parsed?.phone) parsedPhone = parsed.phone;
+                  if (parsed?.username) parsedUsername = parsed.username;
+                } catch {}
+                const who = log.name || (parsedUsername ? `@${parsedUsername}` : "An architect");
+                notifs.push({
+                  id: `phone-req-${log.id}`,
+                  category: "approvals",
+                  categoryLabel: "Needs Approval",
+                  icon: "📱",
+                  message: `Phone Verification Request: ${who} (${parsedPhone || "phone"}) requested WhatsApp/phone verification.`,
+                  time: log.created_at,
+                  link: `/admin/mails?channel=whatsapp`,
+                  actionText: "Verify Phone →"
+                });
+              }
             } else if (subj === "NEW_STUDIO_REGISTERED") {
               notifs.push({
                 id: `studio-reg-${log.id}`,
