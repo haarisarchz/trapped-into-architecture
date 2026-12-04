@@ -491,6 +491,10 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             "PHONE_VERIFICATION_REQUEST",
             "STUDIO_CLAIM_REQUEST",
             "NEW_STUDIO_REGISTERED",
+            "SUBSCRIBE_FORTNIGHTLY_BRIEFING",
+            "SUBSCRIBE_JOB_ALERTS",
+            "UNSUBSCRIBE_WEEKLY_DIGEST",
+            "UNSUBSCRIBE_FORTNIGHTLY_BRIEFING",
           ]);
 
           const seenDirectChatSessions = new Set<string>();
@@ -549,16 +553,44 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
                 });
               }
             } else if (subj === "NEW_STUDIO_REGISTERED") {
-              notifs.push({
-                id: `studio-reg-${log.id}`,
-                category: "approvals",
-                categoryLabel: "Needs Approval",
-                icon: "🏢",
-                message: log.message,
-                time: log.created_at,
-                link: `/admin/companies?tab=submissions`,
-                actionText: "Review Studio →"
-              });
+              if (logTime >= new Date(twoWeeksAgo)) {
+                notifs.push({
+                  id: `studio-reg-${log.id}`,
+                  category: "growth",
+                  categoryLabel: "Growth & Studios",
+                  icon: "🏢",
+                  message: log.message,
+                  time: log.created_at,
+                  link: `/admin/companies?tab=submissions`,
+                  actionText: "View Studio →"
+                });
+              }
+            } else if (subj === "SUBSCRIBE_FORTNIGHTLY_BRIEFING" || subj === "SUBSCRIBE_JOB_ALERTS") {
+              if (logTime >= new Date(twoWeeksAgo)) {
+                let subMsg = log.message || "";
+                if (subj === "SUBSCRIBE_FORTNIGHTLY_BRIEFING") {
+                  subMsg = `New Fortnightly Briefing Subscriber: ${log.email || log.name || "Visitor"}`;
+                } else {
+                  let planLabel = "Job Alerts";
+                  try {
+                    if (log.message && log.message.startsWith("{")) {
+                      const parsed = JSON.parse(log.message);
+                      if (parsed?.plan) planLabel = parsed.plan;
+                    }
+                  } catch {}
+                  subMsg = `New ${planLabel} Subscriber: ${log.name || log.email || "Visitor"}${log.email && log.name ? ` (${log.email})` : ""}`;
+                }
+                notifs.push({
+                  id: `growth-sub-${log.id}`,
+                  category: "growth",
+                  categoryLabel: "New Subscriber",
+                  icon: "📬",
+                  message: subMsg,
+                  time: log.created_at,
+                  link: `/admin/subscriptions`,
+                  actionText: "View Subscribers →"
+                });
+              }
             } else if (subj === "NEW_USER_REGISTERED") {
               if (logTime >= new Date(twoWeeksAgo)) {
                 notifs.push({
