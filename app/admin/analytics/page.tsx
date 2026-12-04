@@ -18,7 +18,9 @@ import {
   TrendingUp, 
   Flame, 
   Zap,
-  Info 
+  Info,
+  ChevronLeft,
+  ChevronRight
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -405,21 +407,110 @@ export default function AnalyticsPage() {
     "applyClicks" | "emailClicks" | "contactClicks" | "shareClicks" | "saveClicks"
   >("applyClicks");
   const [isCeoOrSuper, setIsCeoOrSuper] = useState(false);
-  const [activeMainTab, setActiveMainTab] = useState<"overview" | "quizzes">(() => {
+  type MainAnalyticsTab = "quick" | "seo" | "jobs" | "growth" | "quizzes";
+  const MAIN_TAB_ORDER: MainAnalyticsTab[] = ["quick", "seo", "jobs", "growth", "quizzes"];
+
+  const [activeMainTab, setActiveMainTab] = useState<MainAnalyticsTab>(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab");
-      if (t === "quizzes") return "quizzes";
+      if (t === "seo" || t === "jobs" || t === "growth" || t === "quizzes") return t;
     }
-    return "overview";
+    return "quick";
   });
 
-  const handleSwitchMainTab = (tab: "overview" | "quizzes") => {
+  const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const touchStartRef = useRef<{ x: number; y: number; time: number; skip: boolean } | null>(null);
+
+  const handleSwitchMainTab = (tab: MainAnalyticsTab) => {
     setActiveMainTab(tab);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (tab === "overview") url.searchParams.delete("tab");
+      if (tab === "quick") url.searchParams.delete("tab");
       else url.searchParams.set("tab", tab);
       window.history.replaceState({}, "", url.pathname + url.search);
+      if (window.scrollY > 180) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+  };
+
+  const stepMainTab = (direction: -1 | 1) => {
+    const idx = MAIN_TAB_ORDER.indexOf(activeMainTab);
+    const nextIdx = idx + direction;
+    if (nextIdx >= 0 && nextIdx < MAIN_TAB_ORDER.length) {
+      handleSwitchMainTab(MAIN_TAB_ORDER[nextIdx]);
+    }
+  };
+
+  useEffect(() => {
+    tabBtnRefs.current[activeMainTab]?.scrollIntoView({
+      behavior: "smooth",
+      inline: "center",
+      block: "nearest",
+    });
+  }, [activeMainTab]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        stepMainTab(1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepMainTab(-1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeMainTab]);
+
+  const handleContentTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    let skip = Boolean(target?.closest("table, input, textarea, select, [data-no-tab-swipe='true']"));
+    if (!skip && target) {
+      let el: HTMLElement | null = target;
+      while (el && el !== e.currentTarget) {
+        if (el.scrollWidth > el.clientWidth + 8) {
+          const style = window.getComputedStyle(el);
+          if (style.overflowX === "auto" || style.overflowX === "scroll") {
+            skip = true;
+            break;
+          }
+        }
+        el = el.parentElement;
+      }
+    }
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      time: Date.now(),
+      skip,
+    };
+  };
+
+  const handleContentTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || start.skip || e.changedTouches.length !== 1) return;
+
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    const dt = Date.now() - start.time;
+
+    // Require clear horizontal swipe intent so normal vertical scrolling never switches tabs
+    if (dt < 800 && Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      if (dx < 0) stepMainTab(1);
+      else stepMainTab(-1);
     }
   };
 
@@ -555,43 +646,70 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          {/* DOMAIN VIEW TABS (OPTION A: KEEP ALL ANALYTICS IN OVERVIEW + DEDICATED QUIZZES & PLAYERS TAB) */}
-          <div className="flex items-center gap-2 mt-2.5 pt-2 border-t border-gray-200/70">
-            <button
-              type="button"
-              onClick={() => handleSwitchMainTab("overview")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                activeMainTab === "overview"
-                  ? "bg-black text-white shadow-xs"
-                  : "bg-white text-gray-600 border border-gray-200 hover:text-black hover:bg-gray-100"
-              }`}
-            >
-              <span>📊</span>
-              <span>Overview (All Analytics)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchMainTab("quizzes")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
-                activeMainTab === "quizzes"
-                  ? "bg-black text-white shadow-xs"
-                  : "bg-white text-gray-600 border border-gray-200 hover:text-black hover:bg-gray-100"
-              }`}
-            >
-              <span>🧩</span>
-              <span>Quizzes &amp; Players</span>
-              {data?.quizAnalytics?.summary && (
-                <span
-                  className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                    activeMainTab === "quizzes"
-                      ? "bg-white/20 text-white"
-                      : "bg-rose-100 text-rose-800"
+          {/* 5 CATEGORY VIEW TABS (QUICK DATA + TRAFFIC & SEO + JOBS & HIRING + GROWTH & FUNNELS + QUIZZES & PLAYERS) */}
+          <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-gray-200/70">
+            <div className="flex items-center gap-2 overflow-x-auto max-w-full [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+              {[
+                { id: "quick" as const, icon: "⚡", label: "Quick Data" },
+                { id: "seo" as const, icon: "🔎", label: "Traffic & SEO" },
+                { id: "jobs" as const, icon: "💼", label: "Jobs & Hiring" },
+                { id: "growth" as const, icon: "🚀", label: "Growth & Funnels" },
+                { id: "quizzes" as const, icon: "🧩", label: "Quizzes & Players" },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  ref={(el) => { tabBtnRefs.current[t.id] = el; }}
+                  type="button"
+                  onClick={() => handleSwitchMainTab(t.id)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    activeMainTab === t.id
+                      ? "bg-black text-white shadow-xs"
+                      : "bg-white text-gray-600 border border-gray-200 hover:text-black hover:bg-gray-100"
                   }`}
                 >
-                  {data.quizAnalytics.summary.totalTried || 0} tried · {data.quizAnalytics.summary.totalCompleted || 0} done
-                </span>
-              )}
-            </button>
+                  <span>{t.icon}</span>
+                  <span>{t.label}</span>
+                  {t.id === "quizzes" && data?.quizAnalytics?.summary && (
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                        activeMainTab === "quizzes"
+                          ? "bg-white/20 text-white"
+                          : "bg-rose-100 text-rose-800"
+                      }`}
+                    >
+                      {data.quizAnalytics.summary.totalTried || 0} tried · {data.quizAnalytics.summary.totalCompleted || 0} done
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* DESKTOP / LAPTOP ARROW NAVIGATION CONTROLS */}
+            <div className="hidden sm:flex items-center gap-1 bg-white px-1.5 py-1 rounded-xl border border-gray-200 shadow-2xs shrink-0">
+              <button
+                type="button"
+                onClick={() => stepMainTab(-1)}
+                disabled={MAIN_TAB_ORDER.indexOf(activeMainTab) === 0}
+                title="Previous tab (Left Arrow ←)"
+                aria-label="Previous analytics tab"
+                className="p-1 rounded-lg text-gray-700 hover:bg-gray-100 hover:text-black disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="text-[11px] font-mono font-bold text-gray-500 px-1 select-none">
+                {MAIN_TAB_ORDER.indexOf(activeMainTab) + 1}/{MAIN_TAB_ORDER.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => stepMainTab(1)}
+                disabled={MAIN_TAB_ORDER.indexOf(activeMainTab) === MAIN_TAB_ORDER.length - 1}
+                title="Next tab (Right Arrow →)"
+                aria-label="Next analytics tab"
+                className="p-1 rounded-lg text-gray-700 hover:bg-gray-100 hover:text-black disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -605,7 +723,11 @@ export default function AnalyticsPage() {
             <p className="text-sm">{error}</p>
           </div>
         ) : data ? (
-          <div className="relative">
+          <div
+            className="relative"
+            onTouchStart={handleContentTouchStart}
+            onTouchEnd={handleContentTouchEnd}
+          >
             {/* Simple loading circle in front while dimmer analytics update in background */}
             {loading && (
               <div className="fixed inset-0 z-50 flex items-center justify-center pointer-events-none">
@@ -623,6 +745,39 @@ export default function AnalyticsPage() {
 
             <div className={`space-y-4 sm:space-y-5 transition-opacity duration-300 ${loading ? "opacity-30 pointer-events-none" : "opacity-100"}`}>
 
+            {/* MOBILE SWIPE BAR HINT & STEP INDICATORS */}
+            <div className="sm:hidden flex items-center justify-between text-[11px] text-gray-400 font-medium px-1 -mt-1">
+              <button
+                type="button"
+                onClick={() => stepMainTab(-1)}
+                disabled={MAIN_TAB_ORDER.indexOf(activeMainTab) === 0}
+                className="flex items-center gap-0.5 text-gray-500 disabled:opacity-30"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                <span>Prev</span>
+              </button>
+              <span className="flex items-center gap-1.5">
+                {MAIN_TAB_ORDER.map((tabId) => (
+                  <span
+                    key={tabId}
+                    className={`h-1.5 rounded-full transition-all ${
+                      activeMainTab === tabId ? "w-4 bg-black" : "w-1.5 bg-gray-300"
+                    }`}
+                  />
+                ))}
+                <span className="ml-1 text-[10px]">Swipe to switch</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => stepMainTab(1)}
+                disabled={MAIN_TAB_ORDER.indexOf(activeMainTab) === MAIN_TAB_ORDER.length - 1}
+                className="flex items-center gap-0.5 text-gray-500 disabled:opacity-30"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
             {activeMainTab === "quizzes" ? (
               <QuizAnalyticsTab
                 quizAnalytics={data.quizAnalytics}
@@ -630,162 +785,133 @@ export default function AnalyticsPage() {
               />
             ) : (
             <>
-            {/* OVERVIEW METRICS WITH VERTICAL BAR SPARKLINES & INTERACTIVE CHART */}
+            {activeMainTab === "quick" && (
+            /* TAB 1: QUICK DATA — 6-NUMBER PULSE STRIP + SPLIT-SCREEN TREND CHARTS */
             <div className="space-y-4">
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 sm:gap-4">
-                
-                {/* Realtime (Live) */}
-                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs relative flex flex-col justify-between">
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+                {/* 1. Realtime */}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMainTab("seo")}
+                  title="Open Traffic & SEO"
+                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs relative flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
+                >
                   <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                        Realtime
-                        <InfoTooltip text="Active candidates and visitors currently browsing the platform in real-time." position="bottom" />
-                      </h3>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
+                        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Realtime</h3>
+                      </div>
+                      <ArrowRight className="w-3.5 h-3.5 text-gray-300" />
                     </div>
                     <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.realtimeUsers}</p>
                   </div>
                   <div className="mt-2 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded w-fit">
-                    Active now
+                    Active now · Traffic
                   </div>
                   <div className="absolute bottom-0 left-0 w-full h-1 bg-green-500 rounded-b-2xl"></div>
-                </div>
+                </button>
 
-                {/* Active Users */}
-                <div
-                  onClick={() => setSelectedOverviewMetric("activeUsers")}
-                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
-                    selectedOverviewMetric === "activeUsers"
-                      ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
+                {/* 2. Active Users */}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMainTab("seo")}
+                  title="Open Traffic & SEO"
+                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                        Active Users
-                        <InfoTooltip text="Unique visitors who actively browsed or interacted with the site during the selected timeframe." position="bottom" />
-                      </h3>
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Active Users</h3>
                       <span className="w-2 h-2 rounded-full bg-blue-600"></span>
                     </div>
                     <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.activeUsers}</p>
                   </div>
-                  <MiniSparkBars items={data.chartSeries?.items} dataKey="activeUsers" colorClass="bg-blue-600" />
-                </div>
+                  <p className="text-[11px] text-gray-400 mt-2 truncate">
+                    {data.overview.sessions} sessions · {data.overview.pageViews} views →
+                  </p>
+                </button>
 
-                {/* Total Sessions */}
-                <div
-                  onClick={() => setSelectedOverviewMetric("sessions")}
-                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
-                    selectedOverviewMetric === "sessions"
-                      ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
+                {/* 3. Job Actions */}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMainTab("jobs")}
+                  title="Open Jobs & Hiring"
+                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                        Sessions
-                        <InfoTooltip text="Total browsing sessions initiated by visitors. A session expires after 30 minutes of inactivity." position="bottom" />
-                      </h3>
-                      <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
-                    </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.sessions}</p>
-                  </div>
-                  <MiniSparkBars items={data.chartSeries?.items} dataKey="sessions" colorClass="bg-indigo-600" />
-                </div>
-
-                {/* Page Views */}
-                <div
-                  onClick={() => setSelectedOverviewMetric("pageViews")}
-                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
-                    selectedOverviewMetric === "pageViews"
-                      ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                        Page Views
-                        <InfoTooltip text="Total number of web pages viewed across Trapped Into Architecture in this timeframe." position="bottom" />
-                      </h3>
-                      <span className="w-2 h-2 rounded-full bg-purple-600"></span>
-                    </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.pageViews}</p>
-                  </div>
-                  <MiniSparkBars items={data.chartSeries?.items} dataKey="pageViews" colorClass="bg-purple-600" />
-                </div>
-
-                {/* Avg Session */}
-                <div
-                  onClick={() => setSelectedOverviewMetric("avgSessionDuration")}
-                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
-                    selectedOverviewMetric === "avgSessionDuration"
-                      ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                        Avg Session
-                        <InfoTooltip text="Average amount of time visitors spend exploring pages, jobs, and studios per session." position="bottom" />
-                      </h3>
-                      <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                    </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{formatDuration(data.overview.avgSessionDuration)}</p>
-                  </div>
-                  <MiniSparkBars items={data.chartSeries?.items} dataKey="avgSessionDuration" colorClass="bg-amber-500" />
-                </div>
-
-                {/* Bounce Rate */}
-                <div
-                  onClick={() => setSelectedOverviewMetric("bounceRate")}
-                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
-                    selectedOverviewMetric === "bounceRate"
-                      ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                        Bounce Rate
-                        <InfoTooltip text="Percentage of visitors who left after viewing only a single page without further interaction." position="bottom" />
-                      </h3>
-                      <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                    </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.bounceRate || "0%"}</p>
-                  </div>
-                  <MiniSparkBars items={data.chartSeries?.items} dataKey="bounceRate" colorClass="bg-rose-500" />
-                </div>
-
-                {/* Total Actions */}
-                <div
-                  onClick={() => setSelectedOverviewMetric("totalActions")}
-                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between bg-gradient-to-br from-white to-orange-50/40 ${
-                    selectedOverviewMetric === "totalActions"
-                      ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-orange-600 uppercase tracking-wider flex items-center">
-                        Total Actions
-                        <InfoTooltip text="Combined count of all candidate engagement actions: applies, emails, WhatsApp calls, shares, and bookmarks." position="bottom" />
-                      </h3>
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Job Actions</h3>
                       <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
                     </div>
                     <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-                      {((data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0) + (data.conversions?.shareClicks || 0) + (data.conversions?.saveClicks || 0) + (data.conversions?.guestRegisterClicks || 0))}
+                      {(data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0)}
                     </p>
                   </div>
-                  <MiniSparkBars items={data.chartSeries?.items} dataKey="totalActions" colorClass="bg-emerald-600" />
-                </div>
+                  <p className="text-[11px] text-gray-400 mt-2 truncate">
+                    {data.conversions?.shareClicks || 0} shares · {data.conversions?.saveClicks || 0} saves →
+                  </p>
+                </button>
 
+                {/* 4. On-Site Searches */}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMainTab("jobs")}
+                  title="Open Jobs & Hiring"
+                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Job Searches</h3>
+                      <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.searches?.totalCount || 0}</p>
+                  </div>
+                  <p className="text-[11px] text-amber-700 font-medium mt-2 truncate">
+                    {data.searches?.zeroResults?.length || 0} missing roles →
+                  </p>
+                </button>
+
+                {/* 5. New Registrations */}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMainTab("growth")}
+                  title="Open Growth & Funnels"
+                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">New Signups</h3>
+                      <span className="w-2 h-2 rounded-full bg-purple-600"></span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
+                      {data.conversions?.funnels?.registration?.actualProfiles || 0}
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-2 truncate">
+                    {data.conversions?.funnels?.postJob?.published || 0} jobs · {data.conversions?.funnels?.claimStudio?.submits || 0} claims →
+                  </p>
+                </button>
+
+                {/* 6. Quiz Plays */}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchMainTab("quizzes")}
+                  title="Open Quizzes & Players"
+                  className="text-left bg-rose-50/40 p-4 sm:p-5 rounded-2xl border border-rose-200/80 hover:border-rose-300 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-xs font-bold text-rose-800 uppercase tracking-wider">Quiz Plays</h3>
+                      <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-rose-950">
+                      {data.quizAnalytics?.summary?.totalTried ?? data.conversions?.funnels?.quizzes?.starts ?? 0}
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-rose-700 font-medium mt-2 truncate">
+                    {data.quizAnalytics?.summary?.totalCompleted ?? data.conversions?.funnels?.quizzes?.completions ?? 0} done · {data.quizAnalytics?.summary?.completionRate ?? data.conversions?.funnels?.quizzes?.completionRate ?? 0}% →
+                  </p>
+                </button>
               </div>
 
               {/* EXPANDED SPLIT-SCREEN CHARTS: BREAKDOWN (LEFT) vs COMPARISON (RIGHT) */}
@@ -953,112 +1079,188 @@ export default function AnalyticsPage() {
                 </div>
               )}
             </div>
+            )}
 
-            {/* CANDIDATE CONVERSIONS, ACTIONS & FUNNELS */}
-            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4 sm:space-y-5">
+            {activeMainTab === "seo" && (
+            /* TAB 2 TOP STRIP: TRAFFIC & AUDIENCE GA4 KPIs (6 KPIs) */
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+              {/* Realtime (Live) */}
+              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs relative flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                      Realtime
+                      <InfoTooltip text="Active candidates and visitors currently browsing the platform in real-time." position="bottom" />
+                    </h3>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.realtimeUsers}</p>
+                </div>
+                <div className="mt-2 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded w-fit">
+                  Active now
+                </div>
+                <div className="absolute bottom-0 left-0 w-full h-1 bg-green-500 rounded-b-2xl"></div>
+              </div>
+
+              {/* Active Users */}
+              <div
+                onClick={() => { setSelectedOverviewMetric("activeUsers"); handleSwitchMainTab("quick"); }}
+                title="Click to inspect Active Users trend chart in Quick Data"
+                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                      Active Users
+                      <InfoTooltip text="Unique visitors who actively browsed or interacted with the site during the selected timeframe." position="bottom" />
+                    </h3>
+                    <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.activeUsers}</p>
+                </div>
+                <MiniSparkBars items={data.chartSeries?.items} dataKey="activeUsers" colorClass="bg-blue-600" />
+              </div>
+
+              {/* Total Sessions */}
+              <div
+                onClick={() => { setSelectedOverviewMetric("sessions"); handleSwitchMainTab("quick"); }}
+                title="Click to inspect Sessions trend chart in Quick Data"
+                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                      Sessions
+                      <InfoTooltip text="Total browsing sessions initiated by visitors. A session expires after 30 minutes of inactivity." position="bottom" />
+                    </h3>
+                    <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.sessions}</p>
+                </div>
+                <MiniSparkBars items={data.chartSeries?.items} dataKey="sessions" colorClass="bg-indigo-600" />
+              </div>
+
+              {/* Page Views */}
+              <div
+                onClick={() => { setSelectedOverviewMetric("pageViews"); handleSwitchMainTab("quick"); }}
+                title="Click to inspect Page Views trend chart in Quick Data"
+                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                      Page Views
+                      <InfoTooltip text="Total number of web pages viewed across Trapped Into Architecture in this timeframe." position="bottom" />
+                    </h3>
+                    <span className="w-2 h-2 rounded-full bg-purple-600"></span>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.pageViews}</p>
+                </div>
+                <MiniSparkBars items={data.chartSeries?.items} dataKey="pageViews" colorClass="bg-purple-600" />
+              </div>
+
+              {/* Avg Session */}
+              <div
+                onClick={() => { setSelectedOverviewMetric("avgSessionDuration"); handleSwitchMainTab("quick"); }}
+                title="Click to inspect Avg Duration trend chart in Quick Data"
+                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                      Avg Session
+                      <InfoTooltip text="Average amount of time visitors spend exploring pages, jobs, and studios per session." position="bottom" />
+                    </h3>
+                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{formatDuration(data.overview.avgSessionDuration)}</p>
+                </div>
+                <MiniSparkBars items={data.chartSeries?.items} dataKey="avgSessionDuration" colorClass="bg-amber-500" />
+              </div>
+
+              {/* Bounce Rate */}
+              <div
+                onClick={() => { setSelectedOverviewMetric("bounceRate"); handleSwitchMainTab("quick"); }}
+                title="Click to inspect Bounce Rate trend chart in Quick Data"
+                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                      Bounce Rate
+                      <InfoTooltip text="Percentage of visitors who left after viewing only a single page without further interaction." position="bottom" />
+                    </h3>
+                    <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.bounceRate || "0%"}</p>
+                </div>
+                <MiniSparkBars items={data.chartSeries?.items} dataKey="bounceRate" colorClass="bg-rose-500" />
+              </div>
+            </div>
+            )}
+
+            {activeMainTab === "growth" && (
+            /* TAB 4: GROWTH & FUNNELS (PLATFORM ACTIONS, GUEST PROMPTS & 5 CONVERSION PIPELINES) */
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-5">
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 pb-3.5 border-b border-gray-100">
                 <div>
                   <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
-                    <span>⚡ Candidate Conversions, Actions &amp; Funnels</span>
-                    <InfoTooltip text="High-intent hiring actions taken by candidates on job listings, multi-step visitor conversion funnels, and engaged platform listings." />
+                    <span>🚀 Platform Growth &amp; Conversion Pipelines</span>
+                    <InfoTooltip text="Cross-platform conversion flows: signups, employer job posts, alert subscriptions, studio claims, and quiz completions." />
                   </h2>
-                  <p className="text-xs text-gray-500 mt-0.5">Direct hiring actions, full-funnel visitor journeys, and top engaged listings</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Candidate signups, employer flows, alert leads, and total platform engagement actions</p>
                 </div>
-                <span className="text-xs font-semibold px-3 py-1 bg-green-100 text-green-800 rounded-full w-fit">
-                  Live Tracking Active
+                <span className="text-xs font-semibold px-3 py-1 bg-purple-100 text-purple-800 rounded-full w-fit">
+                  5 Live Pipelines
                 </span>
               </div>
 
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2.5 flex items-center gap-1.5">
-                  <span>Direct Candidate Actions</span>
-                  <span className="text-[10px] font-normal text-gray-400 font-mono">(6 KPIs)</span>
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
-                      Apply Clicks
-                      <InfoTooltip text="Number of times candidates clicked to apply directly on an external employer portal or company career site." />
-                    </span>
-                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.applyClicks || 0}</p>
-                    <p className="text-[11px] text-gray-400 mt-1">External link applications</p>
-                  </div>
-
-                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
-                      Email Now
-                      <InfoTooltip text="Direct email inquiries initiated by candidates to employers using the built-in email application button." />
-                    </span>
-                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.emailClicks || 0}</p>
-                    <p className="text-[11px] text-gray-400 mt-1">Direct email inquiries</p>
-                  </div>
-
-                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
-                      WhatsApp / Call
-                      <InfoTooltip text="Direct contact actions where candidates opened WhatsApp or called hiring studios directly." />
-                    </span>
-                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.contactClicks || 0}</p>
-                    <p className="text-[11px] text-gray-400 mt-1">Direct studio inquiries</p>
-                  </div>
-
-                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                {/* Total Actions KPI */}
+                <div
+                  onClick={() => { setSelectedOverviewMetric("totalActions"); handleSwitchMainTab("quick"); }}
+                  title="Click to inspect Total Actions trend chart in Quick Data"
+                  className="cursor-pointer bg-gradient-to-br from-white to-orange-50/40 p-4 sm:p-5 rounded-xl border border-orange-200/70 hover:border-orange-300 transition flex flex-col justify-between"
+                >
+                  <div>
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                        Job Shares
-                        <InfoTooltip text="Number of times candidates shared job listing links with colleagues, friends, or across social platforms." />
-                      </span>
-                      {(data.conversions?.candidateSharesCount > 0 || data.conversions?.unregisteredSharesCount > 0) && (
-                        <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded" title="Candidate vs Unregistered Breakdown">
-                          {data.conversions.candidateSharesCount || 0} user · {data.conversions.unregisteredSharesCount || 0} unregistered
-                        </span>
-                      )}
+                      <h3 className="text-xs font-bold text-orange-700 uppercase tracking-wider flex items-center">
+                        Total Platform Actions
+                        <InfoTooltip text="Combined count of all engagement actions: applies, emails, WhatsApp calls, shares, bookmarks, and guest register prompts." position="bottom" />
+                      </h3>
+                      <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
                     </div>
-                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.shareClicks || 0}</p>
-                    <p className="text-[11px] text-gray-400 mt-1">
-                      {days === 'lifetime' || days === 'all' 
-                        ? 'All-time lifetime shares' 
-                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeShares || 0} all-time`}
+                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
+                      {((data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0) + (data.conversions?.shareClicks || 0) + (data.conversions?.saveClicks || 0) + (data.conversions?.guestRegisterClicks || 0))}
                     </p>
                   </div>
+                  <MiniSparkBars items={data.chartSeries?.items} dataKey="totalActions" colorClass="bg-emerald-600" />
+                </div>
 
-                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
-                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
-                      Saved Jobs
-                      <InfoTooltip text="Bookmarks saved by candidates to their personal profile to track or apply later." />
+                {/* Guest Register Prompt KPI */}
+                <div className="bg-purple-50/60 p-4 sm:p-5 rounded-xl border border-purple-100/90 flex flex-col justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-purple-900 uppercase tracking-wider flex items-center mb-1">
+                      Guest Register Prompt
+                      <InfoTooltip text="Unregistered visitors who clicked to register for an account after encountering job interaction prompts." />
                     </span>
-                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.saveClicks || 0}</p>
-                    <p className="text-[11px] text-gray-400 mt-1">
-                      {days === 'lifetime' || days === 'all' 
-                        ? 'All-time lifetime bookmarks' 
-                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeSaves || 0} all-time`}
-                    </p>
+                    <div className="flex items-baseline gap-1.5">
+                      <p className="text-2xl sm:text-3xl font-black text-purple-950">{data.conversions?.guestRegisterClicks || 0}</p>
+                      <span className="text-xs font-bold text-purple-700">clicked</span>
+                    </div>
                   </div>
-
-                  <div className="bg-purple-50/60 p-4 rounded-xl border border-purple-100/90 flex flex-col justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-purple-900 uppercase tracking-wider flex items-center mb-1">
-                        Guest Register Prompt
-                        <InfoTooltip text="Unregistered visitors who clicked to register for an account after encountering job interaction prompts." />
-                      </span>
-                      <div className="flex items-baseline gap-1.5">
-                        <p className="text-2xl font-black text-purple-950">{data.conversions?.guestRegisterClicks || 0}</p>
-                        <span className="text-xs font-bold text-purple-700">clicked</span>
-                      </div>
-                    </div>
-                    <div className="mt-2 pt-2 border-t border-purple-200/50 text-[11px] text-purple-900/80 flex items-center justify-between">
-                      <span>{data.conversions?.guestPopupViews || 0} shown</span>
-                      <span className="font-bold font-mono">
-                        {((data.conversions?.guestPopupViews || 0) > 0 
-                          ? (((data.conversions?.guestRegisterClicks || 0) / (data.conversions?.guestPopupViews || 1)) * 100).toFixed(1) 
-                          : '0.0')}% conversion
-                      </span>
-                    </div>
+                  <div className="mt-2 pt-2 border-t border-purple-200/50 text-[11px] text-purple-900/80 flex items-center justify-between">
+                    <span>{data.conversions?.guestPopupViews || 0} shown</span>
+                    <span className="font-bold font-mono">
+                      {((data.conversions?.guestPopupViews || 0) > 0 
+                        ? (((data.conversions?.guestRegisterClicks || 0) / (data.conversions?.guestPopupViews || 1)) * 100).toFixed(1) 
+                        : '0.0')}% conversion
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* CONVERSION & DROP-OFF FUNNELS (5 COMPACT CARDS MATCHING ACTION CARDS) */}
+              {/* CONVERSION & DROP-OFF FUNNELS (5 COMPACT CARDS) */}
               {(() => {
                 const funnels = data.conversions?.funnels || {};
                 const reg = funnels.registration || {};
@@ -1079,7 +1281,7 @@ export default function AnalyticsPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
                       {/* CARD 1: REGISTRATION */}
                       <div className="bg-purple-50/50 p-4 rounded-xl border border-purple-100/90 flex flex-col justify-between">
                         <div>
@@ -1185,6 +1387,93 @@ export default function AnalyticsPage() {
                   </div>
                 );
               })()}
+            </div>
+            )}
+
+            {activeMainTab === "jobs" && (
+            <>
+            {/* CANDIDATE JOB ACTIONS & ENGAGED LISTINGS */}
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4 sm:space-y-5">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 pb-3.5 border-b border-gray-100">
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
+                    <span>⚡ Candidate Hiring Actions &amp; Engaged Listings</span>
+                    <InfoTooltip text="High-intent hiring actions taken by candidates on job listings and top shared/saved roles." />
+                  </h2>
+                  <p className="text-xs text-gray-500 mt-0.5">Direct job board actions and top engaged architecture listings</p>
+                </div>
+                <span className="text-xs font-semibold px-3 py-1 bg-green-100 text-green-800 rounded-full w-fit">
+                  Live Tracking Active
+                </span>
+              </div>
+
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2.5 flex items-center gap-1.5">
+                  <span>Direct Job Actions</span>
+                  <span className="text-[10px] font-normal text-gray-400 font-mono">(5 KPIs)</span>
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
+                      Apply Clicks
+                      <InfoTooltip text="Number of times candidates clicked to apply directly on an external employer portal or company career site." />
+                    </span>
+                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.applyClicks || 0}</p>
+                    <p className="text-[11px] text-gray-400 mt-1">External link applications</p>
+                  </div>
+
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
+                      Email Now
+                      <InfoTooltip text="Direct email inquiries initiated by candidates to employers using the built-in email application button." />
+                    </span>
+                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.emailClicks || 0}</p>
+                    <p className="text-[11px] text-gray-400 mt-1">Direct email inquiries</p>
+                  </div>
+
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
+                      WhatsApp / Call
+                      <InfoTooltip text="Direct contact actions where candidates opened WhatsApp or called hiring studios directly." />
+                    </span>
+                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.contactClicks || 0}</p>
+                    <p className="text-[11px] text-gray-400 mt-1">Direct studio inquiries</p>
+                  </div>
+
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                        Job Shares
+                        <InfoTooltip text="Number of times candidates shared job listing links with colleagues, friends, or across social platforms." />
+                      </span>
+                      {(data.conversions?.candidateSharesCount > 0 || data.conversions?.unregisteredSharesCount > 0) && (
+                        <span className="text-[10px] bg-blue-50 text-blue-700 font-bold px-1.5 py-0.5 rounded" title="Candidate vs Unregistered Breakdown">
+                          {data.conversions.candidateSharesCount || 0} user · {data.conversions.unregisteredSharesCount || 0} unregistered
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.shareClicks || 0}</p>
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      {days === 'lifetime' || days === 'all' 
+                        ? 'All-time lifetime shares' 
+                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeShares || 0} all-time`}
+                    </p>
+                  </div>
+
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center mb-1">
+                      Saved Jobs
+                      <InfoTooltip text="Bookmarks saved by candidates to their personal profile to track or apply later." />
+                    </span>
+                    <p className="text-2xl font-bold text-gray-900">{data.conversions?.saveClicks || 0}</p>
+                    <p className="text-[11px] text-gray-400 mt-1">
+                      {days === 'lifetime' || days === 'all' 
+                        ? 'All-time lifetime bookmarks' 
+                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeSaves || 0} all-time`}
+                    </p>
+                  </div>
+                </div>
+              </div>
 
               {/* TOP SHARED & RECENT LISTINGS (WITH VIEW TOGGLE & LOCATION) */}
               {(() => {
@@ -1411,9 +1700,12 @@ export default function AnalyticsPage() {
 
               </div>
             </div>
+            </>
+            )}
 
-            {/* GOOGLE SEARCH CONSOLE (SEO KEYWORDS & SEARCH RANKINGS) */}
-            {gscData && gscData.connected ? (
+            {activeMainTab === "seo" && (
+            /* GOOGLE SEARCH CONSOLE (SEO KEYWORDS & SEARCH RANKINGS) */
+            gscData && gscData.connected ? (
               <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
                   <div>
@@ -1693,8 +1985,11 @@ export default function AnalyticsPage() {
                   )}
                 </div>
               </div>
-            ) : null}
+            ) : null
+            )}
 
+            {activeMainTab === "jobs" && (
+            <>
             {/* CANDIDATE APPLICATION & CONVERSION FUNNEL */}
             {data.funnel && (
               <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
@@ -1945,8 +2240,11 @@ export default function AnalyticsPage() {
                 </div>
               </div>
             </div>
+            </>
+            )}
 
-            {/* DETAILED TABLES */}
+            {activeMainTab === "seo" && (
+            /* DETAILED TABLES */
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
               
               {/* TOP PAGES & ENTRY DOORS */}
@@ -2425,6 +2723,7 @@ export default function AnalyticsPage() {
                 </div>
               </div>
  </div>
+            )}
             </>
             )}
           </div>
