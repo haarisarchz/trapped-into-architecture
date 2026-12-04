@@ -438,6 +438,7 @@ function formatPositionsText(positions: string[]) {
             "NOTIFIED_COMPANY_JOB_POSTING",
             "COMPANY_JOB_EMAIL_SENT",
             "COMPANY_JOB_EMAIL_PENDING",
+            "USER_VERIFICATION_SENT",
             "NEW_USER_REGISTERED",
             "USER_VERIFIED",
             "USER_PHONE_VERIFIED",
@@ -533,21 +534,21 @@ function formatPositionsText(positions: string[]) {
                   actionText: "View Users →"
                 });
               }
-            } else if (subj === "COMPANY_JOB_EMAIL_PENDING" || subj === "COMPANY_JOB_EMAIL_SENT" || subj === "NOTIFIED_COMPANY_JOB_POSTING") {
+            } else if (subj === "COMPANY_JOB_EMAIL_PENDING" || subj === "COMPANY_JOB_EMAIL_SENT" || subj === "NOTIFIED_COMPANY_JOB_POSTING" || subj === "USER_VERIFICATION_SENT") {
               // 1 week retention for dispatches as requested
               if (logTime >= new Date(oneWeekAgo)) {
                 // Deduplicate dispatches to the same studio / recipient within a 4-hour window
                 const dispatchRecipient = (log.email || log.name || log.message || "").toLowerCase().trim();
                 const dispatchHourBucket = Math.floor(new Date(log.created_at).getTime() / (4 * 60 * 60 * 1000));
-                const dispatchKey = `${dispatchRecipient}-${dispatchHourBucket}`;
+                const dispatchKey = `${subj}-${dispatchRecipient}-${dispatchHourBucket}`;
 
                 if (!seenDispatchKeys.has(dispatchKey)) {
                   seenDispatchKeys.add(dispatchKey);
                   notifs.push({
                     id: `dispatch-email-${log.id}`,
                     category: "dispatches",
-                    categoryLabel: "Dispatches",
-                    icon: subj === "COMPANY_JOB_EMAIL_PENDING" ? "⏳" : "✉️",
+                    categoryLabel: subj === "USER_VERIFICATION_SENT" ? "Verification Mail" : "Dispatches",
+                    icon: subj === "COMPANY_JOB_EMAIL_PENDING" ? "⏳" : subj === "USER_VERIFICATION_SENT" ? "🔐" : "✉️",
                     message: log.message,
                     time: log.created_at,
                     link: `/admin/mails`,
