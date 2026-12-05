@@ -1,10 +1,29 @@
 import { NextResponse } from "next/server";
 import crypto from "crypto";
+import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { notifyCeo } from "@/lib/notifyCeo";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.trappedintoarchitecture.com";
 const REQ_SUBJECT = "PHONE_VERIFICATION_REQUEST";
+
+function getDbClientForRequest(req: Request) {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return supabaseAdmin;
+  }
+  const authHeader = req.headers.get("authorization");
+  if (authHeader && authHeader.toLowerCase().startsWith("bearer ")) {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://bcifyymjfktabtsmocnc.supabase.co";
+    const anonKey =
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjaWZ5eW1qZmt0YWJ0c21vY25jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMzU2MDYsImV4cCI6MjA5NDcxMTYwNn0.FNk_rSL4FDQL0puOyc_0-xGXgEmqieZ-cmc6yYLNa2Y";
+    return createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return supabaseAdmin;
+}
 
 function parseReqPayload(msg?: string | null) {
   if (!msg) return null;
@@ -244,21 +263,44 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "This verification link has expired. Please request a new one from your profile." }, { status: 400 });
       }
 
+      const dbClient = getDbClientForRequest(req);
       const targetPhone = matchedPayload.phone || matchedRow.phone;
 
-      const { data: profile, error: updateErr } = await supabaseAdmin
+      const { data: profile, error: updateErr } = await dbClient
         .from("profiles")
         .update({
           phone_verified: true,
           phone: targetPhone,
         })
         .eq("id", matchedPayload.userId)
-        .select("id, full_name, username, email, phone")
+        .select("id, full_name, username, email, phone, phone_verified")
         .maybeSingle();
 
       if (updateErr) throw updateErr;
 
-      // Mark request(s) for this user as read/completed
+      if (!profile || !profile.phone_verified) {
+        return NextResponse.json(
+          {
+            error:
+              "Could not save phone_verified to profile due to database RLS permissions. Please ensure you are signed in or SUPABASE_SERVICE_ROLE_KEY is configured.",
+          },
+          { status: 500 }
+        );
+      }
+
+      // Mark all pending request(s) for this user as read/completed
+      const { data: userReqs } = await supabaseAdmin
+        .from("contact_inquiries")
+        .select("id, message")
+        .eq("subject", REQ_SUBJECT)
+        .eq("is_read", false);
+
+      for (const r of userReqs || []) {
+        const parsed = parseReqPayload(r.message);
+        if (parsed?.userId === matchedPayload.userId) {
+          await supabaseAdmin.from("contact_inquiries").update({ is_read: true }).eq("id", r.id);
+        }
+      }
       await supabaseAdmin
         .from("contact_inquiries")
         .update({ is_read: true })
@@ -288,26 +330,49 @@ export async function POST(req: Request) {
     // 3. ADMIN 1-CLICK VERIFY
     // =========================================================================
     if (action === "admin-verify") {
-      const { userId, phone } = body;
+      const { userId, phone, skipProfileUpdate } = body;
       if (!userId) {
         return NextResponse.json({ error: "User ID is required." }, { status: 400 });
       }
 
-      const updatePayload: any = {
-        phone_verified: true,
-      };
-      if (phone && phone.trim()) {
-        updatePayload.phone = phone.trim();
+      const dbClient = getDbClientForRequest(req);
+      let profile: any = null;
+
+      if (skipProfileUpdate) {
+        const { data: existingProf } = await dbClient
+          .from("profiles")
+          .select("id, full_name, username, email, phone, phone_verified")
+          .eq("id", userId)
+          .maybeSingle();
+        profile = existingProf;
+      } else {
+        const updatePayload: any = {
+          phone_verified: true,
+        };
+        if (phone && phone.trim()) {
+          updatePayload.phone = phone.trim();
+        }
+
+        const { data: updatedProf, error: updateErr } = await dbClient
+          .from("profiles")
+          .update(updatePayload)
+          .eq("id", userId)
+          .select("id, full_name, username, email, phone, phone_verified")
+          .maybeSingle();
+
+        if (updateErr) throw updateErr;
+        profile = updatedProf;
       }
 
-      const { data: profile, error: updateErr } = await supabaseAdmin
-        .from("profiles")
-        .update(updatePayload)
-        .eq("id", userId)
-        .select("id, full_name, username, email, phone")
-        .maybeSingle();
-
-      if (updateErr) throw updateErr;
+      if (!profile || !profile.phone_verified) {
+        return NextResponse.json(
+          {
+            error:
+              "Database RLS blocked updating this user's phone_verified status. Add SUPABASE_SERVICE_ROLE_KEY to Vercel or allow CEO/SuperAdmin updates on profiles.",
+          },
+          { status: 500 }
+        );
+      }
 
       // Mark any pending PHONE_VERIFICATION_REQUEST rows for this user as read
       const { data: reqRows } = await supabaseAdmin

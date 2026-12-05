@@ -274,13 +274,33 @@ function AdminMailsContent() {
   const handleAdminMarkPhoneVerified = async (u: any) => {
     setVerifyingUserId(u.id);
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      // First try client-side update using admin's live session (works when admin RLS is enabled)
+      const updatePayload: any = { phone_verified: true };
+      if (u.phone && String(u.phone).trim()) {
+        updatePayload.phone = String(u.phone).trim();
+      }
+      const { data: directUpdated } = await supabase
+        .from("profiles")
+        .update(updatePayload)
+        .eq("id", u.id)
+        .select("id, phone_verified")
+        .maybeSingle();
+
       const res = await fetch("/api/auth/phone-verification", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           action: "admin-verify",
           userId: u.id,
           phone: u.phone,
+          skipProfileUpdate: Boolean(directUpdated?.phone_verified),
         }),
       });
       const data = await res.json();
@@ -1183,10 +1203,12 @@ function AdminMailsContent() {
                   <span>Phone Verifications</span>
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                      waTab === "verifications" ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
+                      waTab === "verifications" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800 font-bold"
                     }`}
                   >
-                    {phoneVerifications.length}
+                    {pendingPhoneVerifications.length > 0
+                      ? `${pendingPhoneVerifications.length} pending`
+                      : `${phoneVerifications.length} verified`}
                   </span>
                 </button>
               </div>
