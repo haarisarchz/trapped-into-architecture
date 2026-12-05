@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { Resend } from "resend";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
@@ -36,8 +37,8 @@ export async function POST(req: Request) {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(); // 24 hours
 
-    // 3. Update profile with verification token
-    let updateQuery = supabase.from("profiles").update({
+    // 3. Update profile with verification token (using supabaseAdmin or SECURITY DEFINER RPC fallback)
+    let updateQuery = supabaseAdmin.from("profiles").update({
       verification_token: code,
       verification_token_expires: expiresAt,
     });
@@ -48,9 +49,18 @@ export async function POST(req: Request) {
       updateQuery = updateQuery.eq("email", cleanEmail);
     }
 
-    const { error: updateErr } = await updateQuery;
-    if (updateErr) {
-      console.warn("Could not save verification_token to profile:", updateErr.message);
+    const { data: updatedProf, error: updateErr } = await updateQuery.select("id").maybeSingle();
+    if (updateErr || !updatedProf) {
+      try {
+        await supabaseAdmin.rpc("set_email_verification_token", {
+          p_user_id: resolvedId || null,
+          p_email: cleanEmail,
+          p_token: code,
+          p_expires_at: expiresAt,
+        });
+      } catch (rpcErr: any) {
+        console.warn("Could not save verification_token to profile:", updateErr?.message || rpcErr?.message);
+      }
     }
 
     if (!resend) {
