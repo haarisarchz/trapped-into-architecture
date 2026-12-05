@@ -407,15 +407,15 @@ export default function AnalyticsPage() {
     "applyClicks" | "emailClicks" | "contactClicks" | "shareClicks" | "saveClicks"
   >("applyClicks");
   const [isCeoOrSuper, setIsCeoOrSuper] = useState(false);
-  type MainAnalyticsTab = "quick" | "seo" | "jobs" | "growth" | "quizzes";
-  const MAIN_TAB_ORDER: MainAnalyticsTab[] = ["quick", "seo", "jobs", "growth", "quizzes"];
+  type MainAnalyticsTab = "overview" | "jobs" | "growth" | "quizzes";
+  const MAIN_TAB_ORDER: MainAnalyticsTab[] = ["overview", "jobs", "growth", "quizzes"];
 
   const [activeMainTab, setActiveMainTab] = useState<MainAnalyticsTab>(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab");
-      if (t === "seo" || t === "jobs" || t === "growth" || t === "quizzes") return t;
+      if (t === "jobs" || t === "growth" || t === "quizzes") return t;
     }
-    return "quick";
+    return "overview";
   });
 
   const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -425,7 +425,7 @@ export default function AnalyticsPage() {
     setActiveMainTab(tab);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (tab === "quick") url.searchParams.delete("tab");
+      if (tab === "overview") url.searchParams.delete("tab");
       else url.searchParams.set("tab", tab);
       window.history.replaceState({}, "", url.pathname + url.search);
       if (window.scrollY > 180) {
@@ -646,12 +646,11 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          {/* 5 CATEGORY VIEW TABS (QUICK DATA + TRAFFIC & SEO + JOBS & HIRING + GROWTH & FUNNELS + QUIZZES & PLAYERS) */}
+          {/* 4 CATEGORY VIEW TABS (OVERVIEW, TRAFFIC & SEO + JOBS & HIRING + GROWTH & FUNNELS + QUIZZES & PLAYERS) */}
           <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-gray-200/70">
             <div className="flex items-center gap-2 overflow-x-auto max-w-full [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {[
-                { id: "quick" as const, icon: "⚡", label: "Quick Data" },
-                { id: "seo" as const, icon: "🔎", label: "Traffic & SEO" },
+                { id: "overview" as const, icon: "📊", label: "Overview, Traffic & SEO" },
                 { id: "jobs" as const, icon: "💼", label: "Jobs & Hiring" },
                 { id: "growth" as const, icon: "🚀", label: "Growth & Funnels" },
                 { id: "quizzes" as const, icon: "🧩", label: "Quizzes & Players" },
@@ -785,51 +784,51 @@ export default function AnalyticsPage() {
               />
             ) : (
             <>
-            {activeMainTab === "quick" && (
-            /* TAB 1: QUICK DATA — 6-NUMBER PULSE STRIP + SPLIT-SCREEN TREND CHARTS */
+            {activeMainTab === "overview" && (
+            /* TAB 1: OVERVIEW, TRAFFIC & SEO — 6-NUMBER QUICK PULSE + GA ENGAGEMENT KPIs + SPLIT-SCREEN CHARTS */
             <div className="space-y-4">
+              {/* ROW 1: 6-NUMBER CROSS-PLATFORM QUICK PULSE STRIP */}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
                 {/* 1. Realtime */}
-                <button
-                  type="button"
-                  onClick={() => handleSwitchMainTab("seo")}
-                  title="Open Traffic & SEO"
-                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs relative flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
-                >
+                <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs relative flex flex-col justify-between">
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <div className="flex items-center gap-2">
-                        <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
-                        <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Realtime</h3>
-                      </div>
-                      <ArrowRight className="w-3.5 h-3.5 text-gray-300" />
+                    <div className="flex items-center gap-2 mb-1">
+                      <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                        Realtime
+                        <InfoTooltip text="Active candidates and visitors currently browsing the platform in real-time." position="bottom" />
+                      </h3>
                     </div>
                     <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.realtimeUsers}</p>
                   </div>
                   <div className="mt-2 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded w-fit">
-                    Active now · Traffic
+                    Active now
                   </div>
                   <div className="absolute bottom-0 left-0 w-full h-1 bg-green-500 rounded-b-2xl"></div>
-                </button>
+                </div>
 
-                {/* 2. Active Users */}
-                <button
-                  type="button"
-                  onClick={() => handleSwitchMainTab("seo")}
-                  title="Open Traffic & SEO"
-                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
+                {/* 2. Active Users (Also selects Breakdown Chart metric) */}
+                <div
+                  onClick={() => setSelectedOverviewMetric("activeUsers")}
+                  title="Click to inspect Active Users breakdown chart below"
+                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
+                    selectedOverviewMetric === "activeUsers"
+                      ? "border-black ring-2 ring-black/10 shadow-xs"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Active Users</h3>
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                        Active Users
+                        <InfoTooltip text="Unique visitors who actively browsed or interacted with the site during the selected timeframe." position="bottom" />
+                      </h3>
                       <span className="w-2 h-2 rounded-full bg-blue-600"></span>
                     </div>
                     <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.activeUsers}</p>
                   </div>
-                  <p className="text-[11px] text-gray-400 mt-2 truncate">
-                    {data.overview.sessions} sessions · {data.overview.pageViews} views →
-                  </p>
-                </button>
+                  <MiniSparkBars items={data.chartSeries?.items} dataKey="activeUsers" colorClass="bg-blue-600" />
+                </div>
 
                 {/* 3. Job Actions */}
                 <button
@@ -871,7 +870,7 @@ export default function AnalyticsPage() {
                   </p>
                 </button>
 
-                {/* 5. New Registrations */}
+                {/* 5. New Signups */}
                 <button
                   type="button"
                   onClick={() => handleSwitchMainTab("growth")}
@@ -912,6 +911,97 @@ export default function AnalyticsPage() {
                     {data.quizAnalytics?.summary?.totalCompleted ?? data.conversions?.funnels?.quizzes?.completions ?? 0} done · {data.quizAnalytics?.summary?.completionRate ?? data.conversions?.funnels?.quizzes?.completionRate ?? 0}% →
                   </p>
                 </button>
+              </div>
+
+              {/* ROW 2: GA4 TRAFFIC ENGAGEMENT METRICS (CLICK TO SWITCH CHART BELOW) */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                {/* Total Sessions */}
+                <div
+                  onClick={() => setSelectedOverviewMetric("sessions")}
+                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
+                    selectedOverviewMetric === "sessions"
+                      ? "border-black ring-2 ring-black/10 shadow-xs"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                        Sessions
+                        <InfoTooltip text="Total browsing sessions initiated by visitors. A session expires after 30 minutes of inactivity." position="bottom" />
+                      </h3>
+                      <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.sessions}</p>
+                  </div>
+                  <MiniSparkBars items={data.chartSeries?.items} dataKey="sessions" colorClass="bg-indigo-600" />
+                </div>
+
+                {/* Page Views */}
+                <div
+                  onClick={() => setSelectedOverviewMetric("pageViews")}
+                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
+                    selectedOverviewMetric === "pageViews"
+                      ? "border-black ring-2 ring-black/10 shadow-xs"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                        Page Views
+                        <InfoTooltip text="Total number of web pages viewed across Trapped Into Architecture in this timeframe." position="bottom" />
+                      </h3>
+                      <span className="w-2 h-2 rounded-full bg-purple-600"></span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.pageViews}</p>
+                  </div>
+                  <MiniSparkBars items={data.chartSeries?.items} dataKey="pageViews" colorClass="bg-purple-600" />
+                </div>
+
+                {/* Avg Session */}
+                <div
+                  onClick={() => setSelectedOverviewMetric("avgSessionDuration")}
+                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
+                    selectedOverviewMetric === "avgSessionDuration"
+                      ? "border-black ring-2 ring-black/10 shadow-xs"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                        Avg Session
+                        <InfoTooltip text="Average amount of time visitors spend exploring pages, jobs, and studios per session." position="bottom" />
+                      </h3>
+                      <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{formatDuration(data.overview.avgSessionDuration)}</p>
+                  </div>
+                  <MiniSparkBars items={data.chartSeries?.items} dataKey="avgSessionDuration" colorClass="bg-amber-500" />
+                </div>
+
+                {/* Bounce Rate */}
+                <div
+                  onClick={() => setSelectedOverviewMetric("bounceRate")}
+                  className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
+                    selectedOverviewMetric === "bounceRate"
+                      ? "border-black ring-2 ring-black/10 shadow-xs"
+                      : "border-gray-200 hover:border-gray-300"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
+                        Bounce Rate
+                        <InfoTooltip text="Percentage of visitors who left after viewing only a single page without further interaction." position="bottom" />
+                      </h3>
+                      <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.bounceRate || "0%"}</p>
+                  </div>
+                  <MiniSparkBars items={data.chartSeries?.items} dataKey="bounceRate" colorClass="bg-rose-500" />
+                </div>
               </div>
 
               {/* EXPANDED SPLIT-SCREEN CHARTS: BREAKDOWN (LEFT) vs COMPARISON (RIGHT) */}
@@ -1081,126 +1171,8 @@ export default function AnalyticsPage() {
             </div>
             )}
 
-            {activeMainTab === "seo" && (
-            /* TAB 2 TOP STRIP: TRAFFIC & AUDIENCE GA4 KPIs (6 KPIs) */
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-              {/* Realtime (Live) */}
-              <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs relative flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
-                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                      Realtime
-                      <InfoTooltip text="Active candidates and visitors currently browsing the platform in real-time." position="bottom" />
-                    </h3>
-                  </div>
-                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.realtimeUsers}</p>
-                </div>
-                <div className="mt-2 text-[10px] text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded w-fit">
-                  Active now
-                </div>
-                <div className="absolute bottom-0 left-0 w-full h-1 bg-green-500 rounded-b-2xl"></div>
-              </div>
-
-              {/* Active Users */}
-              <div
-                onClick={() => { setSelectedOverviewMetric("activeUsers"); handleSwitchMainTab("quick"); }}
-                title="Click to inspect Active Users trend chart in Quick Data"
-                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                      Active Users
-                      <InfoTooltip text="Unique visitors who actively browsed or interacted with the site during the selected timeframe." position="bottom" />
-                    </h3>
-                    <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-                  </div>
-                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.activeUsers}</p>
-                </div>
-                <MiniSparkBars items={data.chartSeries?.items} dataKey="activeUsers" colorClass="bg-blue-600" />
-              </div>
-
-              {/* Total Sessions */}
-              <div
-                onClick={() => { setSelectedOverviewMetric("sessions"); handleSwitchMainTab("quick"); }}
-                title="Click to inspect Sessions trend chart in Quick Data"
-                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                      Sessions
-                      <InfoTooltip text="Total browsing sessions initiated by visitors. A session expires after 30 minutes of inactivity." position="bottom" />
-                    </h3>
-                    <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
-                  </div>
-                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.sessions}</p>
-                </div>
-                <MiniSparkBars items={data.chartSeries?.items} dataKey="sessions" colorClass="bg-indigo-600" />
-              </div>
-
-              {/* Page Views */}
-              <div
-                onClick={() => { setSelectedOverviewMetric("pageViews"); handleSwitchMainTab("quick"); }}
-                title="Click to inspect Page Views trend chart in Quick Data"
-                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                      Page Views
-                      <InfoTooltip text="Total number of web pages viewed across Trapped Into Architecture in this timeframe." position="bottom" />
-                    </h3>
-                    <span className="w-2 h-2 rounded-full bg-purple-600"></span>
-                  </div>
-                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.pageViews}</p>
-                </div>
-                <MiniSparkBars items={data.chartSeries?.items} dataKey="pageViews" colorClass="bg-purple-600" />
-              </div>
-
-              {/* Avg Session */}
-              <div
-                onClick={() => { setSelectedOverviewMetric("avgSessionDuration"); handleSwitchMainTab("quick"); }}
-                title="Click to inspect Avg Duration trend chart in Quick Data"
-                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                      Avg Session
-                      <InfoTooltip text="Average amount of time visitors spend exploring pages, jobs, and studios per session." position="bottom" />
-                    </h3>
-                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                  </div>
-                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{formatDuration(data.overview.avgSessionDuration)}</p>
-                </div>
-                <MiniSparkBars items={data.chartSeries?.items} dataKey="avgSessionDuration" colorClass="bg-amber-500" />
-              </div>
-
-              {/* Bounce Rate */}
-              <div
-                onClick={() => { setSelectedOverviewMetric("bounceRate"); handleSwitchMainTab("quick"); }}
-                title="Click to inspect Bounce Rate trend chart in Quick Data"
-                className="cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 transition-all hover:shadow-sm flex flex-col justify-between"
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center">
-                      Bounce Rate
-                      <InfoTooltip text="Percentage of visitors who left after viewing only a single page without further interaction." position="bottom" />
-                    </h3>
-                    <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                  </div>
-                  <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.bounceRate || "0%"}</p>
-                </div>
-                <MiniSparkBars items={data.chartSeries?.items} dataKey="bounceRate" colorClass="bg-rose-500" />
-              </div>
-            </div>
-            )}
-
             {activeMainTab === "growth" && (
-            /* TAB 4: GROWTH & FUNNELS (PLATFORM ACTIONS, GUEST PROMPTS & 5 CONVERSION PIPELINES) */
+            /* TAB 3: GROWTH & FUNNELS (PLATFORM ACTIONS, GUEST PROMPTS & 5 CONVERSION PIPELINES) */
             <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-5">
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 pb-3.5 border-b border-gray-100">
                 <div>
@@ -1218,8 +1190,8 @@ export default function AnalyticsPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 {/* Total Actions KPI */}
                 <div
-                  onClick={() => { setSelectedOverviewMetric("totalActions"); handleSwitchMainTab("quick"); }}
-                  title="Click to inspect Total Actions trend chart in Quick Data"
+                  onClick={() => { setSelectedOverviewMetric("totalActions"); handleSwitchMainTab("overview"); }}
+                  title="Click to inspect Total Actions trend chart in Overview, Traffic & SEO"
                   className="cursor-pointer bg-gradient-to-br from-white to-orange-50/40 p-4 sm:p-5 rounded-xl border border-orange-200/70 hover:border-orange-300 transition flex flex-col justify-between"
                 >
                   <div>
@@ -1703,7 +1675,7 @@ export default function AnalyticsPage() {
             </>
             )}
 
-            {activeMainTab === "seo" && (
+            {activeMainTab === "overview" && (
             /* GOOGLE SEARCH CONSOLE (SEO KEYWORDS & SEARCH RANKINGS) */
             gscData && gscData.connected ? (
               <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
@@ -2243,7 +2215,7 @@ export default function AnalyticsPage() {
             </>
             )}
 
-            {activeMainTab === "seo" && (
+            {activeMainTab === "overview" && (
             /* DETAILED TABLES */
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
               
