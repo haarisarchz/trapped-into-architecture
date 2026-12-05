@@ -27,6 +27,14 @@ import {
 } from "@/lib/quizDifficulty";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
+import {
+  PlayedQuizMeta,
+  getLocalPlayedQuizHistory,
+  getOrCreateQuizRecSeed,
+  getQuizRecommendationScore,
+  isQuizPlayedByUser,
+  recordPlayedQuiz,
+} from "@/lib/quizRecommendation";
 
 interface Question {
   id: string;
@@ -163,6 +171,7 @@ export default function QuizPlayPage() {
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [showExpandedLeaderboard, setShowExpandedLeaderboard] = useState<boolean>(false);
   const [otherQuizzes, setOtherQuizzes] = useState<any[]>([]);
+  const [playedQuizMap, setPlayedQuizMap] = useState<Record<string, PlayedQuizMeta>>({});
 
   // Active Game State
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -343,6 +352,35 @@ export default function QuizPlayPage() {
         setIsGoldTier(isGold);
       } catch (e) {}
     }
+
+    // Load user's played quiz history (localStorage + Supabase quiz_scores) for "Try Next" ordering
+    (async () => {
+      const merged: Record<string, PlayedQuizMeta> = { ...getLocalPlayedQuizHistory() };
+      try {
+        let sq = supabase.from("quiz_scores").select("quiz_id, score, total_questions, points");
+        if (parsedUser?.id) {
+          sq = sq.eq("user_id", parsedUser.id);
+        } else if (gid) {
+          sq = sq.is("user_id", null).eq("guest_session_id", gid);
+        }
+        if (parsedUser?.id || gid) {
+          const { data: rows } = await sq.limit(150);
+          if (rows) {
+            for (const r of rows) {
+              if (!r.quiz_id) continue;
+              const acc = (r.total_questions || 10) > 0 ? Math.round(((r.score || 0) / (r.total_questions || 10)) * 100) : 0;
+              const prev = merged[r.quiz_id] || {};
+              merged[r.quiz_id] = {
+                quizId: r.quiz_id,
+                bestAccuracy: Math.max(prev.bestAccuracy || 0, acc),
+                bestPoints: Math.max(prev.bestPoints || 0, r.points || 0),
+              };
+            }
+          }
+        }
+      } catch (e) {}
+      setPlayedQuizMap(merged);
+    })();
 
     // Check if there is a pending guest attempt to claim on login
     checkAndClaimPendingAttempt(parsedUser);
@@ -549,10 +587,10 @@ export default function QuizPlayPage() {
           .single(),
         supabase
           .from("quizzes")
-          .select("id, title, slug, category, cover_image, quiz_questions(count)")
+          .select("id, title, slug, category, cover_image, quiz_questions(count), quiz_scores(count)")
           .eq("is_published", true)
           .neq("slug", slug)
-          .limit(6),
+          .limit(10),
         supabase
           .from("architecture_catalog")
           .select("data")
@@ -1545,6 +1583,10 @@ export default function QuizPlayPage() {
     setLeaderboardDifficulty(difficulty);
     setLeaderboardScope("quiz");
 
+    // Record completion locally & in memory so hub & "Other Quizzes" immediately prioritize unplayed quizzes
+    recordPlayedQuiz(quiz?.id, slug, accuracyPercentage, totalPoints);
+    setPlayedQuizMap(getLocalPlayedQuizHistory());
+
     // Save scorecard to localStorage so page refresh or login never loses the score
     try {
       localStorage.setItem(`ti2a_last_result_${slug}`, JSON.stringify({
@@ -2326,12 +2368,30 @@ export default function QuizPlayPage() {
     </div>
   );
 
-  const renderOtherQuizzes = () => (
-    otherQuizzes.length > 0 ? (
+  const renderOtherQuizzes = () => {
+    if (otherQuizzes.length === 0) return null;
+    const maxPlays = otherQuizzes.reduce((m, q) => Math.max(m, q.quiz_scores?.[0]?.count || 0), 0);
+    const seed = getOrCreateQuizRecSeed(currentUser?.id, guestId);
+    const sortedOtherQuizzes = [...otherQuizzes].sort((a, b) =>
+      getQuizRecommendationScore(b, {
+        playedMap: playedQuizMap,
+        profession: currentUser?.profession || null,
+        userSeed: seed,
+        maxGlobalPlays: maxPlays,
+      }) -
+      getQuizRecommendationScore(a, {
+        playedMap: playedQuizMap,
+        profession: currentUser?.profession || null,
+        userSeed: seed,
+        maxGlobalPlays: maxPlays,
+      })
+    ).slice(0, 6);
+
+    return (
       <div className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-extrabold text-gray-900 uppercase tracking-wider flex items-center gap-2">
-            <span>🎯</span> Other Architecture Quizzes
+            <span>🎯</span> Try Next Quizzes
           </h3>
           <Link href="/quizzes" className="text-[11px] font-bold text-blue-600 hover:underline">
             View All
@@ -2339,14 +2399,17 @@ export default function QuizPlayPage() {
         </div>
 
         <div className="space-y-3">
-          {otherQuizzes.map(oq => {
+          {sortedOtherQuizzes.map((oq, idx) => {
             const qCount = oq.quiz_questions?.[0]?.count || 60;
             const coverPhoto = getFeaturedQuizImage(oq.slug, oq.cover_image);
+            const alreadyPlayed = isQuizPlayedByUser(oq, playedQuizMap);
             return (
               <Link 
                 key={oq.id} 
                 href={`/quizzes/${oq.slug}`}
-                className="p-3 rounded-2xl border border-gray-200 hover:border-black hover:bg-gray-50/80 transition flex items-center gap-3 group shadow-2xs bg-white"
+                className={`p-3 rounded-2xl border hover:border-black hover:bg-gray-50/80 transition flex items-center gap-3 group shadow-2xs bg-white ${
+                  idx === 0 && !alreadyPlayed ? "border-amber-300 ring-1 ring-amber-200" : "border-gray-200"
+                }`}
               >
                 <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden relative bg-slate-900 shrink-0 border border-gray-100">
                   <img 
@@ -2361,9 +2424,21 @@ export default function QuizPlayPage() {
                   </span>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 inline-block mb-1">
-                    {oq.category}
-                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                    {!alreadyPlayed && idx === 0 && (
+                      <span className="text-[9px] font-black uppercase tracking-wider text-amber-950 bg-amber-300 px-2 py-0.5 rounded-full border border-amber-400">
+                        ✨ Try Next
+                      </span>
+                    )}
+                    {alreadyPlayed && (
+                      <span className="text-[9px] font-black uppercase tracking-wider text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300">
+                        ✓ Played
+                      </span>
+                    )}
+                    <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 inline-block">
+                      {oq.category}
+                    </span>
+                  </div>
                   <h4 className="text-xs sm:text-sm font-black text-gray-950 truncate group-hover:text-blue-600 transition leading-snug">
                     {oq.title}
                   </h4>
@@ -2376,8 +2451,8 @@ export default function QuizPlayPage() {
           })}
         </div>
       </div>
-    ) : null
-  );
+    );
+  };
 
   const currentQ = questions[currentIndex];
   const qDiff = currentQ ? (getQuestionDifficulty(currentQ.correct_answer || currentQ.question_text || "", currentQ.accepted_aliases) as Difficulty) : difficulty;

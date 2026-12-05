@@ -13,13 +13,23 @@ import {
 } from "lucide-react";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
+import {
+  PlayedQuizMeta,
+  getLocalPlayedQuizHistory,
+  getOrCreateQuizRecSeed,
+  getPlayedQuizMeta,
+  getQuizRecommendationScore,
+  isQuizPlayedByUser,
+} from "@/lib/quizRecommendation";
 
 export default function QuizzesHubPage() {
   const [quizzes, setQuizzes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"most_played" | "newest" | "oldest">("most_played");
+  const [sortBy, setSortBy] = useState<"recommended" | "most_played" | "newest" | "oldest">("recommended");
+  const [playedQuizMap, setPlayedQuizMap] = useState<Record<string, PlayedQuizMeta>>({});
+  const [recSeed, setRecSeed] = useState<string>("default_seed");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [mobileActiveTab, setMobileActiveTab] = useState<"quizzes" | "leaderboard">("quizzes");
   const QUIZZES_PER_PAGE = 10;
@@ -57,16 +67,56 @@ export default function QuizzesHubPage() {
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [showExpandedLeaderboard, setShowExpandedLeaderboard] = useState<boolean>(false);
 
+  const loadUserPlayedQuizzes = async (userObj: any) => {
+    const merged: Record<string, PlayedQuizMeta> = { ...getLocalPlayedQuizHistory() };
+    const gid = typeof window !== "undefined" ? localStorage.getItem("quiz_guest_id") : null;
+    setRecSeed(getOrCreateQuizRecSeed(userObj?.id, gid));
+
+    try {
+      let scoreQuery = supabase
+        .from("quiz_scores")
+        .select("quiz_id, score, total_questions, points, created_at");
+
+      if (userObj?.id) {
+        scoreQuery = scoreQuery.eq("user_id", userObj.id);
+      } else if (gid) {
+        scoreQuery = scoreQuery.is("user_id", null).eq("guest_session_id", gid);
+      } else {
+        setPlayedQuizMap(merged);
+        return;
+      }
+
+      const { data: scoreRows } = await scoreQuery.limit(200);
+      if (scoreRows && scoreRows.length > 0) {
+        for (const row of scoreRows) {
+          if (!row.quiz_id) continue;
+          const acc = (row.total_questions || 10) > 0
+            ? Math.round(((row.score || 0) / (row.total_questions || 10)) * 100)
+            : 0;
+          const prev = merged[row.quiz_id] || {};
+          merged[row.quiz_id] = {
+            quizId: row.quiz_id,
+            bestAccuracy: Math.max(prev.bestAccuracy || 0, acc),
+            bestPoints: Math.max(prev.bestPoints || 0, row.points || 0),
+            playedAt: row.created_at ? new Date(row.created_at).getTime() : prev.playedAt,
+          };
+        }
+      }
+    } catch (e) {}
+    setPlayedQuizMap(merged);
+  };
+
   useEffect(() => {
     // Check if user is logged in
+    let parsedUser: any = null;
     const stored = localStorage.getItem("currentUser");
     if (stored) {
       try { 
-        const parsed = JSON.parse(stored);
-        setCurrentUser(parsed);
-        const tier = (parsed.tier || parsed.user_metadata?.tier || "").toLowerCase();
-        const completion = typeof parsed.completion === "number" ? parsed.completion : 0;
-        const isGold = ["gold", "platinum", "diamond"].includes(tier) || completion >= 66 || parsed.role === "admin" || parsed.is_gold === true;
+        parsedUser = JSON.parse(stored);
+        setCurrentUser(parsedUser);
+        const tier = (parsedUser.tier || parsedUser.user_metadata?.tier || "").toLowerCase();
+        const completion = typeof parsedUser.completion === "number" ? parsedUser.completion : 0;
+        const isGold = ["gold", "platinum", "diamond"].includes(tier) || completion >= 66 || parsedUser.role === "admin" || parsedUser.is_gold === true;
         setIsGoldTier(isGold);
       } catch (e) {}
     } else {
@@ -86,6 +136,7 @@ export default function QuizzesHubPage() {
           );
       }
     }
+    loadUserPlayedQuizzes(parsedUser);
     fetchQuizzes();
 
     // Check for pending unclaimed quiz attempt in localStorage
@@ -109,6 +160,7 @@ export default function QuizzesHubPage() {
         try {
           const parsed = JSON.parse(stored);
           setCurrentUser(parsed);
+          loadUserPlayedQuizzes(parsed);
           fetchLeaderboard();
         } catch (e) {}
       }
@@ -332,6 +384,20 @@ export default function QuizzesHubPage() {
     { id: "Detective Trivia", label: "🔍 Detective Trivia" }
   ];
 
+  const maxGlobalPlays = quizzes.reduce((max, q) => Math.max(max, q.quiz_scores?.[0]?.count || 0), 0);
+  const completedCount = quizzes.filter(q => isQuizPlayedByUser(q, playedQuizMap)).length;
+  const recContext = {
+    playedMap: playedQuizMap,
+    profession: currentUser?.profession || null,
+    userSeed: recSeed,
+    maxGlobalPlays,
+  };
+
+  // Top recommended unplayed quiz (or top recommended overall) for CTAs
+  const recommendedTopQuiz = quizzes.length > 0
+    ? [...quizzes].sort((a, b) => getQuizRecommendationScore(b, recContext) - getQuizRecommendationScore(a, recContext))[0]
+    : null;
+
   // Filter & Sort
   const filteredAndSortedQuizzes = quizzes
     .filter(q => {
@@ -344,7 +410,9 @@ export default function QuizzesHubPage() {
       return matchesCat && matchesSearch;
     })
     .sort((a, b) => {
-      if (sortBy === "most_played") {
+      if (sortBy === "recommended") {
+        return getQuizRecommendationScore(b, recContext) - getQuizRecommendationScore(a, recContext);
+      } else if (sortBy === "most_played") {
         const playsA = a.quiz_scores?.[0]?.count || 0;
         const playsB = b.quiz_scores?.[0]?.count || 0;
         return playsB - playsA;
@@ -499,6 +567,7 @@ export default function QuizzesHubPage() {
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="text-xs font-black bg-transparent border-none text-gray-900 focus:outline-none cursor-pointer pr-1"
               >
+                <option value="recommended">✨ Recommended (For You)</option>
                 <option value="most_played">🔥 Most Played</option>
                 <option value="newest">✨ Newly Added</option>
                 <option value="oldest">⏳ Oldest Quiz</option>
@@ -567,6 +636,40 @@ export default function QuizzesHubPage() {
                 </div>
               </div>
 
+              {/* PERSONALIZED 7-QUIZ JOURNEY PROGRESS TRACKER */}
+              {!loading && quizzes.length > 0 && (
+                <div className="bg-white rounded-2xl border border-gray-200/90 px-4 py-3 mb-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-sm font-black shrink-0 border border-amber-200">
+                      🎯
+                    </span>
+                    <div>
+                      <p className="text-xs font-black text-gray-900">
+                        Your Quiz Journey: <span className="text-amber-700">{completedCount} / {quizzes.length}</span> Quizzes Played
+                      </p>
+                      <p className="text-[11px] text-gray-500 font-medium">
+                        {completedCount >= quizzes.length
+                          ? "🏆 Incredible! You have played every quiz in the arena!"
+                          : sortBy === "recommended"
+                          ? "Unplayed quizzes tailored to your profile are prioritized at the top."
+                          : "Switch Sort by to Recommended to discover unplayed quizzes first."}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="w-28 sm:w-32 bg-gray-100 h-2 rounded-full overflow-hidden border border-gray-200">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-all duration-500"
+                        style={{ width: `${Math.round((completedCount / quizzes.length) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-mono font-black text-gray-700">
+                      {Math.round((completedCount / quizzes.length) * 100)}%
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {loading ? (
                 <div className="p-12 text-center text-gray-400 font-medium bg-white rounded-3xl border border-gray-200">
                   Loading Quizzes...
@@ -588,15 +691,20 @@ export default function QuizzesHubPage() {
               ) : (
                 /* BALANCED SPLIT VIEW (Permanent Default Architecture View) */
                 <div className="space-y-4">
-                  {paginatedQuizzes.map(quiz => {
+                  {paginatedQuizzes.map((quiz, idx) => {
                     const questionCount = quiz.quiz_questions?.[0]?.count || 65;
                     const playsCount = quiz.quiz_scores?.[0]?.count || 0;
                     const featuredImg = getFeaturedQuizImage(quiz.slug, quiz.cover_image);
+                    const playedMeta = getPlayedQuizMeta(quiz, playedQuizMap);
+                    const isPlayed = Boolean(playedMeta);
+                    const isTopRecommended = sortBy === "recommended" && currentPage === 1 && idx === 0 && !isPlayed;
 
                     return (
                       <div 
                         key={quiz.id}
-                        className="bg-white rounded-2xl sm:rounded-3xl border-2 border-gray-200/90 overflow-hidden shadow-sm hover:shadow-xl hover:border-black transition duration-200 flex flex-row group min-h-[105px] sm:min-h-[195px]"
+                        className={`bg-white rounded-2xl sm:rounded-3xl border-2 overflow-hidden shadow-sm hover:shadow-xl hover:border-black transition duration-200 flex flex-row group min-h-[105px] sm:min-h-[195px] ${
+                          isTopRecommended ? "border-amber-400 ring-1 ring-amber-200" : "border-gray-200/90"
+                        }`}
                       >
                         {/* Compact photo for mobile (w-24 or w-28), full docked photo on tablet/desktop */}
                         <div className="w-24 sm:w-60 md:w-72 h-auto self-stretch bg-gray-900 relative shrink-0 overflow-hidden">
@@ -627,6 +735,16 @@ export default function QuizzesHubPage() {
                         <div className="p-3 sm:p-6 flex-1 flex flex-col justify-between min-w-0">
                           <div>
                             <div className="flex items-center gap-1.5 mb-1 sm:mb-2 flex-wrap">
+                              {isTopRecommended && (
+                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-amber-950 bg-amber-300/90 px-2 py-0.5 rounded-full border border-amber-400 shadow-2xs flex items-center gap-1">
+                                  ✨ Recommended Next
+                                </span>
+                              )}
+                              {isPlayed && (
+                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300 flex items-center gap-1">
+                                  ✓ Played{typeof playedMeta?.bestAccuracy === "number" && playedMeta.bestAccuracy > 0 ? ` • ${playedMeta.bestAccuracy}%` : ""}
+                                </span>
+                              )}
                               <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
                                 {quiz.category}
                               </span>
@@ -856,10 +974,12 @@ export default function QuizzesHubPage() {
                 </div>
 
                 <Link 
-                  href="/quizzes/iconic-world-landmarks-guess-the-building?autostart=1"
+                  href={`/quizzes/${recommendedTopQuiz?.slug || "iconic-world-landmarks-guess-the-building"}?autostart=1`}
                   className="w-full py-3 bg-white text-black hover:bg-gray-100 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition shadow-md"
                 >
-                  Play Full Quiz (65 Masterworks) <ArrowRight size={14} />
+                  {recommendedTopQuiz && !isQuizPlayedByUser(recommendedTopQuiz, playedQuizMap)
+                    ? `Try Recommended: ${recommendedTopQuiz.category}`
+                    : "Play Full Quiz (60 Masterworks)"} <ArrowRight size={14} />
                 </Link>
               </div>
 
