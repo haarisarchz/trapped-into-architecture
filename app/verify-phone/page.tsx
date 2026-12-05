@@ -119,13 +119,7 @@ function VerifyPhoneContent() {
 
     setLoggedInUser(activeUser);
 
-    if (!activeUser?.id) {
-      setStatus("needs_login");
-      setMessage("This is a Trapped Into Architecture phone number verification link. Please log in once to confirm automatically.");
-      return;
-    }
-
-    if (activeUser.id !== info.userId) {
+    if (activeUser?.id && activeUser.id !== info.userId) {
       setStatus("wrong_account");
       setMessage(
         `This verification link belongs to another account (${info.username || "another user"}). Please log in to the account that requested phone verification.`
@@ -133,8 +127,63 @@ function VerifyPhoneContent() {
       return;
     }
 
-    // Automatically complete verification immediately once user is authenticated
-    await confirmVerificationForUser(activeUser, info);
+    // Attempt true 1-click verification immediately (works with or without login when backend RPC / service_role is enabled)
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      const res = await fetch("/api/auth/phone-verification", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "verify-token",
+          token,
+          loggedInUserId: activeUser?.id || "",
+        }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setStatus("success");
+        setMessage(data.message || "Your WhatsApp / phone number has been verified!");
+        try {
+          const stored = localStorage.getItem("currentUser");
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            parsed.phone_verified = true;
+            parsed.is_phone_verified = true;
+            if (data.phone || info.phone) parsed.phone = data.phone || info.phone;
+            localStorage.setItem("currentUser", JSON.stringify(parsed));
+          }
+        } catch {}
+        return;
+      }
+
+      if (activeUser?.id) {
+        await confirmVerificationForUser(activeUser, info);
+        return;
+      }
+
+      if (data.needsLoginFallback) {
+        setStatus("needs_login");
+        setMessage("Please log in once to automatically confirm and verify your WhatsApp number.");
+        return;
+      }
+
+      setStatus("error");
+      setMessage(data.error || "Could not complete verification.");
+    } catch {
+      if (activeUser?.id) {
+        await confirmVerificationForUser(activeUser, info);
+      } else {
+        setStatus("needs_login");
+        setMessage("Please log in once to automatically confirm and verify your WhatsApp number.");
+      }
+    }
   };
 
   useEffect(() => {

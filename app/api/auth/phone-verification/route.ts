@@ -217,16 +217,13 @@ export async function POST(req: Request) {
     }
 
     // =========================================================================
-    // 2B. VERIFY VIA SECRET LINK TOKEN (REQUIRES MATCHING LOGGED-IN USER)
+    // 2B. VERIFY VIA SECRET LINK TOKEN (TRUE 1-CLICK WHATSAPP LINK)
     // =========================================================================
     if (action === "verify-token") {
       const token = (body.token || "").trim();
       const loggedInUserId = (body.loggedInUserId || "").trim();
       if (!token) {
         return NextResponse.json({ error: "Verification token is missing." }, { status: 400 });
-      }
-      if (!loggedInUserId) {
-        return NextResponse.json({ error: "You must be logged in to confirm this phone verification." }, { status: 401 });
       }
 
       const { data: reqRows } = await supabaseAdmin
@@ -252,7 +249,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Invalid or expired verification link." }, { status: 404 });
       }
 
-      if (matchedPayload.userId !== loggedInUserId) {
+      if (loggedInUserId && matchedPayload.userId !== loggedInUserId) {
         return NextResponse.json(
           { error: "This verification link belongs to a different account. Please log in to the account that requested verification." },
           { status: 403 }
@@ -266,7 +263,7 @@ export async function POST(req: Request) {
       const dbClient = getDbClientForRequest(req);
       const targetPhone = matchedPayload.phone || matchedRow.phone;
 
-      const { data: profile, error: updateErr } = await dbClient
+      let { data: profile, error: updateErr } = await dbClient
         .from("profiles")
         .update({
           phone_verified: true,
@@ -276,15 +273,32 @@ export async function POST(req: Request) {
         .select("id, full_name, username, email, phone, phone_verified")
         .maybeSingle();
 
+      // If direct RLS update yielded 0 rows (e.g. unauthenticated WhatsApp in-app browser without SERVICE_ROLE_KEY),
+      // try SECURITY DEFINER Postgres RPC if installed
+      if (!updateErr && !profile) {
+        try {
+          const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc("verify_user_phone_by_token", {
+            p_token: token,
+          });
+          if (!rpcErr && rpcData) {
+            const rpcRow = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+            if (rpcRow?.phone_verified) {
+              profile = rpcRow;
+            }
+          }
+        } catch {}
+      }
+
       if (updateErr) throw updateErr;
 
       if (!profile || !profile.phone_verified) {
         return NextResponse.json(
           {
+            needsLoginFallback: !loggedInUserId,
             error:
-              "Could not save phone_verified to profile due to database RLS permissions. Please ensure you are signed in or SUPABASE_SERVICE_ROLE_KEY is configured.",
+              "Please log in to your Trapped Into Architecture account to complete verification.",
           },
-          { status: 500 }
+          { status: 403 }
         );
       }
 
