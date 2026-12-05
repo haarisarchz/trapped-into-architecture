@@ -631,8 +631,15 @@ export default function AdminUsersPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(20);
 
-  // Sub-tabs State ("all" vs "levels")
-  const [activeTab, setActiveTab] = useState<"all" | "levels">("all");
+  // Sub-tabs State ("all" | "levels" | "verifications")
+  const [activeTab, setActiveTab] = useState<"all" | "levels" | "verifications">("all");
+
+  // Tab 3: Email & Phone Verifications State
+  const [pendingPhoneVerifications, setPendingPhoneVerifications] = useState<any[]>([]);
+  const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
+  const [sendingEmailUserId, setSendingEmailUserId] = useState<string | null>(null);
+  const [verifChannelFilter, setVerifChannelFilter] = useState<"phone" | "email">("phone");
+  const [verifSearch, setVerifSearch] = useState("");
 
   // Tab 2: Levels & Verification Filters and Pagination
   const [levelsSearch, setLevelsSearch] = useState("");
@@ -641,24 +648,128 @@ export default function AdminUsersPage() {
   const [levelsPage, setLevelsPage] = useState(1);
   const [levelsPerPage, setLevelsPerPage] = useState(25);
 
-  // Toggle user verified status
+  // Toggle user verified status (syncs both verified & email_verified)
   const handleToggleUserVerified = async (userId: string, currentVal: boolean) => {
     const newVal = !currentVal;
     try {
       const { error } = await supabase
         .from("profiles")
-        .update({ verified: newVal })
+        .update({ verified: newVal, email_verified: newVal })
         .eq("id", userId);
 
       if (error) throw error;
 
       setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, verified: newVal } : u))
+        prev.map((u) => (u.id === userId ? { ...u, verified: newVal, email_verified: newVal } : u))
       );
-      setSaveMsg(newVal ? "User marked as Verified." : "User verification revoked.");
+      setSaveMsg(newVal ? "User email marked as Verified." : "User email verification revoked.");
       setTimeout(() => setSaveMsg(""), 4000);
     } catch (err: any) {
       alert("Failed to update verification: " + err.message);
+    }
+  };
+
+  const handleAdminMarkPhoneVerified = async (u: any) => {
+    setVerifyingUserId(u.id);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+      }
+
+      const updatePayload: any = { phone_verified: true };
+      if (u.phone && String(u.phone).trim()) {
+        updatePayload.phone = String(u.phone).trim();
+      }
+      const { data: directUpdated } = await supabase
+        .from("profiles")
+        .update(updatePayload)
+        .eq("id", u.id)
+        .select("id, phone_verified")
+        .maybeSingle();
+
+      const res = await fetch("/api/auth/phone-verification", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "admin-verify",
+          userId: u.id,
+          phone: u.phone,
+          skipProfileUpdate: Boolean(directUpdated?.phone_verified),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to verify phone");
+
+      setSaveMsg(`Phone verified for ${u.full_name || u.username || "user"}.`);
+      setTimeout(() => setSaveMsg(""), 4000);
+      await fetchData();
+    } catch (err: any) {
+      alert(err.message || "Error verifying phone");
+    } finally {
+      setVerifyingUserId(null);
+    }
+  };
+
+  const handleAdminSendPhoneVerifyLink = async (u: any) => {
+    setVerifyingUserId(u.id);
+    try {
+      let verifyUrl = u.verifyUrl;
+      if (!verifyUrl) {
+        const res = await fetch("/api/auth/phone-verification", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "request",
+            userId: u.id,
+            phone: u.phone,
+            fullName: u.full_name || u.username,
+            username: u.username,
+            email: u.email,
+            isAdminRequest: true,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to generate link");
+        verifyUrl = data.verifyUrl;
+      }
+
+      const digits = (u.phone || "").replace(/\D/g, "");
+      const waPhone = digits.length === 10 ? `91${digits}` : digits;
+      const msg = `Hi ${u.full_name || u.username || "there"}! Click this 1-click link to verify your WhatsApp number on Trapped Into Architecture (+5% profile score):\n\n${verifyUrl}`;
+      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+      await fetchData();
+    } catch (err: any) {
+      alert(err.message || "Could not open WhatsApp verification link");
+    } finally {
+      setVerifyingUserId(null);
+    }
+  };
+
+  const handleAdminSendEmailVerifyLink = async (u: any) => {
+    if (!u.email) return;
+    setSendingEmailUserId(u.id);
+    try {
+      const res = await fetch("/api/auth/send-verification-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: u.id,
+          email: u.email,
+          fullName: u.full_name || u.display_name || u.username,
+          isResend: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send verification email");
+      setSaveMsg(`Verification link & code sent to ${u.email}.`);
+      setTimeout(() => setSaveMsg(""), 4000);
+    } catch (err: any) {
+      alert(err.message || "Error sending verification email");
+    } finally {
+      setSendingEmailUserId(null);
     }
   };
 
@@ -846,15 +957,21 @@ export default function AdminUsersPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const [profilesRes, pendingPhoneRes] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("*")
+        .order("created_at", { ascending: false }),
+      fetch("/api/auth/phone-verification")
+        .then((r) => r.json())
+        .catch(() => ({ pending: [] })),
+    ]);
 
-    if (error) {
-      console.error("Error fetching profiles:", error);
+    if (profilesRes.error) {
+      console.error("Error fetching profiles:", profilesRes.error);
     }
-    if (data) setUsers(data);
+    if (profilesRes.data) setUsers(profilesRes.data);
+    setPendingPhoneVerifications(pendingPhoneRes.pending || []);
     setLoading(false);
   };
 
@@ -1194,6 +1311,23 @@ export default function AdminUsersPage() {
           >
             <Award size={16} />
             <span>User Levels & Verification</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("verifications")}
+            className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+              activeTab === "verifications"
+                ? "border-black text-black font-extrabold"
+                : "border-transparent text-gray-500 hover:text-gray-900"
+            }`}
+          >
+            <ShieldCheck size={16} />
+            <span>Email &amp; Phone Verifications</span>
+            {pendingPhoneVerifications.length > 0 && (
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold">
+                {pendingPhoneVerifications.length} pending
+              </span>
+            )}
           </button>
         </div>
 
@@ -1871,6 +2005,352 @@ export default function AdminUsersPage() {
                 )}
               </div>
             )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* TAB 3: EMAIL & PHONE VERIFICATIONS                       */}
+        {/* ======================================================== */}
+        {activeTab === "verifications" && (
+          <div className="space-y-6">
+            {/* Tab 3 Summary Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
+                  <Phone size={20} />
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-gray-900">{pendingPhoneVerifications.length}</div>
+                  <div className="text-xs text-gray-500 font-medium">Pending Phone Verifications</div>
+                </div>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
+                  <PhoneCall size={20} />
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-gray-900">
+                    {users.filter((u) => Boolean(u.phone_verified)).length}
+                  </div>
+                  <div className="text-xs text-gray-500 font-medium">Phone / WhatsApp Verified</div>
+                </div>
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700">
+                  <Mail size={20} />
+                </div>
+                <div>
+                  <div className="text-xl font-bold text-gray-900">
+                    {users.filter((u) => Boolean(u.email_verified || u.verified)).length}
+                  </div>
+                  <div className="text-xs text-gray-500 font-medium">Email Verified Users</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Channel Toggle & Search Bar */}
+            <div className="bg-white p-4 rounded-3xl border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVerifChannelFilter("phone")}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                    verifChannelFilter === "phone"
+                      ? "bg-black text-white shadow-xs"
+                      : "bg-gray-100 text-gray-600 hover:text-black"
+                  }`}
+                >
+                  <MessageCircle size={14} />
+                  <span>Phone / WhatsApp ({pendingPhoneVerifications.length} pending)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVerifChannelFilter("email")}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                    verifChannelFilter === "email"
+                      ? "bg-black text-white shadow-xs"
+                      : "bg-gray-100 text-gray-600 hover:text-black"
+                  }`}
+                >
+                  <Mail size={14} />
+                  <span>Email Verifications ({users.filter((u) => !u.email_verified && !u.verified).length} unverified)</span>
+                </button>
+              </div>
+
+              <div className="relative flex-1 min-w-[220px] max-w-sm">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search by name, username, email, phone..."
+                  value={verifSearch}
+                  onChange={(e) => setVerifSearch(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-black focus:bg-white transition"
+                />
+              </div>
+            </div>
+
+            {/* SUB-VIEW A: PHONE / WHATSAPP VERIFICATIONS */}
+            {verifChannelFilter === "phone" && (() => {
+              const q = verifSearch.trim().toLowerCase();
+              const filteredPending = pendingPhoneVerifications.filter((u) =>
+                !q ||
+                (u.full_name || "").toLowerCase().includes(q) ||
+                (u.username || "").toLowerCase().includes(q) ||
+                (u.email || "").toLowerCase().includes(q) ||
+                (u.phone || "").toLowerCase().includes(q)
+              );
+              const verifiedPhoneUsers = users.filter((u) => {
+                if (!u.phone_verified) return false;
+                if (!q) return true;
+                return (
+                  (u.full_name || "").toLowerCase().includes(q) ||
+                  (u.username || "").toLowerCase().includes(q) ||
+                  (u.email || "").toLowerCase().includes(q) ||
+                  (u.phone || "").toLowerCase().includes(q)
+                );
+              });
+
+              return (
+                <div className="space-y-6">
+                  {/* Pending Phone Verifications */}
+                  <div className="space-y-3">
+                    <div>
+                      <h4 className="text-sm font-extrabold text-gray-900">
+                        Pending Phone / WhatsApp Verifications ({filteredPending.length})
+                      </h4>
+                      <p className="text-xs text-gray-500">
+                        Send a 1-click verification link to their WhatsApp, or click Mark Verified Now once confirmed.
+                      </p>
+                    </div>
+
+                    {filteredPending.length === 0 ? (
+                      <div className="p-8 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
+                        No pending phone verifications found.
+                      </div>
+                    ) : (
+                      <div className="bg-white border border-amber-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                        {filteredPending.map((u) => (
+                          <div
+                            key={u.id}
+                            className="px-4 py-3 hover:bg-amber-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                          >
+                            <div className="flex items-center gap-3 min-w-[200px]">
+                              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center shrink-0">
+                                <Phone size={15} />
+                              </div>
+                              <div className="truncate">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-gray-900 truncate">
+                                    {u.full_name || u.username || "Candidate"}
+                                  </span>
+                                  {u.requestedExplicitly && (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                      Requested
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-[11px] text-gray-400 block truncate">
+                                  {u.username ? `@${u.username} • ` : ""}{u.email}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-gray-800 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-200">
+                                {u.phone}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                disabled={verifyingUserId === u.id}
+                                onClick={() => handleAdminSendPhoneVerifyLink(u)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-lg border border-emerald-200 transition cursor-pointer disabled:opacity-50"
+                              >
+                                <MessageCircle size={12} />
+                                <span>Send Verify Link on WhatsApp</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={verifyingUserId === u.id}
+                                onClick={() => handleAdminMarkPhoneVerified(u)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg transition cursor-pointer disabled:opacity-50 shadow-2xs"
+                              >
+                                <Check size={12} />
+                                <span>{verifyingUserId === u.id ? "Verifying..." : "Mark Verified Now"}</span>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Verified Mobile & WhatsApp Users */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h4 className="text-sm font-extrabold text-gray-900">Verified Mobile &amp; WhatsApp Users</h4>
+                        <p className="text-xs text-gray-500">
+                          Members who completed phone / WhatsApp verification (+5% profile score).
+                        </p>
+                      </div>
+                      <span className="text-xs text-gray-500 font-semibold">
+                        Total Verified: {verifiedPhoneUsers.length}
+                      </span>
+                    </div>
+
+                    {verifiedPhoneUsers.length === 0 ? (
+                      <div className="p-8 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
+                        No phone verified users found.
+                      </div>
+                    ) : (
+                      <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                        {verifiedPhoneUsers.map((u) => (
+                          <div
+                            key={u.id}
+                            className="px-4 py-3 hover:bg-slate-50 transition flex flex-wrap items-center justify-between gap-3 text-xs"
+                          >
+                            <div className="flex items-center gap-3 min-w-[220px] max-w-[260px] shrink-0">
+                              <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                                <ShieldCheck size={16} />
+                              </div>
+                              <div className="truncate">
+                                <span className="font-extrabold text-gray-900 block truncate">
+                                  {u.full_name || u.display_name || u.username || "Member"}
+                                </span>
+                                <span className="text-[11px] text-gray-400 block truncate">{u.email}</span>
+                              </div>
+                            </div>
+
+                            <div className="flex-1 min-w-0 flex items-center gap-2">
+                              <span className="font-mono text-xs font-bold text-gray-800 bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
+                                {u.phone || "Not on file"}
+                              </span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                ✓ Phone Verified (+5%)
+                              </span>
+                            </div>
+
+                            {u.phone && (
+                              <a
+                                href={`https://wa.me/${String(u.phone).replace(/\D/g, "").length === 10 ? "91" + String(u.phone).replace(/\D/g, "") : String(u.phone).replace(/\D/g, "")}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-lg border border-emerald-200"
+                              >
+                                <MessageCircle size={12} />
+                                <span>Chat</span>
+                              </a>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* SUB-VIEW B: EMAIL VERIFICATIONS */}
+            {verifChannelFilter === "email" && (() => {
+              const q = verifSearch.trim().toLowerCase();
+              const emailUsers = [...users]
+                .filter((u) => {
+                  if (!u.email) return false;
+                  if (!q) return true;
+                  return (
+                    (u.full_name || "").toLowerCase().includes(q) ||
+                    (u.username || "").toLowerCase().includes(q) ||
+                    (u.email || "").toLowerCase().includes(q)
+                  );
+                })
+                .sort((a, b) => {
+                  const aVer = Boolean(a.email_verified || a.verified);
+                  const bVer = Boolean(b.email_verified || b.verified);
+                  if (aVer !== bVer) return aVer ? 1 : -1;
+                  return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+                });
+
+              return (
+                <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                  {emailUsers.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-gray-400">No users matched your search.</div>
+                  ) : (
+                    emailUsers.map((u) => {
+                      const isEmailVerified = Boolean(u.email_verified || u.verified);
+                      return (
+                        <div
+                          key={u.id}
+                          className="px-4 py-3 hover:bg-slate-50 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-center gap-3 min-w-[220px]">
+                            <div
+                              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                                isEmailVerified
+                                  ? "bg-emerald-50 text-emerald-600"
+                                  : "bg-amber-50 text-amber-600"
+                              }`}
+                            >
+                              <Mail size={15} />
+                            </div>
+                            <div className="truncate">
+                              <div className="font-extrabold text-gray-900 truncate">
+                                {u.full_name || u.display_name || u.username || "Member"}
+                              </div>
+                              <div className="text-[11px] text-gray-500 font-mono truncate">{u.email}</div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                isEmailVerified
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-gray-100 text-gray-600 border-gray-200"
+                              }`}
+                            >
+                              {isEmailVerified ? "✓ Email Verified" : "Unverified"}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {!isEmailVerified && (
+                              <button
+                                type="button"
+                                disabled={sendingEmailUserId === u.id}
+                                onClick={() => handleAdminSendEmailVerifyLink(u)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-800 font-bold rounded-lg border border-blue-200 transition cursor-pointer disabled:opacity-50"
+                              >
+                                <Mail size={12} />
+                                <span>{sendingEmailUserId === u.id ? "Sending..." : "Send Verify Email"}</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleToggleUserVerified(u.id, isEmailVerified)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-bold rounded-lg transition cursor-pointer ${
+                                isEmailVerified
+                                  ? "bg-gray-100 hover:bg-gray-200 text-gray-700"
+                                  : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
+                              }`}
+                            >
+                              <Check size={12} />
+                              <span>{isEmailVerified ? "Revoke Verified" : "Mark Email Verified"}</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
       </section>
