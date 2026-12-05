@@ -445,6 +445,7 @@ export default function ContactSettingsPage() {
   const fetchSettings = async () => {
     try {
       setLoading(true);
+      let row: any = null;
       const { data, error } = await supabase
         .from("site_settings")
         .select("*")
@@ -452,21 +453,32 @@ export default function ContactSettingsPage() {
         .maybeSingle();
 
       if (data) {
+        row = data;
+      } else {
+        if (error) console.warn("Client site_settings fetch error, trying API fallback:", error.message);
+        const res = await fetch("/api/admin/site-settings", { cache: "no-store" });
+        const json = await res.json();
+        if (json?.success && json?.data) {
+          row = json.data;
+        }
+      }
+
+      if (row) {
         setSettings({
-          email: data.email || "",
-          phone: data.phone || "",
-          whatsapp: data.whatsapp || "",
-          contact_address: data.contact_address || "",
-          whatsapp_channel_url: data.whatsapp_channel_url || "",
-          website_url: data.website_url || "",
-          facebook: data.facebook || "",
-          twitter: data.twitter || "",
-          instagram: data.instagram || "",
-          linkedin: data.linkedin || "",
-          logo_url: data.logo_url || "",
-          about_us: data.about_us || "",
-          about_history: data.about_history || "",
-          about_mission: data.about_mission || "",
+          email: row.email || "",
+          phone: row.phone || "",
+          whatsapp: row.whatsapp || "",
+          contact_address: row.contact_address || "",
+          whatsapp_channel_url: row.whatsapp_channel_url || "",
+          website_url: row.website_url || "",
+          facebook: row.facebook || "",
+          twitter: row.twitter || "",
+          instagram: row.instagram || "",
+          linkedin: row.linkedin || "",
+          logo_url: row.logo_url || "",
+          about_us: row.about_us || "",
+          about_history: row.about_history || "",
+          about_mission: row.about_mission || "",
         });
       }
     } catch (err: any) {
