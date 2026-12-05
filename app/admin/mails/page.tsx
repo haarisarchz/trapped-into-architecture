@@ -435,7 +435,7 @@ function AdminMailsContent() {
 
   const inboundAlerts = allRecords.filter((item) => {
     const s = (item.subject || "").toUpperCase();
-    return s === "COMPANY_JOB_EMAIL_PENDING" || s === "NEW_USER_REGISTERED";
+    return s === "NEW_USER_REGISTERED";
   });
 
   const filteredSentMails = sentMails.filter((item) => {
