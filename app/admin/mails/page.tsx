@@ -454,8 +454,35 @@ function AdminMailsContent() {
   });
 
   const inboundAlerts = allRecords.filter((item) => {
-    const s = (item.subject || "").toUpperCase();
-    return s === "NEW_USER_REGISTERED";
+    const subj = (item.subject || "").trim();
+    const s = subj.toUpperCase();
+    const msg = (item.message || "").toLowerCase();
+    const isSystemOrOther =
+      s === "NOTIFIED_COMPANY_JOB_POSTING" ||
+      s === "COMPANY_JOB_EMAIL_SENT" ||
+      s === "COMPANY_JOB_EMAIL_PENDING" ||
+      s === "USER_VERIFICATION_SENT" ||
+      s === "USER_VERIFIED" ||
+      s === "ADMIN_DIRECT" ||
+      s === "NEW_USER_REGISTERED" ||
+      s === "SUBSCRIBE_FORTNIGHTLY_BRIEFING" ||
+      s === "SYSTEM EMAIL VERIFICATION TEST" ||
+      s.startsWith("[DIRECT CHAT]") ||
+      s.startsWith("WHATSAPP_") ||
+      s.startsWith("PHONE_") ||
+      s.startsWith("USER_") ||
+      s.startsWith("COMPANY_") ||
+      s.startsWith("NOTIFIED_") ||
+      s.startsWith("NEW_") ||
+      s.startsWith("[LIVE ON TI2A]") ||
+      s.startsWith("[TI2A ALERT]") ||
+      msg.includes("verification code") ||
+      msg.includes("outreach notification") ||
+      msg.includes("claim your studio") ||
+      msg.includes("dispatched email to") ||
+      msg.includes("new user registered:") ||
+      msg.includes("job posted — no company email");
+    return !isSystemOrOther;
   });
 
   const filteredSentMails = sentMails.filter((item) => {
@@ -777,7 +804,7 @@ function AdminMailsContent() {
                   }`}
                 >
                   <Mail size={13} />
-                  <span>System &amp; Inbound Alerts</span>
+                  <span>Contact Inquiries</span>
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                       emailTab === "inbox" ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
@@ -1078,17 +1105,17 @@ function AdminMailsContent() {
               </div>
             )}
 
-            {/* TAB: SYSTEM & INBOUND ALERTS */}
+            {/* TAB: CONTACT INQUIRIES */}
             {emailTab === "inbox" && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-extrabold text-gray-900">System &amp; Inbound Notifications</h4>
-                  <span className="text-xs text-gray-500 font-semibold">{inboundAlerts.length} Total Alerts</span>
+                  <h4 className="text-sm font-extrabold text-gray-900">Contact Inquiries</h4>
+                  <span className="text-xs text-gray-500 font-semibold">{inboundAlerts.length} Total Inquiries</span>
                 </div>
 
                 {inboundAlerts.length === 0 ? (
                   <div className="p-12 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
-                    No system alerts found.
+                    No contact inquiries found.
                   </div>
                 ) : (
                   <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
