@@ -184,7 +184,12 @@ export default function AdminExamResourcesPage() {
       .order("sort_order", { ascending: true });
 
     if (error) {
-      if (error.code === "42P01" || error.message?.includes("does not exist")) {
+      if (
+        error.code === "42P01" ||
+        error.code === "PGRST205" ||
+        error.message?.includes("does not exist") ||
+        error.message?.includes("Could not find the table")
+      ) {
         setSetupRequired(true);
       } else {
         console.error("Failed to fetch exam_resources:", error);

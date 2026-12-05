@@ -24,7 +24,7 @@ export function loadEnvLocal(projectRoot) {
   }
 }
 
-export function getClients(projectRoot) {
+export function getClients(projectRoot, { requireGemini = true } = {}) {
   loadEnvLocal(projectRoot);
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -33,12 +33,12 @@ export function getClients(projectRoot) {
   if (!supabaseUrl || !supabaseKey) {
     throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL or Supabase key in .env.local");
   }
-  if (!geminiKey) {
+  if (requireGemini && !geminiKey) {
     throw new Error("Missing NEXT_PUBLIC_GEMINI_API_KEY or GEMINI_API_KEY in .env.local");
   }
 
   const supabase = createClient(supabaseUrl, supabaseKey);
-  const ai = new GoogleGenAI({ apiKey: geminiKey });
+  const ai = geminiKey ? new GoogleGenAI({ apiKey: geminiKey }) : null;
   return { supabase, ai };
 }
 
