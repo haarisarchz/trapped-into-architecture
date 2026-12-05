@@ -83,23 +83,34 @@ type PracticeQuestion = {
 };
 
 function SimpleMarkdown({ text }: { text: string }) {
-  const lines = (text || "").split("\n");
+  const svgSplit = (text || "").split(/(<svg[\s\S]*?<\/svg>)/gi);
   return (
     <div className="space-y-2 text-sm text-gray-700 leading-relaxed">
-      {lines.map((line, i) => {
-        const trimmed = line.trim();
-        if (!trimmed) return <div key={i} className="h-1" />;
-        const html = trimmed
-          .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
-          .replace(/^- /, "• ");
-        if (trimmed.startsWith("### ")) {
+      {svgSplit.map((segment, sIdx) => {
+        if (segment.trim().toLowerCase().startsWith("<svg")) {
           return (
-            <h4 key={i} className="font-bold text-gray-900 pt-2">
-              {trimmed.replace(/^###\s+/, "")}
-            </h4>
+            <div
+              key={sIdx}
+              className="my-3 inline-block max-w-full bg-white p-3 rounded-xl border border-gray-200"
+              dangerouslySetInnerHTML={{ __html: segment }}
+            />
           );
         }
-        return <p key={i} dangerouslySetInnerHTML={{ __html: html }} />;
+        return segment.split("\n").map((line, i) => {
+          const trimmed = line.trim();
+          if (!trimmed) return <div key={`${sIdx}-${i}`} className="h-1" />;
+          const html = trimmed
+            .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+            .replace(/^- /, "• ");
+          if (trimmed.startsWith("### ")) {
+            return (
+              <h4 key={`${sIdx}-${i}`} className="font-bold text-gray-900 pt-2">
+                {trimmed.replace(/^###\s+/, "")}
+              </h4>
+            );
+          }
+          return <p key={`${sIdx}-${i}`} dangerouslySetInnerHTML={{ __html: html }} />;
+        });
       })}
     </div>
   );
@@ -382,20 +393,30 @@ export default function ExamSubPage() {
                           </span>
                         )}
                       </div>
-                      <button
-                        onClick={() => {
-                          setSelectedTopicId(node.id);
-                          setCurrentIdx(0);
-                          resetQuestionState();
-                          setActiveTab("practice");
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
-                      >
-                        Practice This Portion <ArrowRight size={13} />
-                      </button>
+                      {node.node_type === "part_a" ? (
+                        <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200">
+                          Offline Drawing Study Guide
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setSelectedTopicId(node.id);
+                            setCurrentIdx(0);
+                            resetQuestionState();
+                            setActiveTab("practice");
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-900 text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                        >
+                          Practice This Portion <ArrowRight size={13} />
+                        </button>
+                      )}
                     </div>
 
-                    {node.study_notes && <p className="text-sm text-gray-600 mt-3">{node.study_notes}</p>}
+                    {node.study_notes && (
+                      <div className="mt-4 pt-3 border-t border-gray-100">
+                        <SimpleMarkdown text={node.study_notes} />
+                      </div>
+                    )}
 
                     {Array.isArray(node.key_concepts) && node.key_concepts.length > 0 && (
                       <div className="flex flex-wrap gap-2 mt-4">
