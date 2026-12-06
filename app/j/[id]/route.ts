@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { supabase } from "@/lib/supabase";
+import { decodeShortUuidPrefix, encodeUuid } from "@/utils/jobUrl";
 
 /**
  * Short URL redirect for WhatsApp & social sharing:
- * /j/<id> -> /jobs/<id>?utm_source=whatsapp&utm_medium=social
+ * /j/<7-char-code | 22-char-id | uuid> -> /jobs/<id>?utm_source=whatsapp&utm_medium=social
  */
 export async function GET(
   req: Request,
@@ -10,7 +12,28 @@ export async function GET(
 ) {
   const { id } = await params;
   const incomingUrl = new URL(req.url);
-  const targetUrl = new URL(`/jobs/${id}`, incomingUrl.origin);
+
+  let resolvedJobId = id;
+
+  // Resolve 7-character short code to the full job UUID/encoded ID
+  if (id.length === 7 && !id.includes("-")) {
+    const prefixRange = decodeShortUuidPrefix(id);
+    if (prefixRange) {
+      const { data: job } = await supabase
+        .from("jobs")
+        .select("id")
+        .gte("id", prefixRange.minUuid)
+        .lte("id", prefixRange.maxUuid)
+        .limit(1)
+        .maybeSingle();
+
+      if (job?.id) {
+        resolvedJobId = encodeUuid(job.id);
+      }
+    }
+  }
+
+  const targetUrl = new URL(`/jobs/${resolvedJobId}`, incomingUrl.origin);
 
   // Preserve any existing query parameters and ensure WhatsApp UTM tracking
   incomingUrl.searchParams.forEach((value, key) => {

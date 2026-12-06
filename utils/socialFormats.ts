@@ -3,6 +3,7 @@
  */
 
 import { formatExperience } from "@/utils/formatJobDetails";
+import { decodeUuid, encodeShortUuid } from "@/utils/jobUrl";
 
 export interface SocialJobItem {
   id?: string;
@@ -69,8 +70,18 @@ function toShortWhatsAppUrl(jobUrl: string): string {
   if (!jobUrl) return "";
   try {
     const parsed = new URL(jobUrl);
-    // Replace /jobs/<id> with /j/<id> and drop verbose UTM params (handled by /j/[id] redirect)
-    parsed.pathname = parsed.pathname.replace(/^\/jobs\//, "/j/");
+    // Drop www. to keep the shared link compact
+    parsed.hostname = parsed.hostname.replace(/^www\./i, "");
+    // Extract job ID from /jobs/<id> or /j/<id> and shorten to 7-char code
+    const rawSegment = parsed.pathname.replace(/^\/(jobs|j)\//, "").split("/")[0];
+    let shortSegment = rawSegment;
+    if (rawSegment.length === 22 && !rawSegment.includes("-")) {
+      const uuid = decodeUuid(rawSegment);
+      if (uuid) shortSegment = encodeShortUuid(uuid);
+    } else if (/^[0-9a-f-]{36}$/i.test(rawSegment)) {
+      shortSegment = encodeShortUuid(rawSegment);
+    }
+    parsed.pathname = `/j/${shortSegment}`;
     parsed.searchParams.delete("utm_source");
     parsed.searchParams.delete("utm_medium");
     return parsed.toString();
