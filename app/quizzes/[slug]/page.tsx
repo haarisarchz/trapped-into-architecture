@@ -250,6 +250,7 @@ export default function QuizPlayPage() {
   const [scorecardPreviewUrl, setScorecardPreviewUrl] = useState<string | null>(null);
   const [showScorecardModal, setShowScorecardModal] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
   const [pendingClaimNotice, setPendingClaimNotice] = useState<string | null>(null);
 
   // User state
@@ -1659,12 +1660,51 @@ export default function QuizPlayPage() {
     return `${window.location.origin}/quizzes/${slug}?challenger=${name}&score=${scoreVal}&difficulty=${difficulty}&accuracy=${accVal}`;
   };
 
-  const getWhatsAppShareLink = () => {
+  const getScorecardCaption = () => {
     const url = getChallengeShareUrl();
     const pts = resultsSummary?.totalPoints || 0;
     const acc = resultsSummary?.accuracyPercentage || 0;
-    const text = `🏛️ I scored *${pts} Points (${acc}% Accuracy)* in the TI2A Architecture Challenge: *${quiz?.title || "Guess the Building"}* on ${difficulty.toUpperCase()} mode! 🏆\n\nThink you know architecture better? Accept my challenge and beat my score:\n${url}`;
-    return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    return `🏛️ I scored *${pts} Points (${acc}% Accuracy)* in *${quiz?.title || "Architecture Quiz"}* (${difficulty.toUpperCase()} mode)!\n\nDo you think you can beat me? Test your architecture knowledge:\n${url}`;
+  };
+
+  const getWhatsAppShareLink = () => {
+    return `https://api.whatsapp.com/send?text=${encodeURIComponent(getScorecardCaption())}`;
+  };
+
+  const copyScorecardCaption = async () => {
+    try {
+      await navigator.clipboard.writeText(getScorecardCaption());
+      setCopiedCaption(true);
+      setTimeout(() => setCopiedCaption(false), 2500);
+    } catch {
+      // Clipboard API unavailable
+    }
+  };
+
+  const handleShareScorecard = async () => {
+    const caption = getScorecardCaption();
+    try {
+      let dataUrl = scorecardPreviewUrl;
+      if (!dataUrl) {
+        dataUrl = await generateScorecardDataUrl();
+      }
+      if (dataUrl && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], `ti2a-scorecard-${difficulty}.png`, { type: "image/png" });
+        if (typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `${quiz?.title || "Architecture Quiz"} Scorecard`,
+            text: caption,
+          });
+          return;
+        }
+      }
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
+    }
+    window.open(getWhatsAppShareLink(), "_blank", "noopener,noreferrer");
   };
 
   const getLinkedInShareLink = () => {
@@ -4608,15 +4648,23 @@ export default function QuizPlayPage() {
                 <span>Download High-Res Scorecard (PNG)</span>
               </button>
 
-              <a
-                href={getWhatsAppShareLink()}
-                target="_blank"
-                rel="noreferrer"
-                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 shadow-xs"
+              <button
+                type="button"
+                onClick={handleShareScorecard}
+                className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
               >
                 <MessageCircle size={15} />
                 <span>Share Scorecard on WhatsApp</span>
-              </a>
+              </button>
+
+              <button
+                type="button"
+                onClick={copyScorecardCaption}
+                className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-white/10 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Copy size={14} />
+                <span>{copiedCaption ? "Caption Copied! ✓" : "Copy Caption & Quiz Link"}</span>
+              </button>
 
               <button
                 type="button"
