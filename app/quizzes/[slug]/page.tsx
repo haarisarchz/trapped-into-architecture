@@ -1714,406 +1714,262 @@ export default function QuizPlayPage() {
         }
       };
 
-      // 1. Blueprint Deep Gradient Background
+      // 1. Deep Architectural Blueprint Background
       const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1920);
-      bgGrad.addColorStop(0, "#040915");
-      bgGrad.addColorStop(0.25, "#061327");
-      bgGrad.addColorStop(0.65, "#081730");
-      bgGrad.addColorStop(1, "#03060E");
+      bgGrad.addColorStop(0, "#030812");
+      bgGrad.addColorStop(0.5, "#07152B");
+      bgGrad.addColorStop(1, "#02050B");
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, 1080, 1920);
 
-      // 2. Technical Blueprint Grid
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.04)";
+      // Subtle blueprint grid
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.045)";
       ctx.lineWidth = 1;
-      for (let x = 0; x <= 1080; x += 40) {
+      for (let x = 0; x <= 1080; x += 45) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, 1920);
         ctx.stroke();
       }
-      for (let y = 0; y <= 1920; y += 40) {
+      for (let y = 0; y <= 1920; y += 45) {
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(1080, y);
         ctx.stroke();
       }
 
-      // 3. Top Wireframe Accent Lines
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.12)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(40, 120);
-      ctx.lineTo(160, 40);
-      ctx.lineTo(260, 40);
-      ctx.lineTo(340, 120);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(740, 120);
-      ctx.lineTo(820, 40);
-      ctx.lineTo(920, 40);
-      ctx.lineTo(1040, 120);
-      ctx.stroke();
-
-      // 4. Isometric 3D Monogram Logo (Red 'A' & Green 'T')
-      const cx = 540;
-      // Green 'T'
-      ctx.fillStyle = "#10B981";
-      ctx.beginPath();
-      ctx.moveTo(cx - 38, 48);
-      ctx.lineTo(cx - 6, 32);
-      ctx.lineTo(cx - 6, 75);
-      ctx.lineTo(cx - 38, 90);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "#059669";
-      ctx.beginPath();
-      ctx.moveTo(cx - 6, 32);
-      ctx.lineTo(cx + 6, 38);
-      ctx.lineTo(cx + 6, 82);
-      ctx.lineTo(cx - 6, 75);
-      ctx.closePath();
-      ctx.fill();
-
-      // Red 'A'
-      ctx.fillStyle = "#EF4444";
-      ctx.beginPath();
-      ctx.moveTo(cx + 8, 38);
-      ctx.lineTo(cx + 42, 55);
-      ctx.lineTo(cx + 42, 98);
-      ctx.lineTo(cx + 8, 82);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "#DC2626";
-      ctx.beginPath();
-      ctx.moveTo(cx + 42, 55);
-      ctx.lineTo(cx + 28, 48);
-      ctx.lineTo(cx - 6, 32);
-      ctx.lineTo(cx + 8, 38);
-      ctx.closePath();
-      ctx.fill();
-
-      // 5. Brand Header
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "900 32px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("TRAPPED INTO ARCHITECTURE", 540, 142);
-
-      ctx.fillStyle = "#F59E0B";
-      ctx.font = "bold 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("— India's Complete Architecture Career & Learning Ecosystem —", 540, 175);
-
-      // 6. Viral Challenge Heading
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 36px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("Think you know architecture?", 540, 245);
-
-      const titleGrad = ctx.createLinearGradient(300, 0, 780, 0);
-      titleGrad.addColorStop(0, "#F59E0B");
-      titleGrad.addColorStop(1, "#EA580C");
-      ctx.fillStyle = titleGrad;
-      ctx.font = "italic 900 70px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("BEAT MY SCORE!", 540, 318);
-
-      // Active Quiz Title Pill
-      const displayTitle = quiz?.title || "Famous Buildings & Architects Quiz";
-      roundRect(ctx, 200, 355, 680, 50, 25, "rgba(245, 158, 11, 0.12)", "rgba(245, 158, 11, 0.6)", 2);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(displayTitle.slice(0, 48), 540, 388);
-
-      // 7. Hero Centerpiece (Flanked Cards + Fiery Sunburst Circle)
-      // Left Flanked Card (Time)
-      roundRect(ctx, 75, 510, 245, 165, 22, "rgba(15, 23, 42, 0.9)", "rgba(56, 189, 248, 0.35)", 2);
-      ctx.fillStyle = "#94A3B8";
-      ctx.font = "bold 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("Completed in", 197, 565);
-
-      ctx.fillStyle = "#F59E0B";
-      ctx.font = "900 30px 'JetBrains Mono', monospace";
-      ctx.fillText(`${formatTime(resultsSummary?.totalTimeElapsed || 0)} mins`, 197, 615);
-
-      // Right Flanked Card (Points & Mode)
-      roundRect(ctx, 760, 510, 245, 165, 22, "rgba(15, 23, 42, 0.9)", "rgba(56, 189, 248, 0.35)", 2);
-      ctx.fillStyle = "#94A3B8";
-      ctx.font = "bold 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("Score Earned:", 882, 555);
-
-      ctx.fillStyle = "#38BDF8";
-      ctx.font = "900 28px 'JetBrains Mono', monospace";
-      ctx.fillText(`${resultsSummary?.totalPoints || 0} PTS`, 882, 600);
-
-      ctx.fillStyle = "#F59E0B";
-      ctx.font = "bold 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      const displayTier = (difficulty === "hard" || difficulty === "master") ? "HARD" : (difficulty === "easy" || difficulty === "popular") ? "EASY" : "MEDIUM";
-      ctx.fillText(`${displayTier} MODE`, 882, 635);
-
-      // Central Fiery Sunburst Portal (Radius 135 at x=540, y=592)
-      const sunburstGlow = ctx.createRadialGradient(540, 592, 40, 540, 592, 210);
-      sunburstGlow.addColorStop(0, "rgba(245, 158, 11, 0.55)");
-      sunburstGlow.addColorStop(0.65, "rgba(234, 88, 12, 0.25)");
-      sunburstGlow.addColorStop(1, "transparent");
-      ctx.fillStyle = sunburstGlow;
-      ctx.beginPath();
-      ctx.arc(540, 592, 210, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Outer Gold Double Rings
-      ctx.strokeStyle = "#F59E0B";
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(540, 592, 135, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = "rgba(254, 243, 199, 0.4)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(540, 592, 126, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Dark Inner Disc
-      ctx.fillStyle = "#060E1C";
-      ctx.beginPath();
-      ctx.arc(540, 592, 123, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Circle Content
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "900 76px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(`${resultsSummary?.correctCount || 0} / ${resultsSummary?.totalQuestions || 10}`, 540, 572);
-
-      ctx.fillStyle = "#F59E0B";
-      ctx.font = "900 50px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(`${resultsSummary?.accuracyPercentage || 0}%`, 540, 630);
-
-      ctx.fillStyle = "#CBD5E1";
-      ctx.font = "bold 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("Accuracy", 540, 665);
-
-      // 8. Angled Golden-Orange Speech Ribbon Banner
-      const ribY = 755;
-      const ribGrad = ctx.createLinearGradient(80, ribY, 1000, ribY);
-      ribGrad.addColorStop(0, "#D97706");
-      ribGrad.addColorStop(0.5, "#F59E0B");
-      ribGrad.addColorStop(1, "#EA580C");
-
-      ctx.fillStyle = ribGrad;
-      ctx.beginPath();
-      ctx.moveTo(85, ribY + 12);
-      ctx.lineTo(995, ribY);
-      ctx.lineTo(1015, ribY + 80);
-      ctx.lineTo(65, ribY + 92);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 23px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(`I named ${resultsSummary?.correctCount || 0} out of ${resultsSummary?.totalQuestions || 10} iconic buildings before time ran out!`, 540, ribY + 42);
-
-      ctx.fillStyle = "#FEF3C7";
-      ctx.font = "900 23px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("Can your Arch IQ beat mine?", 540, ribY + 74);
-
-      // 9. Architectural Metric Scale Ruler Divider
-      const ruleY = 880;
-      ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(75, ruleY);
-      ctx.lineTo(1005, ruleY);
-      ctx.stroke();
-
-      const step = (1005 - 75) / 10;
-      for (let i = 0; i <= 10; i++) {
-        const tx = 75 + i * step;
-        ctx.beginPath();
-        ctx.moveTo(tx, ruleY - 14);
-        ctx.lineTo(tx, ruleY + 14);
-        ctx.stroke();
-
-        if (i < 10) {
-          ctx.beginPath();
-          ctx.moveTo(tx + step / 2, ruleY - 7);
-          ctx.lineTo(tx + step / 2, ruleY + 7);
-          ctx.stroke();
-        }
-
-        ctx.fillStyle = "#64748B";
-        ctx.font = "bold 15px 'JetBrains Mono', monospace";
-        ctx.fillText(i === 10 ? "10m" : `${i}`, tx, ruleY + 34);
-      }
-
-      // 10. Ecosystem Directory Header
-      ctx.fillStyle = "#F59E0B";
-      ctx.font = "bold 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("— Explore Everything on —", 540, 955);
-
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "900 34px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("Trapped Into Architecture", 540, 995);
-
-      // 11. 6 Platform Ecosystem Cards (2 Columns x 3 Rows)
-      const ecoCards = [
-        {
-          title: "Jobs & Internships",
-          tag: "Smart Apply",
-          desc: "(1-Click Portfolio Submission & Studio Hiring)",
-          x: 75,
-          y: 1040
-        },
-        {
-          title: "Compare & Search Colleges",
-          tag: "Verified",
-          desc: "(Side-by-Side CoA Approved Intake & Fees)",
-          x: 555,
-          y: 1040
-        },
-        {
-          title: "Architecture Studios & Firms",
-          tag: "Directory",
-          desc: "(Verified Firm Culture & Recruiter Profiles)",
-          x: 75,
-          y: 1190
-        },
-        {
-          title: "Daily Architecture Quizzes",
-          tag: "Arena",
-          desc: "(Visual Recall, Arena Rankings & GATE Prep)",
-          x: 555,
-          y: 1190
-        },
-        {
-          title: "Architect & Student Profiles",
-          tag: "Network",
-          desc: "(Showcase Portfolios & Get Discovered)",
-          x: 75,
-          y: 1340
-        },
-        {
-          title: "Post Jobs & Discover Talent",
-          tag: "Recruit",
-          desc: "(Studio Outreach & Recruiter Dashboard)",
-          x: 555,
-          y: 1340
-        }
+      // Subtle architectural skyline silhouette at bottom outer band (Story richness, outside 4:5 crop)
+      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      const skylineBars: [number, number, number, number][] = [
+        [0, 1790, 90, 130], [90, 1745, 75, 175], [165, 1810, 110, 110],
+        [275, 1730, 85, 190], [360, 1775, 120, 145], [480, 1715, 95, 205],
+        [575, 1765, 115, 155], [690, 1735, 80, 185], [770, 1795, 110, 125],
+        [880, 1750, 95, 170], [975, 1805, 105, 115]
       ];
+      skylineBars.forEach(([bx, by, bw, bh]) => ctx.fillRect(bx, by, bw, bh));
 
-      ecoCards.forEach((c) => {
-        roundRect(ctx, c.x, c.y, 450, 120, 20, "rgba(15, 23, 42, 0.8)", "rgba(56, 189, 248, 0.22)", 1.5);
-        ctx.textAlign = "left";
+      // Subtle top framing kicker (Story only; cleanly cropped in 4:5 Feed)
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.font = "700 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("ARCHITECTURAL QUIZ CHALLENGE  •  INDIA", 540, 226);
 
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = "bold 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-        ctx.fillText(c.title, c.x + 24, c.y + 44);
+      // =========================================================================
+      // UNIVERSAL SAFE ZONE: y = 320 to y = 1530 (Centered inside 4:5 [y=285..1635])
+      // Works as-is for 9:16 Story/Status & center-crops cleanly to 4:5 Post/WhatsApp
+      // =========================================================================
 
-        // Small Gold Tag
-        roundRect(ctx, c.x + 24, c.y + 54, 90, 24, 6, "rgba(245, 158, 11, 0.15)", "rgba(245, 158, 11, 0.5)", 1);
-        ctx.fillStyle = "#F59E0B";
-        ctx.font = "bold 12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-        ctx.fillText(c.tag, c.x + 36, c.y + 70);
-
-        ctx.fillStyle = "#94A3B8";
-        ctx.font = "14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-        ctx.fillText(c.desc, c.x + 24, c.y + 98);
-      });
-
-      // 12. Bottom CTA & QR Code Footer
-      const footY = 1550;
-      // Left: QR Code Box
-      roundRect(ctx, 75, footY, 230, 230, 20, "#FFFFFF", "#F59E0B", 3);
-      
-      // Load dynamic QR code from public API
-      const challengeUrl = getChallengeShareUrl();
-      const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=190x190&data=${encodeURIComponent(challengeUrl)}`;
+      // 2. Centered Real TI2A Brand Logo + Centered Title
+      const logoCenterY = 354;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.arc(540, logoCenterY, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.65)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
 
       await new Promise<void>((resolve) => {
-        const qr = new Image();
-        qr.crossOrigin = "anonymous";
-        qr.onload = () => {
-          ctx.drawImage(qr, 95, footY + 20, 190, 190);
+        const logoImg = new Image();
+        logoImg.onload = () => {
+          try {
+            const off = document.createElement("canvas");
+            const cw = logoImg.width;
+            const ch = Math.round(logoImg.height * 0.60);
+            off.width = cw;
+            off.height = ch;
+            const octx = off.getContext("2d");
+            if (octx) {
+              octx.drawImage(logoImg, 0, 0, cw, ch, 0, 0, cw, ch);
+              const imgData = octx.getImageData(0, 0, cw, ch);
+              const d = imgData.data;
+              for (let i = 0; i < d.length; i += 4) {
+                const r = d[i], g = d[i + 1], b = d[i + 2];
+                const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+                if (r > 220 && g > 220 && b > 220 && (maxC - minC) < 32) {
+                  d[i + 3] = 0;
+                }
+              }
+              octx.putImageData(imgData, 0, 0);
+              ctx.drawImage(off, 513, logoCenterY - 24, 54, 48);
+            }
+          } catch {
+            // Ignore pixel-extraction error if any
+          }
           resolve();
         };
-        qr.onerror = () => {
-          // Fallback stylized architectural QR pattern
-          ctx.fillStyle = "#0F172A";
-          ctx.fillRect(100, footY + 25, 180, 180);
-          ctx.fillStyle = "#FFFFFF";
-          ctx.fillRect(115, footY + 40, 50, 50);
-          ctx.fillRect(215, footY + 40, 50, 50);
-          ctx.fillRect(115, footY + 140, 50, 50);
-          ctx.fillStyle = "#0F172A";
-          ctx.fillRect(125, footY + 50, 30, 30);
-          ctx.fillRect(225, footY + 50, 30, 30);
-          ctx.fillRect(125, footY + 150, 30, 30);
-          resolve();
-        };
-        qr.src = qrApiUrl;
-        setTimeout(resolve, 800); // 800ms safety timeout
+        logoImg.onerror = () => resolve();
+        logoImg.src = "/icon.png";
+        setTimeout(resolve, 800);
       });
 
       ctx.textAlign = "center";
-      ctx.fillStyle = "#F59E0B";
-      ctx.font = "bold 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("SCAN TO PLAY & BEAT SCORE", 190, footY + 260);
-
-      // Right: CTA Buttons & WhatsApp Badge
-      ctx.textAlign = "left";
-      const btnX = 345;
-
-      // Play Quiz Now Button Pill
-      const btnGrad = ctx.createLinearGradient(btnX, 0, btnX + 400, 0);
-      btnGrad.addColorStop(0, "#F59E0B");
-      btnGrad.addColorStop(1, "#EA580C");
-      roundRect(ctx, btnX, footY + 10, 420, 66, 33, btnGrad);
-
-      ctx.fillStyle = "#050B14";
-      ctx.font = "900 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("PLAY QUIZ NOW →", btnX + 75, footY + 52);
-
-      // Web URL
       ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 23px 'JetBrains Mono', monospace";
-      ctx.fillText("www.trappedintoarchitecture.com/quizzes", btnX, footY + 120);
+      ctx.font = "900 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("TRAPPED INTO ARCHITECTURE", 540, 422);
 
-      // WhatsApp Community Badge
-      roundRect(ctx, btnX, footY + 145, 590, 56, 28, "#059669");
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("🟢 Join 15,000+ Architects & Students on WhatsApp", btnX + 35, footY + 180);
+      // 3. Challenge Hook
+      const hookY = 468;
+      ctx.fillStyle = "#CBD5E1";
+      ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("Think you know architecture?", 540, hookY);
 
-      // 13. Bottom City Skyline Silhouette
-      ctx.fillStyle = "#02050B";
+      const titleGrad = ctx.createLinearGradient(280, 0, 800, 0);
+      titleGrad.addColorStop(0, "#FBBF24");
+      titleGrad.addColorStop(0.5, "#F59E0B");
+      titleGrad.addColorStop(1, "#EA580C");
+      ctx.fillStyle = titleGrad;
+      ctx.font = "italic 900 72px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("BEAT MY SCORE!", 540, hookY + 70);
+
+      // Quiz Title Pill
+      const rawTitle = quiz?.title || "Famous Buildings & Architects Quiz";
+      const displayTitle = rawTitle.length > 52 ? `${rawTitle.slice(0, 49)}...` : rawTitle;
+      const pillY = hookY + 92;
+      roundRect(ctx, 130, pillY, 820, 48, 24, "rgba(245, 158, 11, 0.12)", "rgba(245, 158, 11, 0.50)", 1.5);
+      ctx.fillStyle = "#F8FAFC";
+      ctx.font = "800 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(displayTitle, 540, pillY + 31);
+
+      // Player @username Pill
+      const rawUsername = currentUser?.username?.trim();
+      const playerTag = rawUsername
+        ? (rawUsername.startsWith("@") ? rawUsername : `@${rawUsername}`)
+        : (currentUser?.displayName || currentUser?.name || "Guest Architect");
+      const userY = pillY + 62;
+      roundRect(ctx, 355, userY, 370, 38, 19, "rgba(56, 189, 248, 0.12)", "rgba(56, 189, 248, 0.45)", 1.2);
+      ctx.fillStyle = "#38BDF8";
+      ctx.font = "800 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(playerTag.slice(0, 28), 540, userY + 25);
+
+      // 4. Dominant Score Hero Ring
+      const centerY = userY + 226;
+      const ringR = 166;
+      const correctCount = resultsSummary?.correctCount || 0;
+      const totalQuestions = resultsSummary?.totalQuestions || 10;
+      const accPct = resultsSummary?.accuracyPercentage || 0;
+      const totalPoints = (resultsSummary?.totalPoints || 0).toLocaleString();
+      const timeStr = formatTime(resultsSummary?.totalTimeElapsed || 0);
+      const displayTier = (difficulty === "hard" || difficulty === "master") ? "HARD" : (difficulty === "easy" || difficulty === "popular") ? "EASY" : "MEDIUM";
+
+      const glow = ctx.createRadialGradient(540, centerY, 50, 540, centerY, ringR + 100);
+      glow.addColorStop(0, "rgba(245, 158, 11, 0.45)");
+      glow.addColorStop(0.6, "rgba(234, 88, 12, 0.14)");
+      glow.addColorStop(1, "transparent");
+      ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.moveTo(0, 1920);
-      ctx.lineTo(0, 1880);
-      ctx.lineTo(80, 1880);
-      ctx.lineTo(80, 1850);
-      ctx.lineTo(130, 1850);
-      ctx.lineTo(130, 1890);
-      ctx.lineTo(240, 1890);
-      ctx.lineTo(240, 1835);
-      ctx.lineTo(310, 1835);
-      ctx.lineTo(310, 1875);
-      ctx.lineTo(440, 1875);
-      ctx.lineTo(440, 1820);
-      ctx.lineTo(500, 1795); // Tower spire
-      ctx.lineTo(560, 1820);
-      ctx.lineTo(560, 1870);
-      ctx.lineTo(700, 1870);
-      ctx.lineTo(700, 1845);
-      ctx.lineTo(770, 1845);
-      ctx.lineTo(770, 1890);
-      ctx.lineTo(900, 1890);
-      ctx.lineTo(900, 1855);
-      ctx.lineTo(970, 1855);
-      ctx.lineTo(970, 1880);
-      ctx.lineTo(1080, 1880);
-      ctx.lineTo(1080, 1920);
-      ctx.closePath();
+      ctx.arc(540, centerY, ringR + 100, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.fillStyle = "#071122";
+      ctx.beginPath();
+      ctx.arc(540, centerY, ringR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255,255,255,0.12)";
+      ctx.lineWidth = 14;
+      ctx.beginPath();
+      ctx.arc(540, centerY, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const arcGrad = ctx.createLinearGradient(540 - ringR, centerY - ringR, 540 + ringR, centerY + ringR);
+      arcGrad.addColorStop(0, "#34D399");
+      arcGrad.addColorStop(0.5, "#FBBF24");
+      arcGrad.addColorStop(1, "#F97316");
+      ctx.strokeStyle = arcGrad;
+      ctx.lineWidth = 14;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.arc(540, centerY, ringR, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * (Math.max(0, Math.min(100, accPct)) / 100)));
+      ctx.stroke();
+
+      roundRect(ctx, 455, centerY - ringR + 30, 170, 30, 15, "rgba(245, 158, 11, 0.2)", "rgba(245, 158, 11, 0.6)", 1);
+      ctx.fillStyle = "#FCD34D";
+      ctx.font = "900 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(`${displayTier} MODE`, 540, centerY - ringR + 50);
+
+      ctx.fillStyle = "#FFFFFF";
+      ctx.font = "900 76px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(`${correctCount} / ${totalQuestions}`, 540, centerY + 14);
+
+      ctx.fillStyle = "#34D399";
+      ctx.font = "900 35px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(`${accPct}% ACCURACY`, 540, centerY + 66);
+
+      ctx.fillStyle = "#94A3B8";
+      ctx.font = "700 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("CORRECT ANSWERS", 540, centerY + 95);
+
+      // 3 Clean Real Stat Cards
+      const statsY = centerY + ringR + 34;
+      const statCards = [
+        { label: "POINTS EARNED", value: `${totalPoints} PTS`, color: "#38BDF8", x: 75 },
+        { label: "TIME TAKEN", value: timeStr, color: "#FBBF24", x: 390 },
+        { label: "DIFFICULTY", value: displayTier, color: "#34D399", x: 705 },
+      ];
+      statCards.forEach((c) => {
+        roundRect(ctx, c.x, statsY, 300, 102, 22, "rgba(15, 23, 42, 0.92)", "rgba(56, 189, 248, 0.3)", 1.5);
+        ctx.fillStyle = "#94A3B8";
+        ctx.font = "800 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(c.label, c.x + 150, statsY + 34);
+        ctx.fillStyle = c.color;
+        ctx.font = "900 34px 'JetBrains Mono', monospace";
+        ctx.fillText(c.value, c.x + 150, statsY + 76);
+      });
+
+      // Challenge Callout Pill
+      const quoteY = statsY + 120;
+      roundRect(ctx, 110, quoteY, 860, 52, 26, "rgba(234, 88, 12, 0.16)", "rgba(245, 158, 11, 0.5)", 1.5);
+      ctx.fillStyle = "#FEF3C7";
+      ctx.font = "800 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText(`I scored ${correctCount} of ${totalQuestions} (${accPct}%) — can your Arch IQ beat mine?`, 540, quoteY + 33);
+
+      // 5. Minimal Explanatory Website Bar
+      const footerStart = quoteY + 74;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(85, footerStart);
+      ctx.lineTo(995, footerStart);
+      ctx.stroke();
+
+      ctx.fillStyle = "#94A3B8";
+      ctx.font = "800 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("WHAT IS TRAPPED INTO ARCHITECTURE?", 540, footerStart + 28);
+
+      const miniCols = [
+        { icon: "💼", title: "Jobs & Internships", sub: "1-Click Studio Apply", x: 85, y: footerStart + 46 },
+        { icon: "🏢", title: "Design Firms Directory", sub: "Verified Studios across India", x: 550, y: footerStart + 46 },
+        { icon: "🎓", title: "College Compare", sub: "CoA Fees, Seats & Rankings", x: 85, y: footerStart + 114 },
+        { icon: "🎯", title: "Architecture Quizzes", sub: "Visual Challenges & Rankings", x: 550, y: footerStart + 114 },
+      ];
+      miniCols.forEach((m) => {
+        roundRect(ctx, m.x, m.y, 445, 56, 16, "rgba(15, 23, 42, 0.72)", "rgba(148, 163, 184, 0.22)", 1);
+        ctx.textAlign = "left";
+        ctx.font = "24px sans-serif";
+        ctx.fillText(m.icon, m.x + 18, m.y + 37);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "800 17px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(m.title, m.x + 56, m.y + 25);
+        ctx.fillStyle = "#94A3B8";
+        ctx.font = "600 13px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+        ctx.fillText(m.sub, m.x + 56, m.y + 45);
+      });
+
+      // 6. Clean Centered CTA & URL (Inside 4:5 Safe Zone & 9:16 Safe Zone)
+      const ctaY = footerStart + 188;
+      ctx.textAlign = "center";
+      const ctaGrad = ctx.createLinearGradient(160, 0, 920, 0);
+      ctaGrad.addColorStop(0, "#F59E0B");
+      ctaGrad.addColorStop(1, "#EA580C");
+      roundRect(ctx, 170, ctaY, 740, 56, 28, ctaGrad);
+      ctx.fillStyle = "#050B14";
+      ctx.font = "900 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("PLAY & CHALLENGE: trappedintoarchitecture.com/quizzes", 540, ctaY + 36);
+
+      ctx.fillStyle = "#34D399";
+      ctx.font = "700 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("Join 15,000+ Architects & Students across India", 540, ctaY + 84);
 
       // 14. Export High-Res PNG Data URL
       const dataUrl = canvas.toDataURL("image/png");
