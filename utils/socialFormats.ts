@@ -101,29 +101,29 @@ export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): strin
 
   if (jobs.length > 1) {
     if (uniqueLocations.length <= 1) {
-      text = `🏛️ ${firmName} is hiring in *${formattedLocation}*\n\nPositions:\n`;
+      text = `🏛️ *${firmName}* is hiring in *${formattedLocation}*\n\nPositions:\n`;
       jobs.forEach((job, index) => {
         const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
         const expText = formatExperienceText(job.experience, !!isIntern);
         const posName = (job.position || "Position").trim();
-        text += `${index + 1}. *${posName}*${expText}\n`;
+        text += `${index + 1}. ${posName}${expText}\n`;
       });
     } else {
-      text = `🏛️ ${firmName} is hiring\n\nPositions:\n`;
+      text = `🏛️ *${firmName}* is hiring\n\nPositions:\n`;
       jobs.forEach((job, index) => {
         const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
         const expText = formatExperienceText(job.experience, !!isIntern);
         const posName = (job.position || "Position").trim();
         const jobLoc = [job.city, job.state].map((p) => (p || "").trim()).filter(Boolean).join(", ");
         const locSuffix = jobLoc ? ` — *${jobLoc}*` : "";
-        text += `${index + 1}. *${posName}*${expText}${locSuffix}\n`;
+        text += `${index + 1}. ${posName}${expText}${locSuffix}\n`;
       });
     }
   } else {
     const isIntern = mainJob.employment_type === "Internship" || mainJob.position?.toLowerCase().includes("intern");
     const expText = formatExperienceText(mainJob.experience, !!isIntern);
     const posName = (mainJob.position || "Position").trim();
-    text = `🏛️ ${firmName} is hiring *${posName}*${expText} in *${formattedLocation}*.\n`;
+    text = `🏛️ *${firmName}* is hiring ${posName}${expText} in *${formattedLocation}*.\n`;
   }
 
   const shortUrl = toShortWhatsAppUrl(jobUrl);
