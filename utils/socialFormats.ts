@@ -81,16 +81,16 @@ function toShortWhatsAppUrl(jobUrl: string): string {
 
 export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): string {
   const mainJob = jobs[0] || {};
-  const firmName = mainJob.firm_name || "Unknown Firm";
+  const firmName = (mainJob.firm_name || "Unknown Firm").trim();
 
   // Collect and deduplicate unique locations across all jobs in batch
   const uniqueLocationsSet = new Set<string>();
   jobs.forEach((j) => {
-    const parts = [j.city, j.state].filter(Boolean);
+    const parts = [j.city, j.state].map((p) => (p || "").trim()).filter(Boolean);
     if (parts.length > 0) {
       uniqueLocationsSet.add(parts.join(", "));
     } else if (j.area || j.neighborhood) {
-      uniqueLocationsSet.add((j.area || j.neighborhood) as string);
+      uniqueLocationsSet.add(String(j.area || j.neighborhood).trim());
     }
   });
 
@@ -101,26 +101,29 @@ export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): strin
 
   if (jobs.length > 1) {
     if (uniqueLocations.length <= 1) {
-      text = `🏛️ ${firmName} is hiring in *${formattedLocation}*:\n`;
-      jobs.forEach((job) => {
+      text = `🏛️ ${firmName} is hiring in *${formattedLocation}*\n\nPositions:\n`;
+      jobs.forEach((job, index) => {
         const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
         const expText = formatExperienceText(job.experience, !!isIntern);
-        text += `• *${job.position || "Position"}*${expText}\n`;
+        const posName = (job.position || "Position").trim();
+        text += `${index + 1}. *${posName}*${expText}\n`;
       });
     } else {
-      text = `🏛️ ${firmName} is hiring:\n`;
-      jobs.forEach((job) => {
+      text = `🏛️ ${firmName} is hiring\n\nPositions:\n`;
+      jobs.forEach((job, index) => {
         const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
         const expText = formatExperienceText(job.experience, !!isIntern);
-        const jobLoc = [job.city, job.state].filter(Boolean).join(", ");
+        const posName = (job.position || "Position").trim();
+        const jobLoc = [job.city, job.state].map((p) => (p || "").trim()).filter(Boolean).join(", ");
         const locSuffix = jobLoc ? ` — *${jobLoc}*` : "";
-        text += `• *${job.position || "Position"}*${expText}${locSuffix}\n`;
+        text += `${index + 1}. *${posName}*${expText}${locSuffix}\n`;
       });
     }
   } else {
     const isIntern = mainJob.employment_type === "Internship" || mainJob.position?.toLowerCase().includes("intern");
     const expText = formatExperienceText(mainJob.experience, !!isIntern);
-    text = `🏛️ ${firmName} is hiring *${mainJob.position || "Position"}*${expText} in *${formattedLocation}*.\n`;
+    const posName = (mainJob.position || "Position").trim();
+    text = `🏛️ ${firmName} is hiring *${posName}*${expText} in *${formattedLocation}*.\n`;
   }
 
   const shortUrl = toShortWhatsAppUrl(jobUrl);
