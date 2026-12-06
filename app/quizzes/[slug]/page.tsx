@@ -1748,25 +1748,19 @@ export default function QuizPlayPage() {
       ];
       skylineBars.forEach(([bx, by, bw, bh]) => ctx.fillRect(bx, by, bw, bh));
 
-      // Subtle top framing kicker (Story only; cleanly cropped in 4:5 Feed)
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(148, 163, 184, 0.45)";
-      ctx.font = "700 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("ARCHITECTURAL QUIZ CHALLENGE  •  INDIA", 540, 226);
-
       // =========================================================================
-      // UNIVERSAL SAFE ZONE: y = 320 to y = 1530 (Centered inside 4:5 [y=285..1635])
+      // UNIVERSAL SAFE ZONE: y = 320 to y = 1545 (Centered inside 4:5 [y=285..1635])
       // Works as-is for 9:16 Story/Status & center-crops cleanly to 4:5 Post/WhatsApp
       // =========================================================================
 
-      // 2. Centered Real TI2A Brand Logo + Centered Title
-      const logoCenterY = 354;
+      // 2. Pixel-Centered Real TI2A Brand Logo + Centered Title
+      const logoCenterY = 346;
       ctx.fillStyle = "#FFFFFF";
       ctx.beginPath();
-      ctx.arc(540, logoCenterY, 34, 0, Math.PI * 2);
+      ctx.arc(540, logoCenterY, 36, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.65)";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(245, 158, 11, 0.75)";
+      ctx.lineWidth = 2.5;
       ctx.stroke();
 
       await new Promise<void>((resolve) => {
@@ -1783,15 +1777,32 @@ export default function QuizPlayPage() {
               octx.drawImage(logoImg, 0, 0, cw, ch, 0, 0, cw, ch);
               const imgData = octx.getImageData(0, 0, cw, ch);
               const d = imgData.data;
-              for (let i = 0; i < d.length; i += 4) {
-                const r = d[i], g = d[i + 1], b = d[i + 2];
-                const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
-                if (r > 220 && g > 220 && b > 220 && (maxC - minC) < 32) {
-                  d[i + 3] = 0;
+              let minX = cw, minY = ch, maxX = -1, maxY = -1;
+              for (let y = 0; y < ch; y++) {
+                for (let x = 0; x < cw; x++) {
+                  const i = (y * cw + x) * 4;
+                  const r = d[i], g = d[i + 1], b = d[i + 2], a = d[i + 3];
+                  const maxC = Math.max(r, g, b), minC = Math.min(r, g, b);
+                  if (r > 220 && g > 220 && b > 220 && (maxC - minC) < 32) {
+                    d[i + 3] = 0;
+                  } else if (a > 20) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                  }
                 }
               }
               octx.putImageData(imgData, 0, 0);
-              ctx.drawImage(off, 513, logoCenterY - 24, 54, 48);
+              if (maxX >= minX && maxY >= minY) {
+                const bw = maxX - minX + 1;
+                const bh = maxY - minY + 1;
+                const maxDraw = 48;
+                const scale = Math.min(maxDraw / bw, maxDraw / bh);
+                const dw = bw * scale;
+                const dh = bh * scale;
+                ctx.drawImage(off, minX, minY, bw, bh, 540 - dw / 2, logoCenterY - dh / 2, dw, dh);
+              }
             }
           } catch {
             // Ignore pixel-extraction error if any
@@ -1806,12 +1817,12 @@ export default function QuizPlayPage() {
       ctx.textAlign = "center";
       ctx.fillStyle = "#FFFFFF";
       ctx.font = "900 28px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("TRAPPED INTO ARCHITECTURE", 540, 422);
+      ctx.fillText("TRAPPED INTO ARCHITECTURE", 540, 414);
 
       // 3. Challenge Hook
-      const hookY = 468;
+      const hookY = 458;
       ctx.fillStyle = "#CBD5E1";
-      ctx.font = "700 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.font = "700 25px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
       ctx.fillText("Think you know architecture?", 540, hookY);
 
       const titleGrad = ctx.createLinearGradient(280, 0, 800, 0);
@@ -1819,31 +1830,37 @@ export default function QuizPlayPage() {
       titleGrad.addColorStop(0.5, "#F59E0B");
       titleGrad.addColorStop(1, "#EA580C");
       ctx.fillStyle = titleGrad;
-      ctx.font = "italic 900 72px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("BEAT MY SCORE!", 540, hookY + 70);
+      ctx.font = "italic 900 70px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("BEAT MY SCORE!", 540, hookY + 68);
 
-      // Quiz Title Pill
+      // Highlighted Quiz Title Banner (auto-fits without ellipsis truncation)
       const rawTitle = quiz?.title || "Famous Buildings & Architects Quiz";
-      const displayTitle = rawTitle.length > 52 ? `${rawTitle.slice(0, 49)}...` : rawTitle;
-      const pillY = hookY + 92;
-      roundRect(ctx, 130, pillY, 820, 48, 24, "rgba(245, 158, 11, 0.12)", "rgba(245, 158, 11, 0.50)", 1.5);
-      ctx.fillStyle = "#F8FAFC";
-      ctx.font = "800 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(displayTitle, 540, pillY + 31);
+      const pillY = hookY + 88;
+      const quizGrad = ctx.createLinearGradient(100, pillY, 980, pillY);
+      quizGrad.addColorStop(0, "rgba(245, 158, 11, 0.24)");
+      quizGrad.addColorStop(0.5, "rgba(234, 88, 12, 0.28)");
+      quizGrad.addColorStop(1, "rgba(245, 158, 11, 0.24)");
+      roundRect(ctx, 90, pillY, 900, 54, 27, quizGrad, "rgba(251, 191, 36, 0.85)", 2);
+      ctx.fillStyle = "#FEF3C7";
+      const quizFontSize = rawTitle.length > 52 ? 19 : rawTitle.length > 42 ? 21 : 23;
+      ctx.font = `900 ${quizFontSize}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif`;
+      ctx.fillText(rawTitle, 540, pillY + 35);
 
-      // Player @username Pill
+      // Prominent Player @username Badge
       const rawUsername = currentUser?.username?.trim();
       const playerTag = rawUsername
         ? (rawUsername.startsWith("@") ? rawUsername : `@${rawUsername}`)
         : (currentUser?.displayName || currentUser?.name || "Guest Architect");
-      const userY = pillY + 62;
-      roundRect(ctx, 355, userY, 370, 38, 19, "rgba(56, 189, 248, 0.12)", "rgba(56, 189, 248, 0.45)", 1.2);
-      ctx.fillStyle = "#38BDF8";
-      ctx.font = "800 18px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(playerTag.slice(0, 28), 540, userY + 25);
+      const userY = pillY + 68;
+      ctx.font = "900 25px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      const measuredUserW = ctx.measureText(playerTag.slice(0, 28)).width;
+      const userPillW = Math.min(620, Math.max(300, measuredUserW + 96));
+      roundRect(ctx, 540 - userPillW / 2, userY, userPillW, 48, 24, "rgba(56, 189, 248, 0.16)", "rgba(56, 189, 248, 0.72)", 1.8);
+      ctx.fillStyle = "#E0F2FE";
+      ctx.fillText(playerTag.slice(0, 28), 540, userY + 32);
 
       // 4. Dominant Score Hero Ring
-      const centerY = userY + 226;
+      const centerY = userY + 230;
       const ringR = 166;
       const correctCount = resultsSummary?.correctCount || 0;
       const totalQuestions = resultsSummary?.totalQuestions || 10;
@@ -1901,31 +1918,31 @@ export default function QuizPlayPage() {
       ctx.fillText("CORRECT ANSWERS", 540, centerY + 95);
 
       // 3 Clean Real Stat Cards
-      const statsY = centerY + ringR + 34;
+      const statsY = centerY + ringR + 32;
       const statCards = [
         { label: "POINTS EARNED", value: `${totalPoints} PTS`, color: "#38BDF8", x: 75 },
         { label: "TIME TAKEN", value: timeStr, color: "#FBBF24", x: 390 },
         { label: "DIFFICULTY", value: displayTier, color: "#34D399", x: 705 },
       ];
       statCards.forEach((c) => {
-        roundRect(ctx, c.x, statsY, 300, 102, 22, "rgba(15, 23, 42, 0.92)", "rgba(56, 189, 248, 0.3)", 1.5);
+        roundRect(ctx, c.x, statsY, 300, 100, 22, "rgba(15, 23, 42, 0.92)", "rgba(56, 189, 248, 0.3)", 1.5);
         ctx.fillStyle = "#94A3B8";
         ctx.font = "800 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
         ctx.fillText(c.label, c.x + 150, statsY + 34);
         ctx.fillStyle = c.color;
         ctx.font = "900 34px 'JetBrains Mono', monospace";
-        ctx.fillText(c.value, c.x + 150, statsY + 76);
+        ctx.fillText(c.value, c.x + 150, statsY + 75);
       });
 
       // Challenge Callout Pill
-      const quoteY = statsY + 120;
-      roundRect(ctx, 110, quoteY, 860, 52, 26, "rgba(234, 88, 12, 0.16)", "rgba(245, 158, 11, 0.5)", 1.5);
+      const quoteY = statsY + 116;
+      roundRect(ctx, 110, quoteY, 860, 50, 25, "rgba(234, 88, 12, 0.16)", "rgba(245, 158, 11, 0.5)", 1.5);
       ctx.fillStyle = "#FEF3C7";
       ctx.font = "800 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText(`I scored ${correctCount} of ${totalQuestions} (${accPct}%) — can your Arch IQ beat mine?`, 540, quoteY + 33);
+      ctx.fillText(`I scored ${correctCount} of ${totalQuestions} (${accPct}%) — can your Arch IQ beat mine?`, 540, quoteY + 32);
 
-      // 5. Minimal Explanatory Website Bar
-      const footerStart = quoteY + 74;
+      // 5. Other Features Bar
+      const footerStart = quoteY + 72;
       ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -1933,15 +1950,15 @@ export default function QuizPlayPage() {
       ctx.lineTo(995, footerStart);
       ctx.stroke();
 
-      ctx.fillStyle = "#94A3B8";
-      ctx.font = "800 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-      ctx.fillText("WHAT IS TRAPPED INTO ARCHITECTURE?", 540, footerStart + 28);
+      ctx.fillStyle = "#CBD5E1";
+      ctx.font = "800 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+      ctx.fillText("OTHER FEATURES  •  VISIT TRAPPED INTO ARCHITECTURE FOR MORE", 540, footerStart + 28);
 
       const miniCols = [
-        { icon: "💼", title: "Jobs & Internships", sub: "1-Click Studio Apply", x: 85, y: footerStart + 46 },
-        { icon: "🏢", title: "Design Firms Directory", sub: "Verified Studios across India", x: 550, y: footerStart + 46 },
-        { icon: "🎓", title: "College Compare", sub: "CoA Fees, Seats & Rankings", x: 85, y: footerStart + 114 },
-        { icon: "🎯", title: "Architecture Quizzes", sub: "Visual Challenges & Rankings", x: 550, y: footerStart + 114 },
+        { icon: "🏢", title: "Design Firms", sub: "Verified Studios across India", x: 85, y: footerStart + 46 },
+        { icon: "🎓", title: "College Compare", sub: "CoA Fees, Seats & Rankings", x: 550, y: footerStart + 46 },
+        { icon: "💼", title: "Jobs & Internships", sub: "1-Click Studio Apply", x: 85, y: footerStart + 112 },
+        { icon: "🎯", title: "Architecture Quizzes", sub: "Visual Challenges & Rankings", x: 550, y: footerStart + 112 },
       ];
       miniCols.forEach((m) => {
         roundRect(ctx, m.x, m.y, 445, 56, 16, "rgba(15, 23, 42, 0.72)", "rgba(148, 163, 184, 0.22)", 1);
@@ -1957,7 +1974,7 @@ export default function QuizPlayPage() {
       });
 
       // 6. Clean Centered CTA & URL (Inside 4:5 Safe Zone & 9:16 Safe Zone)
-      const ctaY = footerStart + 188;
+      const ctaY = footerStart + 184;
       ctx.textAlign = "center";
       const ctaGrad = ctx.createLinearGradient(160, 0, 920, 0);
       ctaGrad.addColorStop(0, "#F59E0B");
