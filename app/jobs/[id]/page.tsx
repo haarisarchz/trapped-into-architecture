@@ -38,6 +38,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const expString = formatExperience(job.experience) || "Freshers / Experienced";
   const description = `${job.firm_name} is hiring ${job.position} in ${[job.area, job.city, job.state].filter(Boolean).join(", ")}. Experience: ${expString}. Apply directly on Trapped Into Architecture.`;
 
+  let previewImage = job.image || "https://trappedintoarchitecture.com/default-logo.png";
+  if (job.image && job.image.includes("ik.imagekit.io")) {
+    const separator = job.image.includes("?") ? "&" : "?";
+    previewImage = `${job.image}${separator}tr=w-250,h-250,cm-pad_resize,bg-FFFFFF`;
+  }
+
   return {
     title,
     description,
@@ -48,13 +54,20 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       title,
       description,
       url: jobUrl,
-      images: job.image ? [job.image] : ["https://trappedintoarchitecture.com/default-logo.png"],
+      images: [
+        {
+          url: previewImage,
+          width: 250,
+          height: 250,
+          alt: `${job.position} at ${job.firm_name}`,
+        },
+      ],
     },
     twitter: {
-      card: "summary_large_image",
+      card: "summary",
       title,
       description,
-      images: job.image ? [job.image] : ["https://trappedintoarchitecture.com/default-logo.png"],
+      images: [previewImage],
     }
   };
 }
