@@ -17,12 +17,23 @@ import {
   ExternalLink,
   MapPin,
   Trophy,
+  Eye,
+  Download,
+  MessageCircle,
+  Copy,
+  X,
 } from "lucide-react";
 
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
 import { generateJobUrl } from "@/utils/jobUrl";
+import {
+  buildScorecardCaption,
+  buildScorecardChallengeUrl,
+  generateScorecardPng,
+  shareScorecardViaWebOrWhatsApp,
+} from "@/lib/quizScorecard";
 
 import ProfileHero from "@/components/profile/ProfileHero";
 import CompletionMeter from "@/components/profile/CompletionMeter";
@@ -65,6 +76,10 @@ export default function ProfilePage() {
   const [savedSubTab, setSavedSubTab] = useState<"jobs" | "colleges">("jobs");
   const [favoriteCompanies, setFavoriteCompanies] = useState<any[]>([]);
   const [isOwner, setIsOwner] = useState(false);
+  const [selectedScorecard, setSelectedScorecard] = useState<any | null>(null);
+  const [scorecardPreviewUrl, setScorecardPreviewUrl] = useState<string | null>(null);
+  const [generatingScorecard, setGeneratingScorecard] = useState(false);
+  const [copiedCaption, setCopiedCaption] = useState(false);
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
 
   // Warn if leaving the page during an active upload
@@ -1058,14 +1073,53 @@ export default function ProfilePage() {
                                   {dateStr}
                                 </td>
                                 <td className="py-3.5 px-4 text-right">
-                                  {quizSlug && (
-                                    <Link
-                                      href={`/quizzes/${quizSlug}`}
-                                      className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 underline underline-offset-2"
-                                    >
-                                      Replay &rarr;
-                                    </Link>
-                                  )}
+                                  <div className="inline-flex items-center justify-end gap-2">
+                                    {isOwner && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          if (!isOwner) return;
+                                          setSelectedScorecard(sc);
+                                          setScorecardPreviewUrl(null);
+                                          setGeneratingScorecard(true);
+                                          setCopiedCaption(false);
+                                          try {
+                                            const totalQ = sc.total_questions || 10;
+                                            const rawU = (user?.username || "").trim();
+                                            const playerTag = rawU
+                                              ? (rawU.startsWith("@") ? rawU : `@${rawU}`)
+                                              : (user?.full_name || "Architect");
+                                            const dataUrl = await generateScorecardPng({
+                                              quizTitle,
+                                              playerTag,
+                                              correctCount: sc.score || 0,
+                                              totalQuestions: totalQ,
+                                              accuracyPercentage: acc,
+                                              totalPoints: sc.points || 0,
+                                              totalTimeElapsed: sc.time_taken_seconds || 0,
+                                              difficulty: sc.difficulty || "medium",
+                                            });
+                                            setScorecardPreviewUrl(dataUrl);
+                                          } finally {
+                                            setGeneratingScorecard(false);
+                                          }
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-black text-white text-[11px] font-bold transition cursor-pointer"
+                                        title="View & share your scorecard"
+                                      >
+                                        <Eye size={12} className="text-amber-400" />
+                                        <span>Scorecard</span>
+                                      </button>
+                                    )}
+                                    {quizSlug && (
+                                      <Link
+                                        href={`/quizzes/${quizSlug}`}
+                                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-800 underline underline-offset-2"
+                                      >
+                                        Replay &rarr;
+                                      </Link>
+                                    )}
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -1101,6 +1155,149 @@ export default function ProfilePage() {
           )}
         </div>
       </section>
+
+      {/* OWNER-ONLY SCORECARD PREVIEW MODAL */}
+      {isOwner && selectedScorecard && (
+        <div
+          onClick={() => {
+            setSelectedScorecard(null);
+            setScorecardPreviewUrl(null);
+          }}
+          className="fixed inset-0 z-[85] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 cursor-pointer animate-in fade-in duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative bg-slate-950 border-2 border-amber-400/40 rounded-3xl max-w-md w-full p-4 sm:p-6 shadow-2xl flex flex-col items-center max-h-[92vh] overflow-y-auto cursor-default"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedScorecard(null);
+                setScorecardPreviewUrl(null);
+              }}
+              className="absolute top-4 right-4 text-gray-400 hover:text-white p-1.5 rounded-full hover:bg-white/10 transition cursor-pointer"
+              aria-label="Close scorecard preview"
+            >
+              <X size={20} />
+            </button>
+
+            <div className="text-center mb-3">
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 bg-amber-950/80 border border-amber-500/30 px-3 py-1 rounded-full inline-block mb-1">
+                📱 Story, Feed &amp; WhatsApp Ready
+              </span>
+              <h3 className="text-base sm:text-lg font-black text-white">
+                Official Architectural Scorecard
+              </h3>
+            </div>
+
+            <div className="relative rounded-2xl overflow-hidden border border-white/20 bg-black shadow-xl min-h-[260px] max-h-[58vh] w-full flex items-center justify-center mb-4">
+              {generatingScorecard || !scorecardPreviewUrl ? (
+                <div className="text-xs font-bold text-amber-300 animate-pulse py-16">
+                  Generating scorecard...
+                </div>
+              ) : (
+                <img
+                  src={scorecardPreviewUrl}
+                  alt="Architectural Quiz Scorecard"
+                  className="max-h-[58vh] w-auto object-contain rounded-xl"
+                />
+              )}
+            </div>
+
+            {(() => {
+              const qTitle = selectedScorecard.quizzes?.title || "Architecture Quiz";
+              const qSlug = selectedScorecard.quizzes?.slug || "";
+              const diff = selectedScorecard.difficulty || "medium";
+              const totalQ = selectedScorecard.total_questions || 10;
+              const accPct = totalQ > 0 ? Math.round(((selectedScorecard.score || 0) / totalQ) * 100) : 0;
+              const pts = selectedScorecard.points || 0;
+              const origin = typeof window !== "undefined" ? window.location.origin : "https://www.trappedintoarchitecture.com";
+              const challengeUrl = qSlug
+                ? buildScorecardChallengeUrl({
+                    origin,
+                    slug: qSlug,
+                    username: user?.username,
+                    totalPoints: pts,
+                    difficulty: diff,
+                    accuracyPercentage: accPct,
+                  })
+                : `${origin}/quizzes`;
+              const caption = buildScorecardCaption({
+                quizTitle: qTitle,
+                difficulty: diff,
+                totalPoints: pts,
+                accuracyPercentage: accPct,
+                challengeUrl,
+              });
+
+              return (
+                <div className="w-full space-y-2">
+                  <button
+                    type="button"
+                    disabled={!scorecardPreviewUrl}
+                    onClick={() => {
+                      if (!scorecardPreviewUrl) return;
+                      const link = document.createElement("a");
+                      link.href = scorecardPreviewUrl;
+                      link.download = `ti2a-architecture-scorecard-${diff}.png`;
+                      link.click();
+                    }}
+                    className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 disabled:opacity-50 text-black font-black rounded-xl text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                  >
+                    <Download size={16} />
+                    <span>Download High-Res Scorecard (PNG)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={!scorecardPreviewUrl}
+                    onClick={() =>
+                      shareScorecardViaWebOrWhatsApp({
+                        dataUrl: scorecardPreviewUrl,
+                        quizTitle: qTitle,
+                        difficulty: diff,
+                        caption,
+                      })
+                    }
+                    className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  >
+                    <MessageCircle size={15} />
+                    <span>Share Scorecard on WhatsApp</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(caption);
+                        setCopiedCaption(true);
+                        setTimeout(() => setCopiedCaption(false), 2500);
+                      } catch {
+                        // Ignore clipboard error
+                      }
+                    }}
+                    className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 border border-white/10 rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Copy size={14} />
+                    <span>{copiedCaption ? "Caption Copied! ✓" : "Copy Caption & Quiz Link"}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedScorecard(null);
+                      setScorecardPreviewUrl(null);
+                    }}
+                    className="w-full py-2 bg-transparent hover:bg-white/10 text-gray-400 hover:text-white rounded-xl text-xs font-bold transition cursor-pointer"
+                  >
+                    Close Preview
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
 
       <Footer />
     </main>
