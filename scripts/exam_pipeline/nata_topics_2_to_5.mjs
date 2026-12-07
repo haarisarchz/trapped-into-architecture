@@ -130,7 +130,7 @@ export function generateTopic2LogicalQuestions() {
         "t2",
         idx++,
         `An architect walks ${d.n} km North from the studio, then turns right and walks ${d.e} km East. What is the shortest straight-line distance from the studio?`,
-        [`${d.ans} km`, `${d.n + d.e} km`, `${d.ans + 2} km`, `${Math.abs(d.e - d.n)} km`],
+        [`${d.ans} km`, `${d.n + d.e} km`, `${d.ans + 3} km`, `${Math.abs(d.e - d.n)} km`],
         "A",
         `By Pythagoras theorem: √(${d.n}² + ${d.e}²) = √(${d.n * d.n + d.e * d.e}) = **${d.ans} km**.`,
         "easy"
