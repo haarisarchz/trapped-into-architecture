@@ -52,3 +52,13 @@ export const InstagramBrandIcon = ({ size = 24, className = "" }) => (
     <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" stroke="#FFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
+
+export const GmailBrandIcon = ({ size = 18, className = "" }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" className={className}>
+    <path d="M2 6.5V18a2 2 0 0 0 2 2h2.5v-8.8L12 15.3l5.5-4.1V20H20a2 2 0 0 0 2-2V6.5A2.5 2.5 0 0 0 18 4.5L12 9 6 4.5A2.5 2.5 0 0 0 2 6.5z" fill="#EA4335"/>
+    <path d="M2 6.5A2.5 2.5 0 0 1 6 4.5L12 9v6.3L6.5 11.2V20H4a2 2 0 0 1-2-2V6.5z" fill="#4285F4"/>
+    <path d="M22 6.5A2.5 2.5 0 0 0 18 4.5L12 9v6.3l5.5-4.1V20H20a2 2 0 0 0 2-2V6.5z" fill="#34A853"/>
+    <path d="M6.5 11.2V20H4a2 2 0 0 1-2-2V8.2l4.5 3z" fill="#4285F4"/>
+    <path d="M17.5 11.2V20H20a2 2 0 0 0 2-2V8.2l-4.5 3z" fill="#FBBC05"/>
+  </svg>
+);

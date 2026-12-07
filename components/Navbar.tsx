@@ -1632,14 +1632,6 @@ useEffect(() => {
         Quizzes
       </Link>
 
-      {/* CONTACTS */}
-      <Link
-        href="/contact"
-        className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
-      >
-        Contacts
-      </Link>
-
           {/* LOGIN REGISTER BUTTON */}
 
 
@@ -1827,7 +1819,6 @@ useEffect(() => {
 
     <Link href="/institutions" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Institutions</Link>
     <Link href="/quizzes" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Quizzes</Link>
-    <Link href="/contact" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Contacts</Link>
   </div>
 )}
 </nav>

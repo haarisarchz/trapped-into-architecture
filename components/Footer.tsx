@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { MessageCircle, Building2 } from "lucide-react";
+import { MessageCircle, Building2, Mail, Phone, MapPin, ArrowRight } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
   WhatsAppBrandIcon,
@@ -12,6 +12,7 @@ import {
   TelegramBrandIcon,
   InstagramBrandIcon,
   XBrandIcon,
+  GmailBrandIcon,
 } from "@/components/icons/BrandIcons";
 import { parseChannels, DEFAULT_WHATSAPP_CHANNELS, DEFAULT_TELEGRAM_CHANNELS } from "@/lib/channels";
 
@@ -264,13 +265,8 @@ export default function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/companies" className="hover:text-white transition block">
-                Companies Directory
-              </Link>
-            </li>
-            <li>
-              <Link href="/institutions" className="hover:text-white transition block">
-                Architecture Institutions (COA)
+              <Link href="/quizzes" className="hover:text-white transition block">
+                Quizzes
               </Link>
             </li>
             <li>
@@ -286,7 +282,31 @@ export default function Footer() {
           </ul>
         </div>
 
-        {/* 2. FOR JOB SEEKERS */}
+        {/* 2. DIRECTORIES */}
+        <div>
+          <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
+            Directories
+          </h3>
+          <ul className="space-y-2.5 text-gray-400 text-xs sm:text-sm">
+            <li>
+              <Link href="/institutions" className="hover:text-white transition block">
+                Architecture Institutions (COA)
+              </Link>
+            </li>
+            <li>
+              <Link href="/companies" className="hover:text-white transition block">
+                Companies Directory
+              </Link>
+            </li>
+            <li>
+              <Link href="/leaderboard/profiles" className="hover:text-white transition block">
+                Professionals Directory
+              </Link>
+            </li>
+          </ul>
+        </div>
+
+        {/* 3. FOR JOB SEEKERS & FOR RECRUITERS */}
         <div>
           <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
             For Job Seekers
@@ -311,11 +331,8 @@ export default function Footer() {
               </button>
             </li>
           </ul>
-        </div>
 
-        {/* 3. FOR RECRUITERS */}
-        <div>
-          <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
+          <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mt-6 mb-4 text-white">
             For Recruiters
           </h3>
           <ul className="space-y-2.5 text-gray-400 text-xs sm:text-sm">
@@ -342,36 +359,62 @@ export default function Footer() {
           <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
             Contact
           </h3>
-          <ul className="space-y-2.5 text-gray-400 text-xs sm:text-sm">
+          <ul className="space-y-3 text-gray-400 text-xs sm:text-sm">
             <li>
-              <a href={`mailto:${settings?.email || "admin.ti2a@gmail.com"}`} className="hover:text-white transition block">
-                {settings?.email || "admin.ti2a@gmail.com"}
-              </a>
-            </li>
-            <li>
-              <a href={settings?.phone ? `tel:${settings.phone}` : "tel:+918608609661"} className="hover:text-white transition block">
-                {settings?.phone || "+91 8608609661"}
-              </a>
-            </li>
-            {settings?.whatsapp && (
-              <li>
+              <div className="flex items-center gap-2">
                 <a
-                  href={`https://web.whatsapp.com/send?phone=${settings.whatsapp.replace(/\D/g, "")}`}
+                  href={`mailto:${settings?.email || "admin.ti2a@gmail.com"}`}
+                  className="hover:text-white transition inline-flex items-center gap-2 min-w-0"
+                  title="Send Email"
+                >
+                  <Mail size={15} className="shrink-0 text-gray-400" />
+                  <span className="truncate">{settings?.email || "admin.ti2a@gmail.com"}</span>
+                </a>
+                <a
+                  href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(settings?.email || "admin.ti2a@gmail.com")}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-white transition inline-flex items-center gap-1.5"
+                  className="shrink-0 hover:scale-110 transition transform p-1 rounded bg-white/10 hover:bg-white/20"
+                  title="Compose in Gmail"
+                  aria-label="Compose in Gmail"
                 >
-                  <WhatsAppBrandIcon size={16} />
-                  <span>WhatsApp</span>
+                  <GmailBrandIcon size={15} />
                 </a>
-              </li>
-            )}
-            <li className="pt-1 text-gray-500">
-              {settings?.contact_address || "Madurai, India"}
+              </div>
             </li>
-            <li className="pt-1">
-              <Link href="/contact" className="hover:text-white transition block text-gray-400">
-                Contact Page
+            <li>
+              <div className="flex items-center gap-2.5">
+                <a
+                  href={settings?.phone ? `tel:${settings.phone}` : "tel:+918608609661"}
+                  className="hover:text-white transition inline-flex items-center gap-2"
+                  title="Call Now"
+                >
+                  <Phone size={15} className="shrink-0 text-gray-400" />
+                  <span>{settings?.phone || "+91 8608609661"}</span>
+                </a>
+                <a
+                  href={`https://wa.me/${(settings?.whatsapp || settings?.phone || "918608609661").replace(/\D/g, "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0 hover:scale-110 transition transform"
+                  title="Message on WhatsApp"
+                  aria-label="Message on WhatsApp"
+                >
+                  <WhatsAppBrandIcon size={18} />
+                </a>
+              </div>
+            </li>
+            <li className="flex items-center gap-2 text-gray-400">
+              <MapPin size={15} className="shrink-0 text-gray-400" />
+              <span>{settings?.contact_address || "Madurai, India"}</span>
+            </li>
+            <li className="pt-1.5">
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-1.5 text-amber-400 hover:text-amber-300 font-semibold bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-lg transition text-xs sm:text-sm"
+              >
+                <span>Contact Us / Inquiry</span>
+                <ArrowRight size={14} />
               </Link>
             </li>
           </ul>
