@@ -65,9 +65,9 @@ const CATALOG_ITEMS: CatalogItem[] = [
     subtitle: "Council of Architecture (COA) • B.Arch Entrance",
     summary: "Complete Part A Drawing Lab, Part B 6-topic syllabus, official PYQs & 90-minute timed mock test.",
     accentBorder: "border-t-indigo-600",
-    accentBg: "bg-indigo-50/70",
-    accentText: "text-indigo-700",
-    badgeBg: "bg-indigo-100 text-indigo-800",
+    accentBg: "bg-indigo-100",
+    accentText: "text-indigo-900",
+    badgeBg: "bg-indigo-700 text-white",
   },
   {
     slug: "jee-paper-2",
@@ -77,9 +77,9 @@ const CATALOG_ITEMS: CatalogItem[] = [
     subtitle: "National Testing Agency (NTA) • UG Entrance",
     summary: "Mathematics, General Aptitude & Drawing preparation for NITs, SPAs, and central institutions.",
     accentBorder: "border-t-sky-600",
-    accentBg: "bg-sky-50/70",
-    accentText: "text-sky-700",
-    badgeBg: "bg-sky-100 text-sky-800",
+    accentBg: "bg-sky-100",
+    accentText: "text-sky-900",
+    badgeBg: "bg-sky-700 text-white",
   },
   {
     slug: "gate-ar",
@@ -89,9 +89,9 @@ const CATALOG_ITEMS: CatalogItem[] = [
     subtitle: "IITs / IISc • PG Entrance (M.Arch / M.Plan)",
     summary: "General Aptitude, Part A Common & Part B1/B2 specialization with IIT PYQs, NAT & MSQ practice.",
     accentBorder: "border-t-violet-600",
-    accentBg: "bg-violet-50/70",
-    accentText: "text-violet-700",
-    badgeBg: "bg-violet-100 text-violet-800",
+    accentBg: "bg-violet-100",
+    accentText: "text-violet-900",
+    badgeBg: "bg-violet-700 text-white",
   },
   {
     slug: "pg-nata",
@@ -101,9 +101,9 @@ const CATALOG_ITEMS: CatalogItem[] = [
     subtitle: "Postgraduate Architecture Admissions",
     summary: "Postgraduate architecture entrance syllabus, design theory, and practice assessments.",
     accentBorder: "border-t-amber-600",
-    accentBg: "bg-amber-50/70",
-    accentText: "text-amber-700",
-    badgeBg: "bg-amber-100 text-amber-800",
+    accentBg: "bg-amber-100",
+    accentText: "text-amber-900",
+    badgeBg: "bg-amber-700 text-white",
   },
   // Green Building Certifications
   {
@@ -114,9 +114,9 @@ const CATALOG_ITEMS: CatalogItem[] = [
     subtitle: "Indian Green Building Council",
     summary: "IGBC Green Homes, New Buildings & rating credit criteria for sustainable building professionals.",
     accentBorder: "border-t-emerald-600",
-    accentBg: "bg-emerald-50/70",
-    accentText: "text-emerald-700",
-    badgeBg: "bg-emerald-100 text-emerald-800",
+    accentBg: "bg-emerald-100",
+    accentText: "text-emerald-900",
+    badgeBg: "bg-emerald-700 text-white",
   },
   {
     slug: "leed-ga-ap",
@@ -126,9 +126,9 @@ const CATALOG_ITEMS: CatalogItem[] = [
     subtitle: "U.S. Green Building Council (USGBC)",
     summary: "LEED v4.1 / v5 credit categories, prerequisites, and certification exam preparation.",
     accentBorder: "border-t-teal-600",
-    accentBg: "bg-teal-50/70",
-    accentText: "text-teal-700",
-    badgeBg: "bg-teal-100 text-teal-800",
+    accentBg: "bg-teal-100",
+    accentText: "text-teal-900",
+    badgeBg: "bg-teal-700 text-white",
   },
   {
     slug: "well-ap",
@@ -138,9 +138,9 @@ const CATALOG_ITEMS: CatalogItem[] = [
     subtitle: "International WELL Building Institute (IWBI)",
     summary: "Health-focused building concepts across Air, Water, Light, Thermal Comfort & Mind.",
     accentBorder: "border-t-cyan-600",
-    accentBg: "bg-cyan-50/70",
-    accentText: "text-cyan-700",
-    badgeBg: "bg-cyan-100 text-cyan-800",
+    accentBg: "bg-cyan-100",
+    accentText: "text-cyan-900",
+    badgeBg: "bg-cyan-700 text-white",
   },
 ];
 
@@ -323,12 +323,12 @@ export default function ExamsPage() {
           </div>
         </div>
 
-        <div className="px-5 py-3.5 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between text-xs font-bold">
-          <span className={isLive ? "text-gray-900" : "text-gray-500"}>
-            {isLive ? "Open Syllabus, PYQs & Mock" : "View Status & Roadmap"}
+        <div className="px-5 py-3.5 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs font-bold">
+          <span className={isLive ? "text-gray-900" : "text-gray-600"}>
+            {isLive ? "Syllabus, PYQs & Mock" : "View Status & Roadmap"}
           </span>
-          <span className={`inline-flex items-center gap-1 ${item.accentText} group-hover:translate-x-0.5 transition`}>
-            Explore <ArrowRight size={14} />
+          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-black text-white group-hover:bg-gray-800 transition">
+            Explore <ArrowRight size={13} />
           </span>
         </div>
       </Link>
@@ -336,7 +336,7 @@ export default function ExamsPage() {
   };
 
   return (
-    <main className="min-h-screen bg-gray-50 text-gray-900 flex flex-col">
+    <main className="min-h-screen text-gray-900 flex flex-col" style={{ backgroundColor: "#F4F3EF" }}>
       <Navbar />
 
       {/* Light Architectural Blueprint Hero (Cleanly separated from black Navbar) */}
