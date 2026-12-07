@@ -9,13 +9,18 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  Briefcase,
+  Building2,
   Clock,
   Compass,
   GraduationCap,
+  HelpCircle,
   Layers,
   Leaf,
   Loader2,
+  Newspaper,
   Palette,
+  School,
   Sparkles,
 } from "lucide-react";
 
@@ -44,10 +49,14 @@ type CatalogItem = {
   group: "entrance" | "green";
   subtitle: string;
   summary: string;
+  accentBorder: string;
+  accentBg: string;
+  accentText: string;
+  badgeBg: string;
 };
 
 const CATALOG_ITEMS: CatalogItem[] = [
-  // Entrance Exams
+  // Architecture Entrance Exams
   {
     slug: "nata",
     shortName: "NATA",
@@ -55,6 +64,10 @@ const CATALOG_ITEMS: CatalogItem[] = [
     group: "entrance",
     subtitle: "Council of Architecture (COA) • B.Arch Entrance",
     summary: "Complete Part A Drawing Lab, Part B 6-topic syllabus, official PYQs & 90-minute timed mock test.",
+    accentBorder: "border-t-indigo-600",
+    accentBg: "bg-indigo-50/70",
+    accentText: "text-indigo-700",
+    badgeBg: "bg-indigo-100 text-indigo-800",
   },
   {
     slug: "jee-paper-2",
@@ -63,6 +76,10 @@ const CATALOG_ITEMS: CatalogItem[] = [
     group: "entrance",
     subtitle: "National Testing Agency (NTA) • UG Entrance",
     summary: "Mathematics, General Aptitude & Drawing preparation for NITs, SPAs, and central institutions.",
+    accentBorder: "border-t-sky-600",
+    accentBg: "bg-sky-50/70",
+    accentText: "text-sky-700",
+    badgeBg: "bg-sky-100 text-sky-800",
   },
   {
     slug: "gate-ar",
@@ -71,6 +88,10 @@ const CATALOG_ITEMS: CatalogItem[] = [
     group: "entrance",
     subtitle: "IITs / IISc • PG Entrance (M.Arch / M.Plan)",
     summary: "General Aptitude, Part A Common & Part B1/B2 specialization with IIT PYQs, NAT & MSQ practice.",
+    accentBorder: "border-t-violet-600",
+    accentBg: "bg-violet-50/70",
+    accentText: "text-violet-700",
+    badgeBg: "bg-violet-100 text-violet-800",
   },
   {
     slug: "pg-nata",
@@ -79,6 +100,10 @@ const CATALOG_ITEMS: CatalogItem[] = [
     group: "entrance",
     subtitle: "Postgraduate Architecture Admissions",
     summary: "Postgraduate architecture entrance syllabus, design theory, and practice assessments.",
+    accentBorder: "border-t-amber-600",
+    accentBg: "bg-amber-50/70",
+    accentText: "text-amber-700",
+    badgeBg: "bg-amber-100 text-amber-800",
   },
   // Green Building Certifications
   {
@@ -88,6 +113,10 @@ const CATALOG_ITEMS: CatalogItem[] = [
     group: "green",
     subtitle: "Indian Green Building Council",
     summary: "IGBC Green Homes, New Buildings & rating credit criteria for sustainable building professionals.",
+    accentBorder: "border-t-emerald-600",
+    accentBg: "bg-emerald-50/70",
+    accentText: "text-emerald-700",
+    badgeBg: "bg-emerald-100 text-emerald-800",
   },
   {
     slug: "leed-ga-ap",
@@ -96,6 +125,10 @@ const CATALOG_ITEMS: CatalogItem[] = [
     group: "green",
     subtitle: "U.S. Green Building Council (USGBC)",
     summary: "LEED v4.1 / v5 credit categories, prerequisites, and certification exam preparation.",
+    accentBorder: "border-t-teal-600",
+    accentBg: "bg-teal-50/70",
+    accentText: "text-teal-700",
+    badgeBg: "bg-teal-100 text-teal-800",
   },
   {
     slug: "well-ap",
@@ -104,10 +137,65 @@ const CATALOG_ITEMS: CatalogItem[] = [
     group: "green",
     subtitle: "International WELL Building Institute (IWBI)",
     summary: "Health-focused building concepts across Air, Water, Light, Thermal Comfort & Mind.",
+    accentBorder: "border-t-cyan-600",
+    accentBg: "bg-cyan-50/70",
+    accentText: "text-cyan-700",
+    badgeBg: "bg-cyan-100 text-cyan-800",
   },
 ];
 
-export default function ResourcesPage() {
+const ECOSYSTEM_CARDS = [
+  {
+    href: "/jobs",
+    title: "Architecture Jobs",
+    cta: "Browse Open Roles",
+    description: "Explore verified full-time roles at top architecture, interior, and urban design studios across India.",
+    icon: Briefcase,
+    accent: "text-indigo-700 bg-indigo-50 border-indigo-200",
+  },
+  {
+    href: "/internships",
+    title: "Studio Internships",
+    cta: "Find Internships",
+    description: "Kickstart your portfolio with hands-on practical training opportunities for B.Arch & M.Arch students.",
+    icon: GraduationCap,
+    accent: "text-amber-700 bg-amber-50 border-amber-200",
+  },
+  {
+    href: "/companies",
+    title: "Design Firms & Companies",
+    cta: "Explore Studios",
+    description: "Research leading architecture firms, view studio profiles, and discover where to apply next.",
+    icon: Building2,
+    accent: "text-sky-700 bg-sky-50 border-sky-200",
+  },
+  {
+    href: "/institutions",
+    title: "COA Institutions",
+    cta: "Compare Colleges",
+    description: "Compare COA-approved architecture colleges, intake capacity, locations, and NIRF rankings.",
+    icon: School,
+    accent: "text-violet-700 bg-violet-50 border-violet-200",
+  },
+  {
+    href: "/quizzes",
+    title: "Architecture Quizzes",
+    cta: "Play Quizzes",
+    description: "Challenge your knowledge on Pritzker laureates, iconic landmarks, and famous architectural drawings.",
+    icon: HelpCircle,
+    accent: "text-emerald-700 bg-emerald-50 border-emerald-200",
+  },
+  {
+    href: "/news-feed",
+    title: "Architecture News Feed",
+    cta: "Read Updates",
+    description: "Stay ahead with design competitions, industry announcements, and community insights.",
+    icon: Newspaper,
+    accent: "text-rose-700 bg-rose-50 border-rose-200",
+  },
+];
+
+export default function ExamsPage() {
   const [liveMap, setLiveMap] = useState<Record<string, LiveExamRow>>({});
   const [statsMap, setStatsMap] = useState<Record<string, ExamStats>>({});
   const [loading, setLoading] = useState(true);
@@ -178,70 +266,69 @@ export default function ResourcesPage() {
       <Link
         key={item.slug}
         href={href}
-        className={`group rounded-2xl border p-5 sm:p-6 flex flex-col justify-between transition ${
-          isLive
-            ? "bg-white border-gray-900 shadow-sm hover:shadow-xl"
-            : "bg-white/80 border-gray-200 hover:border-gray-400 hover:bg-white"
-        }`}
+        className={`group rounded-2xl border border-gray-200 border-t-4 ${item.accentBorder} bg-white overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition`}
       >
         <div>
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+          {/* Soft Tinted Header */}
+          <div className={`px-5 py-4 ${item.accentBg} border-b border-gray-100 flex items-center justify-between gap-2`}>
+            <span className={`text-[11px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${item.badgeBg}`}>
               {item.shortName}
             </span>
             {isLive ? (
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-600 text-white">
                 {live.status === "published" ? "Live Now" : "Draft Preview"}
               </span>
             ) : (
-              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+              <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-white text-amber-800 border border-amber-200">
                 Under Development
               </span>
             )}
           </div>
 
-          <h3 className="text-lg sm:text-xl font-black text-gray-900 group-hover:underline leading-snug">
-            {item.title}
-          </h3>
-          <p className="text-xs font-semibold text-gray-500 mt-1">{item.subtitle}</p>
-          <p className="text-sm text-gray-600 mt-3 leading-relaxed">{item.summary}</p>
+          <div className="p-5">
+            <h3 className="text-lg font-black text-gray-900 group-hover:underline leading-snug">
+              {item.title}
+            </h3>
+            <p className={`text-xs font-semibold mt-1 ${item.accentText}`}>{item.subtitle}</p>
+            <p className="text-sm text-gray-600 mt-3 leading-relaxed">{item.summary}</p>
 
-          {isLive && stats && (
-            <div className="grid grid-cols-2 gap-2 mt-4">
-              <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
-                <Layers size={13} className="text-gray-500 shrink-0" />
-                <span>
-                  <strong>{stats.modules}</strong> Modules
-                </span>
-              </div>
-              <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
-                <BookOpen size={13} className="text-gray-500 shrink-0" />
-                <span>
-                  <strong>{stats.questions}</strong> Questions
-                </span>
-              </div>
-              {stats.prompts > 0 && (
+            {isLive && stats && (
+              <div className="grid grid-cols-2 gap-2 mt-4">
                 <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
-                  <Palette size={13} className="text-gray-500 shrink-0" />
+                  <Layers size={13} className="text-gray-500 shrink-0" />
                   <span>
-                    <strong>{stats.prompts}</strong> Drawing Lab
+                    <strong>{stats.modules}</strong> Modules
                   </span>
                 </div>
-              )}
-              <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
-                <Clock size={13} className="text-gray-500 shrink-0" />
-                <span>Timed Mock</span>
+                <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
+                  <BookOpen size={13} className="text-gray-500 shrink-0" />
+                  <span>
+                    <strong>{stats.questions}</strong> Questions
+                  </span>
+                </div>
+                {stats.prompts > 0 && (
+                  <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
+                    <Palette size={13} className="text-gray-500 shrink-0" />
+                    <span>
+                      <strong>{stats.prompts}</strong> Drawing Lab
+                    </span>
+                  </div>
+                )}
+                <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
+                  <Clock size={13} className="text-gray-500 shrink-0" />
+                  <span>90-Min Mock</span>
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        <div className="mt-5 pt-4 border-t border-gray-100 flex items-center justify-between text-xs font-bold">
+        <div className="px-5 py-3.5 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between text-xs font-bold">
           <span className={isLive ? "text-gray-900" : "text-gray-500"}>
-            {isLive ? "Syllabus, PYQs & Practice" : "View Status & Details"}
+            {isLive ? "Open Syllabus, PYQs & Mock" : "View Status & Roadmap"}
           </span>
-          <span className="inline-flex items-center gap-1 text-black group-hover:translate-x-0.5 transition">
-            Open <ArrowRight size={14} />
+          <span className={`inline-flex items-center gap-1 ${item.accentText} group-hover:translate-x-0.5 transition`}>
+            Explore <ArrowRight size={14} />
           </span>
         </div>
       </Link>
@@ -252,105 +339,171 @@ export default function ResourcesPage() {
     <main className="min-h-screen bg-gray-50 text-gray-900 flex flex-col">
       <Navbar />
 
-      {/* Hero */}
-      <section className="pt-28 pb-10 px-4 sm:px-6 lg:px-8 bg-black text-white">
-        <div className="max-w-6xl mx-auto space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="space-y-3 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-xs font-bold uppercase tracking-wider">
+      {/* Light Architectural Blueprint Hero (Cleanly separated from black Navbar) */}
+      <section
+        className="pt-28 pb-10 px-4 sm:px-6 lg:px-8 bg-white border-b border-gray-200"
+        style={{
+          backgroundImage: "radial-gradient(#e5e7eb 1px, transparent 1px)",
+          backgroundSize: "20px 20px",
+        }}
+      >
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-2.5 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold uppercase tracking-wider">
                 <GraduationCap size={14} />
                 Architecture Prep Hub
               </div>
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight">
+              <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-gray-950">
                 Exams &amp; Certifications
               </h1>
-              <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
-                Structured preparation for <strong className="text-white">Architecture Entrance Exams</strong> and{" "}
-                <strong className="text-white">Green Building Certifications</strong>—official syllabi, eligibility rules,
-                past papers, and practice mocks.
+              <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
+                Structured preparation for <strong className="text-gray-900">Architecture Entrance Exams</strong> and{" "}
+                <strong className="text-gray-900">Green Building Certifications</strong>—official syllabi, eligibility rules,
+                past papers, and timed mocks.
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-2 text-xs font-bold">
-              <span className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/15">1. Official Syllabus</span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/15">2. Visual Practice</span>
-              <span className="px-3 py-1.5 rounded-xl bg-white/10 border border-white/15">3. Timed Mocks</span>
+            {/* Category Switcher */}
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: "all", label: "All Categories" },
+                { id: "entrance", label: "Entrance Exams" },
+                { id: "green", label: "Green Certifications" },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setFilter(tab.id as typeof filter)}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                    filter === tab.id
+                      ? "bg-black text-white shadow-sm"
+                      : "bg-white text-gray-700 border border-gray-300 hover:border-gray-900"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
           </div>
 
           {isPreview && (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
               <Sparkles size={14} />
               Admin Preview Mode — draft exams are also marked active
             </div>
           )}
 
-          {/* Category Switcher */}
-          <div className="flex flex-wrap gap-2 pt-2">
-            {[
-              { id: "all", label: "All Categories" },
-              { id: "entrance", label: "Entrance Exams" },
-              { id: "green", label: "Green Building Certifications" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setFilter(tab.id as typeof filter)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
-                  filter === tab.id
-                    ? "bg-white text-black"
-                    : "bg-white/10 text-gray-200 hover:bg-white/20"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+          {/* Clean 3-Column Feature Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="p-4 rounded-2xl bg-white border border-gray-200 shadow-sm">
+              <div className="text-[11px] font-black uppercase tracking-wider text-indigo-600">01. Learn</div>
+              <div className="text-sm font-bold text-gray-900 mt-0.5">Official Syllabus &amp; Rules</div>
+              <p className="text-xs text-gray-500 mt-1">
+                Eligibility, exam pattern, topic weightage, and Part A drawing/perspective sketches.
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-white border border-gray-200 shadow-sm">
+              <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600">02. Practice</div>
+              <div className="text-sm font-bold text-gray-900 mt-0.5">Topic-Wise Visual Bank</div>
+              <p className="text-xs text-gray-500 mt-1">
+                Photo-identification, Spatial SVG puzzles, and NCQ numericals with step-by-step solutions.
+              </p>
+            </div>
+            <div className="p-4 rounded-2xl bg-white border border-gray-200 shadow-sm">
+              <div className="text-[11px] font-black uppercase tracking-wider text-amber-600">03. Test</div>
+              <div className="text-sm font-bold text-gray-900 mt-0.5">Timed Mock Simulator</div>
+              <p className="text-xs text-gray-500 mt-1">
+                Real 90-minute countdown timer, question palette, and end-of-test scorecard review.
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Main Content */}
-      <section className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-12">
+      {/* Main Content + Right Ecosystem Sidebar */}
+      <section className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {loading ? (
           <div className="py-20 flex flex-col items-center justify-center gap-3">
             <Loader2 className="animate-spin text-gray-500" size={28} />
             <p className="text-sm text-gray-500 font-medium">Loading Exams &amp; Certifications...</p>
           </div>
         ) : (
-          <>
-            {(filter === "all" || filter === "entrance") && (
-              <div>
-                <div className="flex items-center justify-between mb-5">
-                  <h2 className="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
-                    <Compass size={22} />
-                    Architecture Entrance Exams
-                  </h2>
-                  <span className="text-xs font-bold text-gray-500 uppercase">
-                    {entranceItems.length} Exams
-                  </span>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left 8 Columns: Equal-Sized Exam & Certification Cards */}
+            <div className="lg:col-span-8 space-y-10">
+              {(filter === "all" || filter === "entrance") && (
+                <div>
+                  <div className="flex items-center justify-between mb-5">
+                    <h2 className="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
+                      <Compass size={22} className="text-indigo-600" />
+                      Architecture Entrance Exams
+                    </h2>
+                    <span className="text-xs font-bold text-gray-500 uppercase">
+                      {entranceItems.length} Exams
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    {entranceItems.map(renderCard)}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-5">
-                  {entranceItems.map(renderCard)}
-                </div>
-              </div>
-            )}
+              )}
 
-            {(filter === "all" || filter === "green") && (
-              <div>
-                <div className="flex items-center justify-between mb-5">
-                  <h2 className="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
-                    <Leaf size={22} className="text-emerald-700" />
-                    Green Building Certifications
-                  </h2>
-                  <span className="text-xs font-bold text-gray-500 uppercase flex items-center gap-1">
-                    <Award size={14} /> {greenItems.length} Credentials
-                  </span>
+              {(filter === "all" || filter === "green") && (
+                <div>
+                  <div className="flex items-center justify-between mb-5">
+                    <h2 className="text-xl sm:text-2xl font-black tracking-tight flex items-center gap-2">
+                      <Leaf size={22} className="text-emerald-600" />
+                      Green Building Certifications
+                    </h2>
+                    <span className="text-xs font-bold text-gray-500 uppercase flex items-center gap-1">
+                      <Award size={14} /> {greenItems.length} Credentials
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    {greenItems.map(renderCard)}
+                  </div>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {greenItems.map(renderCard)}
+              )}
+            </div>
+
+            {/* Right 4 Columns: Separate Compelling Ecosystem Cards */}
+            <aside className="lg:col-span-4 space-y-4">
+              <div className="px-1">
+                <div className="text-[11px] font-black uppercase tracking-wider text-gray-400">
+                  More on Trapped Into Architecture
                 </div>
+                <h2 className="text-lg font-black text-gray-900">Explore Our Ecosystem</h2>
               </div>
-            )}
-          </>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5">
+                {ECOSYSTEM_CARDS.map((card) => {
+                  const Icon = card.icon;
+                  return (
+                    <Link
+                      key={card.href}
+                      href={card.href}
+                      className="group bg-white rounded-2xl border border-gray-200 p-4 hover:border-gray-900 hover:shadow-md transition flex items-start gap-3.5"
+                    >
+                      <div className={`p-2.5 rounded-xl border shrink-0 ${card.accent}`}>
+                        <Icon size={18} />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <h3 className="text-sm font-black text-gray-900 group-hover:underline">
+                          {card.title}
+                        </h3>
+                        <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                          {card.description}
+                        </p>
+                        <div className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-black">
+                          {card.cta} <ArrowRight size={12} className="group-hover:translate-x-0.5 transition" />
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
         )}
       </section>
 
