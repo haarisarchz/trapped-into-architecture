@@ -361,6 +361,16 @@ export default function ExamSubPage() {
   const freeSampleQuestions = objectiveQuestions.filter((q) => q.access_tier === "free").slice(0, 4);
   const currentMockQ = mockQuestions[mockIdx] || null;
 
+  const UNDEVELOPED_TITLES: Record<string, string> = {
+    "jee-paper-2": "JEE Main Paper 2 (B.Arch / B.Plan)",
+    "gate-ar": "GATE Architecture & Planning (AR)",
+    "pg-nata": "PG NATA & State PG Architecture",
+    "igbc-ap": "IGBC Accredited Professional (AP)",
+    "leed-ga-ap": "LEED Green Associate & LEED AP",
+    "well-ap": "WELL Accredited Professional (AP)",
+  };
+  const fallbackTitle = UNDEVELOPED_TITLES[slug] || slug.toUpperCase().replace(/-/g, " ");
+
   return (
     <main className="min-h-screen bg-gray-50 text-gray-900 flex flex-col">
       <Navbar />
@@ -372,16 +382,50 @@ export default function ExamSubPage() {
         </div>
       ) : !exam ? (
         <div className="flex-1 flex flex-col items-center justify-center pt-28 pb-20 px-6 text-center">
-          <h1 className="text-2xl font-black">Exam Resource Not Published Yet</h1>
-          <p className="text-sm text-gray-500 mt-2 max-w-md">
-            This exam guide is either in draft staging or does not exist.
-          </p>
-          <Link
-            href="/resources"
-            className="mt-5 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white text-sm font-bold"
-          >
-            <ArrowLeft size={15} /> Back to Resources
-          </Link>
+          <div className="max-w-lg w-full bg-white rounded-3xl border border-gray-200 p-8 sm:p-10 shadow-sm space-y-5">
+            <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+              Currently Under Development
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-black text-gray-900">{fallbackTitle}</h1>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              This exam &amp; certification page is currently under development. Sorry for the inconvenience!
+              Meanwhile, feel free to explore the rest of our website for architecture jobs, institutions, and quizzes.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-xs font-bold">
+              <Link
+                href="/resources/nata"
+                className="py-2.5 px-4 rounded-xl bg-black text-white hover:bg-gray-800 transition"
+              >
+                Try NATA Prep (Live)
+              </Link>
+              <Link
+                href="/quizzes"
+                className="py-2.5 px-4 rounded-xl border border-gray-300 hover:bg-gray-50 transition"
+              >
+                Architecture Quizzes
+              </Link>
+              <Link
+                href="/jobs"
+                className="py-2.5 px-4 rounded-xl border border-gray-300 hover:bg-gray-50 transition"
+              >
+                Architecture Jobs
+              </Link>
+              <Link
+                href="/institutions"
+                className="py-2.5 px-4 rounded-xl border border-gray-300 hover:bg-gray-50 transition"
+              >
+                COA Institutions
+              </Link>
+            </div>
+            <div className="pt-2">
+              <Link
+                href="/resources"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-black"
+              >
+                <ArrowLeft size={14} /> Back to Exams &amp; Certifications
+              </Link>
+            </div>
+          </div>
         </div>
       ) : (
         <>
