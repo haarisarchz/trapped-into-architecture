@@ -139,7 +139,7 @@ export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): strin
 
   const shortUrl = toShortWhatsAppUrl(jobUrl);
   text += `\nFor more details and to apply, visit:\n${shortUrl}`;
-  text += `\n\n──────────────────────────\n\nJobs • Internships • Companies • Institutions • Quizzes\n_All in one place — Trapped Into Architecture_`;
+  text += `\n──────────────────────────\n_Jobs, Internships, Companies, Institutions, Quizzes and more. Visit Trapped Into Architecture._`;
 
   return text;
 }
