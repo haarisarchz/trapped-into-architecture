@@ -112,22 +112,22 @@ export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): strin
 
   if (jobs.length > 1) {
     if (uniqueLocations.length <= 1) {
-      text = `🏛️ *${firmName}* is hiring in *${formattedLocation}*\n\nPositions:\n`;
+      text = `🏛️ *${firmName}* is hiring in *${formattedLocation}*\n💼 Positions:\n`;
       jobs.forEach((job, index) => {
         const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
         const expText = formatExperienceText(job.experience, !!isIntern);
         const posName = (job.position || "Position").trim();
-        text += `${index + 1}. ${posName}${expText}\n`;
+        text += `   ${index + 1}. ${posName}${expText}\n`;
       });
     } else {
-      text = `🏛️ *${firmName}* is hiring\n\nPositions:\n`;
+      text = `🏛️ *${firmName}* is hiring\n💼 Positions:\n`;
       jobs.forEach((job, index) => {
         const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
         const expText = formatExperienceText(job.experience, !!isIntern);
         const posName = (job.position || "Position").trim();
         const jobLoc = [job.city, job.state].map((p) => (p || "").trim()).filter(Boolean).join(", ");
         const locSuffix = jobLoc ? ` — *${jobLoc}*` : "";
-        text += `${index + 1}. ${posName}${expText}${locSuffix}\n`;
+        text += `   ${index + 1}. ${posName}${expText}${locSuffix}\n`;
       });
     }
   } else {
@@ -138,8 +138,8 @@ export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): strin
   }
 
   const shortUrl = toShortWhatsAppUrl(jobUrl);
-  text += `\n👉 For more details and to apply, visit:\n${shortUrl}`;
-  text += `\n──────────────────────────\n_Jobs • Internships • Companies • Institutions • Quizzes & more → Visit Trapped Into Architecture._`;
+  text += `👉 For more details and to apply, visit: ${shortUrl}`;
+  text += `\n──────────────────────────\nJobs • Internships • Companies • Institutions • Quizzes & more → Visit Trapped Into Architecture.`;
 
   return text;
 }
