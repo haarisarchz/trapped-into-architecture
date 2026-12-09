@@ -559,6 +559,13 @@ export default function QuizzesHubPage() {
                   <Trophy size={13} className="text-amber-950" />
                   <span>Leaderboard ↓</span>
                 </a>
+                <Link
+                  href="/landmarks"
+                  className="px-3.5 py-2 bg-white hover:bg-gray-100 text-gray-900 rounded-xl text-xs font-black flex items-center gap-1.5 transition border border-gray-300 shadow-2xs"
+                >
+                  <BookOpen size={14} className="text-blue-600" />
+                  <span>Study Guides (60+)</span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => setShowRulesModal(true)}

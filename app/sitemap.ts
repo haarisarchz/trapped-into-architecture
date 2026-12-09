@@ -2,6 +2,7 @@ import { generateJobUrl } from "@/utils/jobUrl";
 import { MetadataRoute } from 'next';
 import { supabase } from '@/lib/supabase';
 import { CORE_METRO_CITIES, CORE_METRO_STATES } from '@/lib/channels';
+import { fetchAllLandmarks } from '@/lib/landmarks';
 
 const BASE_URL = 'https://trappedintoarchitecture.com';
 
@@ -175,6 +176,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch (err) {
     console.error('Error adding quizzes to sitemap:', err);
+  }
+
+  // Fetch SEO Architecture Landmarks Study Pages
+  try {
+    const landmarks = await fetchAllLandmarks();
+    if (landmarks.length > 0) {
+      sitemapData.push({
+        url: `${BASE_URL}/landmarks`,
+        lastModified: new Date(),
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      });
+      landmarks.forEach((lm) => {
+        sitemapData.push({
+          url: `${BASE_URL}/landmarks/${lm.slug}`,
+          lastModified: new Date(),
+          changeFrequency: 'monthly',
+          priority: 0.75,
+        });
+      });
+    }
+  } catch (err) {
+    console.error('Error adding landmarks to sitemap:', err);
   }
 
   return sitemapData;

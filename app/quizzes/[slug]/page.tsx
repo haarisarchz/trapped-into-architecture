@@ -45,6 +45,7 @@ import {
   getWhatsAppShareUrlFromCaption,
   shareScorecardViaWebOrWhatsApp,
 } from "@/lib/quizScorecard";
+import { slugifyLandmark } from "@/lib/landmarks";
 import {
   PlayedQuizMeta,
   getLocalPlayedQuizHistory,
@@ -2788,6 +2789,25 @@ export default function QuizPlayPage() {
                                             <span><strong>Tectonic Fact:</strong> {q.explanation_clue}</span>
                                           </div>
                                         )}
+                                        {(() => {
+                                          const matchedCat =
+                                            catalogMap[(q.media_url || "").toLowerCase().trim()] ||
+                                            catalogMap[(q.correct_answer || "").toLowerCase().trim()];
+                                          const baseName = matchedCat?.base_building_name;
+                                          if (!baseName) return null;
+                                          return (
+                                            <div className="mt-2">
+                                              <Link
+                                                href={`/landmarks/${slugifyLandmark(baseName)}`}
+                                                target="_blank"
+                                                className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg transition"
+                                              >
+                                                <BookOpen size={12} />
+                                                <span>Study {baseName} Guide &rarr;</span>
+                                              </Link>
+                                            </div>
+                                          );
+                                        })()}
                                       </div>
 
                                     </div>
