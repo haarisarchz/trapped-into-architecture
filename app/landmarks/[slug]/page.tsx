@@ -4,14 +4,18 @@ import { notFound } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { fetchAllLandmarks, fetchLandmarkBySlug } from "@/lib/landmarks";
+import { LANDMARK_VERIFIED_DATA } from "@/lib/landmarkVerifiedData";
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
   Building2,
   Calendar,
+  CheckCircle2,
   Compass,
+  Layers,
   MapPin,
+  Ruler,
   Trophy,
   User,
 } from "lucide-react";
@@ -34,9 +38,12 @@ export async function generateMetadata({
     return { title: "Landmark Not Found | Trapped Into Architecture" };
   }
 
+  const verified = LANDMARK_VERIFIED_DATA[landmark.slug];
   const location = [landmark.city, landmark.country].filter(Boolean).join(", ");
-  const title = `${landmark.name} — Architect (${landmark.architect}), Style & Facts | TI2A`;
-  const description = `${landmark.name} in ${location || "world architecture"} designed by ${landmark.architect}${landmark.openedYear ? ` (${landmark.openedYear})` : ""}. Style: ${landmark.style}. Study key architectural facts and test yourself on Trapped Into Architecture.`;
+  const title = `${landmark.name} — Architect (${landmark.architect}), Style, Plan & Facts | TI2A`;
+  const description =
+    verified?.overview?.slice(0, 158) ||
+    `${landmark.name} in ${location || "world architecture"} designed by ${landmark.architect}${landmark.openedYear ? ` (${landmark.openedYear})` : ""}. Style: ${landmark.style}.`;
 
   return {
     title,
@@ -65,13 +72,19 @@ export default async function LandmarkDetailPage({
     notFound();
   }
 
+  const verified = LANDMARK_VERIFIED_DATA[landmark.slug];
   const location = [landmark.city, landmark.stateRegion, landmark.country].filter(Boolean).join(", ");
+  const overviewText =
+    verified?.overview ||
+    `${landmark.name} is an iconic work of ${landmark.style} located in ${location || "world architecture"}, designed by ${landmark.architect}${landmark.openedYear ? ` and completed in ${landmark.openedYear}` : ""}.`;
+  const spatialPoints = verified?.spatialPoints?.length ? verified.spatialPoints : landmark.facts;
+  const drawings = verified?.drawings;
 
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "LandmarksOrHistoricalBuildings",
     name: landmark.name,
-    description: landmark.facts.join(" "),
+    description: overviewText,
     architect: {
       "@type": "Person",
       name: landmark.architect,
@@ -98,7 +111,7 @@ export default async function LandmarkDetailPage({
 
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
           {/* Breadcrumb */}
-          <nav className="flex items-center gap-2 text-xs font-bold text-slate-600 mb-4 flex-wrap">
+          <nav className="flex items-center gap-2 text-xs font-bold text-slate-700 mb-4 flex-wrap">
             <Link href="/" className="hover:text-black">Home</Link>
             <span>/</span>
             <Link href="/landmarks" className="hover:text-black">Architecture Landmarks</Link>
@@ -106,10 +119,9 @@ export default async function LandmarkDetailPage({
             <span className="text-slate-950 truncate">{landmark.name}</span>
           </nav>
 
-          {/* Main Study Card */}
+          {/* HERO & QUICK FACTS SUMMARY CARD */}
           <article className="bg-white rounded-3xl border border-slate-300 overflow-hidden shadow-sm">
             <div className="grid grid-cols-1 md:grid-cols-12">
-              {/* Building Photo */}
               <div className="md:col-span-6 bg-slate-950 relative min-h-[280px] sm:min-h-[340px]">
                 {landmark.buildingPhoto ? (
                   <img
@@ -124,15 +136,14 @@ export default async function LandmarkDetailPage({
                 )}
               </div>
 
-              {/* Key Facts */}
               <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap mb-2.5">
                     <span className="text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-950 border border-amber-300 px-2.5 py-1 rounded-full">
                       {landmark.style}
                     </span>
-                    <span className="text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-800 border border-slate-300 px-2.5 py-1 rounded-full">
-                      NATA / GATE Study Note
+                    <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-900 border border-emerald-300 px-2.5 py-1 rounded-full inline-flex items-center gap-1">
+                      <CheckCircle2 size={11} /> Verified Study Guide
                     </span>
                   </div>
 
@@ -141,7 +152,7 @@ export default async function LandmarkDetailPage({
                   </h1>
 
                   <dl className="space-y-3 text-sm">
-                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-300">
                       {landmark.architectPhoto ? (
                         <img
                           src={landmark.architectPhoto}
@@ -150,11 +161,11 @@ export default async function LandmarkDetailPage({
                         />
                       ) : (
                         <div className="w-10 h-10 rounded-full bg-slate-200 flex items-center justify-center shrink-0">
-                          <User size={18} className="text-slate-600" />
+                          <User size={18} className="text-slate-700" />
                         </div>
                       )}
                       <div>
-                        <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
                           Architect / Studio
                         </dt>
                         <dd className="font-black text-slate-950">{landmark.architect}</dd>
@@ -162,29 +173,29 @@ export default async function LandmarkDetailPage({
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5">
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-300">
+                        <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1">
                           <MapPin size={11} /> Location
                         </dt>
-                        <dd className="text-xs font-bold text-slate-900 mt-0.5">
+                        <dd className="text-xs font-bold text-slate-950 mt-0.5">
                           {location || "Landmark"}
                         </dd>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                        <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                          <Calendar size={11} /> Opened / Built
+                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-300">
+                        <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1">
+                          <Calendar size={11} /> Year Built / Opened
                         </dt>
-                        <dd className="text-xs font-bold text-slate-900 mt-0.5">
+                        <dd className="text-xs font-bold text-slate-950 mt-0.5">
                           {landmark.openedYear || "Modern Era"}
                         </dd>
                       </div>
                     </div>
 
-                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                      <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                        <Compass size={11} /> Architectural Movement / Style
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-300">
+                      <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600 flex items-center gap-1">
+                        <Compass size={11} /> Architectural Style
                       </dt>
-                      <dd className="text-xs font-bold text-slate-900 mt-0.5">{landmark.style}</dd>
+                      <dd className="text-xs font-bold text-slate-950 mt-0.5">{landmark.style}</dd>
                     </div>
                   </dl>
                 </div>
@@ -207,35 +218,110 @@ export default async function LandmarkDetailPage({
               </div>
             </div>
 
-            {/* Key Architectural Facts & Study Notes */}
-            <div className="p-6 sm:p-8 border-t border-slate-200 bg-slate-50/70">
-              <h2 className="text-base sm:text-lg font-black text-slate-950 mb-3 flex items-center gap-2">
-                <BookOpen size={18} className="text-amber-600" />
-                Key Architectural Features &amp; Exam Notes
-              </h2>
-              {landmark.facts.length > 0 ? (
-                <ul className="space-y-2.5">
-                  {landmark.facts.map((fact, idx) => (
-                    <li
-                      key={idx}
-                      className="flex items-start gap-3 bg-white p-3.5 rounded-2xl border border-slate-200 text-sm text-slate-800 leading-relaxed"
-                    >
-                      <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
-                        {idx + 1}
-                      </span>
-                      <span>{fact}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-slate-700">
-                  {landmark.name} is a landmark work of {landmark.style} designed by {landmark.architect}
-                  {location ? ` in ${location}` : ""}.
+            {/* POINT-BY-POINT STRUCTURED SECTIONS WITH SUBHEADINGS */}
+            <div className="p-6 sm:p-8 border-t border-slate-200 space-y-7 bg-white">
+              {/* SECTION 1: OVERVIEW & HISTORICAL CONTEXT */}
+              <section>
+                <h2 className="text-base sm:text-lg font-black text-slate-950 mb-2.5 flex items-center gap-2 border-b border-slate-200 pb-2">
+                  <BookOpen size={18} className="text-amber-600 shrink-0" />
+                  1. Overview &amp; Historical Context
+                </h2>
+                <p className="text-sm text-slate-800 leading-relaxed">
+                  {overviewText}
                 </p>
+              </section>
+
+              {/* SECTION 2: ARCHITECTURAL CONCEPT & SPATIAL FEATURES */}
+              <section>
+                <h2 className="text-base sm:text-lg font-black text-slate-950 mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
+                  <Layers size={18} className="text-blue-700 shrink-0" />
+                  2. Architectural Concept &amp; Spatial Features
+                </h2>
+                {spatialPoints.length > 0 ? (
+                  <ul className="space-y-2.5">
+                    {spatialPoints.map((fact, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-start gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-sm text-slate-900 leading-relaxed"
+                      >
+                        <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                          {idx + 1}
+                        </span>
+                        <span>{fact}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-slate-800">
+                    Celebrated example of {landmark.style} crafted by {landmark.architect}.
+                  </p>
+                )}
+              </section>
+
+              {/* SECTION 3: NATA & GATE QUICK REVISION CHECKLIST */}
+              <section>
+                <h2 className="text-base sm:text-lg font-black text-slate-950 mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
+                  <CheckCircle2 size={18} className="text-emerald-700 shrink-0" />
+                  3. NATA &amp; GATE Quick Revision Points
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="font-black text-slate-950 block mb-0.5">• Principal Architect</span>
+                    <span className="text-slate-800">{landmark.architect}</span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="font-black text-slate-950 block mb-0.5">• City &amp; Country</span>
+                    <span className="text-slate-800">{location || "International"}</span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="font-black text-slate-950 block mb-0.5">• Architectural Movement</span>
+                    <span className="text-slate-800">{landmark.style}</span>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <span className="font-black text-slate-950 block mb-0.5">• Completion / Milestone Year</span>
+                    <span className="text-slate-800">{landmark.openedYear || "20th / 21st Century"}</span>
+                  </div>
+                </div>
+              </section>
+
+              {/* SECTION 4: ARCHITECTURAL DRAWINGS (WHEN AVAILABLE) */}
+              {drawings && (drawings.plan || drawings.section) && (
+                <section>
+                  <h2 className="text-base sm:text-lg font-black text-slate-950 mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
+                    <Ruler size={18} className="text-purple-700 shrink-0" />
+                    4. Architectural Drawings (Plan &amp; Section)
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {drawings.plan && (
+                      <div className="bg-slate-50 rounded-2xl border border-slate-300 p-3">
+                        <p className="text-xs font-black text-slate-900 mb-2 uppercase tracking-wider">
+                          Floor Plan Study
+                        </p>
+                        <img
+                          src={drawings.plan}
+                          alt={`${landmark.name} Floor Plan`}
+                          className="w-full h-56 object-contain bg-white rounded-xl border border-slate-200 p-2"
+                        />
+                      </div>
+                    )}
+                    {drawings.section && (
+                      <div className="bg-slate-50 rounded-2xl border border-slate-300 p-3">
+                        <p className="text-xs font-black text-slate-900 mb-2 uppercase tracking-wider">
+                          Architectural Section
+                        </p>
+                        <img
+                          src={drawings.section}
+                          alt={`${landmark.name} Section`}
+                          className="w-full h-56 object-contain bg-white rounded-xl border border-slate-200 p-2"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </section>
               )}
 
-              {/* Quiz & NATA Funnel Banner */}
-              <div className="mt-6 rounded-2xl bg-slate-950 text-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              {/* QUIZ & NATA FUNNEL BANNER */}
+              <div className="rounded-2xl bg-slate-950 text-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <p className="text-[11px] font-black uppercase tracking-wider text-amber-400 mb-0.5">
                     Ready to Practice?
@@ -302,7 +388,7 @@ export default async function LandmarkDetailPage({
                       <p className="text-[11px] font-semibold text-slate-700 truncate">
                         {rel.architect}
                       </p>
-                      <p className="text-[10px] text-slate-500 truncate">
+                      <p className="text-[10px] text-slate-600 truncate">
                         {[rel.city, rel.country].filter(Boolean).join(", ")}
                       </p>
                     </div>
