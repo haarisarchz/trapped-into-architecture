@@ -292,6 +292,21 @@ function AdminCompaniesContent() {
     if (!error) {
       showToast(`Studio "${company.firm_name}" moved to Trash.`);
       fetchCompaniesData();
+    } else if (
+      error.message?.includes("deleted_at") ||
+      error.message?.includes("deleted_by") ||
+      error.message?.includes("status") ||
+      error.message?.includes("schema cache")
+    ) {
+      if (confirm(`Trash columns (status/deleted_at) are not in the database schema. Permanently delete "${company.firm_name}" instead?`)) {
+        const { error: delErr } = await supabase.from("companies").delete().eq("id", company.id);
+        if (!delErr) {
+          showToast(`Studio "${company.firm_name}" permanently deleted.`);
+          fetchCompaniesData();
+        } else {
+          alert("Error deleting company: " + delErr.message);
+        }
+      }
     } else {
       alert("Error moving company to Trash: " + error.message);
     }
@@ -311,6 +326,22 @@ function AdminCompaniesContent() {
     if (!error) {
       showToast(`Studio "${company.firm_name}" restored to active directory.`);
       fetchCompaniesData();
+    } else if (
+      error.message?.includes("deleted_at") ||
+      error.message?.includes("deleted_by") ||
+      error.message?.includes("status") ||
+      error.message?.includes("schema cache")
+    ) {
+      const { error: fbErr } = await supabase
+        .from("companies")
+        .update({ is_active: true })
+        .eq("id", company.id);
+      if (!fbErr) {
+        showToast(`Studio "${company.firm_name}" restored to active directory.`);
+        fetchCompaniesData();
+      } else {
+        alert("Error restoring company: " + fbErr.message);
+      }
     } else {
       alert("Error restoring company: " + error.message);
     }

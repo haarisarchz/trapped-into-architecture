@@ -22,7 +22,7 @@ export async function generateMetadata({
 
     const { data: company } = await supabase
       .from("companies")
-      .select("firm_name, company_description, logo_url, city, state")
+      .select("firm_name, description, logo_url, city, state")
       .eq("slug", slug)
       .maybeSingle();
 
@@ -41,7 +41,7 @@ export async function generateMetadata({
           return genSlug === slug;
         });
         if (match) {
-          companyData = { firm_name: match.firm_name, company_description: "", city: null, state: null, logo_url: null };
+          companyData = { firm_name: match.firm_name, description: "", city: null, state: null, logo_url: null };
         }
       }
     }
@@ -53,7 +53,7 @@ export async function generateMetadata({
     const compLocation = [companyData.city, companyData.state].filter(Boolean).join(", ");
     const locSnippet = compLocation ? ` in ${compLocation}` : "";
     const title = `${companyData.firm_name} Architecture Firm${locSnippet} - Jobs & Profile | Trapped Into Architecture`;
-    const description = companyData.company_description?.slice(0, 160) || `Explore architecture jobs, internships, and design portfolio at ${companyData.firm_name}${locSnippet}. Find career opportunities on Trapped Into Architecture.`;
+    const description = companyData.description?.slice(0, 160) || `Explore architecture jobs, internships, and design portfolio at ${companyData.firm_name}${locSnippet}. Find career opportunities on Trapped Into Architecture.`;
     const companyUrl = `https://trappedintoarchitecture.com/companies/${slug}`;
 
     return {

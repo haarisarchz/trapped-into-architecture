@@ -110,7 +110,6 @@ export default function Footer() {
           .from("companies")
           .select("id, slug, firm_name")
           .or(`claimed_by.eq.${user.id},created_by.eq.${user.id}`)
-          .neq("status", "trash")
           .maybeSingle();
 
         if (comp && comp.slug) {
@@ -141,7 +140,6 @@ export default function Footer() {
           .from("companies")
           .select("id, slug, firm_name")
           .or(`claimed_by.eq.${user.id},created_by.eq.${user.id}`)
-          .neq("status", "trash")
           .maybeSingle();
 
         if (comp && comp.slug) {

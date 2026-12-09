@@ -47,12 +47,15 @@ export async function POST(req: Request) {
 
     // 3. Update company record: set claimed_by and is_claimed = true
     if (resolvedCompanyId) {
-      await supabase.from("companies").update({
+      const { error: updateCompErr } = await supabase.from("companies").update({
         is_claimed: true,
         claimed_by: resolvedUserId,
         claimed_at: new Date().toISOString(),
         email_verified: true,
       }).eq("id", resolvedCompanyId);
+      if (updateCompErr) {
+        return NextResponse.json({ error: updateCompErr.message || "Failed to update company ownership." }, { status: 500 });
+      }
     }
 
     // 4. Update claim request status to approved
@@ -65,10 +68,9 @@ export async function POST(req: Request) {
     if (resolvedUserId) {
       const { data: prof } = await supabase.from("profiles").select("role").eq("id", resolvedUserId).maybeSingle();
       const currentRole = (prof?.role || "").toLowerCase();
-      if (!["superadmin", "admin", "ceo", "jobadmin"].includes(currentRole)) {
+      if (!["superadmin", "admin", "ceo", "jobadmin", "super_admin", "job_admin"].includes(currentRole)) {
         await supabase.from("profiles").update({
           role: "company_admin",
-          claimed_company_id: resolvedCompanyId,
         }).eq("id", resolvedUserId);
       }
 
