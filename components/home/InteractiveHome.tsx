@@ -39,6 +39,47 @@ const ensureHttp = (url?: string) => {
   return "https://" + trimmed;
 };
 
+/**
+ * Picks up to `limit` jobs/internships prioritizing distinct companies and distinct positions
+ * so the homepage never shows multiple listings from the same studio side-by-side.
+ */
+function pickDiverseHomepageJobs(jobs: any[], limit: number = 3): any[] {
+  if (!Array.isArray(jobs) || jobs.length === 0) return [];
+  const picked: any[] = [];
+  const seenFirms = new Set<string>();
+  const seenPositions = new Set<string>();
+
+  for (const job of jobs) {
+    if (picked.length >= limit) break;
+    const firmKey = (job.firm_name || "").trim().toLowerCase();
+    const posKey = (job.position || "").trim().toLowerCase();
+    if (firmKey && seenFirms.has(firmKey)) continue;
+    if (posKey && seenPositions.has(posKey)) continue;
+    if (firmKey) seenFirms.add(firmKey);
+    if (posKey) seenPositions.add(posKey);
+    picked.push(job);
+  }
+
+  // Fallback pass (unique firm even if position repeats, then remaining)
+  if (picked.length < limit) {
+    for (const job of jobs) {
+      if (picked.length >= limit) break;
+      if (picked.some((p) => p.id === job.id)) continue;
+      const firmKey = (job.firm_name || "").trim().toLowerCase();
+      if (firmKey && seenFirms.has(firmKey)) continue;
+      if (firmKey) seenFirms.add(firmKey);
+      picked.push(job);
+    }
+  }
+  if (picked.length < limit) {
+    for (const job of jobs) {
+      if (picked.length >= limit) break;
+      if (!picked.some((p) => p.id === job.id)) picked.push(job);
+    }
+  }
+  return picked;
+}
+
 export default function InteractiveHome({
   recentJobs = [],
   recentInternships = [],
@@ -320,36 +361,41 @@ export default function InteractiveHome({
                         No active job vacancies found.
                       </div>
                     ) : (
-                      recentJobs.slice(0, 3).map((job) => (
+                      pickDiverseHomepageJobs(recentJobs, 3).map((job) => (
                         <Link
                           key={job.id}
                           href={`/jobs/${job.id}`}
-                          className="block bg-slate-50 hover:bg-white p-3 rounded-xl border border-slate-200 hover:border-slate-400 transition group"
+                          className="block bg-slate-50 hover:bg-white p-3.5 rounded-xl border border-slate-200 hover:border-slate-400 transition group"
                         >
-                          <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-2xs p-1">
                               {job.image ? (
-                                <img src={job.image} alt={job.firm_name} className="w-full h-full object-cover" />
+                                <img src={job.image} alt={job.firm_name} className="w-full h-full object-contain" />
                               ) : (
-                                <Building2 className="w-4 h-4 text-slate-400" />
+                                <Building2 className="w-6 h-6 text-slate-400" />
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
                               <h3 className="font-bold text-sm text-slate-900 group-hover:text-black truncate">
                                 {job.position}
                               </h3>
-                              <p className="text-xs text-slate-500 truncate mt-0.5">
+                              <p className="text-xs text-slate-600 font-medium truncate mt-0.5">
                                 {job.firm_name} • {job.city || "India"}
                               </p>
                               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                                <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded">
+                                  {job.employment_type || "Full-Time"}
+                                </span>
                                 {formatSalary(job.salary) ? (
                                   <span className="text-[10px] font-bold bg-slate-200/80 text-slate-900 px-2 py-0.5 rounded">
                                     {formatSalary(job.salary)}
                                   </span>
                                 ) : null}
-                                <span className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded">
-                                  {job.workplace_type || job.employment_type || "Full-Time"}
-                                </span>
+                                {job.workplace_type ? (
+                                  <span className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded">
+                                    {job.workplace_type}
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                           </div>
@@ -389,36 +435,41 @@ export default function InteractiveHome({
                         No active internships found.
                       </div>
                     ) : (
-                      recentInternships.slice(0, 3).map((job) => (
+                      pickDiverseHomepageJobs(recentInternships, 3).map((job) => (
                         <Link
                           key={job.id}
                           href={`/jobs/${job.id}`}
-                          className="block bg-slate-50 hover:bg-white p-3 rounded-xl border border-slate-200 hover:border-slate-400 transition group"
+                          className="block bg-slate-50 hover:bg-white p-3.5 rounded-xl border border-slate-200 hover:border-slate-400 transition group"
                         >
-                          <div className="flex items-start gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200">
+                          <div className="flex items-center gap-3.5">
+                            <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-2xs p-1">
                               {job.image ? (
-                                <img src={job.image} alt={job.firm_name} className="w-full h-full object-cover" />
+                                <img src={job.image} alt={job.firm_name} className="w-full h-full object-contain" />
                               ) : (
-                                <GraduationCap className="w-4 h-4 text-slate-400" />
+                                <GraduationCap className="w-6 h-6 text-slate-400" />
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
                               <h3 className="font-bold text-sm text-slate-900 group-hover:text-black truncate">
                                 {job.position}
                               </h3>
-                              <p className="text-xs text-slate-500 truncate mt-0.5">
+                              <p className="text-xs text-slate-600 font-medium truncate mt-0.5">
                                 {job.firm_name} • {job.city || "India"}
                               </p>
                               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                                <span className="text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">
+                                  {job.employment_type || "Internship"}
+                                </span>
                                 {formatSalary(job.salary) ? (
                                   <span className="text-[10px] font-bold bg-slate-200/80 text-slate-900 px-2 py-0.5 rounded">
                                     {formatSalary(job.salary)}
                                   </span>
                                 ) : null}
-                                <span className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded">
-                                  {job.workplace_type || "Internship"}
-                                </span>
+                                {job.workplace_type ? (
+                                  <span className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded">
+                                    {job.workplace_type}
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                           </div>
@@ -479,14 +530,14 @@ export default function InteractiveHome({
                   <Link
                     key={comp.slug || idx}
                     href={`/companies/${comp.slug}`}
-                    className="bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-3.5 transition group flex flex-col justify-between"
+                    className="bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 transition group flex flex-col justify-between"
                   >
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden">
+                    <div className="flex items-center gap-3 mb-3">
+                      <div className="w-14 h-14 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
                         {comp.logo_url ? (
-                          <img src={comp.logo_url} alt={comp.firm_name} className="w-full h-full object-cover" />
+                          <img src={comp.logo_url} alt={comp.firm_name} className="w-full h-full object-contain" />
                         ) : (
-                          <span className="text-xs font-black text-slate-800">
+                          <span className="text-sm font-black text-slate-800">
                             {(comp.firm_name || "S").slice(0, 2).toUpperCase()}
                           </span>
                         )}
@@ -495,10 +546,10 @@ export default function InteractiveHome({
                         <h3 className="font-bold text-sm text-slate-900 truncate group-hover:text-black">
                           {comp.firm_name}
                         </h3>
-                        <p className="text-[11px] text-slate-500 truncate">{comp.city || "India"}</p>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{comp.city || "India"}</p>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200/70">
                       <span className="text-slate-600 truncate">{comp.organization_type || "Architecture Firm"}</span>
                       <span className="font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded shrink-0">
                         {comp.job_count > 0 ? `${comp.job_count} Jobs` : "Profile"}
@@ -508,129 +559,9 @@ export default function InteractiveHome({
                 ))}
               </div>
             </div>
-
-            {/* C. EXPLORE ARCHITECTURE INSTITUTIONS */}
-            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
-              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-slate-900" />
-                  <h2 className="text-base font-extrabold text-slate-900">Explore Architecture Institutions</h2>
-                </div>
-                <span className="text-[11px] font-bold bg-slate-200 text-slate-900 px-2.5 py-0.5 rounded-full">
-                  {stats?.institutions ? `${stats.institutions}+ Colleges` : "COA Directory"}
-                </span>
-              </div>
-              <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex-1">
-                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mb-1">
-                    Find Your Ideal Architecture College Across India
-                  </h3>
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    Discover COA-approved B.Arch &amp; M.Arch colleges, inspect verified annual seat intake, filter by state, and compare top institutions side-by-side.
-                  </p>
-                </div>
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
-                  <Link
-                    href="/institutions"
-                    className="bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition text-center whitespace-nowrap"
-                  >
-                    Explore Colleges &rarr;
-                  </Link>
-                  <Link
-                    href="/compare-institutions"
-                    className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition text-center whitespace-nowrap"
-                  >
-                    Compare Side-by-Side
-                  </Link>
-                </div>
-              </div>
-            </div>
-
-            {/* E. NATA PREPARATION HUB (SEPARATE SECTION) */}
-            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
-              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <BookOpen className="w-4 h-4 text-slate-900" />
-                  <h2 className="text-base font-extrabold text-slate-900">NATA Preparation Hub</h2>
-                </div>
-                <span className="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
-                  NATA LIVE
-                </span>
-              </div>
-              <div className="p-4 sm:p-5">
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-3">
-                  Everything a B.Arch aspirant needs for the National Aptitude Test in Architecture — structured clearly in one place:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                    <h3 className="font-bold text-xs text-slate-900 mb-1">📘 Exam Pattern &amp; Syllabus</h3>
-                    <p className="text-[11px] text-slate-600 leading-snug">Part A Drawing + Part B Aptitude breakdown &amp; marking scheme</p>
-                  </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                    <h3 className="font-bold text-xs text-slate-900 mb-1">✏️ Drawing &amp; Visual Prep</h3>
-                    <p className="text-[11px] text-slate-600 leading-snug">Perspective, 3D composition &amp; sketching guidance</p>
-                  </div>
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
-                    <h3 className="font-bold text-xs text-slate-900 mb-1">📅 Dates, Cutoffs &amp; Tips</h3>
-                    <p className="text-[11px] text-slate-600 leading-snug">Eligibility, COA qualifying rules &amp; prep roadmap</p>
-                  </div>
-                </div>
-                <Link
-                  href="/exams/nata"
-                  className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
-                >
-                  Explore Complete NATA Guide &rarr;
-                </Link>
-              </div>
-            </div>
-
-            {/* F. ARCHITECTURE NEWS FEED (2-LINE DETAILED ANNOUNCEMENTS) */}
-            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
-              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Newspaper className="w-4 h-4 text-slate-900" />
-                  <h2 className="text-base font-extrabold text-slate-900">Architecture News Feed</h2>
-                </div>
-                <Link href="/news-feed" className="text-xs font-bold text-slate-900 hover:underline flex items-center gap-1">
-                  <span>View All News</span>
-                  <ArrowRight size={12} />
-                </Link>
-              </div>
-              <div className="p-4 sm:p-5 divide-y divide-slate-200">
-                {displayNews.map((item: any, idx: number) => (
-                  <Link
-                    key={item.id || idx}
-                    href="/news-feed"
-                    className="block py-3 first:pt-0 last:pb-0 hover:bg-slate-50/80 px-2 -mx-2 rounded-lg transition group"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[10px] font-bold uppercase bg-black text-white px-2 py-0.5 rounded shrink-0">
-                          {item.category || "Update"}
-                        </span>
-                        <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-black truncate">
-                          {item.title}
-                        </h3>
-                      </div>
-                      <span className="text-[11px] text-slate-500 group-hover:text-black shrink-0 flex items-center gap-1">
-                        {item.published_at
-                          ? new Date(item.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
-                          : "New"}
-                        <ArrowRight size={11} />
-                      </span>
-                    </div>
-                    {item.summary && (
-                      <p className="text-xs text-slate-600 mt-1 line-clamp-1">
-                        {item.summary}
-                      </p>
-                    )}
-                  </Link>
-                ))}
-              </div>
-            </div>
           </div>
 
-          {/* ================= RIGHT UTILITY RAIL (4/12 = ~33% — 2 BLACK + 3 WHITE GROUPED CARDS) ================= */}
+          {/* ================= BAND 1 RIGHT: ALERTS, RECRUITERS & STUDIO CLAIM ================= */}
           <div className="lg:col-span-4 space-y-4">
             {/* BLACK CARD #1: INSTANT WHATSAPP JOB ALERTS */}
             <div className="bg-zinc-950 text-white border border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-sm">
@@ -730,7 +661,344 @@ export default function InteractiveHome({
                 </div>
               </div>
             </div>
+          </div>
+        </div>
 
+        {/* ================= BAND 2: FULL-WIDTH 3-COLUMN ARCHITECTURE QUIZZES & KNOWLEDGE ARENA ================= */}
+        <div className="max-w-7xl mx-auto mt-6">
+          <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
+            <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-slate-900" />
+                <h2 className="text-base font-extrabold text-slate-900">Architecture Quizzes &amp; Knowledge Arena</h2>
+              </div>
+              <span className="text-[11px] font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
+                {stats?.quizzes ? `${stats.quizzes} Quizzes + Daily Quiz • ${stats.questions || 392}+ Qs` : "7 Quizzes + Daily Quiz • 392+ Qs"}
+              </span>
+            </div>
+
+            <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+              {/* CARD 1: VISUAL & CONCEPT QUIZZES */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+                <div>
+                  <Link href="/quizzes" className="block relative h-28 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
+                    <img
+                      src="/quizzes/fallingwater-kaufmann-residence.jpg"
+                      alt="Visual & Concept Architecture Quizzes"
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex items-end justify-between p-2.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider bg-white text-black px-2 py-0.5 rounded-full">
+                        {stats?.quizzes ? `${stats.quizzes} Quizzes` : "7 Quizzes"}
+                      </span>
+                      <span className="text-[10px] font-bold text-white/95">
+                        {stats?.questions ? `${stats.questions}+ Qs` : "392+ Qs"}
+                      </span>
+                    </div>
+                  </Link>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="font-bold text-sm text-slate-900">Visual &amp; Concept Quizzes</h3>
+                    <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">3 Modes</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
+                    7 categories across Iconic Landmarks, Master Architects, Styles, Geography &amp; Portraits in Easy, Medium &amp; Hard modes.
+                  </p>
+                </div>
+                <Link
+                  href="/quizzes"
+                  className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                >
+                  Play {stats?.quizzes || 7} Quizzes &rarr;
+                </Link>
+              </div>
+
+              {/* CARD 2: DAILY ARCHITECTURE QUIZ */}
+              <div className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col justify-between">
+                <div>
+                  <Link href="/quizzes/daily-quiz" className="block relative h-28 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
+                    <img
+                      src="/quizzes/jawahar-kala-kendra-2.jpg"
+                      alt="Daily Architecture Quiz"
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-between p-2.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
+                        ⚡ Daily Quiz
+                      </span>
+                      <span className="text-[10px] font-bold text-white/95">
+                        15 Qs • Medium • 7m 30s
+                      </span>
+                    </div>
+                  </Link>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="font-bold text-sm text-slate-900">⚡ Daily Architecture Quiz</h3>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Resets Daily</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
+                    15 mixed questions across all quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
+                  </p>
+                </div>
+                <Link
+                  href="/quizzes/daily-quiz"
+                  className="w-full text-center bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                >
+                  Play Daily Quiz &rarr;
+                </Link>
+              </div>
+
+              {/* CARD 3: LIVE QUIZ LEADERBOARD (DAILY / WEEKLY / MONTHLY / YEARLY TOP 3) */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                      <Trophy size={15} className="text-amber-500" /> Live Quiz Standings
+                    </h3>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                      IST
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-lg mb-3">
+                    {(
+                      [
+                        { id: "daily", label: "Daily" },
+                        { id: "weekly", label: "Weekly" },
+                        { id: "monthly", label: "Monthly" },
+                        { id: "yearly", label: "Yearly" },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setHomeLbTab(t.id)}
+                        className={`py-1 text-[10px] font-black rounded-md transition cursor-pointer ${
+                          homeLbTab === t.id
+                            ? "bg-white text-slate-950 shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {loadingHomeLb ? (
+                    <div className="py-8 text-center text-xs text-slate-400 font-semibold">
+                      Loading standings...
+                    </div>
+                  ) : homeLbRows.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-500">
+                      No scores yet for this period — be #1!
+                    </div>
+                  ) : (
+                    <div className="space-y-2 mb-3">
+                      {homeLbRows.slice(0, 3).map((row, idx) => (
+                        <div
+                          key={row.id || idx}
+                          className="flex items-center justify-between px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                                idx === 0
+                                  ? "bg-amber-400 text-amber-950"
+                                  : idx === 1
+                                  ? "bg-slate-300 text-slate-800"
+                                  : "bg-amber-700 text-white"
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <span className="font-bold text-slate-900 truncate">
+                              {row.display_name}
+                            </span>
+                          </div>
+                          <span className="font-mono font-extrabold text-blue-700 shrink-0">
+                            {(row.points || 0).toLocaleString()} PTS
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <Link
+                  href="/quizzes#leaderboard-section"
+                  className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                >
+                  View More &rarr;
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ================= BAND 3: INSTITUTIONS & NATA (LEFT) + SERVICES & FOLLOW (RIGHT) ================= */}
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mt-6">
+          <div className="lg:col-span-8 space-y-5">
+            {/* C. EXPLORE ARCHITECTURE INSTITUTIONS (WITH CAMPUS IMAGE + KEY DATA) */}
+            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
+              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4 text-slate-900" />
+                  <h2 className="text-base font-extrabold text-slate-900">Explore Architecture Institutions</h2>
+                </div>
+                <span className="text-[11px] font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
+                  {stats?.institutions ? `${stats.institutions}+ COA Colleges` : "580+ COA Colleges"}
+                </span>
+              </div>
+              <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                <Link href="/institutions" className="sm:col-span-4 block relative h-32 rounded-xl overflow-hidden border border-slate-200 group">
+                  <img
+                    src="/quizzes/iim-ahmedabad-louis-kahn-2.jpg"
+                    alt="Architecture Institutions India"
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex items-end p-2.5">
+                    <span className="text-[10px] font-black text-white">
+                      {stats?.institutions ? `${stats.institutions}+ Verified Campuses` : "COA Approved Campuses"}
+                    </span>
+                  </div>
+                </Link>
+                <div className="sm:col-span-8 space-y-3">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900 mb-1">
+                      Find Your Ideal Architecture College Across India
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Discover COA-approved B.Arch &amp; M.Arch colleges, inspect verified annual seat intake, fees, and compare institutions side-by-side.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                      <p className="text-sm font-black text-slate-900">{stats?.institutions || 583}+</p>
+                      <p className="text-[10px] font-semibold text-slate-500">COA Colleges</p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                      <p className="text-sm font-black text-slate-900">B.Arch / M.Arch</p>
+                      <p className="text-[10px] font-semibold text-slate-500">Seat &amp; Fee Data</p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                      <p className="text-sm font-black text-slate-900">1-Click</p>
+                      <p className="text-[10px] font-semibold text-slate-500">Side-by-Side</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href="/institutions"
+                      className="bg-black hover:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-xl transition"
+                    >
+                      Explore Colleges &rarr;
+                    </Link>
+                    <Link
+                      href="/compare-institutions"
+                      className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-bold text-xs px-4 py-2 rounded-xl transition"
+                    >
+                      Compare Side-by-Side
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* E. NATA PREPARATION HUB (WITH VISUAL BANNER) */}
+            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
+              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-slate-900" />
+                  <h2 className="text-base font-extrabold text-slate-900">NATA Preparation Hub</h2>
+                </div>
+                <span className="text-[11px] font-bold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                  NATA LIVE
+                </span>
+              </div>
+              <div className="p-4 sm:p-5">
+                <Link href="/exams/nata" className="block relative h-28 w-full rounded-xl overflow-hidden mb-3.5 border border-slate-200 group">
+                  <img
+                    src="/quizzes/sangath-doshi.jpg"
+                    alt="NATA Architecture Preparation"
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-transparent flex flex-col justify-center p-4">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 mb-0.5">
+                      200 Marks • Drawing + Aptitude • Free Roadmap
+                    </span>
+                    <p className="text-sm sm:text-base font-black text-white">
+                      Complete NATA Syllabus, Sketching &amp; COA Cutoff Guide
+                    </p>
+                  </div>
+                </Link>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <h3 className="font-bold text-xs text-slate-900 mb-1">📘 Exam Pattern &amp; Syllabus</h3>
+                    <p className="text-[11px] text-slate-600 leading-snug">Part A Drawing + Part B Aptitude breakdown &amp; marking scheme</p>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <h3 className="font-bold text-xs text-slate-900 mb-1">✏️ Drawing &amp; Visual Prep</h3>
+                    <p className="text-[11px] text-slate-600 leading-snug">Perspective, 3D composition &amp; sketching guidance</p>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                    <h3 className="font-bold text-xs text-slate-900 mb-1">📅 Dates, Cutoffs &amp; Tips</h3>
+                    <p className="text-[11px] text-slate-600 leading-snug">Eligibility, COA qualifying rules &amp; prep roadmap</p>
+                  </div>
+                </div>
+                <Link
+                  href="/exams/nata"
+                  className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                >
+                  Explore Complete NATA Guide &rarr;
+                </Link>
+              </div>
+            </div>
+
+            {/* F. ARCHITECTURE NEWS FEED */}
+            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
+              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Newspaper className="w-4 h-4 text-slate-900" />
+                  <h2 className="text-base font-extrabold text-slate-900">Architecture News Feed</h2>
+                </div>
+                <Link href="/news-feed" className="text-xs font-bold text-slate-900 hover:underline flex items-center gap-1">
+                  <span>View All News</span>
+                  <ArrowRight size={12} />
+                </Link>
+              </div>
+              <div className="p-4 sm:p-5 divide-y divide-slate-200">
+                {displayNews.map((item: any, idx: number) => (
+                  <Link
+                    key={item.id || idx}
+                    href="/news-feed"
+                    className="block py-3 first:pt-0 last:pb-0 hover:bg-slate-50/80 px-2 -mx-2 rounded-lg transition group"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[10px] font-bold uppercase bg-black text-white px-2 py-0.5 rounded shrink-0">
+                          {item.category || "Update"}
+                        </span>
+                        <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-black truncate">
+                          {item.title}
+                        </h3>
+                      </div>
+                      <span className="text-[11px] text-slate-500 group-hover:text-black shrink-0 flex items-center gap-1">
+                        {item.published_at
+                          ? new Date(item.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+                          : "New"}
+                        <ArrowRight size={11} />
+                      </span>
+                    </div>
+                    {item.summary && (
+                      <p className="text-xs text-slate-600 mt-1 line-clamp-1">
+                        {item.summary}
+                      </p>
+                    )}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* ================= BAND 3 RIGHT: ARCHITECTURE SERVICES & FOLLOW ================= */}
+          <div className="lg:col-span-4 space-y-4">
             {/* WHITE CARD #4: ARCHITECTURE SERVICES & TOOLS (EXPANDED & HIGHLIGHTED) */}
             <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
               <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
@@ -764,8 +1032,25 @@ export default function InteractiveHome({
                     <span className="text-xs sm:text-sm font-extrabold text-slate-900">💻 Hire a Software Tutor</span>
                     <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">1-ON-1</span>
                   </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                    {[
+                      { name: "AutoCAD", dot: "bg-red-600" },
+                      { name: "Revit", dot: "bg-blue-600" },
+                      { name: "SketchUp", dot: "bg-sky-500" },
+                      { name: "Rhino 3D", dot: "bg-slate-800" },
+                      { name: "Lumion", dot: "bg-emerald-600" },
+                    ].map((sw) => (
+                      <span
+                        key={sw.name}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-800"
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${sw.dot}`} />
+                        {sw.name}
+                      </span>
+                    ))}
+                  </div>
                   <p className="text-xs text-slate-600 leading-relaxed mb-2.5">
-                    Master Revit, Rhino, Grasshopper, AutoCAD &amp; Enscape through personalized 1-on-1 sessions with industry practitioners.
+                    Master BIM, 3D modeling &amp; rendering through personalized 1-on-1 sessions with practitioners.
                   </p>
                   <Link
                     href="/contact?service=software-tutor"
@@ -781,8 +1066,19 @@ export default function InteractiveHome({
                     <span className="text-xs sm:text-sm font-extrabold text-slate-900">🏛️ Hire an Architect</span>
                     <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">FREELANCE</span>
                   </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-800">
+                      📐 Floor Plans
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-800">
+                      🖼️ 3D Renders
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-bold text-slate-800">
+                      📄 Working Drawings
+                    </span>
+                  </div>
                   <p className="text-xs text-slate-600 leading-relaxed mb-2.5">
-                    Connect with vetted freelance architects for concept design, 3D visualization, municipal &amp; working drawings.
+                    Connect with vetted freelance architects for concept design, 3D visualization &amp; municipal drawings.
                   </p>
                   <Link
                     href="/contact?service=freelance-architect"
@@ -956,177 +1252,6 @@ export default function InteractiveHome({
                     <span>X (Twitter)</span>
                   </a>
                 </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* FULL-WIDTH 3-COLUMN ARCHITECTURE QUIZZES & KNOWLEDGE ARENA BAND (OPTION A) */}
-        <div className="max-w-7xl mx-auto mt-6">
-          <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
-            <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Trophy className="w-4 h-4 text-slate-900" />
-                <h2 className="text-base font-extrabold text-slate-900">Architecture Quizzes &amp; Knowledge Arena</h2>
-              </div>
-              <span className="text-[11px] font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
-                {stats?.quizzes ? `${stats.quizzes} Quizzes + Daily Quiz • ${stats.questions || 392}+ Qs` : "7 Quizzes + Daily Quiz • 392+ Qs"}
-              </span>
-            </div>
-
-            <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-              {/* CARD 1: VISUAL & CONCEPT QUIZZES (WITH THUMBNAIL + DETAILS) */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-                <div>
-                  <Link href="/quizzes" className="block relative h-28 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
-                    <img
-                      src="/quizzes/fallingwater-kaufmann-residence.jpg"
-                      alt="Visual & Concept Architecture Quizzes"
-                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex items-end justify-between p-2.5">
-                      <span className="text-[10px] font-black uppercase tracking-wider bg-white text-black px-2 py-0.5 rounded-full">
-                        {stats?.quizzes ? `${stats.quizzes} Quizzes` : "7 Quizzes"}
-                      </span>
-                      <span className="text-[10px] font-bold text-white/95">
-                        {stats?.questions ? `${stats.questions}+ Qs` : "392+ Qs"}
-                      </span>
-                    </div>
-                  </Link>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-bold text-sm text-slate-900">Visual &amp; Concept Quizzes</h3>
-                    <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">3 Modes</span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                    7 categories across Iconic Landmarks, Master Architects, Styles, Geography &amp; Portraits in Easy, Medium &amp; Hard modes.
-                  </p>
-                </div>
-                <Link
-                  href="/quizzes"
-                  className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
-                >
-                  Play {stats?.quizzes || 7} Quizzes &rarr;
-                </Link>
-              </div>
-
-              {/* CARD 2: DAILY ARCHITECTURE QUIZ */}
-              <div className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col justify-between">
-                <div>
-                  <Link href="/quizzes/daily-quiz" className="block relative h-28 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
-                    <img
-                      src="/quizzes/jawahar-kala-kendra-2.jpg"
-                      alt="Daily Architecture Quiz"
-                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-between p-2.5">
-                      <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
-                        ⚡ Daily Quiz
-                      </span>
-                      <span className="text-[10px] font-bold text-white/95">
-                        15 Qs • Medium • 7m 30s
-                      </span>
-                    </div>
-                  </Link>
-                  <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-bold text-sm text-slate-900">⚡ Daily Architecture Quiz</h3>
-                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Resets Daily</span>
-                  </div>
-                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                    15 mixed questions across all quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
-                  </p>
-                </div>
-                <Link
-                  href="/quizzes/daily-quiz"
-                  className="w-full text-center bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
-                >
-                  Play Daily Quiz &rarr;
-                </Link>
-              </div>
-
-              {/* CARD 3: LIVE QUIZ LEADERBOARD (DAILY / WEEKLY / MONTHLY / YEARLY TOP 3) */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
-                      <Trophy size={15} className="text-amber-500" /> Live Quiz Standings
-                    </h3>
-                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
-                      IST
-                    </span>
-                  </div>
-
-                  {/* 4 Tabs: Daily Quiz | Weekly | Monthly | Yearly */}
-                  <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-lg mb-3">
-                    {(
-                      [
-                        { id: "daily", label: "Daily" },
-                        { id: "weekly", label: "Weekly" },
-                        { id: "monthly", label: "Monthly" },
-                        { id: "yearly", label: "Yearly" },
-                      ] as const
-                    ).map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setHomeLbTab(t.id)}
-                        className={`py-1 text-[10px] font-black rounded-md transition cursor-pointer ${
-                          homeLbTab === t.id
-                            ? "bg-white text-slate-950 shadow-2xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Top 3 Leaderboard Rows */}
-                  {loadingHomeLb ? (
-                    <div className="py-8 text-center text-xs text-slate-400 font-semibold">
-                      Loading standings...
-                    </div>
-                  ) : homeLbRows.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-500">
-                      No scores yet for this period — be #1!
-                    </div>
-                  ) : (
-                    <div className="space-y-2 mb-3">
-                      {homeLbRows.slice(0, 3).map((row, idx) => (
-                        <div
-                          key={row.id || idx}
-                          className="flex items-center justify-between px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
-                                idx === 0
-                                  ? "bg-amber-400 text-amber-950"
-                                  : idx === 1
-                                  ? "bg-slate-300 text-slate-800"
-                                  : "bg-amber-700 text-white"
-                              }`}
-                            >
-                              {idx + 1}
-                            </span>
-                            <span className="font-bold text-slate-900 truncate">
-                              {row.display_name}
-                            </span>
-                          </div>
-                          <span className="font-mono font-extrabold text-blue-700 shrink-0">
-                            {(row.points || 0).toLocaleString()} PTS
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <Link
-                  href="/quizzes#leaderboard-section"
-                  className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
-                >
-                  View More &rarr;
-                </Link>
               </div>
             </div>
           </div>
