@@ -13,23 +13,22 @@ export const metadata: Metadata = {
   description:
     "Explore 60+ iconic Indian and world architecture buildings with architects, styles, construction years, and NATA / GATE study notes. Test yourself in visual quizzes!",
   alternates: {
-    canonical: "https://trappedintoarchitecture.com/landmarks",
+    canonical: "https://trappedintoarchitecture.com/resources/landmarks",
   },
 };
 
-export default async function LandmarksPage() {
+export default async function ResourcesLandmarksPage() {
   const landmarks = await fetchAllLandmarks();
 
   return (
     <>
       <Navbar />
       <main className="min-h-screen bg-[#f3f5f8] text-slate-900 pt-[68px] pb-14">
-        {/* Header Hero */}
         <section className="bg-white border-b border-slate-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-9 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider bg-amber-100 text-amber-950 border border-amber-300 px-3 py-1 rounded-full mb-2.5">
-                <BookOpen size={12} /> NATA, GATE &amp; Architectural Recall Library
+                <BookOpen size={12} /> Resources &bull; NATA, GATE &amp; Architectural Recall
               </div>
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-950 tracking-tight">
                 Iconic Architecture Landmarks &amp; Study Guides
@@ -56,7 +55,6 @@ export default async function LandmarksPage() {
           </div>
         </section>
 
-        {/* Searchable Catalog */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
           <LandmarksCatalogClient landmarks={landmarks} />
         </section>

@@ -2798,7 +2798,7 @@ export default function QuizPlayPage() {
                                           return (
                                             <div className="mt-2">
                                               <Link
-                                                href={`/landmarks/${slugifyLandmark(baseName)}`}
+                                                href={`/resources/landmarks/${slugifyLandmark(baseName)}`}
                                                 target="_blank"
                                                 className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-lg transition"
                                               >

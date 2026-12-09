@@ -49,7 +49,7 @@ export async function generateMetadata({
     title,
     description,
     alternates: {
-      canonical: `https://trappedintoarchitecture.com/landmarks/${landmark.slug}`,
+      canonical: `https://trappedintoarchitecture.com/resources/landmarks/${landmark.slug}`,
     },
     openGraph: {
       title,
@@ -60,7 +60,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function LandmarkDetailPage({
+export default async function ResourceLandmarkDetailPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
@@ -114,7 +114,9 @@ export default async function LandmarkDetailPage({
           <nav className="flex items-center gap-2 text-xs font-bold text-slate-700 mb-4 flex-wrap">
             <Link href="/" className="hover:text-black">Home</Link>
             <span>/</span>
-            <Link href="/landmarks" className="hover:text-black">Architecture Landmarks</Link>
+            <span className="text-slate-600">Resources</span>
+            <span>/</span>
+            <Link href="/resources/landmarks" className="hover:text-black">Architecture Landmarks</Link>
             <span>/</span>
             <span className="text-slate-950 truncate">{landmark.name}</span>
           </nav>
@@ -220,7 +222,6 @@ export default async function LandmarkDetailPage({
 
             {/* POINT-BY-POINT STRUCTURED SECTIONS WITH SUBHEADINGS */}
             <div className="p-6 sm:p-8 border-t border-slate-200 space-y-7 bg-white">
-              {/* SECTION 1: OVERVIEW & HISTORICAL CONTEXT */}
               <section>
                 <h2 className="text-base sm:text-lg font-black text-slate-950 mb-2.5 flex items-center gap-2 border-b border-slate-200 pb-2">
                   <BookOpen size={18} className="text-amber-600 shrink-0" />
@@ -231,7 +232,6 @@ export default async function LandmarkDetailPage({
                 </p>
               </section>
 
-              {/* SECTION 2: ARCHITECTURAL CONCEPT & SPATIAL FEATURES */}
               <section>
                 <h2 className="text-base sm:text-lg font-black text-slate-950 mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
                   <Layers size={18} className="text-blue-700 shrink-0" />
@@ -258,7 +258,6 @@ export default async function LandmarkDetailPage({
                 )}
               </section>
 
-              {/* SECTION 3: NATA & GATE QUICK REVISION CHECKLIST */}
               <section>
                 <h2 className="text-base sm:text-lg font-black text-slate-950 mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
                   <CheckCircle2 size={18} className="text-emerald-700 shrink-0" />
@@ -284,7 +283,6 @@ export default async function LandmarkDetailPage({
                 </div>
               </section>
 
-              {/* SECTION 4: ARCHITECTURAL DRAWINGS (WHEN AVAILABLE) */}
               {drawings && (drawings.plan || drawings.section) && (
                 <section>
                   <h2 className="text-base sm:text-lg font-black text-slate-950 mb-3 flex items-center gap-2 border-b border-slate-200 pb-2">
@@ -320,7 +318,6 @@ export default async function LandmarkDetailPage({
                 </section>
               )}
 
-              {/* QUIZ & NATA FUNNEL BANNER */}
               <div className="rounded-2xl bg-slate-950 text-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <p className="text-[11px] font-black uppercase tracking-wider text-amber-400 mb-0.5">
@@ -351,7 +348,6 @@ export default async function LandmarkDetailPage({
             </div>
           </article>
 
-          {/* Related Landmarks */}
           {related.length > 0 && (
             <section className="mt-8">
               <div className="flex items-center justify-between mb-4">
@@ -359,7 +355,7 @@ export default async function LandmarkDetailPage({
                   Related Architecture Masterworks
                 </h2>
                 <Link
-                  href="/landmarks"
+                  href="/resources/landmarks"
                   className="text-xs font-bold text-slate-800 hover:text-black inline-flex items-center gap-1"
                 >
                   <ArrowLeft size={13} /> All Landmarks
@@ -369,7 +365,7 @@ export default async function LandmarkDetailPage({
                 {related.map((rel) => (
                   <Link
                     key={rel.id}
-                    href={`/landmarks/${rel.slug}`}
+                    href={`/resources/landmarks/${rel.slug}`}
                     className="bg-white rounded-2xl border border-slate-300 hover:border-black p-3.5 flex items-center gap-3 transition group"
                   >
                     <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0">

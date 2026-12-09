@@ -75,7 +75,7 @@ export default function LandmarksCatalogClient({ landmarks }: { landmarks: Landm
           {filtered.map((item) => (
             <Link
               key={item.id}
-              href={`/landmarks/${item.slug}`}
+              href={`/resources/landmarks/${item.slug}`}
               className="bg-white rounded-2xl border border-slate-300 hover:border-black overflow-hidden shadow-xs hover:shadow-md transition group flex flex-col justify-between"
             >
               <div>
