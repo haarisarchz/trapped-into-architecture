@@ -43,10 +43,10 @@ const ensureHttp = (url?: string) => {
  * Picks up to `limit` jobs/internships prioritizing distinct companies and distinct positions
  * so the homepage never shows multiple listings from the same studio side-by-side.
  */
-function pickDiverseHomepageJobs(jobs: any[], limit: number = 3): any[] {
+function pickDiverseHomepageJobs(jobs: any[], limit: number = 3, excludeFirms?: Set<string>): any[] {
   if (!Array.isArray(jobs) || jobs.length === 0) return [];
   const picked: any[] = [];
-  const seenFirms = new Set<string>();
+  const seenFirms = new Set<string>(excludeFirms ? Array.from(excludeFirms) : []);
   const seenPositions = new Set<string>();
 
   for (const job of jobs) {
@@ -60,7 +60,7 @@ function pickDiverseHomepageJobs(jobs: any[], limit: number = 3): any[] {
     picked.push(job);
   }
 
-  // Fallback pass (unique firm even if position repeats, then remaining)
+  // Fallback pass 1 (allow repeating position if unique firm, ignoring excludeFirms only if needed)
   if (picked.length < limit) {
     for (const job of jobs) {
       if (picked.length >= limit) break;
@@ -68,6 +68,17 @@ function pickDiverseHomepageJobs(jobs: any[], limit: number = 3): any[] {
       const firmKey = (job.firm_name || "").trim().toLowerCase();
       if (firmKey && seenFirms.has(firmKey)) continue;
       if (firmKey) seenFirms.add(firmKey);
+      picked.push(job);
+    }
+  }
+  if (picked.length < limit) {
+    const localFirms = new Set(picked.map((p) => (p.firm_name || "").trim().toLowerCase()));
+    for (const job of jobs) {
+      if (picked.length >= limit) break;
+      if (picked.some((p) => p.id === job.id)) continue;
+      const firmKey = (job.firm_name || "").trim().toLowerCase();
+      if (firmKey && localFirms.has(firmKey)) continue;
+      localFirms.add(firmKey);
       picked.push(job);
     }
   }
@@ -118,6 +129,13 @@ export default function InteractiveHome({
   // Famous Studios Tabs (default to most-jobs so notable active firms lead)
   const [companyTab, setCompanyTab] = useState<"most-jobs" | "latest">("most-jobs");
   const displayCompanies = (companyTab === "most-jobs" ? mostJobsCompanies : recentCompanies).slice(0, 6);
+
+  // Diverse Homepage Jobs & Internships (distinct studios & distinct roles across both boxes)
+  const homepageJobs = pickDiverseHomepageJobs(recentJobs, 3);
+  const homepageJobFirms = new Set(
+    homepageJobs.map((j) => (j.firm_name || "").trim().toLowerCase()).filter(Boolean)
+  );
+  const homepageInternships = pickDiverseHomepageJobs(recentInternships, 3, homepageJobFirms);
 
   // Expandable Community Channels
   const [expandedSocial, setExpandedSocial] = useState<"whatsapp" | "telegram" | null>(null);
@@ -336,9 +354,9 @@ export default function InteractiveHome({
 
       {/* 3. MAIN 2-COLUMN PORTAL (67% LEFT SHOWCASE / 33% GROUPED RIGHT RAIL) */}
       <section className="py-6 md:py-8 px-4 sm:px-6 lg:px-10 w-full">
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* ================= LEFT MAIN COLUMN (8/12 = ~67%) ================= */}
-          <div className="lg:col-span-8 space-y-5">
+          <div className="lg:col-span-8 flex flex-col gap-5">
             {/* A. EXPLORE JOBS & EXPLORE INTERNSHIPS (SIDE BY SIDE) */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* EXPLORE JOBS */}
@@ -356,43 +374,43 @@ export default function InteractiveHome({
                   </div>
 
                   <div className="p-4 space-y-2.5">
-                    {recentJobs.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                    {homepageJobs.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-600 border border-dashed border-slate-300 rounded-xl">
                         No active job vacancies found.
                       </div>
                     ) : (
-                      pickDiverseHomepageJobs(recentJobs, 3).map((job) => (
+                      homepageJobs.map((job) => (
                         <Link
                           key={job.id}
                           href={`/jobs/${job.id}`}
-                          className="block bg-slate-50 hover:bg-white p-3.5 rounded-xl border border-slate-200 hover:border-slate-400 transition group"
+                          className="block bg-white hover:bg-slate-50 p-3.5 rounded-xl border border-slate-300 hover:border-slate-500 transition group shadow-2xs"
                         >
                           <div className="flex items-center gap-3.5">
-                            <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-2xs p-1">
+                            <div className="w-14 h-14 rounded-xl bg-slate-50 flex items-center justify-center shrink-0 overflow-hidden border border-slate-300 shadow-2xs p-1">
                               {job.image ? (
                                 <img src={job.image} alt={job.firm_name} className="w-full h-full object-contain" />
                               ) : (
-                                <Building2 className="w-6 h-6 text-slate-400" />
+                                <Building2 className="w-6 h-6 text-slate-600" />
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h3 className="font-bold text-sm text-slate-900 group-hover:text-black truncate">
+                              <h3 className="font-extrabold text-sm text-slate-950 group-hover:text-black truncate">
                                 {job.position}
                               </h3>
-                              <p className="text-xs text-slate-600 font-medium truncate mt-0.5">
+                              <p className="text-xs text-slate-700 font-semibold truncate mt-0.5">
                                 {job.firm_name} • {job.city || "India"}
                               </p>
                               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                                <span className="text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded">
+                                <span className="text-[10px] font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded">
                                   {job.employment_type || "Full-Time"}
                                 </span>
                                 {formatSalary(job.salary) ? (
-                                  <span className="text-[10px] font-bold bg-slate-200/80 text-slate-900 px-2 py-0.5 rounded">
+                                  <span className="text-[10px] font-bold bg-slate-200 text-slate-950 px-2 py-0.5 rounded">
                                     {formatSalary(job.salary)}
                                   </span>
                                 ) : null}
                                 {job.workplace_type ? (
-                                  <span className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded">
+                                  <span className="text-[10px] font-bold bg-slate-100 border border-slate-300 text-slate-800 px-2 py-0.5 rounded">
                                     {job.workplace_type}
                                   </span>
                                 ) : null}
@@ -430,43 +448,43 @@ export default function InteractiveHome({
                   </div>
 
                   <div className="p-4 space-y-2.5">
-                    {recentInternships.length === 0 ? (
-                      <div className="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                    {homepageInternships.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-600 border border-dashed border-slate-300 rounded-xl">
                         No active internships found.
                       </div>
                     ) : (
-                      pickDiverseHomepageJobs(recentInternships, 3).map((job) => (
+                      homepageInternships.map((job) => (
                         <Link
                           key={job.id}
                           href={`/jobs/${job.id}`}
-                          className="block bg-slate-50 hover:bg-white p-3.5 rounded-xl border border-slate-200 hover:border-slate-400 transition group"
+                          className="block bg-white hover:bg-slate-50 p-3.5 rounded-xl border border-slate-300 hover:border-slate-500 transition group shadow-2xs"
                         >
                           <div className="flex items-center gap-3.5">
-                            <div className="w-14 h-14 rounded-xl bg-white flex items-center justify-center shrink-0 overflow-hidden border border-slate-200 shadow-2xs p-1">
+                            <div className="w-14 h-14 rounded-xl bg-slate-50 flex items-center justify-center shrink-0 overflow-hidden border border-slate-300 shadow-2xs p-1">
                               {job.image ? (
                                 <img src={job.image} alt={job.firm_name} className="w-full h-full object-contain" />
                               ) : (
-                                <GraduationCap className="w-6 h-6 text-slate-400" />
+                                <GraduationCap className="w-6 h-6 text-slate-600" />
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h3 className="font-bold text-sm text-slate-900 group-hover:text-black truncate">
+                              <h3 className="font-extrabold text-sm text-slate-950 group-hover:text-black truncate">
                                 {job.position}
                               </h3>
-                              <p className="text-xs text-slate-600 font-medium truncate mt-0.5">
+                              <p className="text-xs text-slate-700 font-semibold truncate mt-0.5">
                                 {job.firm_name} • {job.city || "India"}
                               </p>
                               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                                <span className="text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 px-2 py-0.5 rounded">
+                                <span className="text-[10px] font-bold bg-blue-100 text-blue-900 border border-blue-300 px-2 py-0.5 rounded">
                                   {job.employment_type || "Internship"}
                                 </span>
                                 {formatSalary(job.salary) ? (
-                                  <span className="text-[10px] font-bold bg-slate-200/80 text-slate-900 px-2 py-0.5 rounded">
+                                  <span className="text-[10px] font-bold bg-slate-200 text-slate-950 px-2 py-0.5 rounded">
                                     {formatSalary(job.salary)}
                                   </span>
                                 ) : null}
                                 {job.workplace_type ? (
-                                  <span className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded">
+                                  <span className="text-[10px] font-bold bg-slate-100 border border-slate-300 text-slate-800 px-2 py-0.5 rounded">
                                     {job.workplace_type}
                                   </span>
                                 ) : null}
@@ -530,28 +548,28 @@ export default function InteractiveHome({
                   <Link
                     key={comp.slug || idx}
                     href={`/companies/${comp.slug}`}
-                    className="bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-4 transition group flex flex-col justify-between"
+                    className="bg-white hover:bg-slate-50 border border-slate-300 hover:border-slate-500 rounded-xl p-4 transition group flex flex-col justify-between shadow-2xs"
                   >
                     <div className="flex items-center gap-3 mb-3">
-                      <div className="w-14 h-14 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
+                      <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
                         {comp.logo_url ? (
                           <img src={comp.logo_url} alt={comp.firm_name} className="w-full h-full object-contain" />
                         ) : (
-                          <span className="text-sm font-black text-slate-800">
+                          <span className="text-sm font-black text-slate-900">
                             {(comp.firm_name || "S").slice(0, 2).toUpperCase()}
                           </span>
                         )}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="font-bold text-sm text-slate-900 truncate group-hover:text-black">
+                        <h3 className="font-extrabold text-sm text-slate-950 truncate group-hover:text-black">
                           {comp.firm_name}
                         </h3>
-                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{comp.city || "India"}</p>
+                        <p className="text-[11px] font-semibold text-slate-700 truncate mt-0.5">{comp.city || "India"}</p>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200/70">
-                      <span className="text-slate-600 truncate">{comp.organization_type || "Architecture Firm"}</span>
-                      <span className="font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded shrink-0">
+                    <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200">
+                      <span className="text-slate-800 font-medium truncate pr-2">{comp.organization_type || "Architecture Firm"}</span>
+                      <span className="font-extrabold bg-slate-900 text-white px-2 py-0.5 rounded shrink-0">
                         {comp.job_count > 0 ? `${comp.job_count} Jobs` : "Profile"}
                       </span>
                     </div>
@@ -562,7 +580,7 @@ export default function InteractiveHome({
           </div>
 
           {/* ================= BAND 1 RIGHT: ALERTS, RECRUITERS & STUDIO CLAIM ================= */}
-          <div className="lg:col-span-4 space-y-4">
+          <div className="lg:col-span-4 flex flex-col gap-4">
             {/* BLACK CARD #1: INSTANT WHATSAPP JOB ALERTS */}
             <div className="bg-zinc-950 text-white border border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-sm">
               <div className="flex items-center justify-between gap-2 mb-2">
@@ -637,24 +655,31 @@ export default function InteractiveHome({
             </div>
 
             {/* WHITE CARD #3: OWN AN ARCHITECTURE STUDIO? */}
-            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
-              <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5">
+            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs flex-1 flex flex-col justify-between">
+              <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-slate-900">🏛️ Own an Architecture Studio?</h2>
+                <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded-full">For Firms</span>
               </div>
-              <div className="p-4">
-                <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                  Claim your existing firm listing or register your practice to manage studio details &amp; hire directly.
-                </p>
+              <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-800 font-medium leading-relaxed">
+                    Claim your existing firm listing or register your practice to manage studio details &amp; hire directly.
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-slate-700">
+                    <span className="bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">✓ Verified Firm Badge</span>
+                    <span className="bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">✓ Direct Applications</span>
+                  </div>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <Link
                     href="/companies"
-                    className="text-center bg-black hover:bg-slate-800 text-white font-bold text-xs py-2 rounded-xl transition"
+                    className="text-center bg-black hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition"
                   >
                     Claim Studio &rarr;
                   </Link>
                   <Link
                     href="/companies/new"
-                    className="text-center bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-bold text-xs py-2 rounded-xl transition"
+                    className="text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs py-2.5 rounded-xl transition"
                   >
                     Register Practice
                   </Link>
@@ -834,8 +859,8 @@ export default function InteractiveHome({
         </div>
 
         {/* ================= BAND 3: INSTITUTIONS & NATA (LEFT) + SERVICES & FOLLOW (RIGHT) ================= */}
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-start mt-6">
-          <div className="lg:col-span-8 space-y-5">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch mt-6">
+          <div className="lg:col-span-8 flex flex-col gap-5">
             {/* C. EXPLORE ARCHITECTURE INSTITUTIONS (WITH CAMPUS IMAGE + KEY DATA) */}
             <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
               <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
@@ -952,7 +977,7 @@ export default function InteractiveHome({
             </div>
 
             {/* F. ARCHITECTURE NEWS FEED */}
-            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
+            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs flex-1 flex flex-col justify-between">
               <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Newspaper className="w-4 h-4 text-slate-900" />
@@ -963,23 +988,23 @@ export default function InteractiveHome({
                   <ArrowRight size={12} />
                 </Link>
               </div>
-              <div className="p-4 sm:p-5 divide-y divide-slate-200">
+              <div className="p-4 sm:p-5 divide-y divide-slate-200 flex-1 flex flex-col justify-around">
                 {displayNews.map((item: any, idx: number) => (
                   <Link
                     key={item.id || idx}
                     href="/news-feed"
-                    className="block py-3 first:pt-0 last:pb-0 hover:bg-slate-50/80 px-2 -mx-2 rounded-lg transition group"
+                    className="block py-3 first:pt-0 last:pb-0 hover:bg-slate-50 px-2 -mx-2 rounded-lg transition group"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-[10px] font-bold uppercase bg-black text-white px-2 py-0.5 rounded shrink-0">
                           {item.category || "Update"}
                         </span>
-                        <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 group-hover:text-black truncate">
+                        <h3 className="text-xs sm:text-sm font-extrabold text-slate-950 group-hover:text-black truncate">
                           {item.title}
                         </h3>
                       </div>
-                      <span className="text-[11px] text-slate-500 group-hover:text-black shrink-0 flex items-center gap-1">
+                      <span className="text-[11px] font-semibold text-slate-700 group-hover:text-black shrink-0 flex items-center gap-1">
                         {item.published_at
                           ? new Date(item.published_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
                           : "New"}
@@ -987,7 +1012,7 @@ export default function InteractiveHome({
                       </span>
                     </div>
                     {item.summary && (
-                      <p className="text-xs text-slate-600 mt-1 line-clamp-1">
+                      <p className="text-xs text-slate-700 font-medium mt-1 line-clamp-1">
                         {item.summary}
                       </p>
                     )}
@@ -998,7 +1023,7 @@ export default function InteractiveHome({
           </div>
 
           {/* ================= BAND 3 RIGHT: ARCHITECTURE SERVICES & FOLLOW ================= */}
-          <div className="lg:col-span-4 space-y-4">
+          <div className="lg:col-span-4 flex flex-col gap-4">
             {/* WHITE CARD #4: ARCHITECTURE SERVICES & TOOLS (EXPANDED & HIGHLIGHTED) */}
             <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
               <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
