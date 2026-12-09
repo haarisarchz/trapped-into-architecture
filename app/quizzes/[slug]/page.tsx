@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -17,8 +17,20 @@ import {
   CheckCircle2, XCircle, Share2, MessageCircle, Copy, 
   RotateCcw, Sparkles, Award, ShieldAlert, Flame, Zap,
   ChevronRight, Building2, Briefcase, BookOpen, GraduationCap,
-  Download, Eye, SkipForward, Check, Lock, ChevronDown, ChevronUp, SlidersHorizontal, Crown, X, ZoomIn, Globe
+  Download, Eye, SkipForward, Check, Lock, ChevronDown, ChevronUp, SlidersHorizontal, Crown, X, ZoomIn, Globe, Flag, Calendar
 } from "lucide-react";
+import {
+  DAILY_QUIZ_GUEST_KEY,
+  DAILY_QUIZ_QUESTION_COUNT,
+  DAILY_QUIZ_SLUG,
+  DAILY_QUIZ_TIMER_SECONDS,
+  buildDailyQuizQuestions,
+  getDailySeededLeaderboardEntries,
+  getIstDayRangeUtcIso,
+  getIstPeriodStartIso,
+  getTodayIstDateStr,
+  getYesterdayIstDateStr,
+} from "@/lib/dailyQuiz";
 import { 
   getQuestionsForGameDifficulty, 
   getQuestionDifficulty,
@@ -93,6 +105,14 @@ export default function QuizPlayPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const slug = params?.slug as string;
+  const isDailyQuiz = slug === DAILY_QUIZ_SLUG;
+  const dailyDateParam = searchParams.get("date");
+  const todayIstDate = useMemo(() => getTodayIstDateStr(), []);
+  const yesterdayIstDate = useMemo(() => getYesterdayIstDateStr(), []);
+  const activeDailyDate = useMemo(
+    () => (dailyDateParam && /^\d{4}-\d{2}-\d{2}$/.test(dailyDateParam) ? dailyDateParam : todayIstDate),
+    [dailyDateParam, todayIstDate]
+  );
 
   // Challenge URL parameters
   const challengerName = searchParams.get("challenger");
@@ -165,6 +185,7 @@ export default function QuizPlayPage() {
 
   // Sidebar: Leaderboard & other quizzes
   const [leaderboardScope, setLeaderboardScope] = useState<"quiz" | "overall">("quiz");
+  const [overallPeriod, setOverallPeriod] = useState<"weekly" | "monthly" | "yearly">("weekly");
   const [leaderboardDifficulty, setLeaderboardDifficulty] = useState<Difficulty>(() => {
     if (typeof window !== "undefined") {
       const p = new URLSearchParams(window.location.search);
@@ -176,6 +197,13 @@ export default function QuizPlayPage() {
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [showExpandedLeaderboard, setShowExpandedLeaderboard] = useState<boolean>(false);
+
+  // Global Question Report Modal State
+  const [reportTargetQ, setReportTargetQ] = useState<Question | null>(null);
+  const [reportReason, setReportReason] = useState<string>("Wrong or unclear image");
+  const [reportMessage, setReportMessage] = useState<string>("");
+  const [submittingReport, setSubmittingReport] = useState<boolean>(false);
+  const [reportFeedbackMsg, setReportFeedbackMsg] = useState<string | null>(null);
   const [otherQuizzes, setOtherQuizzes] = useState<any[]>([]);
   const [playedQuizMap, setPlayedQuizMap] = useState<Record<string, PlayedQuizMeta>>({});
 
@@ -465,10 +493,10 @@ export default function QuizPlayPage() {
     };
   }, [slug, guestId]);
 
-  // Sync leaderboard when scope, difficulty tab, or quiz changes
+  // Sync leaderboard when scope, difficulty tab, overall period, or quiz changes
   useEffect(() => {
     fetchLeaderboard();
-  }, [leaderboardScope, leaderboardDifficulty, quiz?.id]);
+  }, [leaderboardScope, leaderboardDifficulty, overallPeriod, activeDailyDate, quiz?.id]);
 
   // Claim pending attempt if user just logged in
   const checkAndClaimPendingAttempt = async (user: any) => {
@@ -639,11 +667,28 @@ export default function QuizPlayPage() {
         setCatalogMap(cmap);
       }
 
-      const { data: quesData } = await supabase
-        .from("quiz_questions")
-        .select("*")
-        .eq("quiz_id", qData.id)
-        .order("order_index", { ascending: true });
+      let quesData: any[] | null = null;
+      if (isDailyQuiz) {
+        const [{ data: allPubQuizzes }, { data: allQs }] = await Promise.all([
+          supabase.from("quizzes").select("id, slug, title, is_published").eq("is_published", true),
+          supabase.from("quiz_questions").select("*").order("order_index", { ascending: true })
+        ]);
+        if (allPubQuizzes && allQs) {
+          const activeAll = allQs.filter((q: any) => {
+            const aliases = Array.isArray(q.accepted_aliases) ? q.accepted_aliases : [];
+            const isRemoved = q.is_removed === true || aliases.some((a: string) => typeof a === "string" && (a === "status:removed" || a === "archived:true"));
+            return !isRemoved;
+          });
+          quesData = buildDailyQuizQuestions(allPubQuizzes, activeAll, activeDailyDate, DAILY_QUIZ_QUESTION_COUNT);
+        }
+      } else {
+        const { data: singleQuesData } = await supabase
+          .from("quiz_questions")
+          .select("*")
+          .eq("quiz_id", qData.id)
+          .order("order_index", { ascending: true });
+        quesData = singleQuesData;
+      }
 
       if (quesData) {
         // Exclude removed/archived questions from active gameplay
@@ -661,6 +706,10 @@ export default function QuizPlayPage() {
         }));
         setAllQuestionsPool(formatted);
         setQuestions(formatted);
+        if (isDailyQuiz) {
+          setDifficulty("medium");
+          setQuestionCountChoice(formatted.length || DAILY_QUIZ_QUESTION_COUNT);
+        }
 
         // Sequential background preloading of initial questions so browser cache is warm before launch
         if (typeof window !== "undefined") {
@@ -684,25 +733,32 @@ export default function QuizPlayPage() {
   const fetchLeaderboard = async () => {
     setLoadingLeaderboard(true);
     try {
-      let diffValues = ["medium"];
-      if (leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular") {
-        diffValues = ["easy", "popular"];
-      } else if (leaderboardDifficulty === "hard" || leaderboardDifficulty === "master") {
-        diffValues = ["hard", "master"];
-      } else {
-        diffValues = ["medium"];
-      }
-
       let query = supabase
         .from("quiz_scores")
-        .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id")
-        .in("difficulty", diffValues);
+        .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
-      if (leaderboardScope === "quiz" && quiz?.id) {
-        query = query.eq("quiz_id", quiz.id);
+      if (leaderboardScope === "overall") {
+        // Overall Standings: sum ALL quizzes & difficulties within IST Weekly / Monthly / Yearly period
+        const periodStartIso = getIstPeriodStartIso(overallPeriod);
+        query = query.gte("created_at", periodStartIso);
+      } else {
+        let diffValues = ["medium"];
+        if (isDailyQuiz) {
+          diffValues = ["medium"];
+          const { startIso, endIso } = getIstDayRangeUtcIso(activeDailyDate);
+          query = query.gte("created_at", startIso).lte("created_at", endIso);
+        } else if (leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular") {
+          diffValues = ["easy", "popular"];
+        } else if (leaderboardDifficulty === "hard" || leaderboardDifficulty === "master") {
+          diffValues = ["hard", "master"];
+        }
+        query = query.in("difficulty", diffValues);
+        if (quiz?.id) {
+          query = query.eq("quiz_id", quiz.id);
+        }
       }
 
-      const { data, error } = await query.limit(300);
+      const { data, error } = await query.limit(500);
       if (error) throw error;
 
       if (data) {
@@ -731,6 +787,15 @@ export default function QuizPlayPage() {
             }
           }
           playerEntries = Array.from(playerMap.values());
+
+          // Daily Quiz Leaderboard: ensure at least 5 usernames appear even before 5 real players finish today
+          if (isDailyQuiz && playerEntries.length < 5) {
+            const existingNames = new Set(playerEntries.map((e) => (e.display_name || "").toLowerCase()));
+            const seeded = getDailySeededLeaderboardEntries(activeDailyDate).filter(
+              (s) => !existingNames.has(s.display_name.toLowerCase())
+            );
+            playerEntries = [...playerEntries, ...seeded.slice(0, 5 - playerEntries.length)];
+          }
         } else {
           // "OVERALL QUIZZES": Aggregate cumulative points, total questions, and quizzes played across all categories
           const playerMap = new Map<string, {
@@ -843,8 +908,22 @@ export default function QuizPlayPage() {
   const handleStartGame = async (overrideDiff?: Difficulty, overrideCount?: number, overrideMode?: GameMode) => {
     if (preparingQuiz) return;
 
+    // Daily Quiz Guest Limit: 1 free Daily Quiz play for unregistered users; next attempt prompts registration
+    if (isDailyQuiz && !currentUser && typeof window !== "undefined") {
+      try {
+        const playedDates: string[] = JSON.parse(localStorage.getItem(DAILY_QUIZ_GUEST_KEY) || "[]");
+        if (playedDates.length >= 1) {
+          setShowGuestGateModal(true);
+          return;
+        }
+      } catch {
+        // Ignore JSON parse error
+      }
+    }
+
     // 2-Game Free Guest Limit Enforcement: Unregistered players get exactly 2 free games
     if (
+      !isDailyQuiz &&
       !currentUser &&
       typeof window !== "undefined" &&
       sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" &&
@@ -860,12 +939,14 @@ export default function QuizPlayPage() {
       }
     }
 
-    const activeDiff = overrideDiff || difficulty;
-    const activeCount = overrideCount || questionCountChoice;
+    const activeDiff = isDailyQuiz ? "medium" : (overrideDiff || difficulty);
+    const activeCount = isDailyQuiz ? DAILY_QUIZ_QUESTION_COUNT : (overrideCount || questionCountChoice);
     const activeMode = overrideMode || gameMode;
 
     const pool = allQuestionsPool.length > 0 ? allQuestionsPool : questions;
-    const targeted = getQuestionsForGameDifficulty(pool, activeDiff, activeCount);
+    const targeted = isDailyQuiz
+      ? pool.slice(0, DAILY_QUIZ_QUESTION_COUNT)
+      : getQuestionsForGameDifficulty(pool, activeDiff, activeCount);
     const shouldShuffleChoices = (activeDiff || "").toLowerCase() !== "easy" && (activeDiff || "").toLowerCase() !== "popular";
     const sampled = targeted.map(q => ({
       ...q,
@@ -957,10 +1038,10 @@ export default function QuizPlayPage() {
       })();
     }
 
-    // Quiz play timer: Continuous session timer for the whole quiz play
-    // Rounded to the nearer 30 minutes (minimum 30 minutes = 1800s)
-    const sessionMinutes = getQuizPlaySessionMinutes(sampled.length);
-    const totalAllotted = sessionMinutes * 60;
+    // Quiz play timer: Daily Quiz uses 7m30s (30s/question * 15 Qs); standard quizzes use 30-min blocks
+    const totalAllotted = isDailyQuiz
+      ? DAILY_QUIZ_TIMER_SECONDS
+      : getQuizPlaySessionMinutes(sampled.length) * 60;
     setTotalAllottedTime(totalAllotted);
     setTimerSeconds(totalAllotted);
     setTotalTimeElapsed(0);
@@ -1543,6 +1624,16 @@ export default function QuizPlayPage() {
 
         // If guest, track plays and preserve pending attempt in localStorage so they can claim it upon registration
         if (!currentUser) {
+          if (isDailyQuiz) {
+            try {
+              const prevDaily: string[] = JSON.parse(localStorage.getItem(DAILY_QUIZ_GUEST_KEY) || "[]");
+              if (!prevDaily.includes(activeDailyDate)) {
+                localStorage.setItem(DAILY_QUIZ_GUEST_KEY, JSON.stringify([...prevDaily, activeDailyDate]));
+              }
+            } catch {
+              localStorage.setItem(DAILY_QUIZ_GUEST_KEY, JSON.stringify([activeDailyDate]));
+            }
+          }
           const nextPlays = parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10) + 1;
           localStorage.setItem("tia_guest_plays_count", String(nextPlays));
           setUnclaimedScoresCount(prev => prev + 1);
@@ -1781,6 +1872,48 @@ export default function QuizPlayPage() {
     }
   };
 
+  const handleSubmitQuestionReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTargetQ) return;
+    setSubmittingReport(true);
+    try {
+      const reporterName = currentUser?.username || currentUser?.name || "Guest";
+      const payload = {
+        quiz_id: quiz?.id || null,
+        question_id: reportTargetQ.id,
+        quiz_slug: slug,
+        question_text: reportTargetQ.question_text,
+        reason: reportReason,
+        message: reportMessage.trim() || null,
+        reporter_user_id: currentUser?.id || null,
+        reporter_name: reporterName,
+        status: "open",
+      };
+      const { error } = await supabase.from("quiz_question_reports").insert([payload]);
+      if (error) {
+        // Fallback log to quiz_analytics_events if quiz_question_reports table is not yet migrated
+        await supabase.from("quiz_analytics_events").insert([{
+          event_type: "question_report",
+          quiz_id: quiz?.id || null,
+          quiz_slug: slug,
+          question_id: reportTargetQ.id,
+          user_id: currentUser?.id || null,
+          guest_session_id: guestId || null,
+          metadata: payload,
+        }]);
+      }
+      setReportTargetQ(null);
+      setReportMessage("");
+      setReportFeedbackMsg("Thank you! Your question report was sent to the TI2A team.");
+      setTimeout(() => setReportFeedbackMsg(null), 4000);
+    } catch (err) {
+      console.warn("Failed submitting report:", err);
+      setReportTargetQ(null);
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
   const renderLeaderboard = () => (
     <div id="leaderboard-section" className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs scroll-mt-28">
       <div className="flex items-center justify-between mb-4">
@@ -1812,55 +1945,81 @@ export default function QuizPlayPage() {
         </button>
       </div>
 
-      {/* 3-Tier Tabs: Easy / Medium / Hard */}
-      <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-3">
-        <button
-          type="button"
-          onClick={() => setLeaderboardDifficulty("easy")}
-          className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
-            leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
-              ? "bg-white text-emerald-900 shadow-xs" 
-              : "text-gray-500 hover:text-black"
-          }`}
-        >
-          Easy
-        </button>
-        <button
-          type="button"
-          onClick={() => setLeaderboardDifficulty("medium")}
-          className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
-            leaderboardDifficulty === "medium"
-              ? "bg-white text-amber-900 shadow-xs" 
-              : "text-gray-500 hover:text-black"
-          }`}
-        >
-          Medium
-        </button>
-        <button
-          type="button"
-          onClick={() => setLeaderboardDifficulty("hard")}
-          className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
-            leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
-              ? "bg-white text-blue-900 shadow-xs" 
-              : "text-gray-500 hover:text-black"
-          }`}
-        >
-          Hard
-        </button>
-      </div>
+      {/* Period Tabs for Overall (Weekly / Monthly / Yearly IST) vs Tier Tabs for Regular Quiz */}
+      {leaderboardScope === "overall" ? (
+        <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-3">
+          {(["weekly", "monthly", "yearly"] as const).map((period) => (
+            <button
+              key={period}
+              type="button"
+              onClick={() => setOverallPeriod(period)}
+              className={`py-1.5 text-xs font-black rounded-lg capitalize transition cursor-pointer ${
+                overallPeriod === period
+                  ? "bg-white text-blue-900 shadow-xs"
+                  : "text-gray-500 hover:text-black"
+              }`}
+            >
+              {period}
+            </button>
+          ))}
+        </div>
+      ) : isDailyQuiz ? (
+        <div className="mb-3 px-3 py-1.5 rounded-xl bg-amber-100/70 border border-amber-200 text-[11px] font-black text-amber-950 flex items-center justify-between">
+          <span>⚡ Medium Mode • 15 Qs</span>
+          <span className="font-mono text-[10px] text-amber-800">{activeDailyDate} IST</span>
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-3">
+          <button
+            type="button"
+            onClick={() => setLeaderboardDifficulty("easy")}
+            className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
+              leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
+                ? "bg-white text-emerald-900 shadow-xs" 
+                : "text-gray-500 hover:text-black"
+            }`}
+          >
+            Easy
+          </button>
+          <button
+            type="button"
+            onClick={() => setLeaderboardDifficulty("medium")}
+            className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
+              leaderboardDifficulty === "medium"
+                ? "bg-white text-amber-900 shadow-xs" 
+                : "text-gray-500 hover:text-black"
+            }`}
+          >
+            Medium
+          </button>
+          <button
+            type="button"
+            onClick={() => setLeaderboardDifficulty("hard")}
+            className={`py-1.5 text-xs font-black rounded-lg transition cursor-pointer ${
+              leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
+                ? "bg-white text-blue-900 shadow-xs" 
+                : "text-gray-500 hover:text-black"
+            }`}
+          >
+            Hard
+          </button>
+        </div>
+      )}
 
       {/* Active Scope & Quiz Name Indicator */}
       {leaderboardScope === "quiz" ? (
         <div className="mb-3.5 px-3 py-2 bg-amber-50/90 border border-amber-200/90 rounded-xl text-xs font-bold text-amber-950 flex items-center gap-2 shadow-2xs">
           <Trophy size={14} className="text-amber-600 shrink-0" />
           <span className="truncate" title={quiz?.title || "This Quiz"}>
-            {quiz?.title || "This Quiz"}
+            {isDailyQuiz ? `Daily Quiz Standings (${activeDailyDate})` : (quiz?.title || "This Quiz")}
           </span>
         </div>
       ) : (
         <div className="mb-3.5 px-3 py-2 bg-blue-50/90 border border-blue-200/90 rounded-xl text-xs font-bold text-blue-950 flex items-center gap-2 shadow-2xs">
           <Globe size={14} className="text-blue-600 shrink-0" />
-          <span className="truncate">Overall Standings (All 7 Quizzes)</span>
+          <span className="truncate">
+            Overall Standings • {overallPeriod.charAt(0).toUpperCase() + overallPeriod.slice(1)} (IST)
+          </span>
         </div>
       )}
 
@@ -2569,13 +2728,27 @@ export default function QuizPlayPage() {
                                               </span>
                                             )}
                                           </div>
-                                          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                                            correct ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
-                                            wasSkipped ? "bg-amber-100 text-amber-800 border border-amber-300" :
-                                            "bg-red-100 text-red-800 border border-red-300"
-                                          }`}>
-                                            {correct ? "✓ Correct" : wasSkipped ? "⏭ Skipped" : "✗ Incorrect"}
-                                          </span>
+                                          <div className="flex items-center gap-2 shrink-0">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setReportTargetQ(q);
+                                                setReportReason("Wrong or unclear image");
+                                                setReportMessage("");
+                                              }}
+                                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 inline-flex items-center gap-1 transition cursor-pointer"
+                                              title="Report an issue with this question"
+                                            >
+                                              <Flag size={10} /> Report
+                                            </button>
+                                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                                              correct ? "bg-emerald-100 text-emerald-800 border border-emerald-300" :
+                                              wasSkipped ? "bg-amber-100 text-amber-800 border border-amber-300" :
+                                              "bg-red-100 text-red-800 border border-red-300"
+                                            }`}>
+                                              {correct ? "✓ Correct" : wasSkipped ? "⏭ Skipped" : "✗ Incorrect"}
+                                            </span>
+                                          </div>
                                         </div>
 
                                         <h5 className="text-xs sm:text-sm font-bold text-gray-900 mb-3">
@@ -2812,6 +2985,44 @@ export default function QuizPlayPage() {
                           </div>
                         </div>
 
+                        {/* Step 2 & 3: Daily Quiz Fixed Format OR Regular Difficulty & Round Length */}
+                        {isDailyQuiz ? (
+                          <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="text-xs font-black text-amber-950 uppercase tracking-wider">
+                                  ⚡ Daily Quiz Rules ({activeDailyDate} IST)
+                                </p>
+                                <p className="text-[11px] text-amber-900/90 font-semibold mt-0.5">
+                                  15 Mixed Questions across All Quizzes • Medium Mode (300 PTS/Q) • {gameMode === "challenge" ? "7m 30s Timer (30s/Q)" : "Untimed Practice"}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <Link
+                                  href={`/quizzes/${DAILY_QUIZ_SLUG}`}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                                    activeDailyDate === todayIstDate
+                                      ? "bg-black text-white border-black"
+                                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  }`}
+                                >
+                                  Today
+                                </Link>
+                                <Link
+                                  href={`/quizzes/${DAILY_QUIZ_SLUG}?date=${yesterdayIstDate}`}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition inline-flex items-center gap-1 ${
+                                    activeDailyDate === yesterdayIstDate
+                                      ? "bg-black text-white border-black"
+                                      : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                                  }`}
+                                >
+                                  <Calendar size={11} /> Yesterday&apos;s Questions
+                                </Link>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
                         {/* Step 2: Select Difficulty Mode (3 Tiers: Easy, Medium, Hard) */}
                         <div>
                           <label className="block text-xs font-extrabold text-gray-900 uppercase tracking-wider mb-2">
@@ -2962,6 +3173,8 @@ export default function QuizPlayPage() {
                             })()}
                           </div>
                         </div>
+                          </>
+                        )}
 
                         <div className="pt-2 text-center">
                           <button
@@ -3421,6 +3634,21 @@ export default function QuizPlayPage() {
                                   -{deduction} pts
                                 </span>
                               )}
+                            </button>
+
+                            {/* Global Report Question Button */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReportTargetQ(currentQ);
+                                setReportReason("Wrong or unclear image");
+                                setReportMessage("");
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition inline-flex items-center gap-1 cursor-pointer"
+                              title="Report an issue with this question, photo, answer, or clue"
+                            >
+                              <Flag size={12} />
+                              <span className="hidden sm:inline">Report</span>
                             </button>
                           </div>
                         );
@@ -4409,6 +4637,103 @@ export default function QuizPlayPage() {
         quizSlug={slug}
         quizTitle={quiz?.title || null}
       />
+
+      {/* GLOBAL REPORT QUESTION MODAL */}
+      {reportTargetQ && (
+        <div
+          onClick={() => setReportTargetQ(null)}
+          className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl border border-gray-200 max-w-md w-full p-5 sm:p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-base font-black text-gray-900 flex items-center gap-2">
+                <Flag size={16} className="text-red-600" />
+                Report Question Issue
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReportTargetQ(null)}
+                className="text-gray-400 hover:text-black p-1 rounded-full cursor-pointer"
+                aria-label="Close report modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-gray-600 mb-3 line-clamp-2 bg-gray-50 p-2.5 rounded-xl border border-gray-100">
+              {reportTargetQ.question_text}
+            </p>
+            <form onSubmit={handleSubmitQuestionReport} className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1.5">What&apos;s wrong with this question?</label>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {[
+                    "Wrong or unclear image",
+                    "Answer seems wrong or ambiguous",
+                    "Clue gives away / exposes the answer",
+                    "Typo or other issue",
+                  ].map((r) => (
+                    <label
+                      key={r}
+                      className={`flex items-center gap-2 p-2.5 rounded-xl border text-xs font-semibold cursor-pointer transition ${
+                        reportReason === r
+                          ? "bg-red-50 border-red-400 text-red-900"
+                          : "bg-white border-gray-200 text-gray-700 hover:bg-gray-50"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="reportReason"
+                        value={r}
+                        checked={reportReason === r}
+                        onChange={() => setReportReason(r)}
+                        className="accent-red-600"
+                      />
+                      <span>{r}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-gray-700 mb-1">Details (optional)</label>
+                <textarea
+                  rows={2}
+                  value={reportMessage}
+                  onChange={(e) => setReportMessage(e.target.value)}
+                  placeholder="Tell us what looks wrong so we can fix it..."
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-red-500/30"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setReportTargetQ(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingReport}
+                  className="px-5 py-2 rounded-xl text-xs font-black bg-red-600 hover:bg-red-700 text-white disabled:opacity-60 cursor-pointer"
+                >
+                  {submittingReport ? "Submitting..." : "Submit Report"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* REPORT CONFIRMATION TOAST */}
+      {reportFeedbackMsg && (
+        <div className="fixed bottom-5 right-5 z-[95] bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-emerald-500/40 text-xs font-bold flex items-center gap-2">
+          <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+          <span>{reportFeedbackMsg}</span>
+        </div>
+      )}
     </>
   );
 }

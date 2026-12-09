@@ -490,19 +490,34 @@ export default function InteractiveHome({
 
                 <div className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col justify-between">
                   <div>
+                    <Link href="/quizzes/daily-quiz" className="block relative h-24 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
+                      <img
+                        src="/quizzes/jawahar-kala-kendra-2.jpg"
+                        alt="Daily Architecture Quiz"
+                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-between p-2.5">
+                        <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
+                          ⚡ Daily Quiz
+                        </span>
+                        <span className="text-[10px] font-bold text-white/95">
+                          15 Qs • Medium • 7m 30s
+                        </span>
+                      </div>
+                    </Link>
                     <div className="flex items-center justify-between mb-1">
                       <h3 className="font-bold text-sm text-slate-900">⚡ Daily Architecture Quiz</h3>
-                      <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">Arena Mode</span>
+                      <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Resets Daily</span>
                     </div>
                     <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                      Sharpen your architectural eye daily, earn leaderboard points, and share your scorecards.
+                      15 mixed questions across all quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
                     </p>
                   </div>
                   <Link
-                    href="/quizzes"
-                    className="w-full text-center bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                    href="/quizzes/daily-quiz"
+                    className="w-full text-center bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
                   >
-                    Enter Knowledge Arena &rarr;
+                    Play Daily Quiz &rarr;
                   </Link>
                 </div>
               </div>

@@ -8,7 +8,7 @@ import Navbar from "@/components/Navbar";
 import QuizEditor from "@/components/admin/QuizEditor";
 import { 
   Plus, Play, Edit2, Trash2, Eye, EyeOff, Loader2, Sparkles, 
-  HelpCircle, CheckCircle2, Trophy, Clock, Users, ArrowUpRight
+  HelpCircle, CheckCircle2, Trophy, Clock, Users, ArrowUpRight, Flag
 } from "lucide-react";
 
 const sqlSnippet = `-- 🏛️ Architecture Quizzes Schema Migration
@@ -74,6 +74,8 @@ export default function AdminQuizzesPage() {
   const [copied, setCopied] = useState(false);
   const [sortBy, setSortBy] = useState<string>("latest_modified");
   const [searchFilter, setSearchFilter] = useState<string>("");
+  const [reports, setReports] = useState<any[]>([]);
+  const [reportsSource, setReportsSource] = useState<"table" | "analytics">("table");
 
   const checkAccessAndDatabase = async () => {
     setLoading(true);
@@ -107,6 +109,53 @@ export default function AdminQuizzesPage() {
     fetchQuizzes();
   };
 
+  const fetchReports = async () => {
+    const { data, error } = await supabase
+      .from("quiz_question_reports")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (!error && data) {
+      setReportsSource("table");
+      setReports(data);
+      return;
+    }
+
+    // Fallback: read from quiz_analytics_events if quiz_question_reports table isn't created yet
+    const { data: evData } = await supabase
+      .from("quiz_analytics_events")
+      .select("id, quiz_id, quiz_slug, question_id, metadata, created_at")
+      .eq("event_type", "question_report")
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (evData) {
+      setReportsSource("analytics");
+      setReports(
+        evData.map((ev: any) => ({
+          id: ev.id,
+          quiz_id: ev.quiz_id,
+          quiz_slug: ev.quiz_slug,
+          question_id: ev.question_id,
+          question_text: ev.metadata?.question_text || "",
+          reason: ev.metadata?.reason || "Reported issue",
+          message: ev.metadata?.message || "",
+          reporter_name: ev.metadata?.reporter_name || "User",
+          status: "open",
+          created_at: ev.created_at,
+        }))
+      );
+    }
+  };
+
+  const resolveReport = async (reportId: string) => {
+    setReports(prev => prev.map(r => (r.id === reportId ? { ...r, status: "resolved" } : r)));
+    if (reportsSource === "table") {
+      await supabase.from("quiz_question_reports").update({ status: "resolved" }).eq("id", reportId);
+    }
+  };
+
   const fetchQuizzes = async () => {
     const { data, error } = await supabase
       .from("quizzes")
@@ -114,6 +163,7 @@ export default function AdminQuizzesPage() {
       .order("created_at", { ascending: false });
 
     if (data) setQuizzes(data);
+    await fetchReports();
     setLoading(false);
   };
 
@@ -446,6 +496,85 @@ export default function AdminQuizzesPage() {
                   })}
                 </div>
               )}
+
+              {/* REPORTED QUESTIONS MODERATION PANEL */}
+              <div className="mt-10 bg-white rounded-3xl border border-gray-200 p-6 shadow-xs">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-base font-black text-gray-900 flex items-center gap-2">
+                    <Flag size={16} className="text-red-600" />
+                    Reported Questions ({reports.filter(r => r.status !== "resolved").length} Open)
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={fetchReports}
+                    className="text-xs font-bold text-gray-600 hover:text-black px-3 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 cursor-pointer"
+                  >
+                    Refresh
+                  </button>
+                </div>
+
+                {reports.length === 0 ? (
+                  <p className="text-xs text-gray-500 py-4 text-center">
+                    No question reports yet. Players can flag issues using the Report button on any quiz question.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {reports.map((rep) => (
+                      <div
+                        key={rep.id}
+                        className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          rep.status === "resolved"
+                            ? "bg-gray-50 border-gray-200 opacity-65"
+                            : "bg-red-50/40 border-red-200"
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                              rep.status === "resolved" ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
+                            }`}>
+                              {rep.status || "open"}
+                            </span>
+                            <span className="text-xs font-extrabold text-gray-900">{rep.reason}</span>
+                            {rep.quiz_slug && (
+                              <span className="text-[10px] font-mono text-gray-500">({rep.quiz_slug})</span>
+                            )}
+                          </div>
+                          {rep.question_text && (
+                            <p className="text-xs text-gray-800 font-semibold truncate">{rep.question_text}</p>
+                          )}
+                          {rep.message && (
+                            <p className="text-xs text-gray-600 italic">&ldquo;{rep.message}&rdquo;</p>
+                          )}
+                          <p className="text-[10px] text-gray-400">
+                            By {rep.reporter_name || "User"} • {rep.created_at ? new Date(rep.created_at).toLocaleString() : ""}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {rep.quiz_id && (
+                            <Link
+                              href={`/admin/quizzes/edit/${rep.quiz_id}`}
+                              className="px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:bg-gray-50 text-xs font-bold text-gray-800"
+                            >
+                              Edit Quiz
+                            </Link>
+                          )}
+                          {rep.status !== "resolved" && (
+                            <button
+                              type="button"
+                              onClick={() => resolveReport(rep.id)}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                            >
+                              Mark Resolved
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>

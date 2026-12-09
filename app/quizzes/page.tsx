@@ -11,6 +11,11 @@ import {
   ArrowRight, ArrowDown, Filter, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Award, Flame, Search, Lock, 
   CheckCircle2, XCircle, SlidersHorizontal, Zap, BookOpen, ShieldCheck, X, Crown, AlertCircle
 } from "lucide-react";
+import {
+  DAILY_QUIZ_SLUG,
+  getIstPeriodStartIso,
+  getTodayIstDateStr,
+} from "@/lib/dailyQuiz";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
 import {
@@ -62,6 +67,7 @@ export default function QuizzesHubPage() {
 
   // Leaderboard state (3-tier game difficulty: "easy", "medium", "hard")
   const [leaderboardDifficulty, setLeaderboardDifficulty] = useState<string>("medium");
+  const [overallPeriod, setOverallPeriod] = useState<"weekly" | "monthly" | "yearly">("weekly");
   const [leaderboardQuizFilter, setLeaderboardQuizFilter] = useState<string>("all");
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
@@ -178,7 +184,7 @@ export default function QuizzesHubPage() {
 
   useEffect(() => {
     fetchLeaderboard();
-  }, [leaderboardDifficulty, leaderboardQuizFilter]);
+  }, [leaderboardDifficulty, overallPeriod, leaderboardQuizFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -203,25 +209,23 @@ export default function QuizzesHubPage() {
   const fetchLeaderboard = async () => {
     setLoadingLeaderboard(true);
     try {
-      let diffValues = ["medium"];
-      if (leaderboardDifficulty === "easy") {
-        diffValues = ["easy", "popular"];
-      } else if (leaderboardDifficulty === "hard") {
-        diffValues = ["hard", "master"];
-      } else {
-        diffValues = ["medium"];
-      }
-
       let query = supabase
         .from("quiz_scores")
-        .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id")
-        .in("difficulty", diffValues);
+        .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
-      if (leaderboardQuizFilter !== "all") {
-        query = query.eq("quiz_id", leaderboardQuizFilter);
+      if (leaderboardQuizFilter === "all") {
+        query = query.gte("created_at", getIstPeriodStartIso(overallPeriod));
+      } else {
+        let diffValues = ["medium"];
+        if (leaderboardDifficulty === "easy") {
+          diffValues = ["easy", "popular"];
+        } else if (leaderboardDifficulty === "hard") {
+          diffValues = ["hard", "master"];
+        }
+        query = query.in("difficulty", diffValues).eq("quiz_id", leaderboardQuizFilter);
       }
 
-      const { data, error } = await query.limit(300);
+      const { data, error } = await query.limit(500);
       if (error) throw error;
 
       if (data) {
@@ -393,13 +397,15 @@ export default function QuizzesHubPage() {
     maxGlobalPlays,
   };
 
+  const coreQuizzes = quizzes.filter(q => q.slug !== DAILY_QUIZ_SLUG);
+
   // Top recommended unplayed quiz (or top recommended overall) for CTAs
-  const recommendedTopQuiz = quizzes.length > 0
-    ? [...quizzes].sort((a, b) => getQuizRecommendationScore(b, recContext) - getQuizRecommendationScore(a, recContext))[0]
+  const recommendedTopQuiz = coreQuizzes.length > 0
+    ? [...coreQuizzes].sort((a, b) => getQuizRecommendationScore(b, recContext) - getQuizRecommendationScore(a, recContext))[0]
     : null;
 
   // Filter & Sort
-  const filteredAndSortedQuizzes = quizzes
+  const filteredAndSortedQuizzes = coreQuizzes
     .filter(q => {
       const qCat = (q.category || "").toLowerCase();
       const active = activeCategory.toLowerCase();
@@ -604,6 +610,45 @@ export default function QuizzesHubPage() {
             
             {/* LEFT 66% (8 COLS): ACTIVE QUIZZES */}
             <div className="w-full lg:col-span-8">
+
+              {/* DEDICATED DAILY QUIZ BAR (Separate from 7 core quizzes) */}
+              <Link
+                href={`/quizzes/${DAILY_QUIZ_SLUG}`}
+                className="mb-4 block rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-amber-950 border-2 border-amber-400/70 p-4 shadow-md hover:shadow-lg transition group"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-14 h-14 rounded-xl overflow-hidden border border-amber-400/50 shrink-0 bg-slate-800">
+                      <img
+                        src="/quizzes/jawahar-kala-kendra-2.jpg"
+                        alt="Daily Quiz"
+                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
+                          ⚡ Daily Quiz
+                        </span>
+                        <span className="text-[10px] font-mono font-bold text-amber-200/90">
+                          {getTodayIstDateStr()} IST
+                        </span>
+                      </div>
+                      <h3 className="text-sm sm:text-base font-black text-white mt-1 truncate">
+                        Today&apos;s Mixed Architecture Challenge (15 Questions)
+                      </h3>
+                      <p className="text-[11px] text-slate-300 font-medium mt-0.5">
+                        Equal mix across all {coreQuizzes.length || 7} quizzes • Medium Mode (300 PTS/Q) • 7m 30s Timer
+                      </p>
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 group-hover:bg-amber-300 text-black text-xs font-black transition shadow-sm">
+                      Play Daily Quiz <ArrowRight size={14} />
+                    </span>
+                  </div>
+                </div>
+              </Link>
               
               {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
@@ -994,39 +1039,58 @@ export default function QuizzesHubPage() {
                   </span>
                 </div>
 
-                {/* 3-Tier Difficulty Tabs: Easy / Medium / Hard */}
-                <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
-                  <button
-                    onClick={() => setLeaderboardDifficulty("easy")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition ${
-                      leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
-                        ? "bg-white text-emerald-900 shadow-xs" 
-                        : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    Easy
-                  </button>
-                  <button
-                    onClick={() => setLeaderboardDifficulty("medium")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition ${
-                      leaderboardDifficulty === "medium"
-                        ? "bg-white text-amber-900 shadow-xs" 
-                        : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    Medium
-                  </button>
-                  <button
-                    onClick={() => setLeaderboardDifficulty("hard")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition ${
-                      leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
-                        ? "bg-white text-blue-900 shadow-xs" 
-                        : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    Hard
-                  </button>
-                </div>
+                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Quiz Difficulty Tabs */}
+                {leaderboardQuizFilter === "all" ? (
+                  <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                    {(["weekly", "monthly", "yearly"] as const).map((period) => (
+                      <button
+                        key={period}
+                        type="button"
+                        onClick={() => setOverallPeriod(period)}
+                        className={`py-1.5 text-xs font-black rounded-lg capitalize transition cursor-pointer ${
+                          overallPeriod === period
+                            ? "bg-white text-blue-900 shadow-xs"
+                            : "text-gray-500 hover:text-black"
+                        }`}
+                      >
+                        {period}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                    <button
+                      onClick={() => setLeaderboardDifficulty("easy")}
+                      className={`py-1.5 text-xs font-black rounded-lg transition ${
+                        leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
+                          ? "bg-white text-emerald-900 shadow-xs" 
+                          : "text-gray-500 hover:text-black"
+                      }`}
+                    >
+                      Easy
+                    </button>
+                    <button
+                      onClick={() => setLeaderboardDifficulty("medium")}
+                      className={`py-1.5 text-xs font-black rounded-lg transition ${
+                        leaderboardDifficulty === "medium"
+                          ? "bg-white text-amber-900 shadow-xs" 
+                          : "text-gray-500 hover:text-black"
+                      }`}
+                    >
+                      Medium
+                    </button>
+                    <button
+                      onClick={() => setLeaderboardDifficulty("hard")}
+                      className={`py-1.5 text-xs font-black rounded-lg transition ${
+                        leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
+                          ? "bg-white text-blue-900 shadow-xs" 
+                          : "text-gray-500 hover:text-black"
+                      }`}
+                    >
+                      Hard
+                    </button>
+                  </div>
+                )}
 
                 {/* Leaderboard Rows */}
                 {loadingLeaderboard ? (
