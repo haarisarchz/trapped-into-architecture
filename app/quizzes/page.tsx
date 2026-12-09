@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import {
   DAILY_QUIZ_SLUG,
+  getDailySeededLeaderboardEntries,
+  getIstDayRangeUtcIso,
   getIstPeriodStartIso,
   getTodayIstDateStr,
 } from "@/lib/dailyQuiz";
@@ -213,7 +215,18 @@ export default function QuizzesHubPage() {
         .from("quiz_scores")
         .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
-      if (leaderboardQuizFilter === "all") {
+      const todayStr = getTodayIstDateStr();
+      if (leaderboardQuizFilter === "daily") {
+        const dailyQuizObj = quizzes.find((q) => q.slug === DAILY_QUIZ_SLUG);
+        const { startIso, endIso } = getIstDayRangeUtcIso(todayStr);
+        query = query.gte("created_at", startIso).lte("created_at", endIso);
+        if (dailyQuizObj?.id) {
+          query = query.eq("quiz_id", dailyQuizObj.id);
+        } else {
+          const { data: dq } = await supabase.from("quizzes").select("id").eq("slug", DAILY_QUIZ_SLUG).maybeSingle();
+          if (dq?.id) query = query.eq("quiz_id", dq.id);
+        }
+      } else if (leaderboardQuizFilter === "all") {
         query = query.gte("created_at", getIstPeriodStartIso(overallPeriod));
       } else {
         let diffValues = ["medium"];
@@ -231,7 +244,28 @@ export default function QuizzesHubPage() {
       if (data) {
         let playerEntries: any[] = [];
 
-        if (leaderboardQuizFilter !== "all") {
+        if (leaderboardQuizFilter === "daily") {
+          const playerMap = new Map<string, any>();
+          for (const entry of data) {
+            const key = entry.user_id
+              ? `user_${entry.user_id}`
+              : entry.guest_session_id
+              ? `guest_${entry.guest_session_id}`
+              : `name_${entry.display_name}`;
+            const existing = playerMap.get(key);
+            if (!existing || (entry.points || 0) > (existing.points || 0)) {
+              playerMap.set(key, entry);
+            }
+          }
+          playerEntries = Array.from(playerMap.values());
+          if (playerEntries.length < 5) {
+            const existingNames = new Set(playerEntries.map((e) => (e.display_name || "").toLowerCase()));
+            const seeded = getDailySeededLeaderboardEntries(todayStr).filter(
+              (s) => !existingNames.has(s.display_name.toLowerCase())
+            );
+            playerEntries = [...playerEntries, ...seeded.slice(0, 5 - playerEntries.length)];
+          }
+        } else if (leaderboardQuizFilter !== "all") {
           // Specific quiz: Deduplicate by player so each user has strictly ONE entry (Personal Best)
           const playerMap = new Map<string, any>();
           for (const entry of data) {
@@ -528,10 +562,10 @@ export default function QuizzesHubPage() {
                 <button
                   type="button"
                   onClick={() => setShowRulesModal(true)}
-                  className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-xs font-bold flex items-center gap-1 transition border border-gray-200 cursor-pointer"
+                  className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-950 rounded-xl text-xs font-black flex items-center gap-1.5 transition border border-amber-300 shadow-2xs cursor-pointer"
                 >
-                  <BookOpen size={13} className="text-gray-600" />
-                  <span>Rules</span>
+                  <BookOpen size={14} className="text-amber-600" />
+                  <span>How to Play &amp; Scoring Rules</span>
                 </button>
               </div>
 
@@ -610,45 +644,6 @@ export default function QuizzesHubPage() {
             
             {/* LEFT 66% (8 COLS): ACTIVE QUIZZES */}
             <div className="w-full lg:col-span-8">
-
-              {/* DEDICATED DAILY QUIZ BAR (Separate from 7 core quizzes) */}
-              <Link
-                href={`/quizzes/${DAILY_QUIZ_SLUG}`}
-                className="mb-4 block rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-amber-950 border-2 border-amber-400/70 p-4 shadow-md hover:shadow-lg transition group"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-14 h-14 rounded-xl overflow-hidden border border-amber-400/50 shrink-0 bg-slate-800">
-                      <img
-                        src="/quizzes/jawahar-kala-kendra-2.jpg"
-                        alt="Daily Quiz"
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
-                          ⚡ Daily Quiz
-                        </span>
-                        <span className="text-[10px] font-mono font-bold text-amber-200/90">
-                          {getTodayIstDateStr()} IST
-                        </span>
-                      </div>
-                      <h3 className="text-sm sm:text-base font-black text-white mt-1 truncate">
-                        Today&apos;s Mixed Architecture Challenge (15 Questions)
-                      </h3>
-                      <p className="text-[11px] text-slate-300 font-medium mt-0.5">
-                        Equal mix across all {coreQuizzes.length || 7} quizzes • Medium Mode (300 PTS/Q) • 7m 30s Timer
-                      </p>
-                    </div>
-                  </div>
-                  <div className="shrink-0">
-                    <span className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 group-hover:bg-amber-300 text-black text-xs font-black transition shadow-sm">
-                      Play Daily Quiz <ArrowRight size={14} />
-                    </span>
-                  </div>
-                </div>
-              </Link>
               
               {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
@@ -927,104 +922,51 @@ export default function QuizzesHubPage() {
 
             </div>
 
-            {/* RIGHT 33% (4 COLS): LIVE DEMO + LEADERBOARD */}
+            {/* RIGHT 33% (4 COLS): DAILY QUIZ + LIVE LEADERBOARD */}
             <div className="w-full lg:col-span-4 space-y-5 mt-8 lg:mt-0">
-              
-              {/* PROMINENT HIGH-CONTRAST SECTION HEADING (Hidden on mobile) */}
-              <div className="hidden sm:flex items-center justify-between mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-xl sm:text-2xl font-black text-gray-950 tracking-tight flex items-center gap-2">
-                      <Sparkles size={20} className="text-amber-500" /> Interactive Arena Demo
-                    </h2>
-                  </div>
-                  <p className="text-xs text-gray-500 font-medium mt-0.5">
-                    Live 1-minute question demo &amp; arena leaderboard
-                  </p>
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
-                  Live Preview
-                </span>
-              </div>
 
-              {/* 1. ARCHITECTURAL "BLACK BOX" CONTAINER FOR THE INTERACTIVE DEMO (Desktop/Tablet) */}
-              <div className="hidden sm:block bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-emerald-500/40 relative overflow-hidden ring-1 ring-emerald-500/30">
+              {/* 1. DAILY QUIZ FEATURED CARD (Replaces Interactive Arena Demo) */}
+              <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-amber-400/60 relative overflow-hidden">
                 <div className="flex items-center justify-between mb-3 border-b border-white/10 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
-                      Try Me &bull; Live Question Demo
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+                      ⚡ Daily Quiz
                     </span>
                   </div>
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full font-bold">
-                    Easy Sample
+                  <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full font-bold font-mono">
+                    {getTodayIstDateStr()} IST
                   </span>
                 </div>
 
-                {/* Sample Photo */}
-                <div className="relative rounded-xl overflow-hidden h-40 bg-gray-900 mb-3 border border-white/10 shadow-inner">
-                  <img 
-                    referrerPolicy="no-referrer" 
-                    src="/quizzes/fallingwater-kaufmann-residence.jpg" 
-                    alt="Fallingwater" 
-                    className="w-full h-full object-cover"
+                <Link href={`/quizzes/${DAILY_QUIZ_SLUG}`} className="block relative rounded-xl overflow-hidden h-36 bg-gray-900 mb-3 border border-white/10 group">
+                  <img
+                    src="/quizzes/jawahar-kala-kendra-2.jpg"
+                    alt="Daily Architecture Quiz"
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   />
-                  <div className="absolute bottom-2 left-2 bg-black/85 backdrop-blur-md px-2.5 py-1 rounded-lg text-[10px] font-bold text-white border border-white/20">
-                    📍 Mill Run, Pennsylvania
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end justify-between p-2.5">
+                    <span className="text-[10px] font-black bg-amber-400 text-black px-2 py-0.5 rounded-full">
+                      15 Questions
+                    </span>
+                    <span className="text-[10px] font-bold text-white/95">
+                      Medium • 7m 30s
+                    </span>
                   </div>
-                </div>
+                </Link>
 
-                <p className="text-xs font-bold text-gray-200 mb-3 leading-snug">
-                  Which master architect designed the cantilevered terraces of &quot;Fallingwater&quot;?
+                <h3 className="text-sm font-black text-white mb-1">
+                  Today&apos;s Mixed Architecture Challenge
+                </h3>
+                <p className="text-xs text-gray-300 mb-3.5 leading-snug">
+                  Equal mix across all {coreQuizzes.length || 7} quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
                 </p>
 
-                {/* Four Options: Green Pre-checked Answer */}
-                <div className="grid grid-cols-2 gap-2 mb-3">
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Frank Lloyd Wright")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-emerald-500/25 border-emerald-500 text-emerald-300 font-extrabold shadow-sm"
-                  >
-                    <span className="truncate">Frank Lloyd Wright</span>
-                    <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Le Corbusier")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-white/5 border-white/10 text-gray-400 opacity-60"
-                  >
-                    <span className="truncate">Le Corbusier</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Mies van der Rohe")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-white/5 border-white/10 text-gray-400 opacity-60"
-                  >
-                    <span className="truncate">Mies van der Rohe</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Louis Kahn")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-white/5 border-white/10 text-gray-400 opacity-60"
-                  >
-                    <span className="truncate">Louis Kahn</span>
-                  </button>
-                </div>
-
-                <div className="p-2 rounded-xl mb-3 text-xs font-bold text-center bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                  ✓ Correct! Designed 1935 over a waterfall in Mill Run, PA.
-                </div>
-
-                <Link 
-                  href={`/quizzes/${recommendedTopQuiz?.slug || "iconic-world-landmarks-guess-the-building"}?autostart=1`}
-                  className="w-full py-3 bg-white text-black hover:bg-gray-100 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition shadow-md"
+                <Link
+                  href={`/quizzes/${DAILY_QUIZ_SLUG}`}
+                  className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-black rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition shadow-md"
                 >
-                  {recommendedTopQuiz && !isQuizPlayedByUser(recommendedTopQuiz, playedQuizMap)
-                    ? `Try Recommended: ${recommendedTopQuiz.category}`
-                    : "Play Full Quiz (60 Masterworks)"} <ArrowRight size={14} />
+                  Play Daily Quiz <ArrowRight size={14} />
                 </Link>
               </div>
 
@@ -1035,12 +977,43 @@ export default function QuizzesHubPage() {
                     <Trophy size={15} className="text-amber-500" /> Live Leaderboard
                   </h3>
                   <span className="text-[9px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
-                    Live Points
+                    IST Live Points
                   </span>
                 </div>
 
-                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Quiz Difficulty Tabs */}
-                {leaderboardQuizFilter === "all" ? (
+                {/* Scope Tabs: Daily Quiz (Separate) vs Overall Quizzes (Weekly/Monthly/Yearly) */}
+                <div className="grid grid-cols-2 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardQuizFilter("daily")}
+                    className={`py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                      leaderboardQuizFilter === "daily"
+                        ? "bg-white text-amber-900 shadow-xs"
+                        : "text-gray-500 hover:text-black"
+                    }`}
+                  >
+                    ⚡ Daily Quiz
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeaderboardQuizFilter("all")}
+                    className={`py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                      leaderboardQuizFilter !== "daily"
+                        ? "bg-white text-blue-900 shadow-xs"
+                        : "text-gray-500 hover:text-black"
+                    }`}
+                  >
+                    🌐 Overall Standings
+                  </button>
+                </div>
+
+                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Daily Label vs Quiz Difficulty */}
+                {leaderboardQuizFilter === "daily" ? (
+                  <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-black text-amber-950 flex items-center justify-between">
+                    <span>Daily Quiz Standings</span>
+                    <span className="font-mono text-[10px] text-amber-800">{getTodayIstDateStr()} IST</span>
+                  </div>
+                ) : leaderboardQuizFilter === "all" ? (
                   <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
                     {(["weekly", "monthly", "yearly"] as const).map((period) => (
                       <button

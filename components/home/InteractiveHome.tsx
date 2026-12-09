@@ -1,7 +1,15 @@
 // @ts-nocheck
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
+import {
+  DAILY_QUIZ_SLUG,
+  getDailySeededLeaderboardEntries,
+  getIstDayRangeUtcIso,
+  getIstPeriodStartIso,
+  getTodayIstDateStr,
+} from "@/lib/dailyQuiz";
 import { formatSalary } from "@/utils/formatJobDetails";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -72,6 +80,83 @@ export default function InteractiveHome({
 
   // Expandable Community Channels
   const [expandedSocial, setExpandedSocial] = useState<"whatsapp" | "telegram" | null>(null);
+
+  // Homepage Live Quiz Leaderboard (Top 3 for Daily / Weekly / Monthly / Yearly IST)
+  const [homeLbTab, setHomeLbTab] = useState<"daily" | "weekly" | "monthly" | "yearly">("daily");
+  const [homeLbRows, setHomeLbRows] = useState<any[]>([]);
+  const [loadingHomeLb, setLoadingHomeLb] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    const loadHomeLeaderboard = async () => {
+      setLoadingHomeLb(true);
+      try {
+        if (homeLbTab === "daily") {
+          const todayStr = getTodayIstDateStr();
+          const { startIso, endIso } = getIstDayRangeUtcIso(todayStr);
+          const { data: dailyQuizRow } = await supabase
+            .from("quizzes")
+            .select("id")
+            .eq("slug", DAILY_QUIZ_SLUG)
+            .maybeSingle();
+
+          let realRows: any[] = [];
+          if (dailyQuizRow?.id) {
+            const { data: scores } = await supabase
+              .from("quiz_scores")
+              .select("id, display_name, points, score, total_questions, user_id, guest_session_id")
+              .eq("quiz_id", dailyQuizRow.id)
+              .gte("created_at", startIso)
+              .lte("created_at", endIso)
+              .limit(200);
+            if (scores) {
+              const pMap = new Map<string, any>();
+              for (const s of scores) {
+                const key = s.user_id ? `u_${s.user_id}` : s.guest_session_id ? `g_${s.guest_session_id}` : `n_${s.display_name}`;
+                const ex = pMap.get(key);
+                if (!ex || (s.points || 0) > (ex.points || 0)) pMap.set(key, s);
+              }
+              realRows = Array.from(pMap.values());
+            }
+          }
+          const existingNames = new Set(realRows.map((r) => (r.display_name || "").toLowerCase()));
+          const seeded = getDailySeededLeaderboardEntries(todayStr).filter(
+            (s) => !existingNames.has(s.display_name.toLowerCase())
+          );
+          const combined = [...realRows, ...seeded].sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
+          if (active) setHomeLbRows(combined);
+        } else {
+          const periodStartIso = getIstPeriodStartIso(homeLbTab);
+          const { data: scores } = await supabase
+            .from("quiz_scores")
+            .select("id, display_name, points, score, total_questions, user_id, guest_session_id")
+            .gte("created_at", periodStartIso)
+            .limit(400);
+
+          const pMap = new Map<string, any>();
+          for (const s of scores || []) {
+            const key = s.user_id ? `u_${s.user_id}` : s.guest_session_id ? `g_${s.guest_session_id}` : `n_${s.display_name}`;
+            const ex = pMap.get(key);
+            if (!ex) {
+              pMap.set(key, { ...s, points: s.points || 0 });
+            } else {
+              ex.points += s.points || 0;
+            }
+          }
+          const ranked = Array.from(pMap.values()).sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
+          if (active) setHomeLbRows(ranked);
+        }
+      } catch {
+        if (active) setHomeLbRows([]);
+      } finally {
+        if (active) setLoadingHomeLb(false);
+      }
+    };
+    loadHomeLeaderboard();
+    return () => {
+      active = false;
+    };
+  }, [homeLbTab]);
 
   const whatsappChannels = parseChannels(siteSettings?.whatsapp_channel_url, DEFAULT_WHATSAPP_CHANNELS);
   const telegramChannels = parseChannels(siteSettings?.website_url, DEFAULT_TELEGRAM_CHANNELS);
@@ -456,68 +541,6 @@ export default function InteractiveHome({
                     className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition text-center whitespace-nowrap"
                   >
                     Compare Side-by-Side
-                  </Link>
-                </div>
-              </div>
-            </div>
-
-            {/* D. ARCHITECTURE QUIZZES & KNOWLEDGE ARENA (SEPARATE SECTION) */}
-            <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
-              <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-5 py-3 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Trophy className="w-4 h-4 text-slate-900" />
-                  <h2 className="text-base font-extrabold text-slate-900">Architecture Quizzes &amp; Knowledge Arena</h2>
-                </div>
-                <span className="text-[11px] font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
-                  {stats?.quizzes ? `${stats.quizzes} Quizzes • ${stats.questions || 455}+ Qs` : "7 Quizzes • 455+ Qs"}
-                </span>
-              </div>
-              <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
-                  <div>
-                    <h3 className="font-bold text-sm text-slate-900 mb-1">Visual &amp; Concept Quizzes</h3>
-                    <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                      Test your recall on Guess the Building, Master Architects, Floor Plans &amp; Styles across multiple game modes.
-                    </p>
-                  </div>
-                  <Link
-                    href="/quizzes"
-                    className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
-                  >
-                    Play Quizzes &rarr;
-                  </Link>
-                </div>
-
-                <div className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col justify-between">
-                  <div>
-                    <Link href="/quizzes/daily-quiz" className="block relative h-24 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
-                      <img
-                        src="/quizzes/jawahar-kala-kendra-2.jpg"
-                        alt="Daily Architecture Quiz"
-                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-between p-2.5">
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
-                          ⚡ Daily Quiz
-                        </span>
-                        <span className="text-[10px] font-bold text-white/95">
-                          15 Qs • Medium • 7m 30s
-                        </span>
-                      </div>
-                    </Link>
-                    <div className="flex items-center justify-between mb-1">
-                      <h3 className="font-bold text-sm text-slate-900">⚡ Daily Architecture Quiz</h3>
-                      <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Resets Daily</span>
-                    </div>
-                    <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                      15 mixed questions across all quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
-                    </p>
-                  </div>
-                  <Link
-                    href="/quizzes/daily-quiz"
-                    className="w-full text-center bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
-                  >
-                    Play Daily Quiz &rarr;
                   </Link>
                 </div>
               </div>
@@ -933,6 +956,177 @@ export default function InteractiveHome({
                     <span>X (Twitter)</span>
                   </a>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* FULL-WIDTH 3-COLUMN ARCHITECTURE QUIZZES & KNOWLEDGE ARENA BAND (OPTION A) */}
+        <div className="max-w-7xl mx-auto mt-6">
+          <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
+            <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-4 h-4 text-slate-900" />
+                <h2 className="text-base font-extrabold text-slate-900">Architecture Quizzes &amp; Knowledge Arena</h2>
+              </div>
+              <span className="text-[11px] font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
+                {stats?.quizzes ? `${stats.quizzes} Quizzes + Daily Quiz • ${stats.questions || 392}+ Qs` : "7 Quizzes + Daily Quiz • 392+ Qs"}
+              </span>
+            </div>
+
+            <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+              {/* CARD 1: VISUAL & CONCEPT QUIZZES (WITH THUMBNAIL + DETAILS) */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+                <div>
+                  <Link href="/quizzes" className="block relative h-28 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
+                    <img
+                      src="/quizzes/fallingwater-kaufmann-residence.jpg"
+                      alt="Visual & Concept Architecture Quizzes"
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent flex items-end justify-between p-2.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider bg-white text-black px-2 py-0.5 rounded-full">
+                        {stats?.quizzes ? `${stats.quizzes} Quizzes` : "7 Quizzes"}
+                      </span>
+                      <span className="text-[10px] font-bold text-white/95">
+                        {stats?.questions ? `${stats.questions}+ Qs` : "392+ Qs"}
+                      </span>
+                    </div>
+                  </Link>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="font-bold text-sm text-slate-900">Visual &amp; Concept Quizzes</h3>
+                    <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">3 Modes</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
+                    7 categories across Iconic Landmarks, Master Architects, Styles, Geography &amp; Portraits in Easy, Medium &amp; Hard modes.
+                  </p>
+                </div>
+                <Link
+                  href="/quizzes"
+                  className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                >
+                  Play {stats?.quizzes || 7} Quizzes &rarr;
+                </Link>
+              </div>
+
+              {/* CARD 2: DAILY ARCHITECTURE QUIZ */}
+              <div className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col justify-between">
+                <div>
+                  <Link href="/quizzes/daily-quiz" className="block relative h-28 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
+                    <img
+                      src="/quizzes/jawahar-kala-kendra-2.jpg"
+                      alt="Daily Architecture Quiz"
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-between p-2.5">
+                      <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
+                        ⚡ Daily Quiz
+                      </span>
+                      <span className="text-[10px] font-bold text-white/95">
+                        15 Qs • Medium • 7m 30s
+                      </span>
+                    </div>
+                  </Link>
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="font-bold text-sm text-slate-900">⚡ Daily Architecture Quiz</h3>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Resets Daily</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-3">
+                    15 mixed questions across all quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
+                  </p>
+                </div>
+                <Link
+                  href="/quizzes/daily-quiz"
+                  className="w-full text-center bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                >
+                  Play Daily Quiz &rarr;
+                </Link>
+              </div>
+
+              {/* CARD 3: LIVE QUIZ LEADERBOARD (DAILY / WEEKLY / MONTHLY / YEARLY TOP 3) */}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                      <Trophy size={15} className="text-amber-500" /> Live Quiz Standings
+                    </h3>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
+                      IST
+                    </span>
+                  </div>
+
+                  {/* 4 Tabs: Daily Quiz | Weekly | Monthly | Yearly */}
+                  <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-lg mb-3">
+                    {(
+                      [
+                        { id: "daily", label: "Daily" },
+                        { id: "weekly", label: "Weekly" },
+                        { id: "monthly", label: "Monthly" },
+                        { id: "yearly", label: "Yearly" },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setHomeLbTab(t.id)}
+                        className={`py-1 text-[10px] font-black rounded-md transition cursor-pointer ${
+                          homeLbTab === t.id
+                            ? "bg-white text-slate-950 shadow-2xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Top 3 Leaderboard Rows */}
+                  {loadingHomeLb ? (
+                    <div className="py-8 text-center text-xs text-slate-400 font-semibold">
+                      Loading standings...
+                    </div>
+                  ) : homeLbRows.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-500">
+                      No scores yet for this period — be #1!
+                    </div>
+                  ) : (
+                    <div className="space-y-2 mb-3">
+                      {homeLbRows.slice(0, 3).map((row, idx) => (
+                        <div
+                          key={row.id || idx}
+                          className="flex items-center justify-between px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 ${
+                                idx === 0
+                                  ? "bg-amber-400 text-amber-950"
+                                  : idx === 1
+                                  ? "bg-slate-300 text-slate-800"
+                                  : "bg-amber-700 text-white"
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <span className="font-bold text-slate-900 truncate">
+                              {row.display_name}
+                            </span>
+                          </div>
+                          <span className="font-mono font-extrabold text-blue-700 shrink-0">
+                            {(row.points || 0).toLocaleString()} PTS
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <Link
+                  href="/quizzes#leaderboard-section"
+                  className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
+                >
+                  View More &rarr;
+                </Link>
               </div>
             </div>
           </div>

@@ -223,7 +223,7 @@ export default async function Home() {
   try {
     const [{ count: instCnt }, { count: quizCnt }, { count: qCnt }] = await Promise.all([
       supabase.from("institutions").select("id", { count: "exact", head: true }).eq("is_active", true),
-      supabase.from("quizzes").select("id", { count: "exact", head: true }).eq("is_published", true),
+      supabase.from("quizzes").select("id", { count: "exact", head: true }).eq("is_published", true).neq("slug", "daily-quiz"),
       supabase.from("quiz_questions").select("id", { count: "exact", head: true }),
     ]);
     institutionsCount = instCnt || 0;
