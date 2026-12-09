@@ -693,66 +693,83 @@ export default function InteractiveHome({
               </div>
             </div>
 
-            {/* WHITE CARD #4: ARCHITECTURE SERVICES & TOOLS (GROUPED) */}
+            {/* WHITE CARD #4: ARCHITECTURE SERVICES & TOOLS (EXPANDED & HIGHLIGHTED) */}
             <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden shadow-xs">
-              <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center justify-between">
+              <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                 <h2 className="text-sm font-extrabold text-slate-900">🛠️ Architecture Services &amp; Tools</h2>
-                <span className="text-[10px] font-bold bg-slate-200 text-slate-800 px-2 py-0.5 rounded-full">Add-ons</span>
+                <span className="text-[10px] font-bold bg-black text-white px-2 py-0.5 rounded-full">4 Services</span>
               </div>
-              <div className="p-4 divide-y divide-slate-200">
-                <a
-                  href="https://thecosmofolio.com/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="py-2.5 first:pt-0 flex items-center justify-between gap-2 group"
-                >
-                  <div>
-                    <div className="text-xs font-extrabold text-slate-900 group-hover:underline">📐 Portfolio Builder</div>
-                    <div className="text-[11px] text-slate-500">Cosmofolio — Build folio fast</div>
+              <div className="p-3.5 space-y-2.5">
+                {/* 1. Portfolio Builder (Cosmofolio) */}
+                <div className="bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-3.5 transition">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-xs sm:text-sm font-extrabold text-slate-900">📐 Portfolio Builder</span>
+                    <span className="text-[10px] font-bold bg-black text-white px-2 py-0.5 rounded">COSMOFOLIO</span>
                   </div>
-                  <span className="border border-slate-300 group-hover:border-black text-slate-800 text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0 inline-flex items-center gap-1">
-                    Build <ExternalLink size={10} />
-                  </span>
-                </a>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-2.5">
+                    Build a clean, studio-ready architecture portfolio website in minutes without writing a single line of code.
+                  </p>
+                  <a
+                    href="https://thecosmofolio.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full text-center bg-black hover:bg-slate-800 text-white text-xs font-bold py-2 rounded-lg transition inline-flex items-center justify-center gap-1.5"
+                  >
+                    <span>Build Your Portfolio</span>
+                    <ExternalLink size={12} />
+                  </a>
+                </div>
 
-                <Link
-                  href="/contact?service=software-tutor"
-                  className="py-2.5 flex items-center justify-between gap-2 group"
-                >
-                  <div>
-                    <div className="text-xs font-extrabold text-slate-900 group-hover:underline">💻 Hire a Software Tutor</div>
-                    <div className="text-[11px] text-slate-500">Revit, Rhino, Grasshopper 1-on-1</div>
+                {/* 2. Hire a Software Tutor */}
+                <div className="bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-3.5 transition">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-xs sm:text-sm font-extrabold text-slate-900">💻 Hire a Software Tutor</span>
+                    <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">1-ON-1</span>
                   </div>
-                  <span className="border border-slate-300 group-hover:border-black text-slate-800 text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0">
-                    Find &rarr;
-                  </span>
-                </Link>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-2.5">
+                    Master Revit, Rhino, Grasshopper, AutoCAD &amp; Enscape through personalized 1-on-1 sessions with industry practitioners.
+                  </p>
+                  <Link
+                    href="/contact?service=software-tutor"
+                    className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
+                  >
+                    Find a Software Tutor &rarr;
+                  </Link>
+                </div>
 
-                <Link
-                  href="/contact?service=freelance-architect"
-                  className="py-2.5 flex items-center justify-between gap-2 group"
-                >
-                  <div>
-                    <div className="text-xs font-extrabold text-slate-900 group-hover:underline">🏛️ Hire an Architect</div>
-                    <div className="text-[11px] text-slate-500">Concepts &amp; working drawings</div>
+                {/* 3. Hire an Architect */}
+                <div className="bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-3.5 transition">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-xs sm:text-sm font-extrabold text-slate-900">🏛️ Hire an Architect</span>
+                    <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">FREELANCE</span>
                   </div>
-                  <span className="border border-slate-300 group-hover:border-black text-slate-800 text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0">
-                    Request &rarr;
-                  </span>
-                </Link>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-2.5">
+                    Connect with vetted freelance architects for concept design, 3D visualization, municipal &amp; working drawings.
+                  </p>
+                  <Link
+                    href="/contact?service=freelance-architect"
+                    className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
+                  >
+                    Request an Architect &rarr;
+                  </Link>
+                </div>
 
-                <Link
-                  href="/contact?service=portfolio-review"
-                  className="py-2.5 last:pb-0 flex items-center justify-between gap-2 group"
-                >
-                  <div>
-                    <div className="text-xs font-extrabold text-slate-900 group-hover:underline">🔍 Portfolio &amp; Resume Review</div>
-                    <div className="text-[11px] text-slate-500">Sheet-by-sheet expert critique</div>
+                {/* 4. Portfolio & Resume Review */}
+                <div className="bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 rounded-xl p-3.5 transition">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className="text-xs sm:text-sm font-extrabold text-slate-900">🔍 Portfolio &amp; Resume Review</span>
+                    <span className="text-[10px] font-bold bg-slate-200 text-slate-900 px-2 py-0.5 rounded">CRITIQUE</span>
                   </div>
-                  <span className="border border-slate-300 group-hover:border-black text-slate-800 text-[11px] font-bold px-2.5 py-1 rounded-lg shrink-0">
-                    Book &rarr;
-                  </span>
-                </Link>
+                  <p className="text-xs text-slate-600 leading-relaxed mb-2.5">
+                    Get detailed sheet-by-sheet feedback on layout, graphics &amp; CV presentation before applying to top studios.
+                  </p>
+                  <Link
+                    href="/contact?service=portfolio-review"
+                    className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
+                  >
+                    Book Portfolio Critique &rarr;
+                  </Link>
+                </div>
               </div>
             </div>
 
