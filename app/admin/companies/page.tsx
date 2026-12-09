@@ -545,7 +545,6 @@ function AdminCompaniesContent() {
       const { error } = await supabase
         .from("companies")
         .update({
-          status: "published",
           is_active: true,
           is_verified: true,
           updated_at: new Date().toISOString(),
@@ -562,20 +561,16 @@ function AdminCompaniesContent() {
   };
 
   const handleRejectSubmission = async (comp: any) => {
-    if (!confirm(`Reject studio submission for "${comp.firm_name}"?`)) return;
+    if (!confirm(`Reject and remove studio submission for "${comp.firm_name}"?`)) return;
     try {
       const { error } = await supabase
         .from("companies")
-        .update({
-          status: "rejected",
-          is_active: false,
-          updated_at: new Date().toISOString(),
-        })
+        .delete()
         .eq("id", comp.id);
 
       if (error) throw error;
 
-      showToast(`Studio "${comp.firm_name}" marked rejected.`);
+      showToast(`Studio "${comp.firm_name}" rejected and removed.`);
       await fetchCompaniesData();
     } catch (err: any) {
       alert("Failed to reject submission: " + err.message);
