@@ -15,20 +15,6 @@ const nextConfig = {
       },
     ],
   },
-  async redirects() {
-    return [
-      {
-        source: "/resources",
-        destination: "/exams",
-        permanent: true,
-      },
-      {
-        source: "/resources/:slug",
-        destination: "/exams/:slug",
-        permanent: true,
-      },
-    ];
-  },
   async headers() {
     return [
       {

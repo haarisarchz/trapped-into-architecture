@@ -183,6 +183,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const landmarks = await fetchAllLandmarks();
     if (landmarks.length > 0) {
       sitemapData.push({
+        url: `${BASE_URL}/resources`,
+        lastModified: new Date(),
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      });
+      sitemapData.push({
         url: `${BASE_URL}/resources/landmarks`,
         lastModified: new Date(),
         changeFrequency: 'weekly',
