@@ -103,6 +103,7 @@ function AdminCompaniesContent() {
   const [badgesPerPage, setBadgesPerPage] = useState(20);
 
   // Tab 3 (Claims) Pagination
+  const [claimsSubTab, setClaimsSubTab] = useState<"active" | "trash">("active");
   const [claimsPage, setClaimsPage] = useState(1);
   const [claimsPerPage, setClaimsPerPage] = useState(20);
 
@@ -947,7 +948,7 @@ function AdminCompaniesContent() {
             }`}
           >
             <Trash2 size={16} />
-            <span>Recycle Bin ({trashCompanies.length + rejectedClaims.length})</span>
+            <span>Recycle Bin ({trashCompanies.length})</span>
           </button>
         </div>
 
@@ -1429,7 +1430,80 @@ function AdminCompaniesContent() {
               </button>
             </div>
 
-            {activeClaims.length === 0 ? (
+            <div className="flex items-center gap-2 mb-6">
+              <button
+                type="button"
+                onClick={() => setClaimsSubTab("active")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  claimsSubTab === "active"
+                    ? "bg-black text-white border-black"
+                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                Active Queue ({activeClaims.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setClaimsSubTab("trash")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+                  claimsSubTab === "trash"
+                    ? "bg-red-600 text-white border-red-600"
+                    : "bg-white text-red-600 border-red-200 hover:bg-red-50"
+                }`}
+              >
+                <Trash2 size={13} />
+                <span>Recycle Bin ({rejectedClaims.length})</span>
+              </button>
+            </div>
+
+            {claimsSubTab === "trash" ? (
+              rejectedClaims.length === 0 ? (
+                <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
+                  <Trash2 size={40} className="text-gray-300 mx-auto mb-3" />
+                  <h3 className="text-lg font-bold text-gray-800 mb-1">Claims Recycle Bin is Empty</h3>
+                  <p className="text-xs sm:text-sm text-gray-500 max-w-md mx-auto">
+                    Rejected claim requests will appear here so you can restore or permanently delete them.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {rejectedClaims.map((claim: any) => (
+                    <div
+                      key={claim.id}
+                      className="bg-white rounded-3xl p-5 border border-red-200 bg-red-50/10 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-extrabold text-base text-gray-900">{claim.company_name}</h4>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-100 text-red-700">
+                            Rejected Claim
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Requester: <strong>{claim.requester_name || "Unknown"}</strong> • {claim.work_email || "--"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreClaim(claim.id)}
+                          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                        >
+                          Restore to Pending
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteClaim(claim)}
+                          className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                        >
+                          Delete Permanently
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : activeClaims.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
                 <Clock size={40} className="text-gray-300 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-gray-800 mb-1">No Claim Requests in Queue</h3>
@@ -1744,58 +1818,16 @@ function AdminCompaniesContent() {
               </div>
             </div>
 
-            {trashCompanies.length === 0 && rejectedClaims.length === 0 ? (
+            {trashCompanies.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
                 <Trash2 size={40} className="text-gray-300 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-gray-800 mb-1">Recycle Bin is Empty</h3>
                 <p className="text-xs sm:text-sm text-gray-500 max-w-md mx-auto">
-                  No studios or rejected claims currently in trash.
+                  No studios currently in trash. When you delete a studio, it will appear here safely for 7 days.
                 </p>
               </div>
             ) : (
               <>
-                {rejectedClaims.length > 0 && (
-                  <div className="mb-8 space-y-3">
-                    <h3 className="text-sm font-extrabold text-gray-800 uppercase tracking-wider">
-                      Rejected Claim Requests ({rejectedClaims.length})
-                    </h3>
-                    {rejectedClaims.map((claim: any) => (
-                      <div
-                        key={claim.id}
-                        className="bg-white rounded-3xl p-5 border border-red-200 bg-red-50/10 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-extrabold text-base text-gray-900">{claim.company_name}</h4>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-100 text-red-700">
-                              Rejected Claim
-                            </span>
-                          </div>
-                          <p className="text-xs text-gray-500 mt-1">
-                            Requester: <strong>{claim.requester_name || "Unknown"}</strong> • {claim.work_email || "--"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleRestoreClaim(claim.id)}
-                            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
-                          >
-                            Restore to Pending
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteClaim(claim)}
-                            className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                          >
-                            Delete Permanently
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 {trashCompanies.length > 0 && (
                   <>
                     <div className="space-y-4">

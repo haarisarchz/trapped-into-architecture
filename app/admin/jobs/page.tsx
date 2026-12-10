@@ -553,21 +553,6 @@ return (
           </span>
         )}
       </button>
-
-      <button
-        onClick={() => {
-          setActiveMainTab("main");
-          router.push("/admin/jobs?status=trash");
-        }}
-        className={`pb-3 text-base font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
-          statusFilter === "trash"
-            ? "border-red-600 text-red-600"
-            : "border-transparent text-gray-400 hover:text-black"
-        }`}
-      >
-        <Trash2 size={18} />
-        <span>Recycle Bin</span>
-      </button>
     </div>
 
     {/* FILTERS (Visible on Main Jobs tab) */}
@@ -585,6 +570,17 @@ return (
       }`}
     >
       All Categories
+    </button>
+    <button
+      onClick={() => router.push(statusFilter === "trash" ? "/admin/jobs" : "/admin/jobs?status=trash")}
+      className={`px-4 py-1.5 rounded-full text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+        statusFilter === "trash"
+          ? "bg-red-600 text-white border-red-600"
+          : "bg-white text-red-600 border-red-200 hover:bg-red-50"
+      }`}
+    >
+      <Trash2 size={13} />
+      <span>Recycle Bin</span>
     </button>
     <button
       onClick={() => router.push(getFilterUrl(undefined, "job"))}
