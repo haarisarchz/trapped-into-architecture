@@ -4,6 +4,8 @@ import { generateJobUrl } from "@/utils/jobUrl";
 import { formatSalary, formatExperience } from "@/utils/formatJobDetails";
 import ShareButtons from "@/components/ShareButtons";
 import SaveButton from "@/components/SaveButton";
+import FeaturedBadge from "@/components/FeaturedBadge";
+import { isActiveFeatured } from "@/utils/featured";
 import { Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -33,6 +35,8 @@ type JobCardProps = {
   save_count?: number;
   share_count?: number;
   employment_type?: string;
+  is_featured?: boolean;
+  featured_until?: string | null;
 };
 
 export default function JobCard({
@@ -59,10 +63,13 @@ export default function JobCard({
   save_count = 0,
   share_count = 0,
   employment_type,
+  is_featured,
+  featured_until,
 }: JobCardProps) {
   const router = useRouter();
   const [isNavigating, setIsNavigating] = useState(false);
   const formattedExperience = formatExperience(experience);
+  const featuredActive = isActiveFeatured({ is_featured, featured_until });
 
   const handleOpenJob = (e?: React.MouseEvent) => {
     if (isNavigating) return;
@@ -105,7 +112,9 @@ export default function JobCard({
     return (
       <div 
         onClick={() => handleOpenJob()}
-        className={`relative bg-white rounded-2xl shadow-md hover:shadow-2xl transition duration-300 border border-gray-200 cursor-pointer group ${isNavigating ? "opacity-60 pointer-events-none" : ""}`}
+        className={`relative rounded-2xl shadow-md hover:shadow-2xl transition duration-300 border cursor-pointer group ${
+          featuredActive ? "bg-amber-50/30 border-amber-300" : "bg-white border-gray-200"
+        } ${isNavigating ? "opacity-60 pointer-events-none" : ""}`}
       >
       {isNavigating && (
         <div className="absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-white/75 backdrop-blur-[2px] transition-all">
@@ -125,11 +134,14 @@ export default function JobCard({
 
         <div className="p-4">
           <div className="flex items-center justify-between mb-3">
-            {isExpired ? (
-              <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-semibold">Expired</span>
-            ) : (
-              <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-semibold">Active</span>
-            )}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {isExpired ? (
+                <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-semibold">Expired</span>
+              ) : (
+                <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-semibold">Active</span>
+              )}
+              {featuredActive && <FeaturedBadge compact />}
+            </div>
             
             <div className="flex items-center gap-2">
               <SaveButton jobId={id} initialSaves={save_count} />
@@ -180,7 +192,9 @@ export default function JobCard({
       return (
         <div 
           onClick={() => handleOpenJob()}
-          className={`relative bg-white rounded-2xl shadow-md hover:shadow-xl transition border border-gray-200 flex flex-col md:flex-row h-auto md:h-[240px] cursor-pointer group ${isNavigating ? "opacity-60 pointer-events-none" : ""}`}
+          className={`relative rounded-2xl shadow-md hover:shadow-xl transition border flex flex-col md:flex-row h-auto md:h-[240px] cursor-pointer group ${
+            featuredActive ? "bg-amber-50/30 border-amber-300" : "bg-white border-gray-200"
+          } ${isNavigating ? "opacity-60 pointer-events-none" : ""}`}
         >
       {isNavigating && (
         <div className="absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-white/75 backdrop-blur-[2px] transition-all">
@@ -195,11 +209,14 @@ export default function JobCard({
           <div className="p-5 md:p-6 flex flex-col justify-between flex-1">
             <div>
               <div className="flex items-center justify-between mb-3">
-                {isExpired ? (
-                  <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-semibold">Expired</span>
-                ) : (
-                  <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-semibold">Active</span>
-                )}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {isExpired ? (
+                    <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-semibold">Expired</span>
+                  ) : (
+                    <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-semibold">Active</span>
+                  )}
+                  {featuredActive && <FeaturedBadge compact />}
+                </div>
   
                 <div className="flex items-center gap-3">
                   <SaveButton jobId={id} initialSaves={save_count} />
@@ -245,7 +262,9 @@ export default function JobCard({
     return (
       <div 
         onClick={() => handleOpenJob()}
-        className={`relative bg-white rounded-xl shadow-sm hover:shadow-md transition border border-gray-200 px-3 md:px-4 py-3 flex items-center gap-3 cursor-pointer group ${isNavigating ? "opacity-60 pointer-events-none" : ""}`}
+        className={`relative rounded-xl shadow-sm hover:shadow-md transition border px-3 md:px-4 py-3 flex items-center gap-3 cursor-pointer group ${
+          featuredActive ? "bg-amber-50/30 border-amber-300" : "bg-white border-gray-200"
+        } ${isNavigating ? "opacity-60 pointer-events-none" : ""}`}
       >
       {isNavigating && (
         <div className="absolute inset-0 z-30 flex items-center justify-center rounded-2xl bg-white/75 backdrop-blur-[2px] transition-all">
@@ -271,6 +290,7 @@ export default function JobCard({
         </div>
   
         <div className="flex-1 min-w-0 pr-1">
+          {featuredActive && <FeaturedBadge compact className="mb-1" />}
           <p className="text-sm md:text-base text-gray-800 leading-snug">
             <span className="font-bold">{firm_name}</span>{" "}is hiring{" "}
             <span className="font-semibold">{position}</span>{" "}at{" "}
