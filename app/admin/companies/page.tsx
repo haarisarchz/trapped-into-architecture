@@ -576,6 +576,22 @@ function AdminCompaniesContent() {
     }
   };
 
+  const handleRestoreClaim = async (claimId: string) => {
+    try {
+      const { error } = await supabase
+        .from("company_claim_requests")
+        .update({ status: "pending", reviewed_at: null })
+        .eq("id", claimId);
+      if (error) throw error;
+      setClaims((prev) =>
+        prev.map((c) => (c.id === claimId ? { ...c, status: "pending", reviewed_at: null } : c))
+      );
+      showToast("Claim request restored to pending queue.");
+    } catch (err: any) {
+      alert("Error restoring claim request: " + err.message);
+    }
+  };
+
   const handleRejectClaim = async (claimId: string) => {
     try {
       const { error } = await supabase
@@ -774,13 +790,16 @@ function AdminCompaniesContent() {
     );
   }, [filteredBadgesCompanies, badgesPage, badgesPerPage]);
 
-  const totalClaimsPages = Math.ceil(claims.length / claimsPerPage);
+  const activeClaims = useMemo(() => claims.filter((c) => c.status !== "rejected"), [claims]);
+  const rejectedClaims = useMemo(() => claims.filter((c) => c.status === "rejected"), [claims]);
+
+  const totalClaimsPages = Math.ceil(activeClaims.length / claimsPerPage);
   const paginatedClaims = useMemo(() => {
-    return claims.slice(
+    return activeClaims.slice(
       (claimsPage - 1) * claimsPerPage,
       claimsPage * claimsPerPage
     );
-  }, [claims, claimsPage, claimsPerPage]);
+  }, [activeClaims, claimsPage, claimsPerPage]);
 
   const totalSubmissionsPages = Math.ceil(pendingSubmissions.length / submissionsPerPage);
   const paginatedSubmissions = useMemo(() => {
@@ -928,7 +947,7 @@ function AdminCompaniesContent() {
             }`}
           >
             <Trash2 size={16} />
-            <span>Recycle Bin ({trashCompanies.length})</span>
+            <span>Recycle Bin ({trashCompanies.length + rejectedClaims.length})</span>
           </button>
         </div>
 
@@ -1410,7 +1429,7 @@ function AdminCompaniesContent() {
               </button>
             </div>
 
-            {claims.length === 0 ? (
+            {activeClaims.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
                 <Clock size={40} className="text-gray-300 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-gray-800 mb-1">No Claim Requests in Queue</h3>
@@ -1536,7 +1555,7 @@ function AdminCompaniesContent() {
                 currentPage={claimsPage}
                 totalPages={totalClaimsPages}
                 itemsPerPage={claimsPerPage}
-                totalItems={claims.length}
+                totalItems={activeClaims.length}
                 onPageChange={setClaimsPage}
                 onItemsPerPageChange={setClaimsPerPage}
                 pageSizeOptions={[20, 50, 100]}
@@ -1725,17 +1744,61 @@ function AdminCompaniesContent() {
               </div>
             </div>
 
-            {trashCompanies.length === 0 ? (
+            {trashCompanies.length === 0 && rejectedClaims.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
                 <Trash2 size={40} className="text-gray-300 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-gray-800 mb-1">Recycle Bin is Empty</h3>
                 <p className="text-xs sm:text-sm text-gray-500 max-w-md mx-auto">
-                  No studios currently in trash. When you delete a studio, it will appear here safely for 7 days.
+                  No studios or rejected claims currently in trash.
                 </p>
               </div>
             ) : (
               <>
-                <div className="space-y-4">
+                {rejectedClaims.length > 0 && (
+                  <div className="mb-8 space-y-3">
+                    <h3 className="text-sm font-extrabold text-gray-800 uppercase tracking-wider">
+                      Rejected Claim Requests ({rejectedClaims.length})
+                    </h3>
+                    {rejectedClaims.map((claim: any) => (
+                      <div
+                        key={claim.id}
+                        className="bg-white rounded-3xl p-5 border border-red-200 bg-red-50/10 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-extrabold text-base text-gray-900">{claim.company_name}</h4>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-100 text-red-700">
+                              Rejected Claim
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            Requester: <strong>{claim.requester_name || "Unknown"}</strong> • {claim.work_email || "--"}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreClaim(claim.id)}
+                            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                          >
+                            Restore to Pending
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClaim(claim)}
+                            className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                          >
+                            Delete Permanently
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {trashCompanies.length > 0 && (
+                  <>
+                    <div className="space-y-4">
                   {paginatedTrashCompanies.map((comp: any) => {
                     const deletedDate = comp.deleted_at ? new Date(comp.deleted_at) : new Date();
                     const daysRemaining = Math.max(
@@ -1805,6 +1868,8 @@ function AdminCompaniesContent() {
                   itemLabel="studios in trash"
                   className="mt-6"
                 />
+                  </>
+                )}
               </>
             )}
           </div>

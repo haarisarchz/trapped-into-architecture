@@ -686,9 +686,9 @@ return (
 </div>
         {/* JOBS TABLE */}
 
-        <div className="bg-white rounded-3xl shadow-md border overflow-hidden">
+        <div className="bg-white rounded-3xl shadow-md border overflow-visible">
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto md:overflow-visible">
 
             <table className="w-full">
 
@@ -808,7 +808,19 @@ return (
 
                       <td className="px-6 py-5">
 
-                        {job.status === "draft" ? (
+                        {job.status === "pending_review" ? (
+
+  <span className="bg-amber-100 text-amber-800 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap">
+    Pending Review
+  </span>
+
+) : job.status === "rejected" ? (
+
+  <span className="bg-red-100 text-red-700 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap">
+    Rejected
+  </span>
+
+) : job.status === "draft" ? (
 
   <span className="bg-yellow-100 text-yellow-700 px-4 py-2 rounded-full text-sm">
     Draft
@@ -841,8 +853,10 @@ return (
                       <td className="px-6 py-5 text-right">
                         {(() => {
                           const myRole = (loggedProfile?.role || currentUser?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-                          const canEdit = myRole === "ceo" || loggedProfile?.id === job.author_id;
+                          const isStaffAdmin = ["ceo", "superadmin", "admin", "jobadmin"].includes(myRole);
+                          const canEdit = isStaffAdmin || loggedProfile?.id === job.author_id;
                           const canFeature = canManageFeatured(loggedProfile?.role || currentUser?.role);
+                          const isPendingReview = job.status === "pending_review" || (job.edit_request_payload && Object.keys(job.edit_request_payload).length > 0);
                           return (
                             <div className="inline-flex items-center gap-2">
                               {isActiveFeatured(job) && <FeaturedBadge compact />}
@@ -853,6 +867,8 @@ return (
                                 loggedProfile={loggedProfile}
                                 allJobs={jobs}
                                 onFeature={canFeature ? () => setFeaturedTargetJob(job) : undefined}
+                                onApprove={isStaffAdmin && isPendingReview ? () => handleApproveJob(job) : undefined}
+                                onReject={isStaffAdmin && isPendingReview ? () => handleRejectJob(job) : undefined}
                               />
                             </div>
                           );
@@ -976,7 +992,7 @@ return (
 }
 
 
-function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [], onFeature }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[], onFeature?: () => void }) {
+function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [], onFeature, onApprove, onReject }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[], onFeature?: () => void, onApprove?: () => void, onReject?: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1092,6 +1108,24 @@ function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [],
 
       {isOpen && (
         <div className="absolute right-0 mt-2 w-48 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 overflow-hidden py-1">
+          {onApprove && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onApprove(); setIsOpen(false); }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-emerald-50 text-emerald-700 transition flex items-center gap-3 font-bold border-b border-gray-100"
+            >
+              <Check size={16} className="text-emerald-600" /> Approve &amp; Publish
+            </button>
+          )}
+
+          {onReject && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onReject(); setIsOpen(false); }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-amber-50 text-amber-800 transition flex items-center gap-3 font-bold border-b border-gray-100"
+            >
+              <AlertCircle size={16} className="text-amber-600" /> Reject Request
+            </button>
+          )}
+
           <button 
             onClick={(e) => { e.stopPropagation(); window.open(`/jobs/${job.id}`, "_blank"); setIsOpen(false); }}
             className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition flex items-center gap-3 font-medium text-gray-700"
