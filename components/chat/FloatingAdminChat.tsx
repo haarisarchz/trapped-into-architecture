@@ -48,6 +48,27 @@ export default function FloatingAdminChat() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [showPromptPill, setShowPromptPill] = useState(true);
+  const [isQuizActive, setIsQuizActive] = useState(false);
+
+  // Auto-dismiss the text greeting bubble on mobile/desktop after 12 seconds so it never permanently blocks content
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setShowPromptPill(false);
+    }, 12000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // Completely hide floating chat during active quiz gameplay
+  useEffect(() => {
+    const handleQuizStart = () => setIsQuizActive(true);
+    const handleQuizEnd = () => setIsQuizActive(false);
+    window.addEventListener("ti2a-quiz-started", handleQuizStart);
+    window.addEventListener("ti2a-quiz-ended", handleQuizEnd);
+    return () => {
+      window.removeEventListener("ti2a-quiz-started", handleQuizStart);
+      window.removeEventListener("ti2a-quiz-ended", handleQuizEnd);
+    };
+  }, []);
   const [sessionId, setSessionId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [inputValue, setInputValue] = useState("");
@@ -338,6 +359,10 @@ export default function FloatingAdminChat() {
   const showContactCapture = visitorMessageCount >= 1 && !hasProvidedContact && !dismissedContactPrompt;
   const showRegisterNudge = visitorMessageCount >= 4;
 
+  if (isQuizActive) {
+    return null;
+  }
+
   return (
     <div className={`fixed bottom-6 right-6 z-50 flex flex-col items-end print:hidden ${isGuestSliderVisible && !isOpen ? "hidden sm:flex" : "flex"}`}>
       
@@ -368,14 +393,16 @@ export default function FloatingAdminChat() {
             </div>
 
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setShowPromptPill(false);
               }}
-              className="text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-100 rounded-lg transition cursor-pointer"
+              className="text-gray-400 hover:text-gray-700 p-1.5 hover:bg-gray-100 rounded-full transition cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center shrink-0"
               title="Dismiss"
+              aria-label="Dismiss greeting"
             >
-              <X size={13} />
+              <X size={16} />
             </button>
           </div>
         </div>

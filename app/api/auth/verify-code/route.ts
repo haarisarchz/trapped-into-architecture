@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { Resend } from "resend";
 import { notifyCeo } from "@/lib/notifyCeo";
 
@@ -79,8 +80,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // 6. Update profile: mark verified
-    const { error: updateErr } = await supabase
+    // 6. Update profile: mark verified (using supabaseAdmin or SECURITY DEFINER RPC fallback)
+    let { data: updatedProf, error: updateErr } = await supabaseAdmin
       .from("profiles")
       .update({
         email_verified: true,
@@ -88,12 +89,29 @@ export async function POST(req: Request) {
         verification_token: null,
         verification_token_expires: null,
       })
-      .eq("id", profile.id);
+      .eq("id", profile.id)
+      .select("id, email_verified, verified")
+      .maybeSingle();
 
-    if (updateErr) {
-      console.error("Profile update error during verification:", updateErr);
+    if (!updateErr && !updatedProf) {
+      try {
+        const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc("verify_user_email_by_code", {
+          p_user_id: profile.id,
+          p_code: cleanCode,
+        });
+        if (!rpcErr && rpcData) {
+          const rpcRow = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+          if (rpcRow?.email_verified) {
+            updatedProf = rpcRow;
+          }
+        }
+      } catch {}
+    }
+
+    if (updateErr || !updatedProf?.email_verified) {
+      console.error("Profile update error during email verification:", updateErr);
       return NextResponse.json(
-        { success: false, error: "Failed to update profile verification status." },
+        { success: false, error: "Failed to save email verification status due to database permissions." },
         { status: 500 }
       );
     }

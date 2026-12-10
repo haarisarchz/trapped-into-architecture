@@ -2,6 +2,7 @@ import { generateJobUrl } from "@/utils/jobUrl";
 import { MetadataRoute } from 'next';
 import { supabase } from '@/lib/supabase';
 import { CORE_METRO_CITIES, CORE_METRO_STATES } from '@/lib/channels';
+import { fetchAllLandmarks } from '@/lib/landmarks';
 
 const BASE_URL = 'https://trappedintoarchitecture.com';
 
@@ -29,7 +30,55 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${BASE_URL}/internships`,
       lastModified: new Date(),
       changeFrequency: "daily",
+      priority: 0.85,
+    },
+    {
+      url: `${BASE_URL}/institutions`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.9,
+    },
+    {
+      url: `${BASE_URL}/compare-institutions`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.85,
+    },
+    {
+      url: `${BASE_URL}/exams`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
       priority: 0.8,
+    },
+    {
+      url: `${BASE_URL}/practice-exams`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/career-advice`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/resume-tips`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/individuals`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/leaderboard`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.7,
     },
     {
       url: `${BASE_URL}/privacy-policy`,
@@ -147,6 +196,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
+  // Fetch Institutions (583+ Architecture Colleges across India)
+  try {
+    const { data: institutions } = await supabase
+      .from('institutions')
+      .select('slug, updated_at, created_at')
+      .eq('is_active', true);
+
+    if (institutions && institutions.length > 0) {
+      institutions.forEach((inst) => {
+        if (inst.slug) {
+          sitemapData.push({
+            url: `${BASE_URL}/institutions/${inst.slug}`,
+            lastModified: inst.updated_at || inst.created_at || new Date(),
+            changeFrequency: 'monthly',
+            priority: 0.75,
+          });
+        }
+      });
+    }
+  } catch (err) {
+    console.error('Error adding institutions to sitemap:', err);
+  }
+
   // Fetch Quizzes
   try {
     const { data: quizzes } = await supabase
@@ -175,6 +247,35 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   } catch (err) {
     console.error('Error adding quizzes to sitemap:', err);
+  }
+
+  // Fetch SEO Architecture Landmarks Study Pages
+  try {
+    const landmarks = await fetchAllLandmarks();
+    if (landmarks.length > 0) {
+      sitemapData.push({
+        url: `${BASE_URL}/resources`,
+        lastModified: new Date(),
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      });
+      sitemapData.push({
+        url: `${BASE_URL}/resources/landmarks`,
+        lastModified: new Date(),
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      });
+      landmarks.forEach((lm) => {
+        sitemapData.push({
+          url: `${BASE_URL}/resources/landmarks/${lm.slug}`,
+          lastModified: new Date(),
+          changeFrequency: 'monthly',
+          priority: 0.75,
+        });
+      });
+    }
+  } catch (err) {
+    console.error('Error adding landmarks to sitemap:', err);
   }
 
   return sitemapData;

@@ -3,6 +3,7 @@
  */
 
 import { formatExperience } from "@/utils/formatJobDetails";
+import { decodeUuid, encodeShortUuid } from "@/utils/jobUrl";
 
 export interface SocialJobItem {
   id?: string;
@@ -65,50 +66,80 @@ function formatExperienceText(rawExp: any, isIntern: boolean): string {
   return ` (${formatted})`;
 }
 
+function toShortWhatsAppUrl(jobUrl: string): string {
+  if (!jobUrl) return "";
+  try {
+    const parsed = new URL(jobUrl);
+    // Drop www. to keep the shared link compact
+    parsed.hostname = parsed.hostname.replace(/^www\./i, "");
+    // Extract job ID from /jobs/<id> or /j/<id> and shorten to 7-char code
+    const rawSegment = parsed.pathname.replace(/^\/(jobs|j)\//, "").split("/")[0];
+    let shortSegment = rawSegment;
+    if (rawSegment.length === 22 && !rawSegment.includes("-")) {
+      const uuid = decodeUuid(rawSegment);
+      if (uuid) shortSegment = encodeShortUuid(uuid);
+    } else if (/^[0-9a-f-]{36}$/i.test(rawSegment)) {
+      shortSegment = encodeShortUuid(rawSegment);
+    }
+    parsed.pathname = `/j/${shortSegment}`;
+    parsed.searchParams.delete("utm_source");
+    parsed.searchParams.delete("utm_medium");
+    return parsed.toString();
+  } catch {
+    return jobUrl.replace("/jobs/", "/j/").split("?")[0];
+  }
+}
+
 export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): string {
   const mainJob = jobs[0] || {};
-  const firmName = mainJob.firm_name || "Unknown Firm";
+  const firmName = (mainJob.firm_name || "Unknown Firm").trim();
 
   // Collect and deduplicate unique locations across all jobs in batch
   const uniqueLocationsSet = new Set<string>();
   jobs.forEach((j) => {
-    const parts = [j.area || j.neighborhood, j.city, j.state].filter(Boolean);
+    const parts = [j.city, j.state].map((p) => (p || "").trim()).filter(Boolean);
     if (parts.length > 0) {
       uniqueLocationsSet.add(parts.join(", "));
+    } else if (j.area || j.neighborhood) {
+      uniqueLocationsSet.add(String(j.area || j.neighborhood).trim());
     }
   });
 
   const uniqueLocations = Array.from(uniqueLocationsSet);
-  const locationLabel = uniqueLocations.length > 1 ? "LOCATIONS" : "LOCATION";
   const formattedLocation = uniqueLocations.length > 0 ? uniqueLocations.join(" & ") : "Remote";
 
   let text = "";
 
   if (jobs.length > 1) {
-    text = `🏢 FIRM: ${firmName}\n📍 ${locationLabel}: ${formattedLocation}\n💼 POSITIONS:\n`;
-    jobs.forEach((job, index) => {
-      const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
-      const expText = formatExperienceText(job.experience, !!isIntern);
-      const jobLoc = [job.city, job.state].filter(Boolean).join(", ");
-      const locSuffix = uniqueLocations.length > 1 && jobLoc ? ` — ${jobLoc}` : "";
-      text += `${index + 1}. ${job.position || "Position"}${expText}${locSuffix}\n`;
-    });
+    if (uniqueLocations.length <= 1) {
+      text = `🏛️ *${firmName}* is hiring in *${formattedLocation}*\n💼 Positions:\n`;
+      jobs.forEach((job, index) => {
+        const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
+        const expText = formatExperienceText(job.experience, !!isIntern);
+        const posName = (job.position || "Position").trim();
+        text += `   ${index + 1}. ${posName}${expText}\n`;
+      });
+    } else {
+      text = `🏛️ *${firmName}* is hiring\n💼 Positions:\n`;
+      jobs.forEach((job, index) => {
+        const isIntern = job.employment_type === "Internship" || job.position?.toLowerCase().includes("intern");
+        const expText = formatExperienceText(job.experience, !!isIntern);
+        const posName = (job.position || "Position").trim();
+        const jobLoc = [job.city, job.state].map((p) => (p || "").trim()).filter(Boolean).join(", ");
+        const locSuffix = jobLoc ? ` — *${jobLoc}*` : "";
+        text += `   ${index + 1}. ${posName}${expText}${locSuffix}\n`;
+      });
+    }
   } else {
     const isIntern = mainJob.employment_type === "Internship" || mainJob.position?.toLowerCase().includes("intern");
     const expText = formatExperienceText(mainJob.experience, !!isIntern);
-    text = `🏢 FIRM: ${firmName}\n📍 ${locationLabel}: ${formattedLocation}\n💼 POSITIONS: ${mainJob.position || "Position"}${expText}\n`;
+    const posName = (mainJob.position || "Position").trim();
+    text = `🏛️ *${firmName}* is hiring *${posName}*${expText} in *${formattedLocation}*.\n`;
   }
 
-  // Append WhatsApp UTM tracking so GA reliably classifies the traffic as WhatsApp instead of Direct
-  let trackUrl = jobUrl;
-  if (trackUrl && !trackUrl.includes("utm_source=")) {
-    trackUrl = trackUrl.includes("?") 
-      ? `${trackUrl}&utm_source=whatsapp&utm_medium=social` 
-      : `${trackUrl}?utm_source=whatsapp&utm_medium=social`;
-  }
-
-  text += `\n🔗 For more details and to apply, visit:\n${trackUrl}`;
-  text += `\n\n🌐 Visit www.trappedintoarchitecture.com for more job updates.`;
+  const shortUrl = toShortWhatsAppUrl(jobUrl);
+  text += `👉 For more details and to apply, visit: ${shortUrl}`;
+  text += `\n──────────────────────────\nJobs • Internships • Companies • Institutions • Quizzes & more → Visit Trapped Into Architecture.`;
 
   return text;
 }

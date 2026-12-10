@@ -152,11 +152,10 @@ function AdminMailsContent() {
   const [batchSuccessMessage, setBatchSuccessMessage] = useState<string | null>(null);
 
   // ===================== WHATSAPP CENTER STATE =====================
-  const [waTab, setWaTab] = useState<"queue" | "dispatched" | "verifications">("queue");
+  const [waTab, setWaTab] = useState<"queue" | "dispatched">("queue");
   const [waStats, setWaStats] = useState<any>(null);
   const [waNextBatch, setWaNextBatch] = useState<WhatsAppStudio[]>([]);
   const [waDispatchedHistory, setWaDispatchedHistory] = useState<DispatchedRecord[]>([]);
-  const [phoneVerifications, setPhoneVerifications] = useState<any[]>([]);
   const [waSearchQuery, setWaSearchQuery] = useState("");
 
   // Stepper Modal State for WhatsApp Rapid Batch
@@ -184,7 +183,6 @@ function AdminMailsContent() {
     loadCampaignData();
     loadWhatsAppQueue();
     loadWhatsAppDispatchedLogs();
-    loadPhoneVerifications();
   }, [router]);
 
   // Loaders
@@ -249,22 +247,6 @@ function AdminMailsContent() {
     }
   };
 
-  const loadPhoneVerifications = async () => {
-    try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, full_name, username, email, phone, phone_verified, is_phone_verified, updated_at")
-        .or("phone_verified.eq.true,is_phone_verified.eq.true")
-        .order("updated_at", { ascending: false })
-        .limit(50);
-
-      if (error) throw error;
-      setPhoneVerifications(data || []);
-    } catch (err) {
-      console.error("Error loading phone verifications:", err);
-    }
-  };
-
   const refreshCurrentView = () => {
     if (channelMode === "email") {
       loadEmailData();
@@ -272,7 +254,6 @@ function AdminMailsContent() {
     } else {
       loadWhatsAppQueue();
       loadWhatsAppDispatchedLogs();
-      loadPhoneVerifications();
     }
   };
 
@@ -371,8 +352,35 @@ function AdminMailsContent() {
   });
 
   const inboundAlerts = allRecords.filter((item) => {
-    const s = (item.subject || "").toUpperCase();
-    return s === "COMPANY_JOB_EMAIL_PENDING" || s === "NEW_USER_REGISTERED";
+    const subj = (item.subject || "").trim();
+    const s = subj.toUpperCase();
+    const msg = (item.message || "").toLowerCase();
+    const isSystemOrOther =
+      s === "NOTIFIED_COMPANY_JOB_POSTING" ||
+      s === "COMPANY_JOB_EMAIL_SENT" ||
+      s === "COMPANY_JOB_EMAIL_PENDING" ||
+      s === "USER_VERIFICATION_SENT" ||
+      s === "USER_VERIFIED" ||
+      s === "ADMIN_DIRECT" ||
+      s === "NEW_USER_REGISTERED" ||
+      s === "SUBSCRIBE_FORTNIGHTLY_BRIEFING" ||
+      s === "SYSTEM EMAIL VERIFICATION TEST" ||
+      s.startsWith("[DIRECT CHAT]") ||
+      s.startsWith("WHATSAPP_") ||
+      s.startsWith("PHONE_") ||
+      s.startsWith("USER_") ||
+      s.startsWith("COMPANY_") ||
+      s.startsWith("NOTIFIED_") ||
+      s.startsWith("NEW_") ||
+      s.startsWith("[LIVE ON TI2A]") ||
+      s.startsWith("[TI2A ALERT]") ||
+      msg.includes("verification code") ||
+      msg.includes("outreach notification") ||
+      msg.includes("claim your studio") ||
+      msg.includes("dispatched email to") ||
+      msg.includes("new user registered:") ||
+      msg.includes("job posted — no company email");
+    return !isSystemOrOther;
   });
 
   const filteredSentMails = sentMails.filter((item) => {
@@ -594,7 +602,7 @@ function AdminMailsContent() {
               <p className="text-xs text-gray-500 mt-0.5">
                 {channelMode === "email"
                   ? "Multi-channel studio outreach & candidate alerts routed via Resend verified domain."
-                  : "Rapid 1-click WhatsApp studio claim outreach, batch dispatcher & candidate phone verifications."}
+                  : "Rapid 1-click WhatsApp studio claim outreach & batch dispatcher."}
               </p>
             </div>
           </div>
@@ -694,7 +702,7 @@ function AdminMailsContent() {
                   }`}
                 >
                   <Mail size={13} />
-                  <span>System &amp; Inbound Alerts</span>
+                  <span>Contact Inquiries</span>
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                       emailTab === "inbox" ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
@@ -995,17 +1003,17 @@ function AdminMailsContent() {
               </div>
             )}
 
-            {/* TAB: SYSTEM & INBOUND ALERTS */}
+            {/* TAB: CONTACT INQUIRIES */}
             {emailTab === "inbox" && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-extrabold text-gray-900">System &amp; Inbound Notifications</h4>
-                  <span className="text-xs text-gray-500 font-semibold">{inboundAlerts.length} Total Alerts</span>
+                  <h4 className="text-sm font-extrabold text-gray-900">Contact Inquiries</h4>
+                  <span className="text-xs text-gray-500 font-semibold">{inboundAlerts.length} Total Inquiries</span>
                 </div>
 
                 {inboundAlerts.length === 0 ? (
                   <div className="p-12 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
-                    No system alerts found.
+                    No contact inquiries found.
                   </div>
                 ) : (
                   <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
@@ -1105,25 +1113,6 @@ function AdminMailsContent() {
                     }`}
                   >
                     {waDispatchedHistory.length}
-                  </span>
-                </button>
-
-                <button
-                  onClick={() => setWaTab("verifications")}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                    waTab === "verifications"
-                      ? "bg-black text-white shadow-xs"
-                      : "bg-white text-gray-600 hover:text-black border border-gray-200"
-                  }`}
-                >
-                  <ShieldCheck size={13} />
-                  <span>Phone Verifications</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                      waTab === "verifications" ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
-                    }`}
-                  >
-                    {phoneVerifications.length}
                   </span>
                 </button>
               </div>
@@ -1474,71 +1463,6 @@ function AdminMailsContent() {
                         </div>
                       );
                     })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB: PHONE VERIFICATIONS */}
-            {waTab === "verifications" && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h4 className="text-sm font-extrabold text-gray-900">Verified Mobile &amp; WhatsApp Users</h4>
-                    <p className="text-xs text-gray-500">
-                      Candidates and architects who completed phone verification (+5% profile score).
-                    </p>
-                  </div>
-                  <span className="text-xs text-gray-500 font-semibold">
-                    Total Verified: {phoneVerifications.length}
-                  </span>
-                </div>
-
-                {phoneVerifications.length === 0 ? (
-                  <div className="p-12 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
-                    No phone verified users found.
-                  </div>
-                ) : (
-                  <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
-                    {phoneVerifications.map((u) => (
-                      <div
-                        key={u.id}
-                        className="px-4 py-3 hover:bg-slate-50 transition flex items-center justify-between gap-3 text-xs"
-                      >
-                        <div className="flex items-center gap-3 min-w-[220px] max-w-[260px] shrink-0">
-                          <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                            <ShieldCheck size={16} />
-                          </div>
-                          <div className="truncate">
-                            <span className="font-extrabold text-gray-900 block truncate">
-                              {u.full_name || u.username || "Candidate"}
-                            </span>
-                            <span className="text-[11px] text-gray-400 block truncate">{u.email}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex-1 min-w-0 flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-gray-800 bg-gray-50 px-2 py-0.5 rounded border border-gray-200">
-                            {u.phone || "Not on file"}
-                          </span>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                            ✓ Phone Verified (+5%)
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2 shrink-0">
-                          <a
-                            href={`https://wa.me/${(u.phone || "").replace(/\D/g, "")}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold rounded-lg border border-emerald-200"
-                          >
-                            <MessageCircle size={12} />
-                            <span>Chat</span>
-                          </a>
-                        </div>
-                      </div>
-                    ))}
                   </div>
                 )}
               </div>

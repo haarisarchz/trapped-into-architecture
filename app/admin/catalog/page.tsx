@@ -8,7 +8,7 @@ import {
   Save, Lock, Unlock, Plus, Image as ImageIcon, Trash2, Edit2, Link as LinkIcon, 
   EyeOff, ChevronDown, ArrowLeftToLine, ArrowRightToLine, UploadCloud, Loader2,
   ArrowUpDown, ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight, X, Sparkles, Filter, CheckCircle2,
-  LayoutList, LayoutGrid, ZoomIn, Eye, ExternalLink
+  LayoutList, LayoutGrid, ZoomIn, Eye, ExternalLink, GripVertical, ArrowLeft, ArrowRight
 } from "lucide-react";
 
 // Initialize Supabase
@@ -54,6 +54,207 @@ INSERT INTO catalog_columns (id, title, type, order_index, is_core) VALUES
 ('puzzle_clues', 'Puzzle Clues & Trivia', 'text', 16, false)
 ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, type = EXCLUDED.type, order_index = EXCLUDED.order_index;`;
 
+export const ARCHITECT_PORTRAIT_MAP: Record<string, string> = {
+  "frank lloyd wright": "/architect-photos/frank-lloyd-wright.jpg",
+  "le corbusier": "/architect-photos/le-corbusier.jpg",
+  "ludwig mies van der rohe": "/architect-photos/ludwig-mies-van-der-rohe.jpg",
+  "mies van der rohe": "/architect-photos/ludwig-mies-van-der-rohe.jpg",
+  "antoni gaudi": "/architect-photos/antoni-gaudi.jpg",
+  "antoni gaudí": "/architect-photos/antoni-gaudi.jpg",
+  "zaha hadid": "/architect-photos/zaha-hadid.jpg",
+  "zaha hadid architects": "/architect-photos/zaha-hadid.jpg",
+  "frank gehry": "/architect-photos/frank-gehry.jpg",
+  "gehry partners": "/architect-photos/frank-gehry.jpg",
+  "i. m. pei": "/architect-photos/i-m-pei.jpg",
+  "i.m. pei": "/architect-photos/i-m-pei.jpg",
+  "im pei": "/architect-photos/i-m-pei.jpg",
+  "norman foster": "/architect-photos/norman-foster.jpg",
+  "foster + partners": "/architect-photos/norman-foster.jpg",
+  "foster and partners": "/architect-photos/norman-foster.jpg",
+  "santiago calatrava": "/architect-photos/santiago-calatrava.jpg",
+  "jorn utzon": "/architect-photos/jorn-utzon.jpg",
+  "jørn utzon": "/architect-photos/jorn-utzon.jpg",
+  "tadao ando": "/architect-photos/tadao-ando.jpg",
+  "louis kahn": "/architect-photos/louis-kahn.jpg",
+  "renzo piano": "/architect-photos/renzo-piano.jpg",
+  "renzo piano building workshop": "/architect-photos/renzo-piano.jpg",
+  "eero saarinen": "/architect-photos/eero-saarinen.jpg",
+  "oscar niemeyer": "/architect-photos/oscar-niemeyer.jpg",
+  "alvar aalto": "/architect-photos/alvar-aalto.jpg",
+  "philip johnson": "/architect-photos/philip-johnson.jpg",
+  "jean nouvel": "/architect-photos/jean-nouvel.jpg",
+  "ateliers jean nouvel": "/architect-photos/jean-nouvel.jpg",
+  "richard rogers": "/architect-photos/richard-rogers.jpg",
+  "rogers stirk harbour": "/architect-photos/richard-rogers.jpg",
+  "herzog & de meuron": "/architect-photos/herzog-de-meuron.jpg",
+  "herzog and de meuron": "/architect-photos/herzog-de-meuron.jpg",
+  "jacques herzog & pierre de meuron": "/architect-photos/herzog-de-meuron.jpg",
+  "b. v. doshi": "/architect-photos/b-v-doshi.jpg",
+  "b.v. doshi": "/architect-photos/b-v-doshi.jpg",
+  "balkrishna doshi": "/architect-photos/b-v-doshi.jpg",
+  "balkrishna v. doshi": "/architect-photos/b-v-doshi.jpg",
+  "charles correa": "/architect-photos/charles-correa.jpg",
+  "laurie baker": "/architect-photos/laurie-baker.jpg",
+  "peter zumthor": "/architect-photos/peter-zumthor.jpg",
+  "kenzo tange": "/architect-photos/kenzo-tange.jpg",
+  "kenzō tange": "/architect-photos/kenzo-tange.jpg",
+  "frei otto": "/architect-photos/frei-otto.jpg",
+  "toyo ito": "/architect-photos/toyo-ito.jpg",
+  "toyo ito & associates": "/architect-photos/toyo-ito.jpg",
+  "sanaa": "/architect-photos/sanaa-sejima-nishizawa.jpg",
+  "kazuyo sejima": "/architect-photos/sanaa-sejima-nishizawa.jpg",
+  "kazuyo sejima & ryue nishizawa": "/architect-photos/sanaa-sejima-nishizawa.jpg",
+  "sanaa (kazuyo sejima & ryue nishizawa)": "/architect-photos/sanaa-sejima-nishizawa.jpg",
+  "raj rewal": "/architect-photos/raj-rewal.jpg",
+  "fariborz sahba": "/architect-photos/fariborz-sahba.jpg",
+  "roger anger": "/architect-photos/roger-anger.jpg",
+  "rem koolhaas": "/architect-photos/rem-koolhaas.jpg",
+  "oma": "/architect-photos/rem-koolhaas.jpg",
+  "rem koolhaas (oma)": "/architect-photos/rem-koolhaas.jpg",
+  "oma / rem koolhaas": "/architect-photos/rem-koolhaas.jpg",
+  "alvar aalto, aino aalto": "/architect-photos/alvar-aalto.jpg",
+  "frei otto, günter behnisch": "/architect-photos/frei-otto.jpg",
+  "renzo piano, richard rogers": "/architect-photos/renzo-piano.jpg",
+  "rem koolhaas, ole scheeren": "/architect-photos/rem-koolhaas.jpg",
+  "kazuyo sejima, ryue nishizawa": "/architect-photos/sanaa-sejima-nishizawa.jpg",
+  "le corbusier, pierre jeanneret": "/architect-photos/le-corbusier.jpg",
+  "ludwig mies van der rohe, lilly reich": "/architect-photos/ludwig-mies-van-der-rohe.jpg",
+  "ludwig mies van der rohe, philip johnson": "/architect-photos/ludwig-mies-van-der-rohe.jpg",
+  "santiago calatrava, félix candela": "/architect-photos/santiago-calatrava.jpg",
+  "frank gehry, vlado milunić": "/architect-photos/frank-gehry.jpg",
+  "jacques herzog, pierre de meuron": "/architect-photos/herzog-de-meuron.jpg",
+  "b. v. doshi, m. f. husain": "/architect-photos/b-v-doshi.jpg",
+  "raj rewal, mahendra raj": "/architect-photos/raj-rewal.jpg",
+  "luis barragán": "/architect-photos/luis-barragan.jpg",
+  "luis barragan": "/architect-photos/luis-barragan.jpg",
+  "richard meier": "/architect-photos/richard-meier.jpg",
+  "achyut kanvinde": "/architect-photos/achyut-kanvinde.jpg",
+  "anant raje": "/architect-photos/anant-raje.jpg"
+};
+
+export const getArchitectPhotoByName = (name?: string): string => {
+  if (!name) return "";
+  const clean = name.toLowerCase().trim();
+  for (const [key, photo] of Object.entries(ARCHITECT_PORTRAIT_MAP)) {
+    if (clean.includes(key) || key.includes(clean)) return photo;
+  }
+  const lead = clean.split(/[,&/]/)[0].trim();
+  for (const [key, photo] of Object.entries(ARCHITECT_PORTRAIT_MAP)) {
+    if (lead.includes(key) || key.includes(lead)) return photo;
+  }
+  return "";
+};
+
+export const getStandardizedArchitect = (rawArchitect?: string): string => {
+  if (!rawArchitect) return "";
+  let clean = rawArchitect.trim();
+  const mapping: Record<string, string> = {
+    "Alvar Aalto (with Aino Aalto)": "Alvar Aalto, Aino Aalto",
+    "Frei Otto & Günter Behnisch": "Frei Otto, Günter Behnisch",
+    "Renzo Piano & Richard Rogers": "Renzo Piano, Richard Rogers",
+    "Rem Koolhaas & Ole Scheeren (OMA)": "Rem Koolhaas, Ole Scheeren",
+    "Kazuyo Sejima & Ryue Nishizawa (SANAA)": "Kazuyo Sejima, Ryue Nishizawa",
+    "Le Corbusier (with Pierre Jeanneret)": "Le Corbusier, Pierre Jeanneret",
+    "Ludwig Mies van der Rohe (with Lilly Reich)": "Ludwig Mies van der Rohe, Lilly Reich",
+    "Ludwig Mies van der Rohe (with Philip Johnson)": "Ludwig Mies van der Rohe, Philip Johnson",
+    "Santiago Calatrava (with Félix Candela)": "Santiago Calatrava, Félix Candela",
+    "Frank Gehry (with Vlado Milunić)": "Frank Gehry, Vlado Milunić",
+    "Jacques Herzog & Pierre de Meuron": "Jacques Herzog, Pierre de Meuron",
+    "B. V. Doshi (with M. F. Husain)": "B. V. Doshi, M. F. Husain",
+    "Raj Rewal & Mahendra Raj": "Raj Rewal, Mahendra Raj",
+    "Norman Foster (Foster + Partners)": "Norman Foster"
+  };
+  if (mapping[clean]) return mapping[clean];
+  return clean;
+};
+
+export const CATALOG_LOCATION_MAP: Record<string, { city: string; state_region: string; country?: string }> = {
+  "the getty center, united states": { city: "Los Angeles", state_region: "California", country: "United States" },
+  "paimio sanatorium, finland": { city: "Paimio", state_region: "Southwest Finland", country: "Finland" },
+  "villa mairea, finland": { city: "Noormarkku", state_region: "Satakunta", country: "Finland" },
+  "maxxi museum, italy": { city: "Rome", state_region: "Lazio", country: "Italy" },
+  "iit kanpur campus, india": { city: "Kanpur", state_region: "Uttar Pradesh", country: "India" },
+  "casa luis barragán, mexico": { city: "Mexico City", state_region: "Mexico City", country: "Mexico" },
+  "munich olympic stadium roof, germany": { city: "Munich", state_region: "Bavaria", country: "Germany" },
+  "national assembly building of bangladesh, bangladesh": { city: "Dhaka", state_region: "Dhaka Division", country: "Bangladesh" },
+  "sendai mediatheque, japan": { city: "Sendai", state_region: "Miyagi Prefecture", country: "Japan" },
+  "rolex learning center, switzerland": { city: "Lausanne", state_region: "Vaud", country: "Switzerland" },
+  "therme vals, switzerland": { city: "Vals", state_region: "Graubünden", country: "Switzerland" },
+  "champalimaud centre for the unknown, portugal": { city: "Lisbon", state_region: "Lisbon District", country: "Portugal" },
+  "iifm bhopal, india": { city: "Bhopal", state_region: "Madhya Pradesh", country: "India" },
+  "gandhi smarak sangrahalaya, india": { city: "Ahmedabad", state_region: "Gujarat", country: "India" },
+  "amdavad ni gufa, india": { city: "Ahmedabad", state_region: "Gujarat", country: "India" },
+  "robie house, united states": { city: "Chicago", state_region: "Illinois", country: "United States" },
+  "row house in sumiyoshi, japan": { city: "Osaka", state_region: "Osaka Prefecture", country: "Japan" },
+  "chichu art museum, japan": { city: "Naoshima", state_region: "Kagawa Prefecture", country: "Japan" },
+  "hearst tower, united states": { city: "New York City", state_region: "New York", country: "United States" },
+  "hsbc main building, hong kong": { city: "Hong Kong", state_region: "Hong Kong SAR", country: "Hong Kong" },
+  "bharat bhavan, india": { city: "Bhopal", state_region: "Madhya Pradesh", country: "India" },
+  "centre for development studies, india": { city: "Thiruvananthapuram", state_region: "Kerala", country: "India" },
+  "hall of nations, india": { city: "New Delhi", state_region: "Delhi (NCT)", country: "India" },
+  "matrimandir, india": { city: "Auroville", state_region: "Tamil Nadu", country: "India" },
+  "yoyogi national gymnasium, japan": { city: "Tokyo", state_region: "Tokyo Metropolis", country: "Japan" },
+  "the glass house, united states": { city: "New Canaan", state_region: "Connecticut", country: "United States" },
+  "seagram building, united states": { city: "New York City", state_region: "New York", country: "United States" },
+  "solomon r. guggenheim museum, united states": { city: "New York City", state_region: "New York", country: "United States" },
+  "church of the light, japan": { city: "Ibaraki", state_region: "Osaka Prefecture", country: "Japan" },
+  "dancing house, czech republic": { city: "Prague", state_region: "Prague", country: "Czech Republic" },
+  "casa batlló, spain": { city: "Barcelona", state_region: "Catalonia", country: "Spain" },
+  "casa milà, spain": { city: "Barcelona", state_region: "Catalonia", country: "Spain" },
+  "salk institute for biological studies, united states": { city: "La Jolla", state_region: "California", country: "United States" },
+  "kanchanjunga apartments, india": { city: "Mumbai", state_region: "Maharashtra", country: "India" },
+  "jawahar kala kendra, india": { city: "Jaipur", state_region: "Rajasthan", country: "India" },
+  "iim ahmedabad, india": { city: "Ahmedabad", state_region: "Gujarat", country: "India" },
+  "iim bangalore, india": { city: "Bengaluru", state_region: "Karnataka", country: "India" },
+  "sangath, india": { city: "Ahmedabad", state_region: "Gujarat", country: "India" },
+  "cathedral of brasília, brazil": { city: "Brasília", state_region: "Federal District", country: "Brazil" },
+  "twa flight center, united states": { city: "New York City", state_region: "New York", country: "United States" },
+  "elbphilharmonie, germany": { city: "Hamburg", state_region: "Hamburg", country: "Germany" },
+  "lloyd's building, united kingdom": { city: "London", state_region: "England", country: "United Kingdom" },
+  "louvre abu dhabi, united arab emirates": { city: "Abu Dhabi", state_region: "Emirate of Abu Dhabi", country: "United Arab Emirates" },
+  "city of arts and sciences, spain": { city: "Valencia", state_region: "Valencian Community", country: "Spain" },
+  "palace of assembly, india": { city: "Chandigarh", state_region: "Chandigarh (UT)", country: "India" },
+  "fallingwater, united states": { city: "Mill Run", state_region: "Pennsylvania", country: "United States" },
+  "farnsworth house, united states": { city: "Plano", state_region: "Illinois", country: "United States" },
+  "barcelona pavilion, spain": { city: "Barcelona", state_region: "Catalonia", country: "Spain" },
+  "unité d'habitation, france": { city: "Marseille", state_region: "Provence-Alpes-Côte d'Azur", country: "France" },
+  "chapelle notre dame du haut, france": { city: "Ronchamp", state_region: "Bourgogne-Franche-Comté", country: "France" },
+  "villa savoye, france": { city: "Poissy", state_region: "Île-de-France", country: "France" },
+  "heydar aliyev center, azerbaijan": { city: "Baku", state_region: "Absheron", country: "Azerbaijan" },
+  "reichstag new german parliament, germany": { city: "Berlin", state_region: "Berlin", country: "Germany" },
+  "the oculus, united states": { city: "New York City", state_region: "New York", country: "United States" },
+  "cctv headquarters, china": { city: "Beijing", state_region: "Beijing Municipality", country: "China" },
+  "gateway arch, united states": { city: "St. Louis", state_region: "Missouri", country: "United States" },
+  "lotus temple, india": { city: "New Delhi", state_region: "Delhi (NCT)", country: "India" },
+  "the shard, united kingdom": { city: "London", state_region: "England", country: "United Kingdom" },
+  "centre pompidou, france": { city: "Paris", state_region: "Île-de-France", country: "France" },
+  "walt disney concert hall, united states": { city: "Los Angeles", state_region: "California", country: "United States" },
+  "guggenheim museum bilbao, spain": { city: "Bilbao", state_region: "Basque Country", country: "Spain" },
+  "sagrada família, spain": { city: "Barcelona", state_region: "Catalonia", country: "Spain" },
+  "the gherkin, united kingdom": { city: "London", state_region: "England", country: "United Kingdom" },
+  "grand louvre pyramid, france": { city: "Paris", state_region: "Île-de-France", country: "France" },
+  "sydney opera house, australia": { city: "Sydney", state_region: "New South Wales", country: "Australia" }
+};
+
+export const getCleanCityAndState = (buildingName?: string, rawCity?: string, rawState?: string) => {
+  if (buildingName) {
+    const cleanName = buildingName.toLowerCase().trim();
+    for (const [key, val] of Object.entries(CATALOG_LOCATION_MAP)) {
+      if (cleanName.includes(key) || key.includes(cleanName)) {
+        return { city: val.city, state_region: val.state_region };
+      }
+    }
+  }
+  let cleanCity = (rawCity || "").trim();
+  let cleanState = (rawState || "").trim();
+  if (cleanCity.includes(",")) {
+    const parts = cleanCity.split(",");
+    cleanCity = parts[0].trim();
+    if (!cleanState && parts[1]) cleanState = parts[1].trim();
+  }
+  return { city: cleanCity, state_region: cleanState };
+};
+
 export default function CatalogPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -80,13 +281,172 @@ export default function CatalogPage() {
   const [rowDensity, setRowDensity] = useState<"compact" | "expanded">("expanded");
   const [lightboxImage, setLightboxImage] = useState<{ url: string; title: string } | null>(null);
 
+  // Column Drag and Drop Reordering State
+  const [draggedColId, setDraggedColId] = useState<string | null>(null);
+  const [dragOverColId, setDragOverColId] = useState<string | null>(null);
+
+  // Column Width Resizing State (Saved to localStorage)
+  const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("ti2a_catalog_col_widths");
+        if (cached) return JSON.parse(cached);
+      } catch (e) {}
+    }
+    return {};
+  });
+  const resizingColRef = useRef<{ colId: string; startX: number; startWidth: number; minW?: number } | null>(null);
+
+  // Strict width calculation: longest word sets the physical minimum width of the column
+  const computeMinColWidth = (col: any): number => {
+    if (col.id === "building_photo" || col.id === "architect_photo") {
+      return rowDensity === "expanded" ? 140 : 100;
+    }
+    if (col.id === "building_name") return 160;
+    const words = (col.title || "").split(/[\s/&+-]+/);
+    let maxWordLen = 0;
+    for (const w of words) {
+      if (w.length > maxWordLen) maxWordLen = w.length;
+    }
+    // Strict rule: 10.5px bold uppercase font: ~8px per character + 26px padding/margins
+    return Math.max(68, Math.round(maxWordLen * 8.2 + 26));
+  };
+
+  const computeOptimalColWidth = (col: any): number => {
+    if (col.id === "building_photo" || col.id === "architect_photo") {
+      return rowDensity === "expanded" ? 180 : 120;
+    }
+    if (col.id === "building_name") return 200;
+    if (col.id === "puzzle_clues") return 220;
+    const minW = computeMinColWidth(col);
+    return Math.max(minW, Math.min(210, Math.round((col.title || "").length * 6.5 + 42)));
+  };
+
+  const getColWidth = (col: any): number => {
+    const minW = computeMinColWidth(col);
+    if (colWidths[col.id]) return Math.max(minW, colWidths[col.id]);
+    return computeOptimalColWidth(col);
+  };
+
+  const handleResizeStart = (e: React.MouseEvent, colId: string, currentWidth: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const colObj = columns.find(c => c.id === colId) || { id: colId, title: "" };
+    const minW = computeMinColWidth(colObj);
+    resizingColRef.current = { colId, startX: e.clientX, startWidth: currentWidth, minW };
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      if (!resizingColRef.current) return;
+      const delta = moveEvent.clientX - resizingColRef.current.startX;
+      const minBound = (resizingColRef.current as any).minW || 68;
+      const newWidth = Math.max(minBound, resizingColRef.current.startWidth + delta);
+      setColWidths(prev => ({ ...prev, [resizingColRef.current!.colId]: newWidth }));
+    };
+
+    const onMouseUp = () => {
+      if (resizingColRef.current) {
+        setColWidths(prev => {
+          try {
+            localStorage.setItem("ti2a_catalog_col_widths", JSON.stringify(prev));
+          } catch (e) {}
+          return prev;
+        });
+      }
+      resizingColRef.current = null;
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  };
+
   // Excel UX States
   const [activeColMenu, setActiveColMenu] = useState<string | null>(null);
   const [insertPos, setInsertPos] = useState<{ colId: string, direction: 'left' | 'right' } | null>(null);
   const [uploadingCells, setUploadingCells] = useState<Record<string, boolean>>({});
   
-  // Ref for table scroll control
+  // Ref for table scroll control & persistent floating horizontal scrollbar
   const tableContainerRef = useRef<HTMLDivElement>(null);
+  const bottomScrollRef = useRef<HTMLDivElement>(null);
+  const isSyncingScroll = useRef(false);
+
+  const handleTableScroll = () => {
+    if (isSyncingScroll.current) return;
+    if (tableContainerRef.current && bottomScrollRef.current) {
+      isSyncingScroll.current = true;
+      bottomScrollRef.current.scrollLeft = tableContainerRef.current.scrollLeft;
+      requestAnimationFrame(() => { isSyncingScroll.current = false; });
+    }
+  };
+
+  const handleBottomScroll = () => {
+    if (isSyncingScroll.current) return;
+    if (tableContainerRef.current && bottomScrollRef.current) {
+      isSyncingScroll.current = true;
+      tableContainerRef.current.scrollLeft = bottomScrollRef.current.scrollLeft;
+      requestAnimationFrame(() => { isSyncingScroll.current = false; });
+    }
+  };
+
+  const moveColumn = (draggedId: string, targetId: string) => {
+    if (!draggedId || !targetId || draggedId === targetId) return;
+    setColumns(prev => {
+      const newCols = [...prev];
+      const fromIdx = newCols.findIndex(c => c.id === draggedId);
+      const toIdx = newCols.findIndex(c => c.id === targetId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+
+      const [moved] = newCols.splice(fromIdx, 1);
+      newCols.splice(toIdx, 0, moved);
+
+      const updated = newCols.map((c, idx) => ({ ...c, order_index: idx + 1 }));
+
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("ti2a_catalog_col_order", JSON.stringify(updated.map(c => c.id)));
+        } catch (e) {}
+      }
+
+      // Persist order_index to database
+      updated.forEach(async (c) => {
+        try {
+          await supabase.from("catalog_columns").update({ order_index: c.order_index }).eq("id", c.id);
+        } catch (e) {}
+      });
+
+      return updated;
+    });
+  };
+
+  const moveColumnStep = (colId: string, direction: 'left' | 'right') => {
+    setColumns(prev => {
+      const newCols = [...prev];
+      const idx = newCols.findIndex(c => c.id === colId);
+      if (idx === -1) return prev;
+      const targetIdx = direction === 'left' ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= newCols.length) return prev;
+
+      const [moved] = newCols.splice(idx, 1);
+      newCols.splice(targetIdx, 0, moved);
+
+      const updated = newCols.map((c, i) => ({ ...c, order_index: i + 1 }));
+
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("ti2a_catalog_col_order", JSON.stringify(updated.map(c => c.id)));
+        } catch (e) {}
+      }
+
+      updated.forEach(async (c) => {
+        try {
+          await supabase.from("catalog_columns").update({ order_index: c.order_index }).eq("id", c.id);
+        } catch (e) {}
+      });
+
+      return updated;
+    });
+  };
 
   const checkDatabase = async () => {
     setLoading(true);
@@ -123,8 +483,92 @@ export default function CatalogPage() {
     const { data: colData } = await supabase.from("catalog_columns").select("*").order("order_index", { ascending: true });
     const { data: rowData } = await supabase.from("architecture_catalog").select("*").order("created_at", { ascending: false });
     
-    if (colData) setColumns(colData);
-    if (rowData) setRows(rowData);
+    if (colData) {
+      let orderedCols = [...colData];
+      if (typeof window !== "undefined") {
+        try {
+          const cached = localStorage.getItem("ti2a_catalog_col_order");
+          if (cached) {
+            const idOrder: string[] = JSON.parse(cached);
+            orderedCols.sort((a, b) => {
+              const idxA = idOrder.indexOf(a.id);
+              const idxB = idOrder.indexOf(b.id);
+              if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+              if (idxA !== -1) return -1;
+              if (idxB !== -1) return 1;
+              return (a.order_index || 0) - (b.order_index || 0);
+            });
+          }
+        } catch (e) {}
+      }
+      setColumns(orderedCols);
+    }
+
+    if (rowData) {
+      // 1. Permanently delete the 5 obsolete projects from catalog
+      const OBSOLETE_IDS = [
+        "ed3de6af-1b31-43a5-8bf5-14d2b355fc2a", // Chichu Art Museum, Japan
+        "60107e9f-6da1-4dcf-a3a6-d1b97ccff786", // Casa Luis Barragán, Mexico
+        "336d40cc-9976-44e8-9630-3670d4f73050", // IIFM Bhopal, India
+        "439045a4-28e1-40bc-82a4-883bb6779d01", // IIT Kanpur Campus, India
+        "51b5ac6a-c8b5-4cf4-9371-39888965fd5a", // The Getty Center, United States
+      ];
+      const hasObsolete = rowData.some((r: any) => OBSOLETE_IDS.includes(r.id));
+      if (hasObsolete) {
+        supabase.from("architecture_catalog").delete().in("id", OBSOLETE_IDS).then();
+      }
+
+      // 2. Filter out obsolete projects so catalog strictly displays 60 projects
+      const activeRows = rowData.filter((r: any) => !OBSOLETE_IDS.includes(r.id));
+
+      // 3. User standardized photo assignments
+      const USER_STANDARDIZED_PHOTOS: Record<string, { building_photo?: string; architect_photo?: string }> = {
+        "centre pompidou, france": { building_photo: "/quizzes/centre-pompidou-2.jpg" },
+        "iim ahmedabad, india": { building_photo: "/quizzes/iim-ahmedabad-louis-kahn-2.jpg" },
+        "iim bangalore, india": { building_photo: "/quizzes/iim-bangalore-doshi-3.jpg", architect_photo: "/architect-photos/b-v-doshi.jpg" },
+        "centre for development studies, india": { building_photo: "/quizzes/centre-for-development-studies-baker-2.jpg" },
+        "kanchanjunga apartments, india": { building_photo: "/quizzes/kanchanjunga-apartments-mumbai-2.jpg" },
+        "jawahar kala kendra, india": { building_photo: "/quizzes/jawahar-kala-kendra-2.jpg" },
+        "gandhi smarak sangrahalaya, india": { building_photo: "/quizzes/gandhi-smarak-sangrahalaya-2.jpg" },
+        "sangath, india": { building_photo: "/quizzes/sangath-doshi.jpg", architect_photo: "/architect-photos/b-v-doshi.jpg" },
+        "amdavad ni gufa, india": { architect_photo: "/architect-photos/b-v-doshi.jpg" },
+        "gateway arch, united states": { architect_photo: "/architect-photos/eero-saarinen.jpg" },
+        "twa flight center, united states": { architect_photo: "/architect-photos/eero-saarinen.jpg" },
+      };
+
+      const enrichedRows = activeRows.map((r: any) => {
+        const d = r.data || {};
+        const bName = d.building_name || d.display_name || "";
+        const cleanLoc = getCleanCityAndState(bName, d.city, d.state_region);
+        const cleanArch = getStandardizedArchitect(d.architect);
+        
+        let updatedData = { 
+          ...d, 
+          city: cleanLoc.city, 
+          state_region: cleanLoc.state_region,
+          architect: cleanArch
+        };
+
+        const bLower = bName.toLowerCase().trim();
+        if (USER_STANDARDIZED_PHOTOS[bLower]) {
+          const p = USER_STANDARDIZED_PHOTOS[bLower];
+          if (p.building_photo) updatedData.building_photo = p.building_photo;
+          if (p.architect_photo) updatedData.architect_photo = p.architect_photo;
+        }
+
+        if (!updatedData.architect_photo && updatedData.architect) {
+          const autoPhoto = getArchitectPhotoByName(updatedData.architect);
+          if (autoPhoto) {
+            updatedData.architect_photo = autoPhoto;
+          }
+        }
+        return {
+          ...r,
+          data: updatedData
+        };
+      });
+      setRows(enrichedRows);
+    }
     setLoading(false);
   };
 
@@ -442,14 +886,17 @@ export default function CatalogPage() {
   }, [rows, categoryFilter, searchQuery, columnFilters, sortCol, sortDir]);
 
   const renderCellInput = (row: any, col: any) => {
-    const val = row.data[col.id] || "";
+    let val = row.data?.[col.id] || "";
+    if (col.id === "architect_photo" && !val && row.data?.architect) {
+      val = getArchitectPhotoByName(row.data.architect);
+    }
     
     if (row.is_locked) {
       if (col.type === "image") {
         if (rowDensity === "expanded") {
           return val ? (
-            <div className="flex flex-col items-center gap-2 p-1.5 min-w-[220px]">
-              <div className="relative group/cellimg rounded-xl overflow-hidden border border-gray-200 shadow-xs bg-gray-100 w-52 h-44 shrink-0">
+            <div className="flex flex-col items-center gap-1.5 p-1 w-full max-w-full overflow-hidden">
+              <div className="relative group/cellimg rounded-xl overflow-hidden border border-gray-200 shadow-xs bg-gray-100 w-full max-w-[220px] aspect-[4/3] max-h-44 shrink-0">
                 <img 
                   src={val} 
                   alt="preview" 
@@ -496,8 +943,8 @@ export default function CatalogPage() {
               </div>
             </div>
           ) : (
-            <div className="w-52 h-44 rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center p-3 text-center bg-gray-50/50 min-w-[220px]">
-              <span className="text-2xl mb-1 text-gray-300">🖼️</span>
+            <div className="w-full max-w-[220px] aspect-[4/3] max-h-44 rounded-xl border-2 border-dashed border-gray-200 flex flex-col items-center justify-center p-2 text-center bg-gray-50/50">
+              <span className="text-xl mb-1 text-gray-300">🖼️</span>
               <span className="text-[11px] text-gray-400 font-semibold mb-2">No photo attached</span>
               <label className="px-3 py-1.5 bg-black hover:bg-gray-800 text-white text-xs font-bold rounded-lg cursor-pointer transition flex items-center gap-1">
                 <UploadCloud size={13} /> Upload Photo
@@ -514,7 +961,7 @@ export default function CatalogPage() {
 
         // Compact Mode Image Cell
         return val ? (
-          <div className="flex items-center gap-2 group min-w-[120px]">
+          <div className="flex items-center gap-2 group w-full max-w-full overflow-hidden">
             <img 
               src={val} 
               alt="preview" 
@@ -549,9 +996,9 @@ export default function CatalogPage() {
       const isUploading = uploadingCells[`${row.id}-${col.id}`];
       if (rowDensity === "expanded") {
         return (
-          <div className="flex flex-col items-center gap-2 p-1.5 min-w-[220px]">
+          <div className="flex flex-col items-center gap-1.5 p-1 w-full max-w-full overflow-hidden">
             {val ? (
-              <div className="relative group/cellimg rounded-xl overflow-hidden border border-gray-200 shadow-xs bg-gray-100 w-52 h-40 shrink-0">
+              <div className="relative group/cellimg rounded-xl overflow-hidden border border-gray-200 shadow-xs bg-gray-100 w-full max-w-[220px] aspect-[4/3] max-h-40 shrink-0">
                 <img src={val} alt="preview" className="w-full h-full object-cover" />
               </div>
             ) : null}
@@ -632,6 +1079,9 @@ export default function CatalogPage() {
   };
 
   const visibleColumns = columns.filter(c => c.is_visible);
+  const totalTableWidth = useMemo(() => {
+    return 48 + visibleColumns.reduce((sum, col) => sum + getColWidth(col), 0) + 96;
+  }, [visibleColumns, colWidths, rowDensity]);
   const indiaCount = useMemo(() => rows.filter(r => (r.data?.country || "").toLowerCase().includes("india")).length, [rows]);
   const pritzkerCount = useMemo(() => rows.filter(r => r.data?.pritzker_prize_year != null && String(r.data.pritzker_prize_year).trim() !== "").length, [rows]);
 
@@ -640,8 +1090,8 @@ export default function CatalogPage() {
       <Navbar />
       <div className="min-h-screen bg-gray-50 flex flex-col pt-[80px]" onClick={() => setActiveColMenu(null)}>
         
-        {/* HEADER TOOLBAR (Sticky at top) */}
-        <div className="sticky top-[80px] z-30 bg-white/95 backdrop-blur-md border-b border-gray-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xs">
+        {/* HEADER TOOLBAR (Sticky at top, solid white) */}
+        <div className="sticky top-[80px] z-40 bg-white border-b border-gray-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xs">
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2 text-gray-900">
               🏛️ Architecture Catalog 
@@ -717,9 +1167,9 @@ export default function CatalogPage() {
           )}
         </div>
 
-        {/* SEARCH & QUICK CATEGORY FILTER BAR (Sticky below header) */}
+        {/* SEARCH & QUICK CATEGORY FILTER BAR (Sticky below header, solid white) */}
         {!setupRequired && !loading && (
-          <div className="sticky top-[141px] z-20 bg-white/95 backdrop-blur-md border-b border-gray-200 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xs">
+          <div className="sticky top-[136px] z-30 bg-white border-b border-gray-200 px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xs">
             {/* Search Input */}
             <div className="relative min-w-[260px] max-w-sm flex-1">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
@@ -790,6 +1240,40 @@ export default function CatalogPage() {
                 <ImageIcon size={14} />
                 <span>Large Photos</span>
               </button>
+              {Object.keys(colWidths).length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setColWidths({});
+                    try { localStorage.removeItem("ti2a_catalog_col_widths"); } catch (e) {}
+                  }}
+                  className="px-2 py-1 text-[11px] font-bold text-gray-500 hover:text-black hover:bg-white rounded-md transition ml-1"
+                  title="Reset all column widths to smart auto-fit"
+                >
+                  Reset Widths
+                </button>
+              )}
+            </div>
+
+            {/* Quick Horizontal Scroll Buttons */}
+            <div className="flex items-center bg-gray-100 p-1 rounded-xl border border-gray-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => tableContainerRef.current?.scrollBy({ left: -400, behavior: "smooth" })}
+                className="p-1.5 hover:bg-white text-gray-700 hover:text-black rounded-lg transition"
+                title="Scroll table left"
+              >
+                <ChevronLeft size={14} />
+              </button>
+              <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider px-1.5 select-none">Scroll Cols</span>
+              <button
+                type="button"
+                onClick={() => tableContainerRef.current?.scrollBy({ left: 400, behavior: "smooth" })}
+                className="p-1.5 hover:bg-white text-gray-700 hover:text-black rounded-lg transition"
+                title="Scroll table right"
+              >
+                <ChevronRight size={14} />
+              </button>
             </div>
 
             {/* Active status & clear filters */}
@@ -844,61 +1328,101 @@ export default function CatalogPage() {
               </button>
             </div>
           ) : (
-            <div 
-              ref={tableContainerRef}
-              className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-x-auto excel-scrollbar"
-            >
+            <>
+              <div 
+                ref={tableContainerRef}
+                onScroll={handleTableScroll}
+                className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-x-auto excel-scrollbar relative select-text [&::-webkit-scrollbar]:h-3 [&::-webkit-scrollbar]:w-0 [&::-webkit-scrollbar-thumb]:bg-gray-400 hover:[&::-webkit-scrollbar-thumb]:bg-gray-600 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-gray-100"
+              >
               <table className="w-max min-w-full text-left border-collapse table-fixed select-text">
-                <thead className="bg-gray-50 sticky top-[195px] z-20 shadow-xs">
+                <thead className="bg-gray-50 sticky top-0 z-30 shadow-xs">
                   {/* MAIN HEADER ROW */}
                   <tr>
                     {/* Index Col # */}
-                    <th className="px-3 py-3 text-xs font-bold text-gray-500 uppercase w-12 min-w-[48px] text-center border-r border-b border-gray-200 bg-gray-100 sticky left-0 z-40">
+                    <th className="px-3 py-3 text-xs font-bold text-gray-500 uppercase w-12 min-w-[48px] text-center border-r border-b border-gray-200 bg-gray-100 sticky left-0 top-0 z-30">
                       #
                     </th>
                     
                     {visibleColumns.map((col) => {
                       const isBuildingName = col.id === "building_name";
                       const isSorted = sortCol === col.id;
+                      const isFirstCol = visibleColumns[0]?.id === col.id;
+                      const width = getColWidth(col);
                       return (
                         <th 
                           key={col.id} 
-                          className={`px-3 py-2.5 text-xs font-bold text-gray-700 border-r border-b border-gray-200 relative group transition-colors ${
-                            isBuildingName 
-                              ? "sticky left-12 z-40 bg-gray-100 min-w-[240px] w-[240px] border-r-2 border-r-gray-300 shadow-[4px_0_8px_rgba(0,0,0,0.04)]" 
+                          style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
+                          draggable={true}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", col.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            setDraggedColId(col.id);
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (dragOverColId !== col.id) {
+                              setDragOverColId(col.id);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverColId === col.id) {
+                              setDragOverColId(null);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const sourceId = e.dataTransfer.getData("text/plain") || draggedColId;
+                            if (sourceId && sourceId !== col.id) {
+                              moveColumn(sourceId, col.id);
+                            }
+                            setDraggedColId(null);
+                            setDragOverColId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedColId(null);
+                            setDragOverColId(null);
+                          }}
+                          className={`px-2 py-2 text-xs font-bold text-gray-700 border-r border-b border-gray-200 relative group transition-colors select-none ${
+                            isBuildingName && isFirstCol
+                              ? "sticky left-12 top-0 z-30 bg-gray-100 border-r-2 border-r-gray-300 shadow-[4px_0_8px_rgba(0,0,0,0.04)]" 
                               : isSorted
-                              ? "min-w-[190px] w-[190px] bg-blue-50/70 border-b-2 border-b-blue-500"
-                              : "min-w-[190px] w-[190px] bg-gray-50 hover:bg-gray-100"
+                              ? "bg-blue-50/70 border-b-2 border-b-blue-500"
+                              : "bg-gray-50 hover:bg-gray-100"
+                          } ${
+                            draggedColId === col.id ? "opacity-30 bg-blue-100" : ""
+                          } ${
+                            dragOverColId === col.id ? "border-l-4 border-l-blue-600 bg-blue-100/70" : ""
                           }`}
                         >
-                          {/* Column Header Content with Click to Sort */}
-                          <div className="flex items-center justify-between gap-1 relative z-10">
+                          {/* Column Header Content: Clean, No 6-dots, No Letter-breaking, Floating Options Button */}
+                          <div className="flex items-center justify-between relative z-10 w-full min-w-0 pr-4">
                             <div 
-                              onClick={() => handleSort(col.id)}
-                              className="flex items-center gap-1.5 cursor-pointer select-none py-1 group/sort flex-1 truncate"
-                              title={`Click to sort by ${col.title} (${isSorted ? (sortDir === 'asc' ? 'Ascending' : 'Descending') : 'Click to Sort'})`}
+                              className="flex items-center gap-1 cursor-grab active:cursor-grabbing py-0.5 group/sort flex-1 min-w-0"
+                              title={`Drag to reorder • Click to sort by ${col.title}`}
                             >
-                              <span className={`uppercase tracking-wider font-bold truncate text-[11px] ${isSorted ? "text-blue-900" : "text-gray-700 group-hover/sort:text-black"}`}>
+                              <span 
+                                onClick={() => handleSort(col.id)}
+                                className={`uppercase tracking-wider font-extrabold text-[10.5px] leading-tight cursor-pointer hover:underline text-left whitespace-normal break-normal [word-break:keep-all] [overflow-wrap:normal] select-none flex-1 min-w-0 ${isSorted ? "text-blue-900" : "text-gray-700 group-hover:text-black"}`}
+                              >
                                 {col.title}
                               </span>
-                              {isSorted ? (
+                              {isSorted && (
                                 sortDir === "asc" ? (
-                                  <ArrowUp size={13} className="text-blue-600 shrink-0 font-bold" />
+                                  <ArrowUp size={12} className="text-blue-600 shrink-0 font-bold" />
                                 ) : (
-                                  <ArrowDown size={13} className="text-blue-600 shrink-0 font-bold" />
+                                  <ArrowDown size={12} className="text-blue-600 shrink-0 font-bold" />
                                 )
-                              ) : (
-                                <ArrowUpDown size={11} className="text-gray-400 opacity-40 group-hover/sort:opacity-100 shrink-0 transition" />
                               )}
                             </div>
 
-                            {/* Dropdown Options Trigger */}
+                            {/* Dropdown Options Trigger: Absolutely Positioned so 0px stolen from text width */}
                             <button 
                               onClick={(e) => { e.stopPropagation(); setActiveColMenu(activeColMenu === col.id ? null : col.id); }} 
-                              className="text-gray-400 hover:text-black hover:bg-gray-200 rounded p-1 opacity-0 group-hover:opacity-100 transition focus:opacity-100 shrink-0"
+                              className="absolute right-0.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-black hover:bg-gray-200 rounded p-0.5 opacity-0 group-hover:opacity-100 transition focus:opacity-100 shrink-0"
                               title="Column Options"
                             >
-                              <ChevronDown size={13} />
+                              <ChevronDown size={12} />
                             </button>
                           </div>
                           
@@ -907,6 +1431,13 @@ export default function CatalogPage() {
                             <div className="absolute top-full right-0 mt-1 bg-white shadow-2xl border border-gray-200 rounded-xl py-1.5 w-48 z-[100] text-sm font-medium text-gray-700 font-sans normal-case">
                               <button onClick={() => { handleSort(col.id); setActiveColMenu(null); }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-xs">
                                 <ArrowUpDown size={13} /> Sort {col.title}
+                              </button>
+                              <div className="h-px bg-gray-100 my-1"></div>
+                              <button onClick={(e) => { e.stopPropagation(); moveColumnStep(col.id, 'left'); setActiveColMenu(null); }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-xs">
+                                <ArrowLeft size={13} /> Move Column Left
+                              </button>
+                              <button onClick={(e) => { e.stopPropagation(); moveColumnStep(col.id, 'right'); setActiveColMenu(null); }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-xs">
+                                <ArrowRight size={13} /> Move Column Right
                               </button>
                               <div className="h-px bg-gray-100 my-1"></div>
                               <button onClick={(e) => { e.stopPropagation(); setInsertPos({colId: col.id, direction: 'left'}); setShowColModal(true); setActiveColMenu(null); }} className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-2 text-xs">
@@ -927,41 +1458,41 @@ export default function CatalogPage() {
                             </div>
                           )}
 
-                          {/* Excel-style Plus Line on Hover between columns */}
+                          {/* Drag to Resize Column Width Edge */}
                           <div 
-                            className="absolute top-0 right-[-6px] w-3 h-full cursor-col-resize group/edge flex items-center justify-center z-20"
-                            onClick={(e) => { e.stopPropagation(); setInsertPos({colId: col.id, direction: 'right'}); setShowColModal(true); }}
+                            className="absolute top-0 right-[-3px] w-3 h-full cursor-col-resize group/edge flex items-center justify-center z-30 select-none hover:bg-blue-500/20"
+                            onMouseDown={(e) => handleResizeStart(e, col.id, width)}
+                            title="Drag to resize column width"
                           >
-                            <div className="h-full w-[2px] bg-blue-500 opacity-0 group-hover/edge:opacity-100 transition-opacity"></div>
-                            <div className="hidden group-hover/edge:flex absolute bg-blue-500 text-white rounded-full w-4 h-4 items-center justify-center text-[10px] z-30 shadow-md border border-white">
-                              <Plus size={10} strokeWidth={3} />
-                            </div>
+                            <div className="h-full w-[2px] bg-transparent group-hover/edge:bg-blue-600 transition-colors"></div>
                           </div>
                         </th>
                       );
                     })}
                     
                     {/* Action Column */}
-                    <th className="px-3 py-3 text-xs font-bold text-gray-600 uppercase sticky right-0 bg-gray-100 border-l border-b border-gray-200 shadow-[-4px_0_10px_rgba(0,0,0,0.04)] z-40 w-24 min-w-[96px] text-center">
+                    <th className="px-3 py-3 text-xs font-bold text-gray-600 uppercase sticky right-0 top-0 bg-gray-100 border-l border-b border-gray-200 shadow-[-4px_0_10px_rgba(0,0,0,0.04)] z-30 w-24 min-w-[96px] text-center">
                       Action
                     </th>
                   </tr>
 
                   {/* COLUMN-SPECIFIC FILTER INPUT ROW */}
                   {showFiltersRow && (
-                    <tr className="bg-gray-100/95 border-b border-gray-200 shadow-xs">
+                    <tr className="bg-gray-100 border-b border-gray-200 shadow-xs">
                       {/* Under # column */}
-                      <th className="p-1.5 text-center border-r border-gray-200 bg-gray-200 sticky left-0 z-40">
+                      <th className="p-1.5 text-center border-r border-gray-200 bg-gray-200 sticky left-0 z-30">
                         <Filter size={11} className="mx-auto text-gray-500" />
                       </th>
                       {visibleColumns.map((col) => {
-                        const isBuildingName = col.id === "building_name";
+                        const isFirstPinned = visibleColumns[0]?.id === col.id;
+                        const width = getColWidth(col);
                         return (
                           <th 
                             key={`filter-${col.id}`}
+                            style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
                             className={`p-1.5 border-r border-gray-200 ${
-                              isBuildingName 
-                                ? "sticky left-12 z-40 bg-gray-200 border-r-2 border-r-gray-300" 
+                              isFirstPinned 
+                                ? "sticky left-12 z-30 bg-gray-200 border-r-2 border-r-gray-300" 
                                 : "bg-gray-100"
                             }`}
                           >
@@ -991,7 +1522,7 @@ export default function CatalogPage() {
                         );
                       })}
                       {/* Action column reset button */}
-                      <th className="p-1.5 sticky right-0 bg-gray-200 border-l border-gray-200 z-40 text-center">
+                      <th className="p-1.5 sticky right-0 bg-gray-200 border-l border-gray-200 z-30 text-center">
                         {Object.keys(columnFilters).length > 0 && (
                           <button 
                             onClick={() => setColumnFilters({})}
@@ -1033,12 +1564,14 @@ export default function CatalogPage() {
                         
                         {/* Data Cells */}
                         {visibleColumns.map((col) => {
-                          const isBuildingName = col.id === "building_name";
+                          const isFirstPinned = visibleColumns[0]?.id === col.id;
+                          const width = getColWidth(col);
                           return (
                             <td 
                               key={col.id} 
-                              className={`px-2 py-1.5 border-r border-gray-100 align-middle ${
-                                isBuildingName 
+                              style={{ width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` }}
+                              className={`px-2 py-1.5 border-r border-gray-100 align-middle overflow-hidden ${
+                                isFirstPinned 
                                   ? `sticky left-12 z-20 font-bold border-r-2 border-r-gray-300 shadow-[4px_0_8px_rgba(0,0,0,0.04)] ${
                                       isRowLocked ? "bg-white text-gray-900" : "bg-amber-50/70"
                                     }` 
@@ -1086,6 +1619,16 @@ export default function CatalogPage() {
                 </tbody>
               </table>
             </div>
+
+              <div 
+                ref={bottomScrollRef}
+                onScroll={handleBottomScroll}
+                className="sticky bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-300 py-1.5 px-3 overflow-x-auto shadow-md rounded-b-2xl [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-thumb]:bg-gray-400 hover:[&::-webkit-scrollbar-thumb]:bg-gray-600 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-gray-100"
+                title="Slide horizontally across all columns"
+              >
+                <div style={{ width: `${totalTableWidth}px`, height: "1px" }} />
+              </div>
+            </>
           )}
         </div>
       </div>

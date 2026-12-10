@@ -1,68 +1,123 @@
 import { NextResponse } from "next/server";
 import { BetaAnalyticsDataClient } from "@google-analytics/data";
 import { createClient } from "@supabase/supabase-js";
+import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
 
 export const dynamic = "force-dynamic";
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+function getISTParts(date: Date) {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  const year = ist.getUTCFullYear();
+  const month = ist.getUTCMonth(); // 0-indexed
+  const day = ist.getUTCDate();
+  const hour = ist.getUTCHours();
+  const minute = ist.getUTCMinutes();
+  const y = String(year);
+  const m = String(month + 1).padStart(2, "0");
+  const d = String(day).padStart(2, "0");
+  const hh = String(hour).padStart(2, "0");
+  const mm = String(minute).padStart(2, "0");
+  return {
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    ymd: `${y}${m}${d}`,
+    ymdH: `${y}${m}${d}${hh}`,
+    ymdHM: `${y}${m}${d}${hh}${mm}`,
+    isoDate: `${y}-${m}-${d}`,
+  };
+}
+
+function parseDaysParam(raw: string | null): string {
+  const cleaned = (raw || "30").trim().toLowerCase();
+  if (cleaned === "24h" || cleaned === "1d") return "1";
+  if (cleaned === "1y") return "365";
+  if (cleaned === "all" || cleaned === "lifetime") return "lifetime";
+  if (cleaned === "this_month" || cleaned === "last_month" || cleaned === "1h") return cleaned;
+  if (/^\d+d$/.test(cleaned)) return cleaned.slice(0, -1);
+  return cleaned;
+}
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const days = searchParams.get('days') || '30';
-    
+    const days = parseDaysParam(searchParams.get("days"));
+
     const now = new Date();
-    let startDate = `${days}daysAgo`;
-    let endDate = 'today';
+    const nowIST = getISTParts(now);
+
+    let startDate = "30daysAgo";
+    let endDate = "today";
     let sinceDate: string | null = null;
     let untilDate: string | null = null;
+    let parsedNumDays: number | null = null;
 
-    if (days === '1h') {
-      startDate = 'today';
-      endDate = 'today';
+    // Exact IST rolling bucket lists for 1h and 24h precision filtering
+    const last60MinutesList: string[] = [];
+    const last2DateHoursSet = new Set<string>();
+    for (let i = 59; i >= 0; i--) {
+      const p = getISTParts(new Date(now.getTime() - i * 60 * 1000));
+      last60MinutesList.push(p.ymdHM);
+      last2DateHoursSet.add(p.ymdH);
+    }
+    const last2DateHoursList = Array.from(last2DateHoursSet);
+
+    const rolling24HoursList: string[] = [];
+    for (let i = 23; i >= 0; i--) {
+      const p = getISTParts(new Date(now.getTime() - i * 60 * 60 * 1000));
+      rolling24HoursList.push(p.ymdH);
+    }
+
+    if (days === "1h") {
+      startDate = "1daysAgo";
+      endDate = "today";
       sinceDate = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
-    } else if (days === '1') {
-      startDate = '1daysAgo';
-      endDate = 'today';
+    } else if (days === "1") {
+      startDate = "1daysAgo";
+      endDate = "today";
       sinceDate = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
-    } else if (days === '7') {
-      startDate = '7daysAgo';
-      endDate = 'today';
-      sinceDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    } else if (days === 'this_month') {
-      // 1st of current English month to today
-      const year = now.getFullYear();
-      const month = String(now.getMonth() + 1).padStart(2, '0');
-      startDate = `${year}-${month}-01`;
-      endDate = 'today';
-      sinceDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0).toISOString();
+    } else if (days === "this_month") {
+      // 1st of current English calendar month in IST to today
+      const monthStr = String(nowIST.month + 1).padStart(2, "0");
+      startDate = `${nowIST.year}-${monthStr}-01`;
+      endDate = "today";
+      sinceDate = new Date(Date.UTC(nowIST.year, nowIST.month, 1, 0, 0, 0, 0) - IST_OFFSET_MS).toISOString();
       untilDate = null;
-    } else if (days === 'last_month') {
-      // Full previous English calendar month
-      const prevMonthFirst = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const prevMonthLast = new Date(now.getFullYear(), now.getMonth(), 0);
-      const y = prevMonthFirst.getFullYear();
-      const m = String(prevMonthFirst.getMonth() + 1).padStart(2, '0');
-      const lastDay = String(prevMonthLast.getDate()).padStart(2, '0');
-      startDate = `${y}-${m}-01`;
-      endDate = `${y}-${m}-${lastDay}`;
-      sinceDate = new Date(y, prevMonthFirst.getMonth(), 1, 0, 0, 0, 0).toISOString();
-      untilDate = new Date(y, prevMonthFirst.getMonth(), prevMonthLast.getDate(), 23, 59, 59, 999).toISOString();
-    } else if (days === '30') {
-      startDate = '30daysAgo';
-      endDate = 'today';
-      sinceDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    } else if (days === '90') {
-      startDate = '90daysAgo';
-      endDate = 'today';
-      sinceDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000).toISOString();
-    } else if (days === '365') {
-      startDate = '365daysAgo';
-      endDate = 'today';
-      sinceDate = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString();
-    } else {
-      // lifetime / all
-      startDate = '2015-08-14';
-      endDate = 'today';
+    } else if (days === "last_month") {
+      // Full previous English calendar month in IST
+      const prevMonthFirst = new Date(Date.UTC(nowIST.year, nowIST.month - 1, 1));
+      const prevMonthLast = new Date(Date.UTC(nowIST.year, nowIST.month, 0));
+      const y = prevMonthFirst.getUTCFullYear();
+      const m = prevMonthFirst.getUTCMonth();
+      const mStr = String(m + 1).padStart(2, "0");
+      const lastDay = prevMonthLast.getUTCDate();
+      const lastDayStr = String(lastDay).padStart(2, "0");
+      startDate = `${y}-${mStr}-01`;
+      endDate = `${y}-${mStr}-${lastDayStr}`;
+      sinceDate = new Date(Date.UTC(y, m, 1, 0, 0, 0, 0) - IST_OFFSET_MS).toISOString();
+      untilDate = new Date(Date.UTC(y, m, lastDay, 23, 59, 59, 999) - IST_OFFSET_MS).toISOString();
+    } else if (days === "lifetime") {
+      startDate = "2015-08-14";
+      endDate = "today";
       sinceDate = null;
+    } else {
+      const n = parseInt(days, 10);
+      if (!isNaN(n) && n > 0) {
+        parsedNumDays = n;
+        // GA4 daysAgo to today is inclusive: N days = (N - 1)daysAgo .. today
+        startDate = n === 1 ? "1daysAgo" : `${n - 1}daysAgo`;
+        endDate = "today";
+        sinceDate = new Date(now.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
+      } else {
+        // Fallback to lifetime
+        startDate = "2015-08-14";
+        endDate = "today";
+        sinceDate = null;
+      }
     }
 
     const propertyId = process.env.GA_PROPERTY_ID || process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
@@ -88,15 +143,73 @@ export async function GET(request: Request) {
     const property = `properties/${propertyId}`;
     const dateRanges = [{ startDate, endDate }];
 
+    // Time-window dimensionFilter for 1h (dateHourMinute) and 24h (dateHour)
+    const timeWindowFilter: any =
+      days === "1h"
+        ? {
+            filter: {
+              fieldName: "dateHourMinute",
+              inListFilter: { values: last60MinutesList },
+            },
+          }
+        : days === "1"
+        ? {
+            filter: {
+              fieldName: "dateHour",
+              inListFilter: { values: rolling24HoursList },
+            },
+          }
+        : null;
+
+    const hourFallbackFilter: any =
+      days === "1h"
+        ? {
+            filter: {
+              fieldName: "dateHour",
+              inListFilter: { values: last2DateHoursList },
+            },
+          }
+        : timeWindowFilter;
+
+    const combineFilters = (baseFilter: any, extraFilter: any) => {
+      if (!baseFilter) return extraFilter;
+      if (!extraFilter) return baseFilter;
+      return { andGroup: { expressions: [baseFilter, extraFilter] } };
+    };
+
+    const runWithTimeFilter = (reqBody: any, preferHourFilter = false) => {
+      const chosenFilter = preferHourFilter ? hourFallbackFilter : timeWindowFilter;
+      if (!chosenFilter) {
+        return analyticsDataClient.runReport(reqBody);
+      }
+      const primaryReq = {
+        ...reqBody,
+        dimensionFilter: combineFilters(reqBody.dimensionFilter, chosenFilter),
+      };
+      return analyticsDataClient.runReport(primaryReq).catch((err: any) => {
+        // If dateHourMinute is incompatible, try dateHour fallback; if dateHour is incompatible (e.g. pageReferrer), return empty rather than leaking full-day data
+        if (!preferHourFilter && hourFallbackFilter && hourFallbackFilter !== chosenFilter) {
+          return analyticsDataClient
+            .runReport({
+              ...reqBody,
+              dimensionFilter: combineFilters(reqBody.dimensionFilter, hourFallbackFilter),
+            })
+            .catch(() => [{ rows: [] }]);
+        }
+        console.warn("Filtered GA report fallback:", err?.message);
+        return [{ rows: [] }];
+      });
+    };
+
     // 1. Overview Metrics
-    const overviewReq = analyticsDataClient.runReport({
+    const overviewReq = runWithTimeFilter({
       property,
       dateRanges,
       metrics: [{ name: "activeUsers" }, { name: "sessions" }, { name: "screenPageViews" }, { name: "averageSessionDuration" }, { name: "bounceRate" }],
     });
 
     // 2. By Country
-    const countryReq = analyticsDataClient.runReport({
+    const countryReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "country" }],
@@ -106,7 +219,7 @@ export async function GET(request: Request) {
     });
 
     // 3. By Browser
-    const browserReq = analyticsDataClient.runReport({
+    const browserReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "browser" }],
@@ -116,7 +229,7 @@ export async function GET(request: Request) {
     });
 
     // 4. Top Pages
-    const pagesReq = analyticsDataClient.runReport({
+    const pagesReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "pageTitle" }, { name: "pagePath" }],
@@ -127,57 +240,57 @@ export async function GET(request: Request) {
             fieldName: "pagePath",
             stringFilter: {
               matchType: "BEGINS_WITH",
-              value: "/admin"
-            }
-          }
-        }
+              value: "/admin",
+            },
+          },
+        },
       },
       orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
       limit: 15,
     });
-    
-    // 5. Traffic Sources (Session Source/Medium)
-    const sourcesReq = analyticsDataClient.runReport({
+
+    // 5. Traffic Sources (Session Source)
+    const sourcesReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "sessionSource" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-      limit: 10,
-    });
+      limit: 15,
+    }, true);
 
-    // 5B. Acquisition Channels (Direct, Organic Social, Organic Search, Referral)
-    const channelsReq = analyticsDataClient.runReport({
+    // 5B. Acquisition Channels
+    const channelsReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "sessionDefaultChannelGroup" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
       limit: 8,
-    }).catch(() => [{ rows: [] }]);
+    }, true).catch(() => [{ rows: [] }]);
 
-    // 5C. Referring Domains & Apps (WhatsApp, Instagram, LinkedIn, etc.)
-    const referrersReq = analyticsDataClient.runReport({
+    // 5C. Referring Domains & Apps
+    const referrersReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "pageReferrer" }],
       metrics: [{ name: "activeUsers" }],
       orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
       limit: 50,
-    }).catch(() => [{ rows: [] }]);
+    }, true).catch(() => [{ rows: [] }]);
 
     // 5D. Top Entry Doors (Landing Pages)
-    const landingPagesReq = analyticsDataClient.runReport({
+    const landingPagesReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "landingPagePlusQueryString" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
       limit: 10,
-    }).catch(() => [{ rows: [] }]);
+    }, true).catch(() => [{ rows: [] }]);
 
     // 6. By City
-    const cityReq = analyticsDataClient.runReport({
+    const cityReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "city" }],
@@ -187,7 +300,7 @@ export async function GET(request: Request) {
     });
 
     // 7. By Device
-    const deviceReq = analyticsDataClient.runReport({
+    const deviceReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "deviceCategory" }],
@@ -196,17 +309,94 @@ export async function GET(request: Request) {
       limit: 10,
     });
 
-    // 8. Realtime Users (Last 30 minutes)
+    // 8. Realtime Users & Live Breakdowns (Last 30 minutes - used for Live badge & 1h timeframe)
     const realtimeReq = analyticsDataClient.runRealtimeReport({
       property,
-      metrics: [{ name: "activeUsers" }],
-    }).catch(err => {
-      console.warn("Realtime API error:", err.message);
-      return [{ rows: [] }];
-    });
+      metrics: [{ name: "activeUsers" }, { name: "screenPageViews" }, { name: "eventCount" }],
+    }).catch(() =>
+      analyticsDataClient.runRealtimeReport({
+        property,
+        metrics: [{ name: "activeUsers" }],
+      }).catch(err => {
+        console.warn("Realtime API error:", err.message);
+        return [{ rows: [] }];
+      })
+    );
+
+    const emptyRowsPromise = Promise.resolve([{ rows: [] }]);
+
+    const realtimeMinutesReq = days === "1h"
+      ? analyticsDataClient.runRealtimeReport({
+          property,
+          dimensions: [{ name: "minutesAgo" }],
+          metrics: [{ name: "activeUsers" }, { name: "screenPageViews" }, { name: "eventCount" }],
+          limit: 60,
+        }).catch(() => [{ rows: [] }])
+      : emptyRowsPromise;
+
+    const realtimeEventsReq = days === "1h"
+      ? analyticsDataClient.runRealtimeReport({
+          property,
+          dimensions: [{ name: "eventName" }],
+          metrics: [{ name: "eventCount" }],
+          limit: 100,
+        }).catch(() => [{ rows: [] }])
+      : emptyRowsPromise;
+
+    const realtimeCountriesReq = days === "1h"
+      ? analyticsDataClient.runRealtimeReport({
+          property,
+          dimensions: [{ name: "country" }],
+          metrics: [{ name: "activeUsers" }],
+          limit: 10,
+        }).catch(() => [{ rows: [] }])
+      : emptyRowsPromise;
+
+    const realtimeCitiesReq = days === "1h"
+      ? analyticsDataClient.runRealtimeReport({
+          property,
+          dimensions: [{ name: "city" }],
+          metrics: [{ name: "activeUsers" }],
+          limit: 10,
+        }).catch(() => [{ rows: [] }])
+      : emptyRowsPromise;
+
+    const realtimeDevicesReq = days === "1h"
+      ? analyticsDataClient.runRealtimeReport({
+          property,
+          dimensions: [{ name: "deviceCategory" }],
+          metrics: [{ name: "activeUsers" }],
+          limit: 10,
+        }).catch(() => [{ rows: [] }])
+      : emptyRowsPromise;
+
+    const realtimePagesReq = days === "1h"
+      ? analyticsDataClient.runRealtimeReport({
+          property,
+          dimensions: [{ name: "unifiedScreenName" }],
+          metrics: [{ name: "screenPageViews" }],
+          limit: 15,
+        }).catch(() => [{ rows: [] }])
+      : emptyRowsPromise;
+
+    const hourMinutesReq = days === "1h"
+      ? runWithTimeFilter({
+          property,
+          dateRanges,
+          dimensions: [{ name: "dateHourMinute" }],
+          metrics: [
+            { name: "activeUsers" },
+            { name: "sessions" },
+            { name: "screenPageViews" },
+            { name: "averageSessionDuration" },
+            { name: "bounceRate" },
+          ],
+          limit: 100,
+        }).catch(() => [{ rows: [] }])
+      : emptyRowsPromise;
 
     // 9. Event Conversions (apply_click, email_click, contact_click, share_click, save_click)
-    const eventsReq = analyticsDataClient.runReport({
+    const eventsReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "eventName" }],
@@ -218,51 +408,61 @@ export async function GET(request: Request) {
       return [{ rows: [] }];
     });
 
-    // 9B. Hourly Activity (00 to 23) with all overview metrics
+    // 9B. Hourly Activity (use dateHour when 1h or 24h so yesterday/today hours never collide)
+    const isHourlyBucketMode = days === "1" || days === "1h";
     const hourlyReq = analyticsDataClient.runReport({
       property,
-      dateRanges,
-      dimensions: [{ name: "hour" }],
+      dateRanges: days === "1h" ? [{ startDate: "1daysAgo", endDate: "today" }] : dateRanges,
+      dimensions: [{ name: isHourlyBucketMode ? "dateHour" : "hour" }],
       metrics: [
         { name: "activeUsers" },
         { name: "sessions" },
         { name: "screenPageViews" },
         { name: "averageSessionDuration" },
-        { name: "bounceRate" }
+        { name: "bounceRate" },
       ],
-      orderBys: [{ dimension: { dimensionName: "hour" }, desc: false }],
-      limit: 24,
+      ...(days === "1" && timeWindowFilter ? { dimensionFilter: timeWindowFilter } : {}),
+      limit: 48,
     }).catch(err => {
       console.warn("GA hourly error:", err.message);
       return [{ rows: [] }];
     });
 
-    // 9E. Daily Activity (Date YYYYMMDD) - 180 days historical for real live period comparisons
+    // 9E. Daily Activity (Date YYYYMMDD) - span enough history for 1y/90d/All comparisons
+    const dailyStartDate =
+      days === "lifetime"
+        ? "2020-01-01"
+        : days === "365" || (parsedNumDays !== null && parsedNumDays > 180)
+        ? "730daysAgo"
+        : days === "90" || (parsedNumDays !== null && parsedNumDays > 45)
+        ? "365daysAgo"
+        : "180daysAgo";
+
     const dailyReq = analyticsDataClient.runReport({
       property,
-      dateRanges: [{ startDate: "180daysAgo", endDate: "today" }],
+      dateRanges: [{ startDate: dailyStartDate, endDate: "today" }],
       dimensions: [{ name: "date" }],
       metrics: [
         { name: "activeUsers" },
         { name: "sessions" },
         { name: "screenPageViews" },
         { name: "averageSessionDuration" },
-        { name: "bounceRate" }
+        { name: "bounceRate" },
       ],
       orderBys: [{ dimension: { dimensionName: "date" }, desc: false }],
-      limit: 370,
+      limit: 2000,
     }).catch(err => {
       console.warn("GA daily error:", err.message);
       return [{ rows: [] }];
     });
 
-    // 9F. Events time series (hourly if 24h/1h, otherwise date)
+    // 9F. Events time series (dateHour if 24h/1h, otherwise date)
     const eventsSeriesReq = analyticsDataClient.runReport({
       property,
       dateRanges,
       dimensions: [
-        { name: (days === '1' || days === '1h') ? "hour" : "date" },
-        { name: "eventName" }
+        { name: isHourlyBucketMode ? "dateHour" : "date" },
+        { name: "eventName" },
       ],
       metrics: [{ name: "eventCount" }],
       limit: 2500,
@@ -272,20 +472,20 @@ export async function GET(request: Request) {
     });
 
     // 9C. Day of Week Activity (Monday to Sunday)
-    const dayOfWeekReq = analyticsDataClient.runReport({
+    const dayOfWeekReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "dayOfWeekName" }],
       metrics: [{ name: "activeUsers" }],
       orderBys: [{ metric: { metricName: "activeUsers" }, desc: true }],
       limit: 7,
-    }).catch(err => {
+    }, true).catch(err => {
       console.warn("GA dayOfWeek error:", err.message);
       return [{ rows: [] }];
     });
 
     // 9D. Candidate Job Views (/jobs/ detail pages)
-    const jobViewsReq = analyticsDataClient.runReport({
+    const jobViewsReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensionFilter: {
@@ -293,9 +493,9 @@ export async function GET(request: Request) {
           fieldName: "pagePath",
           stringFilter: {
             matchType: "CONTAINS",
-            value: "/jobs/"
-          }
-        }
+            value: "/jobs/",
+          },
+        },
       },
       metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
     }).catch(err => {
@@ -333,6 +533,7 @@ export async function GET(request: Request) {
     let totalSubscribersCount = 0;
     let periodClaimsCount = 0;
     let periodUserJobsCount = 0;
+    let quizAnalytics: any = null;
     const jobInfoMap: Record<string, string> = {};
 
     if (supabaseUrl && supabaseAnonKey) {
@@ -534,6 +735,11 @@ export async function GET(request: Request) {
         }
 
         // B. Query On-Site Search Keywords & Zero-Result Searches from site_searches
+        let sCountQuery = sb.from("site_searches").select("id", { count: "exact", head: true });
+        if (sinceDate) sCountQuery = sCountQuery.gte("created_at", sinceDate);
+        if (untilDate) sCountQuery = sCountQuery.lte("created_at", untilDate);
+        const { count: exactSearchCount } = await sCountQuery;
+
         let sQuery = sb.from("site_searches").select("id, search_query, city, state, position, results_count, created_at");
         if (sinceDate) {
           sQuery = sQuery.gte("created_at", sinceDate);
@@ -541,10 +747,11 @@ export async function GET(request: Request) {
         if (untilDate) {
           sQuery = sQuery.lte("created_at", untilDate);
         }
-        const { data: sData } = await sQuery.order("created_at", { ascending: false }).limit(200);
+        const { data: sData } = await sQuery.order("created_at", { ascending: false }).limit(2000);
+
+        totalSearchesCount = exactSearchCount ?? (sData ? sData.length : 0);
 
         if (sData && sData.length > 0) {
-          totalSearchesCount = sData.length;
           const kwMap: Record<string, { count: number; totalResults: number }> = {};
           const cityMap: Record<string, number> = {};
           const zeroMap: Record<string, { query: string; city: string; count: number; date: string }> = {};
@@ -765,27 +972,22 @@ export async function GET(request: Request) {
                 expDemand.senior += 0.10;
               }
             });
-          } else {
-            expDemand.internship = Math.max(5, Math.round((expSupply.internship || 2) * 2));
-            expDemand.junior = Math.max(8, Math.round((expSupply.junior || 4) * 1.5));
-            expDemand.mid = Math.max(3, expSupply.mid || 2);
-            expDemand.senior = Math.max(2, expSupply.senior || 1);
           }
 
           const totalSupply = Math.max(1, expSupply.internship + expSupply.junior + expSupply.mid + expSupply.senior);
-          const totalDemand = Math.max(1, Math.round(expDemand.internship + expDemand.junior + expDemand.mid + expDemand.senior));
+          const rawDemandSum = Math.round(expDemand.internship + expDemand.junior + expDemand.mid + expDemand.senior);
 
           const buildTier = (label: string, subtitle: string, supplyCount: number, demandCountRaw: number) => {
-            const demandCount = Math.max(1, Math.round(demandCountRaw));
+            const demandCount = Math.max(0, Math.round(demandCountRaw));
             const supplyPct = Math.round((supplyCount / totalSupply) * 100);
-            const demandPct = Math.round((demandCount / totalDemand) * 100);
+            const demandPct = rawDemandSum > 0 ? Math.round((demandCount / rawDemandSum) * 100) : 0;
             const gap = demandPct - supplyPct;
-            let status = "Balanced";
+            let status = rawDemandSum === 0 ? "No Searches Yet" : "Balanced";
             let statusColor = "green";
-            if (gap >= 8) {
+            if (rawDemandSum > 0 && gap >= 8) {
               status = "High Demand (Shortage)";
               statusColor = "amber";
-            } else if (gap <= -8) {
+            } else if (rawDemandSum > 0 && gap <= -8) {
               status = "High Supply";
               statusColor = "blue";
             }
@@ -853,6 +1055,9 @@ export async function GET(request: Request) {
           if (untilDate) uJobsQuery = uJobsQuery.lte("created_at", untilDate);
           const { count: ujCount } = await uJobsQuery;
           periodUserJobsCount = ujCount || 0;
+
+          // 5. Quiz & Player Analytics (Challenge + Practice starts, drops, completions & registration funnel)
+          quizAnalytics = await buildQuizAnalytics(sb, sinceDate, untilDate);
         } catch (fErr) {
           console.warn("Funnel Supabase query error:", fErr);
         }
@@ -862,8 +1067,56 @@ export async function GET(request: Request) {
     }
 
     // Execute GA queries
-    const [overviewRes, countryRes, browserRes, pagesRes, sourcesRes, cityRes, deviceRes, realtimeRes, eventsRes, channelsRes, referrersRes, landingPagesRes, hourlyRes, dayOfWeekRes, jobViewsRes, dailyRes, eventsSeriesRes] = await Promise.all([
-      overviewReq, countryReq, browserReq, pagesReq, sourcesReq, cityReq, deviceReq, realtimeReq, eventsReq, channelsReq, referrersReq, landingPagesReq, hourlyReq, dayOfWeekReq, jobViewsReq, dailyReq, eventsSeriesReq
+    const [
+      overviewRes,
+      countryRes,
+      browserRes,
+      pagesRes,
+      sourcesRes,
+      cityRes,
+      deviceRes,
+      realtimeRes,
+      realtimeMinutesRes,
+      realtimeEventsRes,
+      realtimeCountriesRes,
+      realtimeCitiesRes,
+      realtimeDevicesRes,
+      realtimePagesRes,
+      hourMinutesRes,
+      eventsRes,
+      channelsRes,
+      referrersRes,
+      landingPagesRes,
+      hourlyRes,
+      dayOfWeekRes,
+      jobViewsRes,
+      dailyRes,
+      eventsSeriesRes,
+    ] = await Promise.all([
+      overviewReq,
+      countryReq,
+      browserReq,
+      pagesReq,
+      sourcesReq,
+      cityReq,
+      deviceReq,
+      realtimeReq,
+      realtimeMinutesReq,
+      realtimeEventsReq,
+      realtimeCountriesReq,
+      realtimeCitiesReq,
+      realtimeDevicesReq,
+      realtimePagesReq,
+      hourMinutesReq,
+      eventsReq,
+      channelsReq,
+      referrersReq,
+      landingPagesReq,
+      hourlyReq,
+      dayOfWeekReq,
+      jobViewsReq,
+      dailyReq,
+      eventsSeriesReq,
     ]);
 
     const parseRows = (res: any, dimKeys: string[], metricKeys: string[]) => {
@@ -880,6 +1133,15 @@ export async function GET(request: Request) {
     rawEvents.forEach((ev: any) => {
       eventsMap[ev.event] = ev.count;
     });
+
+    if (days === "1h") {
+      const rtEvents = parseRows(realtimeEventsRes, ["event"], ["count"]);
+      rtEvents.forEach((ev: any) => {
+        if (ev.event) {
+          eventsMap[ev.event] = Math.max(eventsMap[ev.event] || 0, ev.count || 0);
+        }
+      });
+    }
 
     // If lifetime selected, use total lifetime counts. Otherwise use period counts or GA events
     const finalShareCount = (days === 'lifetime' || days === 'all')
@@ -1206,6 +1468,9 @@ export async function GET(request: Request) {
         } else if (src.includes("linkedin")) {
           label = "LinkedIn";
           category = "linkedin";
+        } else if (src.includes("twitter") || src.includes("t.co") || src.includes("x.com")) {
+          label = "X / Twitter";
+          category = "twitter";
         }
 
         const key = label.toLowerCase();
@@ -1228,18 +1493,28 @@ export async function GET(request: Request) {
     );
 
     // Parse Hourly & Daily & Events Time Series
-    const rawHourly = parseRows(hourlyRes, ["hour"], ["activeUsers", "sessions", "screenPageViews", "averageSessionDuration", "bounceRate"]);
+    const rawHourly = parseRows(hourlyRes, [isHourlyBucketMode ? "dateHour" : "hour"], ["activeUsers", "sessions", "screenPageViews", "averageSessionDuration", "bounceRate"]);
     const rawDaily = parseRows(dailyRes, ["date"], ["activeUsers", "sessions", "screenPageViews", "averageSessionDuration", "bounceRate"]);
-    const rawEventsSeries = parseRows(eventsSeriesRes, [(days === "1" || days === "1h") ? "hour" : "date", "eventName"], ["eventCount"]);
+    const rawEventsSeries = parseRows(eventsSeriesRes, [isHourlyBucketMode ? "dateHour" : "date", "eventName"], ["eventCount"]);
 
     const hourMap: Record<number, number> = {};
     const hourlyDataMap: Record<number, any> = {};
+    const dateHourMap: Record<string, any> = {};
+
     rawHourly.forEach((h: any) => {
-      const hr = parseInt(h.hour, 10);
-      if (!isNaN(hr)) {
-        const u = Number(h.activeUsers || 0);
-        hourMap[hr] = (hourMap[hr] || 0) + u;
-        hourlyDataMap[hr] = h;
+      if (isHourlyBucketMode && h.dateHour) {
+        dateHourMap[h.dateHour] = h;
+        const hr = parseInt(String(h.dateHour).slice(8, 10), 10);
+        if (!isNaN(hr)) {
+          hourMap[hr] = (hourMap[hr] || 0) + Number(h.activeUsers || 0);
+          hourlyDataMap[hr] = h;
+        }
+      } else {
+        const hr = parseInt(h.hour, 10);
+        if (!isNaN(hr)) {
+          hourMap[hr] = (hourMap[hr] || 0) + Number(h.activeUsers || 0);
+          hourlyDataMap[hr] = h;
+        }
       }
     });
 
@@ -1254,10 +1529,10 @@ export async function GET(request: Request) {
       };
     });
 
-    // Map events by time bucket (hour or date)
+    // Map events by time bucket (dateHour or date)
     const eventsSeriesMap: Record<string, Record<string, number>> = {};
     rawEventsSeries.forEach((r: any) => {
-      const key = (days === "1" || days === "1h") ? r.hour : r.date;
+      const key = isHourlyBucketMode ? r.dateHour : r.date;
       if (key) {
         if (!eventsSeriesMap[key]) eventsSeriesMap[key] = {};
         const evName = r.eventName || "";
@@ -1265,29 +1540,29 @@ export async function GET(request: Request) {
       }
     });
 
-    // Supabase shares & saves indexed by hour (0-23) and by date (YYYYMMDD)
+    // Supabase shares & saves indexed in IST by hour, dateHour (YYYYMMDDHH), and date (YYYYMMDD)
     const sbSharesByHour: Record<number, number> = {};
     const sbSavesByHour: Record<number, number> = {};
+    const sbSharesByDateHour: Record<string, number> = {};
+    const sbSavesByDateHour: Record<string, number> = {};
     const sbSharesByDate: Record<string, number> = {};
     const sbSavesByDate: Record<string, number> = {};
 
     (allSharesList || []).forEach((s: any) => {
       if (s.created_at) {
-        const d = new Date(s.created_at);
-        const hr = d.getHours();
-        sbSharesByHour[hr] = (sbSharesByHour[hr] || 0) + 1;
-        const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-        sbSharesByDate[ymd] = (sbSharesByDate[ymd] || 0) + 1;
+        const p = getISTParts(new Date(s.created_at));
+        sbSharesByHour[p.hour] = (sbSharesByHour[p.hour] || 0) + 1;
+        sbSharesByDateHour[p.ymdH] = (sbSharesByDateHour[p.ymdH] || 0) + 1;
+        sbSharesByDate[p.ymd] = (sbSharesByDate[p.ymd] || 0) + 1;
       }
     });
 
     (allSavesList || []).forEach((s: any) => {
       if (s.created_at) {
-        const d = new Date(s.created_at);
-        const hr = d.getHours();
-        sbSavesByHour[hr] = (sbSavesByHour[hr] || 0) + 1;
-        const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-        sbSavesByDate[ymd] = (sbSavesByDate[ymd] || 0) + 1;
+        const p = getISTParts(new Date(s.created_at));
+        sbSavesByHour[p.hour] = (sbSavesByHour[p.hour] || 0) + 1;
+        sbSavesByDateHour[p.ymdH] = (sbSavesByDateHour[p.ymdH] || 0) + 1;
+        sbSavesByDate[p.ymd] = (sbSavesByDate[p.ymd] || 0) + 1;
       }
     });
 
@@ -1309,16 +1584,85 @@ export async function GET(request: Request) {
       saveClicks: number;
     }> = [];
 
+    const monthNamesShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const dayNamesShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+    // Helper to build one aggregated bucket from a list of IST YYYYMMDD dates
+    const buildDailyBucketItem = (dateList: string[], label: string, fullLabel: string) => {
+      let users = 0, sessions = 0, views = 0, durSum = 0, bounceSum = 0, dataDays = 0;
+      let apply = 0, email = 0, contact = 0, shares = 0, saves = 0;
+
+      dateList.forEach((ymd) => {
+        const dailyRow = rawDaily.find((r: any) => r.date === ymd);
+        if (dailyRow) {
+          users += Number(dailyRow.activeUsers || 0);
+          sessions += Number(dailyRow.sessions || 0);
+          views += Number(dailyRow.screenPageViews || 0);
+          durSum += Number(dailyRow.averageSessionDuration || 0);
+          bounceSum += Number(dailyRow.bounceRate || 0);
+          dataDays++;
+        }
+        const ev = eventsSeriesMap[ymd];
+        if (ev) {
+          apply += ev["apply_click"] || 0;
+          email += ev["email_click"] || 0;
+          contact += ev["contact_click"] || 0;
+          shares += ev["share_click"] || 0;
+          saves += ev["save_click"] || 0;
+        }
+        shares = Math.max(shares, sbSharesByDate[ymd] || 0);
+        saves = Math.max(saves, sbSavesByDate[ymd] || 0);
+      });
+
+      const duration = dataDays > 0 ? Math.round(durSum / dataDays) : 0;
+      const bounce = dataDays > 0 ? Math.round((bounceSum / dataDays) * 100) : 0;
+
+      return {
+        label,
+        fullLabel,
+        activeUsers: users,
+        sessions,
+        pageViews: views,
+        avgSessionDuration: duration,
+        bounceRate: bounce,
+        totalActions: apply + email + contact + shares + saves,
+        applyClicks: apply,
+        emailClicks: email,
+        contactClicks: contact,
+        shareClicks: shares,
+        saveClicks: saves,
+      };
+    };
+
     if (days === "1h") {
       chartIntervalType = "minute";
-      // 12 bars of 5 minutes each over the past hour
-      const totalLive = Number(realtimeRes[0]?.rows?.[0]?.metricValues?.[0]?.value || 0);
+      // Parse real minute-level data from Realtime (0-29m ago) + Core dateHourMinute (-59m to -30m)
+      const rtMinuteRows = parseRows(realtimeMinutesRes, ["minutesAgo"], ["activeUsers", "screenPageViews", "eventCount"]);
+      const rtByMinAgo: Record<number, { users: number; views: number; events: number }> = {};
+      rtMinuteRows.forEach((r: any) => {
+        const m = parseInt(r.minutesAgo, 10);
+        if (!isNaN(m)) {
+          rtByMinAgo[m] = {
+            users: Number(r.activeUsers || 0),
+            views: Number(r.screenPageViews || 0),
+            events: Number(r.eventCount || 0),
+          };
+        }
+      });
+
+      const processedMinRows = parseRows(hourMinutesRes, ["dateHourMinute"], ["activeUsers", "sessions", "screenPageViews", "averageSessionDuration", "bounceRate"]);
+      const processedByYmdHM: Record<string, any> = {};
+      processedMinRows.forEach((r: any) => {
+        if (r.dateHourMinute) processedByYmdHM[r.dateHourMinute] = r;
+      });
+
+      // 12 consecutive 5-minute buckets over the last 60 minutes (oldest -55m to Now)
       for (let i = 11; i >= 0; i--) {
-        const minsAgo = i * 5;
-        const label = minsAgo === 0 ? "Now" : `-${minsAgo}m`;
-        const fullLabel = minsAgo === 0 ? "Current 5 minutes" : `${minsAgo} mins ago`;
-        
-        // Count shares/saves in that 5m window
+        const minAgoEnd = i * 5;
+        const minAgoStart = minAgoEnd + 4;
+        const label = minAgoEnd === 0 ? "Now" : `-${minAgoEnd}m`;
+        const fullLabel = minAgoEnd === 0 ? "Last 5 mins" : `${minAgoStart}–${minAgoEnd} mins ago`;
+
         const windowStart = new Date(now.getTime() - (i + 1) * 5 * 60 * 1000);
         const windowEnd = new Date(now.getTime() - i * 5 * 60 * 1000);
         const windowShares = (allSharesList || []).filter((s: any) => {
@@ -1330,15 +1674,40 @@ export async function GET(request: Request) {
           return t >= windowStart.getTime() && t <= windowEnd.getTime();
         }).length;
 
-        const liveEstimate = i === 0 ? totalLive : Math.max(0, Math.round(totalLive * (0.8 + 0.1 * Math.sin(i))));
+        let procUsers = 0, procSessions = 0, procViews = 0, procDurSum = 0, procBounceSum = 0, procCount = 0;
+        let rtUsers = 0, rtViews = 0;
+
+        for (let mAgo = minAgoEnd; mAgo <= minAgoStart; mAgo++) {
+          const p = getISTParts(new Date(now.getTime() - mAgo * 60 * 1000));
+          const pr = processedByYmdHM[p.ymdHM];
+          if (pr) {
+            procUsers += Number(pr.activeUsers || 0);
+            procSessions += Number(pr.sessions || 0);
+            procViews += Number(pr.screenPageViews || 0);
+            procDurSum += Number(pr.averageSessionDuration || 0);
+            procBounceSum += Number(pr.bounceRate || 0);
+            procCount++;
+          }
+          if (mAgo < 30 && rtByMinAgo[mAgo]) {
+            rtUsers = Math.max(rtUsers, rtByMinAgo[mAgo].users);
+            rtViews += rtByMinAgo[mAgo].views;
+          }
+        }
+
+        const users = Math.max(procUsers, rtUsers);
+        const sessions = Math.max(procSessions, rtUsers > 0 ? rtUsers : 0);
+        const views = Math.max(procViews, rtViews);
+        const avgDuration = procCount > 0 ? Math.round(procDurSum / procCount) : 0;
+        const bounce = procCount > 0 ? Math.round((procBounceSum / procCount) * 100) : 0;
+
         chartItems.push({
           label,
           fullLabel,
-          activeUsers: liveEstimate,
-          sessions: Math.round(liveEstimate * 1.1),
-          pageViews: Math.round(liveEstimate * 2.4),
-          avgSessionDuration: 120,
-          bounceRate: 40,
+          activeUsers: users,
+          sessions,
+          pageViews: views,
+          avgSessionDuration: avgDuration,
+          bounceRate: bounce,
           totalActions: windowShares + windowSaves,
           applyClicks: 0,
           emailClicks: 0,
@@ -1349,12 +1718,15 @@ export async function GET(request: Request) {
       }
     } else if (days === "1") {
       chartIntervalType = "hour";
-      // 24 hourly vertical bars (00:00 to 23:00)
-      for (let h = 0; h < 24; h++) {
-        const padded = h.toString().padStart(2, "0");
+      // Rolling 24 chronological hours in IST (now - 23h to now)
+      for (let i = 23; i >= 0; i--) {
+        const targetTime = new Date(now.getTime() - i * 60 * 60 * 1000);
+        const p = getISTParts(targetTime);
+        const h = p.hour;
+        const padded = String(h).padStart(2, "0");
         const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
         const ampm = h >= 12 ? "PM" : "AM";
-        const hourlyRow = hourlyDataMap[h] || {};
+        const hourlyRow = dateHourMap[p.ymdH] || {};
 
         const users = Number(hourlyRow.activeUsers || 0);
         const sessions = Number(hourlyRow.sessions || 0);
@@ -1362,17 +1734,17 @@ export async function GET(request: Request) {
         const duration = Number(hourlyRow.averageSessionDuration || 0);
         const bounce = Math.round(Number(hourlyRow.bounceRate || 0) * 100);
 
-        const ev = eventsSeriesMap[padded] || {};
+        const ev = eventsSeriesMap[p.ymdH] || {};
         const apply = ev["apply_click"] || 0;
         const email = ev["email_click"] || 0;
         const contact = ev["contact_click"] || 0;
-        const shares = Math.max(ev["share_click"] || 0, sbSharesByHour[h] || 0);
-        const saves = Math.max(ev["save_click"] || 0, sbSavesByHour[h] || 0);
+        const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
+        const saves = Math.max(ev["save_click"] || 0, sbSavesByDateHour[p.ymdH] || 0);
         const actions = apply + email + contact + shares + saves;
 
         chartItems.push({
           label: `${padded}:00`,
-          fullLabel: `${h12}:00 ${ampm}`,
+          fullLabel: `${monthNamesShort[p.month]} ${p.day}, ${h12}:00 ${ampm}`,
           activeUsers: users,
           sessions,
           pageViews: views,
@@ -1388,298 +1760,102 @@ export async function GET(request: Request) {
       }
     } else if (days === "this_month") {
       chartIntervalType = "day";
-      const totalDays = now.getDate();
-      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const curMonthName = monthNames[now.getMonth()];
+      const totalDays = nowIST.day;
+      const curMonthName = monthNamesShort[nowIST.month];
+      const yStr = String(nowIST.year);
+      const mStr = String(nowIST.month + 1).padStart(2, "0");
 
       for (let d = 1; d <= totalDays; d++) {
-        const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(d).padStart(2, "0")}`;
-        const dailyRow = rawDaily.find((r: any) => r.date === ymd) || {};
-
-        const users = Number(dailyRow.activeUsers || 0);
-        const sessions = Number(dailyRow.sessions || 0);
-        const views = Number(dailyRow.screenPageViews || 0);
-        const duration = Number(dailyRow.averageSessionDuration || 0);
-        const bounce = Math.round(Number(dailyRow.bounceRate || 0) * 100);
-
-        const ev = eventsSeriesMap[ymd] || {};
-        const apply = ev["apply_click"] || 0;
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
-        const shares = Math.max(ev["share_click"] || 0, sbSharesByDate[ymd] || 0);
-        const saves = Math.max(ev["save_click"] || 0, sbSavesByDate[ymd] || 0);
-        const actions = apply + email + contact + shares + saves;
-
-        chartItems.push({
-          label: `${curMonthName} ${d}`,
-          fullLabel: `${curMonthName} ${d}, ${now.getFullYear()}`,
-          activeUsers: users,
-          sessions,
-          pageViews: views,
-          avgSessionDuration: duration,
-          bounceRate: bounce,
-          totalActions: actions,
-          applyClicks: apply,
-          emailClicks: email,
-          contactClicks: contact,
-          shareClicks: shares,
-          saveClicks: saves,
-        });
+        const ymd = `${yStr}${mStr}${String(d).padStart(2, "0")}`;
+        chartItems.push(buildDailyBucketItem([ymd], `${curMonthName} ${d}`, `${curMonthName} ${d}, ${nowIST.year}`));
       }
     } else if (days === "last_month") {
       chartIntervalType = "day";
-      const prevMonthFirst = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const prevMonthLast = new Date(now.getFullYear(), now.getMonth(), 0);
-      const totalDays = prevMonthLast.getDate();
-      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const prevMonthName = monthNames[prevMonthFirst.getMonth()];
+      const prevMonthFirst = new Date(Date.UTC(nowIST.year, nowIST.month - 1, 1));
+      const prevMonthLast = new Date(Date.UTC(nowIST.year, nowIST.month, 0));
+      const py = prevMonthFirst.getUTCFullYear();
+      const pm = prevMonthFirst.getUTCMonth();
+      const totalDays = prevMonthLast.getUTCDate();
+      const prevMonthName = monthNamesShort[pm];
+      const pmStr = String(pm + 1).padStart(2, "0");
 
       for (let d = 1; d <= totalDays; d++) {
-        const ymd = `${prevMonthFirst.getFullYear()}${String(prevMonthFirst.getMonth() + 1).padStart(2, "0")}${String(d).padStart(2, "0")}`;
-        const dailyRow = rawDaily.find((r: any) => r.date === ymd) || {};
-
-        const users = Number(dailyRow.activeUsers || 0);
-        const sessions = Number(dailyRow.sessions || 0);
-        const views = Number(dailyRow.screenPageViews || 0);
-        const duration = Number(dailyRow.averageSessionDuration || 0);
-        const bounce = Math.round(Number(dailyRow.bounceRate || 0) * 100);
-
-        const ev = eventsSeriesMap[ymd] || {};
-        const apply = ev["apply_click"] || 0;
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
-        const shares = Math.max(ev["share_click"] || 0, sbSharesByDate[ymd] || 0);
-        const saves = Math.max(ev["save_click"] || 0, sbSavesByDate[ymd] || 0);
-        const actions = apply + email + contact + shares + saves;
-
-        chartItems.push({
-          label: `${prevMonthName} ${d}`,
-          fullLabel: `${prevMonthName} ${d}, ${prevMonthFirst.getFullYear()}`,
-          activeUsers: users,
-          sessions,
-          pageViews: views,
-          avgSessionDuration: duration,
-          bounceRate: bounce,
-          totalActions: actions,
-          applyClicks: apply,
-          emailClicks: email,
-          contactClicks: contact,
-          shareClicks: shares,
-          saveClicks: saves,
-        });
+        const ymd = `${py}${pmStr}${String(d).padStart(2, "0")}`;
+        chartItems.push(buildDailyBucketItem([ymd], `${prevMonthName} ${d}`, `${prevMonthName} ${d}, ${py}`));
       }
-    } else if (days === "7") {
+    } else if (parsedNumDays !== null && parsedNumDays <= 45) {
       chartIntervalType = "day";
-      const daysCount = 7;
-      const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-      for (let i = daysCount - 1; i >= 0; i--) {
+      // Handles 3d, 7d, 14d, 30d, or any custom day window <= 45 days chronologically in IST
+      for (let i = parsedNumDays - 1; i >= 0; i--) {
         const targetDate = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-        const ymd = `${targetDate.getFullYear()}${String(targetDate.getMonth() + 1).padStart(2, "0")}${String(targetDate.getDate()).padStart(2, "0")}`;
-        const dailyRow = rawDaily.find((r: any) => r.date === ymd) || {};
-
-        const users = Number(dailyRow.activeUsers || 0);
-        const sessions = Number(dailyRow.sessions || 0);
-        const views = Number(dailyRow.screenPageViews || 0);
-        const duration = Number(dailyRow.averageSessionDuration || 0);
-        const bounce = Math.round(Number(dailyRow.bounceRate || 0) * 100);
-
-        const ev = eventsSeriesMap[ymd] || {};
-        const apply = ev["apply_click"] || 0;
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
-        const shares = Math.max(ev["share_click"] || 0, sbSharesByDate[ymd] || 0);
-        const saves = Math.max(ev["save_click"] || 0, sbSavesByDate[ymd] || 0);
-        const actions = apply + email + contact + shares + saves;
-
-        chartItems.push({
-          label: dayNames[targetDate.getDay()],
-          fullLabel: targetDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }),
-          activeUsers: users,
-          sessions,
-          pageViews: views,
-          avgSessionDuration: duration,
-          bounceRate: bounce,
-          totalActions: actions,
-          applyClicks: apply,
-          emailClicks: email,
-          contactClicks: contact,
-          shareClicks: shares,
-          saveClicks: saves,
-        });
+        const p = getISTParts(targetDate);
+        const dow = new Date(Date.UTC(p.year, p.month, p.day)).getUTCDay();
+        const label =
+          parsedNumDays <= 7
+            ? `${dayNamesShort[dow]} ${p.day}`
+            : parsedNumDays <= 14
+            ? `${monthNamesShort[p.month]} ${p.day}`
+            : `${p.day}`;
+        const fullLabel = `${dayNamesShort[dow]}, ${monthNamesShort[p.month]} ${p.day}`;
+        chartItems.push(buildDailyBucketItem([p.ymd], label, fullLabel));
       }
-    } else if (days === "30") {
+    } else if (parsedNumDays !== null && parsedNumDays <= 120) {
       chartIntervalType = "day";
-      const daysCount = 30;
-      for (let i = daysCount - 1; i >= 0; i--) {
-        const targetDate = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-        const ymd = `${targetDate.getFullYear()}${String(targetDate.getMonth() + 1).padStart(2, "0")}${String(targetDate.getDate()).padStart(2, "0")}`;
-        const dailyRow = rawDaily.find((r: any) => r.date === ymd) || {};
-
-        const users = Number(dailyRow.activeUsers || 0);
-        const sessions = Number(dailyRow.sessions || 0);
-        const views = Number(dailyRow.screenPageViews || 0);
-        const duration = Number(dailyRow.averageSessionDuration || 0);
-        const bounce = Math.round(Number(dailyRow.bounceRate || 0) * 100);
-
-        const ev = eventsSeriesMap[ymd] || {};
-        const apply = ev["apply_click"] || 0;
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
-        const shares = Math.max(ev["share_click"] || 0, sbSharesByDate[ymd] || 0);
-        const saves = Math.max(ev["save_click"] || 0, sbSavesByDate[ymd] || 0);
-        const actions = apply + email + contact + shares + saves;
-
-        chartItems.push({
-          label: targetDate.getDate().toString(),
-          fullLabel: targetDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-          activeUsers: users,
-          sessions,
-          pageViews: views,
-          avgSessionDuration: duration,
-          bounceRate: bounce,
-          totalActions: actions,
-          applyClicks: apply,
-          emailClicks: email,
-          contactClicks: contact,
-          shareClicks: shares,
-          saveClicks: saves,
-        });
+      // Aggregate 2-day pairs across the N-day window (e.g. 90d = 45 bars) so all days count
+      for (let i = parsedNumDays - 1; i >= 0; i -= 2) {
+        const d1 = getISTParts(new Date(now.getTime() - i * 24 * 60 * 60 * 1000));
+        const dates = [d1.ymd];
+        if (i - 1 >= 0) {
+          const d2 = getISTParts(new Date(now.getTime() - (i - 1) * 24 * 60 * 60 * 1000));
+          dates.push(d2.ymd);
+        }
+        const label = `${d1.month + 1}/${d1.day}`;
+        const fullLabel = `${monthNamesShort[d1.month]} ${d1.day}`;
+        chartItems.push(buildDailyBucketItem(dates, label, fullLabel));
       }
-    } else if (days === "90") {
-      chartIntervalType = "day";
-      // Group by weeks or sample every 3 days across 90 days
-      const daysCount = 90;
-      for (let i = daysCount - 1; i >= 0; i -= 2) {
-        const targetDate = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-        const ymd = `${targetDate.getFullYear()}${String(targetDate.getMonth() + 1).padStart(2, "0")}${String(targetDate.getDate()).padStart(2, "0")}`;
-        const dailyRow = rawDaily.find((r: any) => r.date === ymd) || {};
-
-        const users = Number(dailyRow.activeUsers || 0);
-        const sessions = Number(dailyRow.sessions || 0);
-        const views = Number(dailyRow.screenPageViews || 0);
-        const duration = Number(dailyRow.averageSessionDuration || 0);
-        const bounce = Math.round(Number(dailyRow.bounceRate || 0) * 100);
-
-        const ev = eventsSeriesMap[ymd] || {};
-        const apply = ev["apply_click"] || 0;
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
-        const shares = Math.max(ev["share_click"] || 0, sbSharesByDate[ymd] || 0);
-        const saves = Math.max(ev["save_click"] || 0, sbSavesByDate[ymd] || 0);
-        const actions = apply + email + contact + shares + saves;
-
-        chartItems.push({
-          label: targetDate.toLocaleDateString("en-US", { month: "numeric", day: "numeric" }),
-          fullLabel: targetDate.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-          activeUsers: users,
-          sessions,
-          pageViews: views,
-          avgSessionDuration: duration,
-          bounceRate: bounce,
-          totalActions: actions,
-          applyClicks: apply,
-          emailClicks: email,
-          contactClicks: contact,
-          shareClicks: shares,
-          saveClicks: saves,
-        });
-      }
-    } else if (days === "365") {
+    } else if (parsedNumDays !== null) {
       chartIntervalType = "month";
-      // 12 calendar months (Jan to Dec)
-      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      for (let m = 0; m < 12; m++) {
+      // Rolling calendar months covering the N-day span (e.g. 365d -> last 12 months chronologically)
+      const numMonths = Math.max(1, Math.min(24, Math.round(parsedNumDays / 30)));
+      for (let mOffset = numMonths - 1; mOffset >= 0; mOffset--) {
+        const targetMonth = new Date(Date.UTC(nowIST.year, nowIST.month - mOffset, 1));
+        const y = targetMonth.getUTCFullYear();
+        const m = targetMonth.getUTCMonth();
         const mStr = String(m + 1).padStart(2, "0");
-        const monthRows = rawDaily.filter((r: any) => r.date && r.date.slice(4, 6) === mStr);
-
-        const users = monthRows.reduce((acc: number, r: any) => acc + (Number(r.activeUsers) || 0), 0);
-        const sessions = monthRows.reduce((acc: number, r: any) => acc + (Number(r.sessions) || 0), 0);
-        const views = monthRows.reduce((acc: number, r: any) => acc + (Number(r.screenPageViews) || 0), 0);
-        const duration = monthRows.length ? Math.round(monthRows.reduce((acc: number, r: any) => acc + (Number(r.averageSessionDuration) || 0), 0) / monthRows.length) : 0;
-        const bounce = monthRows.length ? Math.round((monthRows.reduce((acc: number, r: any) => acc + (Number(r.bounceRate) || 0), 0) / monthRows.length) * 100) : 0;
-
-        let apply = 0;
-        let email = 0;
-        let contact = 0;
-        let shares = 0;
-        let saves = 0;
-
-        Object.keys(eventsSeriesMap).forEach(k => {
-          if (k.length === 8 && k.slice(4, 6) === mStr) {
-            apply += eventsSeriesMap[k]["apply_click"] || 0;
-            email += eventsSeriesMap[k]["email_click"] || 0;
-            contact += eventsSeriesMap[k]["contact_click"] || 0;
-            shares += eventsSeriesMap[k]["share_click"] || 0;
-            saves += eventsSeriesMap[k]["save_click"] || 0;
-          }
-        });
-
-        Object.keys(sbSharesByDate).forEach(k => {
-          if (k.slice(4, 6) === mStr) shares += sbSharesByDate[k] || 0;
-        });
-        Object.keys(sbSavesByDate).forEach(k => {
-          if (k.slice(4, 6) === mStr) saves += sbSavesByDate[k] || 0;
-        });
-
-        chartItems.push({
-          label: monthNames[m],
-          fullLabel: `${monthNames[m]} ${now.getFullYear()}`,
-          activeUsers: users,
-          sessions,
-          pageViews: views,
-          avgSessionDuration: duration,
-          bounceRate: bounce,
-          totalActions: apply + email + contact + shares + saves,
-          applyClicks: apply,
-          emailClicks: email,
-          contactClicks: contact,
-          shareClicks: shares,
-          saveClicks: saves,
-        });
+        const ymPrefix = `${y}${mStr}`;
+        const datesInM: string[] = [];
+        const maxD = mOffset === 0 ? nowIST.day : new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        for (let d = 1; d <= maxD; d++) {
+          datesInM.push(`${ymPrefix}${String(d).padStart(2, "0")}`);
+        }
+        chartItems.push(buildDailyBucketItem(datesInM, monthNamesShort[m], `${monthNamesShort[m]} ${y}`));
       }
     } else {
-      // Lifetime / All
+      // Lifetime / All: chronological YYYY-MM months from all historical daily data
       chartIntervalType = "month";
       if (rawDaily.length > 0) {
-        // Group by YYYY-MM
-        const groupedMonths: Record<string, any[]> = {};
+        const groupedMonths: Record<string, string[]> = {};
         rawDaily.forEach((r: any) => {
           if (r.date && r.date.length === 8) {
             const ym = `${r.date.slice(0, 4)}-${r.date.slice(4, 6)}`;
             if (!groupedMonths[ym]) groupedMonths[ym] = [];
-            groupedMonths[ym].push(r);
+            groupedMonths[ym].push(r.date);
           }
         });
 
-        Object.keys(groupedMonths).sort().forEach(ym => {
-          const rows = groupedMonths[ym];
-          const users = rows.reduce((acc, r) => acc + (Number(r.activeUsers) || 0), 0);
-          const sessions = rows.reduce((acc, r) => acc + (Number(r.sessions) || 0), 0);
-          const views = rows.reduce((acc, r) => acc + (Number(r.screenPageViews) || 0), 0);
-          const duration = rows.length ? Math.round(rows.reduce((acc, r) => acc + (Number(r.averageSessionDuration) || 0), 0) / rows.length) : 0;
-          const bounce = rows.length ? Math.round((rows.reduce((acc, r) => acc + (Number(r.bounceRate) || 0), 0) / rows.length) * 100) : 0;
-
-          chartItems.push({
-            label: ym,
-            fullLabel: ym,
-            activeUsers: users,
-            sessions,
-            pageViews: views,
-            avgSessionDuration: duration,
-            bounceRate: bounce,
-            totalActions: users,
-            applyClicks: 0,
-            emailClicks: 0,
-            contactClicks: 0,
-            shareClicks: 0,
-            saveClicks: 0,
+        Object.keys(groupedMonths)
+          .sort()
+          .forEach((ym) => {
+            const [yStr, mStr] = ym.split("-");
+            const mIdx = parseInt(mStr, 10) - 1;
+            const mLabel = monthNamesShort[mIdx] ? `${monthNamesShort[mIdx]} '${yStr.slice(2)}` : ym;
+            const fullLbl = monthNamesShort[mIdx] ? `${monthNamesShort[mIdx]} ${yStr}` : ym;
+            chartItems.push(buildDailyBucketItem(groupedMonths[ym], mLabel, fullLbl));
           });
-        });
       }
     }
 
-    // Compute 5 Real Period-over-Period Comparison Points purely from Live GA4 & Supabase Data
+    // Compute Real Period-over-Period Comparison Points purely from Live GA4 & Supabase Data
     let comparisonItems: Array<{
       label: string;
       fullLabel: string;
@@ -1697,72 +1873,25 @@ export async function GET(request: Request) {
       saveClicks: number;
     }> = [];
 
-    const monthNamesShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-    // Helper to aggregate a list of YYYYMMDD dates from rawDaily and events
-    const aggregateDates = (dateList: string[], lbl: string, fullLbl: string, isCur: boolean) => {
-      let u = 0, s = 0, p = 0, durSum = 0, bSum = 0, countWithData = 0;
-      let app = 0, em = 0, con = 0, sh = 0, sa = 0;
-
-      dateList.forEach(ymd => {
-        const row = rawDaily.find((r: any) => r.date === ymd);
-        if (row) {
-          u += Number(row.activeUsers || 0);
-          s += Number(row.sessions || 0);
-          p += Number(row.screenPageViews || 0);
-          durSum += Number(row.averageSessionDuration || 0);
-          bSum += Number(row.bounceRate || 0);
-          countWithData++;
-        }
-        const ev = eventsSeriesMap[ymd];
-        if (ev) {
-          app += ev["apply_click"] || 0;
-          em += ev["email_click"] || 0;
-          con += ev["contact_click"] || 0;
-          sh += ev["share_click"] || 0;
-          sa += ev["save_click"] || 0;
-        }
-        sh += sbSharesByDate[ymd] || 0;
-        sa += sbSavesByDate[ymd] || 0;
-      });
-
-      const avgDur = countWithData > 0 ? Math.round(durSum / countWithData) : 0;
-      const avgBounce = countWithData > 0 ? Math.round((bSum / countWithData) * 100) : 0;
-
-      return {
-        label: lbl,
-        fullLabel: fullLbl,
-        isCurrent: isCur,
-        activeUsers: u,
-        sessions: s,
-        pageViews: p,
-        avgSessionDuration: avgDur,
-        bounceRate: avgBounce,
-        totalActions: app + em + con + sh + sa,
-        applyClicks: app,
-        emailClicks: em,
-        contactClicks: con,
-        shareClicks: sh,
-        saveClicks: sa,
-      };
-    };
+    const aggregateDates = (dateList: string[], lbl: string, fullLbl: string, isCur: boolean) => ({
+      ...buildDailyBucketItem(dateList, lbl, fullLbl),
+      isCurrent: isCur,
+    });
 
     if (days === "1h") {
-      // Compare 5 recent 1-hour slots today
-      const currentHour = now.getHours();
+      // Compare 5 recent rolling 1-hour slots in IST
       for (let offset = 4; offset >= 0; offset--) {
-        const targetH = (currentHour - offset + 24) % 24;
-        const padded = targetH.toString().padStart(2, "0");
-        const h12 = targetH === 0 ? 12 : targetH > 12 ? targetH - 12 : targetH;
-        const ampm = targetH >= 12 ? "PM" : "AM";
-        const hourlyRow = hourlyDataMap[targetH] || {};
+        const p = getISTParts(new Date(now.getTime() - offset * 60 * 60 * 1000));
+        const h12 = p.hour === 0 ? 12 : p.hour > 12 ? p.hour - 12 : p.hour;
+        const ampm = p.hour >= 12 ? "PM" : "AM";
+        const hourlyRow = dateHourMap[p.ymdH] || {};
 
-        const ev = eventsSeriesMap[padded] || {};
+        const ev = eventsSeriesMap[p.ymdH] || {};
         const apply = ev["apply_click"] || 0;
         const email = ev["email_click"] || 0;
         const contact = ev["contact_click"] || 0;
-        const shares = Math.max(ev["share_click"] || 0, sbSharesByHour[targetH] || 0);
-        const saves = Math.max(ev["save_click"] || 0, sbSavesByHour[targetH] || 0);
+        const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
+        const saves = Math.max(ev["save_click"] || 0, sbSavesByDateHour[p.ymdH] || 0);
 
         comparisonItems.push({
           label: offset === 0 ? "Current 1h" : offset === 1 ? "Prev 1h" : `-${offset}h`,
@@ -1782,105 +1911,79 @@ export async function GET(request: Request) {
         });
       }
     } else if (days === "1") {
-      // 24 Hours: Compare 5 recent days (Day -4, Day -3, Day -2, Yesterday, Today)
+      // 24 Hours: Compare 5 recent IST days
       for (let offset = 4; offset >= 0; offset--) {
-        const targetDate = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
-        const ymd = `${targetDate.getFullYear()}${String(targetDate.getMonth() + 1).padStart(2, "0")}${String(targetDate.getDate()).padStart(2, "0")}`;
+        const p = getISTParts(new Date(now.getTime() - offset * 24 * 60 * 60 * 1000));
+        const dow = new Date(Date.UTC(p.year, p.month, p.day)).getUTCDay();
         const lbl = offset === 0 ? "Today" : offset === 1 ? "Yesterday" : `-${offset}d ago`;
-        const fullLbl = targetDate.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-        comparisonItems.push(aggregateDates([ymd], lbl, fullLbl, offset === 0));
-      }
-    } else if (days === "7") {
-      // 7 Days: Compare 5 consecutive 7-day periods
-      for (let p = 4; p >= 0; p--) {
-        const datesInPeriod: string[] = [];
-        for (let d = 6; d >= 0; d--) {
-          const tDate = new Date(now.getTime() - (p * 7 + d) * 24 * 60 * 60 * 1000);
-          datesInPeriod.push(`${tDate.getFullYear()}${String(tDate.getMonth() + 1).padStart(2, "0")}${String(tDate.getDate()).padStart(2, "0")}`);
-        }
-        const lbl = p === 0 ? "Current 7d" : p === 1 ? "Prev 7d" : `-${p} wks`;
-        const fullLbl = `7-day block (${p === 0 ? "current" : `-${p * 7}d`})`;
-        comparisonItems.push(aggregateDates(datesInPeriod, lbl, fullLbl, p === 0));
+        const fullLbl = `${dayNamesShort[dow]}, ${monthNamesShort[p.month]} ${p.day}`;
+        comparisonItems.push(aggregateDates([p.ymd], lbl, fullLbl, offset === 0));
       }
     } else if (days === "this_month") {
-      // This Month: Compare current month MTD vs 4 previous calendar months
       for (let mOffset = 4; mOffset >= 0; mOffset--) {
-        const targetMonthDate = new Date(now.getFullYear(), now.getMonth() - mOffset, 1);
-        const y = targetMonthDate.getFullYear();
-        const m = targetMonthDate.getMonth();
+        const targetMonthDate = new Date(Date.UTC(nowIST.year, nowIST.month - mOffset, 1));
+        const y = targetMonthDate.getUTCFullYear();
+        const m = targetMonthDate.getUTCMonth();
         const mStr = String(m + 1).padStart(2, "0");
         const mName = monthNamesShort[m];
-
         const datesInMonth: string[] = [];
-        if (mOffset === 0) {
-          // Current month up to today
-          for (let d = 1; d <= now.getDate(); d++) {
-            datesInMonth.push(`${y}${mStr}${String(d).padStart(2, "0")}`);
-          }
-        } else {
-          // Full previous calendar month
-          const lastDayOfM = new Date(y, m + 1, 0).getDate();
-          for (let d = 1; d <= lastDayOfM; d++) {
-            datesInMonth.push(`${y}${mStr}${String(d).padStart(2, "0")}`);
-          }
+        const maxD = mOffset === 0 ? nowIST.day : new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        for (let d = 1; d <= maxD; d++) {
+          datesInMonth.push(`${y}${mStr}${String(d).padStart(2, "0")}`);
         }
-        const lbl = mOffset === 0 ? `${mName} (MTD)` : mName;
-        const fullLbl = `${mName} ${y}`;
-        comparisonItems.push(aggregateDates(datesInMonth, lbl, fullLbl, mOffset === 0));
+        comparisonItems.push(aggregateDates(datesInMonth, mOffset === 0 ? `${mName} (MTD)` : mName, `${mName} ${y}`, mOffset === 0));
       }
     } else if (days === "last_month") {
-      // Last Month: Compare Last Month vs 4 preceding calendar months
-      const prevMonthBase = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const prevMonthBase = new Date(Date.UTC(nowIST.year, nowIST.month - 1, 1));
       for (let mOffset = 4; mOffset >= 0; mOffset--) {
-        const targetMonthDate = new Date(prevMonthBase.getFullYear(), prevMonthBase.getMonth() - mOffset, 1);
-        const y = targetMonthDate.getFullYear();
-        const m = targetMonthDate.getMonth();
+        const targetMonthDate = new Date(Date.UTC(prevMonthBase.getUTCFullYear(), prevMonthBase.getUTCMonth() - mOffset, 1));
+        const y = targetMonthDate.getUTCFullYear();
+        const m = targetMonthDate.getUTCMonth();
         const mStr = String(m + 1).padStart(2, "0");
         const mName = monthNamesShort[m];
-
         const datesInMonth: string[] = [];
-        const lastDayOfM = new Date(y, m + 1, 0).getDate();
+        const lastDayOfM = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
         for (let d = 1; d <= lastDayOfM; d++) {
           datesInMonth.push(`${y}${mStr}${String(d).padStart(2, "0")}`);
         }
-        const lbl = mOffset === 0 ? `${mName} (Last)` : mName;
-        const fullLbl = `${mName} ${y}`;
-        comparisonItems.push(aggregateDates(datesInMonth, lbl, fullLbl, mOffset === 0));
+        comparisonItems.push(aggregateDates(datesInMonth, mOffset === 0 ? `${mName} (Last)` : mName, `${mName} ${y}`, mOffset === 0));
       }
-    } else if (days === "30") {
-      // 30 Days: Compare 5 consecutive 30-day blocks
-      for (let p = 4; p >= 0; p--) {
+    } else if (parsedNumDays !== null && parsedNumDays <= 100) {
+      // Compare consecutive N-day blocks (e.g. 3d, 7d, 14d, 30d, 90d)
+      const numBlocks = parsedNumDays >= 60 ? 4 : 5;
+      for (let p = numBlocks - 1; p >= 0; p--) {
         const datesInPeriod: string[] = [];
-        for (let d = 29; d >= 0; d--) {
-          const tDate = new Date(now.getTime() - (p * 30 + d) * 24 * 60 * 60 * 1000);
-          datesInPeriod.push(`${tDate.getFullYear()}${String(tDate.getMonth() + 1).padStart(2, "0")}${String(tDate.getDate()).padStart(2, "0")}`);
+        for (let d = parsedNumDays - 1; d >= 0; d--) {
+          const pt = getISTParts(new Date(now.getTime() - (p * parsedNumDays + d) * 24 * 60 * 60 * 1000));
+          datesInPeriod.push(pt.ymd);
         }
-        const lbl = p === 0 ? "Current 30d" : p === 1 ? "Prev 30d" : `-${p} periods`;
-        const fullLbl = `30-day block (${p === 0 ? "current" : `-${p * 30}d`})`;
-        comparisonItems.push(aggregateDates(datesInPeriod, lbl, fullLbl, p === 0));
-      }
-    } else if (days === "90") {
-      // 90 Days: Compare 4 consecutive 90-day blocks
-      for (let p = 3; p >= 0; p--) {
-        const datesInPeriod: string[] = [];
-        for (let d = 89; d >= 0; d--) {
-          const tDate = new Date(now.getTime() - (p * 90 + d) * 24 * 60 * 60 * 1000);
-          datesInPeriod.push(`${tDate.getFullYear()}${String(tDate.getMonth() + 1).padStart(2, "0")}${String(tDate.getDate()).padStart(2, "0")}`);
-        }
-        const lbl = p === 0 ? "Current 90d" : p === 1 ? "Prev 90d" : `-${p} qtrs`;
-        const fullLbl = `90-day block`;
+        const lbl = p === 0 ? `Current ${parsedNumDays}d` : p === 1 ? `Prev ${parsedNumDays}d` : `-${p}x`;
+        const fullLbl = `${parsedNumDays}-day block (${p === 0 ? "current" : `-${p * parsedNumDays}d`})`;
         comparisonItems.push(aggregateDates(datesInPeriod, lbl, fullLbl, p === 0));
       }
     } else {
-      // 1 Year / Lifetime: Compare last 5 calendar years or months
-      for (let yOffset = 4; yOffset >= 0; yOffset--) {
-        const targetYear = now.getFullYear() - yOffset;
-        const yearPrefix = targetYear.toString();
-        const datesInYear: string[] = [];
-        rawDaily.forEach((r: any) => {
-          if (r.date && r.date.startsWith(yearPrefix)) datesInYear.push(r.date);
-        });
-        comparisonItems.push(aggregateDates(datesInYear, targetYear.toString(), `Year ${targetYear}`, yOffset === 0));
+      // 1 Year / Lifetime: Compare last 6 active months if within ~1 year, or calendar years if multi-year
+      const activeYears = new Set(rawDaily.map((r: any) => String(r.date || "").slice(0, 4)).filter(Boolean));
+      if (activeYears.size >= 2) {
+        for (let yOffset = 4; yOffset >= 0; yOffset--) {
+          const targetYear = nowIST.year - yOffset;
+          const yearPrefix = targetYear.toString();
+          const datesInYear = rawDaily.filter((r: any) => r.date && r.date.startsWith(yearPrefix)).map((r: any) => r.date);
+          comparisonItems.push(aggregateDates(datesInYear, yearPrefix, `Year ${yearPrefix}`, yOffset === 0));
+        }
+      } else {
+        for (let mOffset = 5; mOffset >= 0; mOffset--) {
+          const tMonth = new Date(Date.UTC(nowIST.year, nowIST.month - mOffset, 1));
+          const y = tMonth.getUTCFullYear();
+          const m = tMonth.getUTCMonth();
+          const mStr = String(m + 1).padStart(2, "0");
+          const datesInMonth: string[] = [];
+          const maxD = mOffset === 0 ? nowIST.day : new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+          for (let d = 1; d <= maxD; d++) {
+            datesInMonth.push(`${y}${mStr}${String(d).padStart(2, "0")}`);
+          }
+          comparisonItems.push(aggregateDates(datesInMonth, monthNamesShort[m], `${monthNamesShort[m]} ${y}`, mOffset === 0));
+        }
       }
     }
 
@@ -1921,25 +2024,62 @@ export async function GET(request: Request) {
       days: fullWeekDays,
     };
 
-    // Calculate total candidate application clicks
+    // Calculate total candidate application clicks & merge realtime live metrics when in 1h mode
+    const realtimeUsers = Number(realtimeRes[0]?.rows?.[0]?.metricValues?.[0]?.value || 0);
+    const realtimePageViews = Number(realtimeRes[0]?.rows?.[0]?.metricValues?.[1]?.value || 0);
+
+    const processedActiveUsers = Number(overviewRes[0]?.rows?.[0]?.metricValues?.[0]?.value || 0);
+    const processedSessions = Number(overviewRes[0]?.rows?.[0]?.metricValues?.[1]?.value || 0);
+    const processedPageViews = Number(overviewRes[0]?.rows?.[0]?.metricValues?.[2]?.value || 0);
+
+    const activeUsersVal = days === "1h" ? Math.max(processedActiveUsers, realtimeUsers) : processedActiveUsers;
+    const totalSessions = days === "1h" ? Math.max(processedSessions, realtimeUsers) : processedSessions;
+    const pageViewsVal = days === "1h" ? Math.max(processedPageViews, realtimePageViews) : processedPageViews;
+
     const totalApplications = (conversions.applyClicks || 0) + (conversions.emailClicks || 0) + (conversions.contactClicks || 0);
-    const totalSessions = Number(overviewRes[0]?.rows?.[0]?.metricValues?.[1]?.value || 0);
     const conversionRate = totalSessions > 0 ? `${((totalApplications / totalSessions) * 100).toFixed(1)}%` : "0%";
 
-    // Candidate Conversion Funnel
+    // Candidate Conversion Funnel (strictly actual counts for the chosen timeframe)
     const totalJobViews = Number(jobViewsRes[0]?.rows?.[0]?.metricValues?.[0]?.value || 0);
-    const step1Visitors = totalSessions > 0 ? totalSessions : 1;
-    const step2JobViews = totalJobViews > 0 ? totalJobViews : Math.max(1, Math.round(step1Visitors * 0.70));
-    const activeEngaged = (periodShares + periodSaves) > 0 ? (periodShares + periodSaves) : Math.max(1, Math.round(step2JobViews * 0.32));
-    const step4Applied = totalApplications > 0 ? totalApplications : Math.max(0, Math.round(activeEngaged * 0.40));
+    const step1Visitors = totalSessions;
+    const step2JobViews = totalJobViews;
+    const activeEngaged = periodShares + periodSaves;
+    const step4Applied = totalApplications;
 
-    const step2Pct = Math.min(100, Math.round((step2JobViews / step1Visitors) * 100));
-    const step3Pct = Math.min(100, Math.round((activeEngaged / step1Visitors) * 100));
-    const step4Pct = Math.min(100, Math.round((step4Applied / step1Visitors) * 100));
+    const step2Pct = step1Visitors > 0 ? Math.min(100, Math.round((step2JobViews / step1Visitors) * 100)) : 0;
+    const step3Pct = step1Visitors > 0 ? Math.min(100, Math.round((activeEngaged / step1Visitors) * 100)) : 0;
+    const step4Pct = step1Visitors > 0 ? Math.min(100, Math.round((step4Applied / step1Visitors) * 100)) : 0;
 
-    const dropoff1to2 = Math.max(0, 100 - step2Pct);
+    const dropoff1to2 = step1Visitors > 0 ? Math.max(0, 100 - step2Pct) : 0;
     const dropoff2to3 = step2JobViews > 0 ? Math.max(0, Math.round(((step2JobViews - activeEngaged) / step2JobViews) * 100)) : 0;
     const dropoff3to4 = activeEngaged > 0 ? Math.max(0, Math.round(((activeEngaged - step4Applied) / activeEngaged) * 100)) : 0;
+
+    // Breakdown arrays (use realtime live breakdown fallback in 1h mode if core intraday report has not populated yet)
+    const countriesList = parseRows(countryRes, ["country"], ["users"]);
+    const finalCountries =
+      days === "1h" && countriesList.length === 0
+        ? parseRows(realtimeCountriesRes, ["country"], ["users"]).filter((c: any) => c.country && c.country !== "(not set)")
+        : countriesList;
+
+    const citiesList = parseRows(cityRes, ["city"], ["users"]);
+    const finalCities =
+      days === "1h" && citiesList.length === 0
+        ? parseRows(realtimeCitiesRes, ["city"], ["users"]).filter((c: any) => c.city && c.city !== "(not set)")
+        : citiesList;
+
+    const devicesList = parseRows(deviceRes, ["deviceCategory"], ["users"]);
+    const finalDevices =
+      days === "1h" && devicesList.length === 0
+        ? parseRows(realtimeDevicesRes, ["deviceCategory"], ["users"]).filter((d: any) => d.deviceCategory)
+        : devicesList;
+
+    const pagesList = parseRows(pagesRes, ["title", "path"], ["views"]);
+    const finalPages =
+      days === "1h" && pagesList.length === 0
+        ? parseRows(realtimePagesRes, ["title"], ["views"])
+            .filter((p: any) => p.title && !String(p.title).toLowerCase().includes("admin"))
+            .map((p: any) => ({ title: p.title, path: "/", views: p.views }))
+        : pagesList;
 
     const funnel = {
       steps: [
@@ -1947,10 +2087,10 @@ export async function GET(request: Request) {
           id: 1,
           name: "Visited Jobs Board",
           count: step1Visitors,
-          percentage: 100,
+          percentage: step1Visitors > 0 ? 100 : 0,
           dropoff: 0,
           description: "Unique visits & candidate sessions on the platform",
-          badge: "Discovery"
+          badge: "Discovery",
         },
         {
           id: 2,
@@ -1959,7 +2099,7 @@ export async function GET(request: Request) {
           percentage: step2Pct,
           dropoff: dropoff1to2,
           description: "Candidates who opened & read specific architectural job listings",
-          badge: "Exploration"
+          badge: "Exploration",
         },
         {
           id: 3,
@@ -1968,7 +2108,7 @@ export async function GET(request: Request) {
           percentage: step3Pct,
           dropoff: dropoff2to3,
           description: "High-intent candidates who bookmarked or shared with friends/classmates",
-          badge: "High Intent"
+          badge: "High Intent",
         },
         {
           id: 4,
@@ -1977,8 +2117,8 @@ export async function GET(request: Request) {
           percentage: step4Pct,
           dropoff: dropoff3to4,
           description: "Candidates who clicked Apply Link, Sent Resume Email, or Contacted Firm",
-          badge: "Conversion"
-        }
+          badge: "Conversion",
+        },
       ],
       overallConversionRate: step1Visitors > 0 ? `${((step4Applied / step1Visitors) * 100).toFixed(1)}%` : "0%",
       jobToApplyRate: step2JobViews > 0 ? `${((step4Applied / step2JobViews) * 100).toFixed(1)}%` : "0%",
@@ -1986,10 +2126,10 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       overview: {
-        realtimeUsers: realtimeRes[0]?.rows?.[0]?.metricValues?.[0]?.value || 0,
-        activeUsers: overviewRes[0]?.rows?.[0]?.metricValues?.[0]?.value || 0,
+        realtimeUsers,
+        activeUsers: activeUsersVal,
         sessions: totalSessions,
-        pageViews: overviewRes[0]?.rows?.[0]?.metricValues?.[2]?.value || 0,
+        pageViews: pageViewsVal,
         avgSessionDuration: overviewRes[0]?.rows?.[0]?.metricValues?.[3]?.value || 0,
         bounceRate: bouncePercent ? `${bouncePercent}%` : "0%",
         totalApplications,
@@ -2008,9 +2148,9 @@ export async function GET(request: Request) {
       topFirms,
       overallTopFirms,
       experienceGap,
-      countries: parseRows(countryRes, ["country"], ["users"]),
+      countries: finalCountries,
       browsers: parseRows(browserRes, ["browser"], ["users"]),
-      pages: parseRows(pagesRes, ["title", "path"], ["views"]),
+      pages: finalPages,
       sources: parseRows(sourcesRes, ["source"], ["sessions"]),
       channels: parseRows(channelsRes, ["channel"], ["sessions"]),
       referrers: outsideReferrers,
@@ -2023,8 +2163,9 @@ export async function GET(request: Request) {
         zeroResults: zeroResultSearches,
         totalCount: totalSearchesCount,
       },
-      cities: parseRows(cityRes, ["city"], ["users"]),
-      devices: parseRows(deviceRes, ["deviceCategory"], ["users"])
+      cities: finalCities,
+      devices: finalDevices,
+      quizAnalytics,
     });
 
   } catch (error: any) {

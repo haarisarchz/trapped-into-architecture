@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { MessageCircle, Building2 } from "lucide-react";
+import { MessageCircle, Building2, Mail, Phone, MapPin, ArrowRight, ChevronDown } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
   WhatsAppBrandIcon,
@@ -12,6 +12,7 @@ import {
   TelegramBrandIcon,
   InstagramBrandIcon,
   XBrandIcon,
+  GmailBrandIcon,
 } from "@/components/icons/BrandIcons";
 import { parseChannels, DEFAULT_WHATSAPP_CHANNELS, DEFAULT_TELEGRAM_CHANNELS } from "@/lib/channels";
 
@@ -29,6 +30,11 @@ export default function Footer() {
   const [username, setUsername] = useState("");
   const [userRole, setUserRole] = useState("");
   const [settings, setSettings] = useState<any>(null);
+  const [openMobileSection, setOpenMobileSection] = useState<string | null>(null);
+
+  const toggleMobileSection = (key: string) => {
+    setOpenMobileSection((prev) => (prev === key ? null : key));
+  };
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -104,7 +110,6 @@ export default function Footer() {
           .from("companies")
           .select("id, slug, firm_name")
           .or(`claimed_by.eq.${user.id},created_by.eq.${user.id}`)
-          .neq("status", "trash")
           .maybeSingle();
 
         if (comp && comp.slug) {
@@ -135,7 +140,6 @@ export default function Footer() {
           .from("companies")
           .select("id, slug, firm_name")
           .or(`claimed_by.eq.${user.id},created_by.eq.${user.id}`)
-          .neq("status", "trash")
           .maybeSingle();
 
         if (comp && comp.slug) {
@@ -157,9 +161,9 @@ export default function Footer() {
 
   return (
     <footer className="bg-black text-white">
-      <div className="max-w-7xl mx-auto px-6 md:px-10 pt-8 pb-4 md:pt-9 md:pb-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-7">
+      <div className="max-w-7xl mx-auto px-5 md:px-10 pt-7 pb-5 md:pt-9 md:pb-5 grid grid-cols-2 lg:grid-cols-5 gap-x-4 gap-y-3 md:gap-7">
         {/* BRAND */}
-        <div className="lg:col-span-1">
+        <div className="col-span-2 lg:col-span-1 pb-4 md:pb-0 border-b border-gray-800/80 md:border-none">
           <div className="mb-3">
             <div className="flex items-center gap-2.5 mb-2">
               {settings?.logo_url && (
@@ -243,11 +247,28 @@ export default function Footer() {
         </div>
 
         {/* 1. QUICK LINKS */}
-        <div>
-          <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
-            Quick Links
-          </h3>
-          <ul className="space-y-2.5 text-gray-400 text-xs sm:text-sm">
+        <div className="border-b border-gray-800/80 md:border-none pb-2.5 md:pb-0">
+          <button
+            type="button"
+            onClick={() => toggleMobileSection("quick_links")}
+            className="w-full flex items-center justify-between md:cursor-default md:pointer-events-none text-left py-1 md:py-0"
+            aria-expanded={openMobileSection === "quick_links"}
+          >
+            <h3 className="text-xs sm:text-sm md:text-base font-extrabold uppercase tracking-wider md:mb-4 text-white">
+              Quick Links
+            </h3>
+            <ChevronDown
+              size={15}
+              className={`md:hidden text-gray-400 shrink-0 transition-transform duration-200 ${
+                openMobileSection === "quick_links" ? "rotate-180 text-white" : ""
+              }`}
+            />
+          </button>
+          <ul
+            className={`space-y-2.5 text-gray-400 text-xs sm:text-sm mt-2.5 md:mt-0 ${
+              openMobileSection === "quick_links" ? "block" : "hidden md:block"
+            }`}
+          >
             <li>
               <Link href="/" className="hover:text-white transition block">
                 Home
@@ -264,13 +285,8 @@ export default function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/companies" className="hover:text-white transition block">
-                Companies Directory
-              </Link>
-            </li>
-            <li>
-              <Link href="/institutions" className="hover:text-white transition block">
-                Architecture Institutions (COA)
+              <Link href="/quizzes" className="hover:text-white transition block">
+                Quizzes
               </Link>
             </li>
             <li>
@@ -286,95 +302,221 @@ export default function Footer() {
           </ul>
         </div>
 
-        {/* 2. FOR JOB SEEKERS */}
-        <div>
-          <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
-            For Job Seekers
-          </h3>
-          <ul className="space-y-2.5 text-gray-400 text-xs sm:text-sm">
-            {!isLoggedIn ? (
-              <li>
-                <button type="button" onClick={handleCreateProfile} className="hover:text-white transition block text-left cursor-pointer">
-                  Create Profile
-                </button>
-              </li>
-            ) : (
-              <li>
-                <button type="button" onClick={handleManageProfile} className="hover:text-white transition block text-left cursor-pointer">
-                  Manage Profile
-                </button>
-              </li>
-            )}
+        {/* 2. DIRECTORIES */}
+        <div className="border-b border-gray-800/80 md:border-none pb-2.5 md:pb-0">
+          <button
+            type="button"
+            onClick={() => toggleMobileSection("directories")}
+            className="w-full flex items-center justify-between md:cursor-default md:pointer-events-none text-left py-1 md:py-0"
+            aria-expanded={openMobileSection === "directories"}
+          >
+            <h3 className="text-xs sm:text-sm md:text-base font-extrabold uppercase tracking-wider md:mb-4 text-white">
+              Directories
+            </h3>
+            <ChevronDown
+              size={15}
+              className={`md:hidden text-gray-400 shrink-0 transition-transform duration-200 ${
+                openMobileSection === "directories" ? "rotate-180 text-white" : ""
+              }`}
+            />
+          </button>
+          <ul
+            className={`space-y-2.5 text-gray-400 text-xs sm:text-sm mt-2.5 md:mt-0 ${
+              openMobileSection === "directories" ? "block" : "hidden md:block"
+            }`}
+          >
             <li>
-              <button type="button" onClick={handleJobAlerts} className="hover:text-white transition block text-left cursor-pointer">
-                Get Job Alerts
-              </button>
-            </li>
-          </ul>
-        </div>
-
-        {/* 3. FOR RECRUITERS */}
-        <div>
-          <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
-            For Recruiters
-          </h3>
-          <ul className="space-y-2.5 text-gray-400 text-xs sm:text-sm">
-            <li>
-              <button type="button" onClick={handleCreateCompany} className="hover:text-white transition block text-left cursor-pointer">
-                Create Company Profile
-              </button>
+              <Link href="/institutions" className="hover:text-white transition block">
+                Architecture Institutions
+              </Link>
             </li>
             <li>
-              <button type="button" onClick={handleManageCompany} className="hover:text-white transition block text-left cursor-pointer">
-                Manage Company Profile
-              </button>
+              <Link href="/companies" className="hover:text-white transition block">
+                Companies
+              </Link>
             </li>
             <li>
-              <button type="button" onClick={handlePostJob} className="hover:text-white transition block text-left cursor-pointer">
-                Post a Job Opening
-              </button>
-            </li>
-          </ul>
-        </div>
-
-        {/* 4. CONTACT */}
-        <div>
-          <h3 className="text-sm md:text-base font-extrabold uppercase tracking-wider mb-4 text-white">
-            Contact
-          </h3>
-          <ul className="space-y-2.5 text-gray-400 text-xs sm:text-sm">
-            <li>
-              <a href={`mailto:${settings?.email || "admin.ti2a@gmail.com"}`} className="hover:text-white transition block">
-                {settings?.email || "admin.ti2a@gmail.com"}
-              </a>
-            </li>
-            <li>
-              <a href={settings?.phone ? `tel:${settings.phone}` : "tel:+918608609661"} className="hover:text-white transition block">
-                {settings?.phone || "+91 8608609661"}
-              </a>
-            </li>
-            {settings?.whatsapp && (
-              <li>
-                <a
-                  href={`https://web.whatsapp.com/send?phone=${settings.whatsapp.replace(/\D/g, "")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-white transition inline-flex items-center gap-1.5"
-                >
-                  <WhatsAppBrandIcon size={16} />
-                  <span>WhatsApp</span>
-                </a>
-              </li>
-            )}
-            <li className="pt-1 text-gray-500">
-              {settings?.contact_address || "Madurai, India"}
-            </li>
-            <li className="pt-1">
-              <Link href="/contact" className="hover:text-white transition block text-gray-400">
-                Contact Page
+              <Link href="/leaderboard/profiles" className="hover:text-white transition block">
+                Professionals
               </Link>
             </li>
           </ul>
+        </div>
+
+        {/* 3 & 4. FOR JOB SEEKERS & FOR RECRUITERS (Separate cells on mobile 2-col grid, stacked in 1 column on desktop) */}
+        <div className="contents lg:block">
+          {/* FOR JOB SEEKERS */}
+          <div className="border-b border-gray-800/80 md:border-none pb-2.5 md:pb-0">
+            <button
+              type="button"
+              onClick={() => toggleMobileSection("job_seekers")}
+              className="w-full flex items-center justify-between md:cursor-default md:pointer-events-none text-left py-1 md:py-0"
+              aria-expanded={openMobileSection === "job_seekers"}
+            >
+              <h3 className="text-xs sm:text-sm md:text-base font-extrabold uppercase tracking-wider md:mb-4 text-white">
+                For Job Seekers
+              </h3>
+              <ChevronDown
+                size={15}
+                className={`md:hidden text-gray-400 shrink-0 transition-transform duration-200 ${
+                  openMobileSection === "job_seekers" ? "rotate-180 text-white" : ""
+                }`}
+              />
+            </button>
+            <ul
+              className={`space-y-2.5 text-gray-400 text-xs sm:text-sm mt-2.5 md:mt-0 ${
+                openMobileSection === "job_seekers" ? "block" : "hidden md:block"
+              }`}
+            >
+              {!isLoggedIn ? (
+                <li>
+                  <button type="button" onClick={handleCreateProfile} className="hover:text-white transition block text-left cursor-pointer">
+                    Create Profile
+                  </button>
+                </li>
+              ) : (
+                <li>
+                  <button type="button" onClick={handleManageProfile} className="hover:text-white transition block text-left cursor-pointer">
+                    Manage Profile
+                  </button>
+                </li>
+              )}
+              <li>
+                <button type="button" onClick={handleJobAlerts} className="hover:text-white transition block text-left cursor-pointer">
+                  Get Job Alerts
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          {/* FOR RECRUITERS */}
+          <div className="border-b border-gray-800/80 md:border-none pb-2.5 md:pb-0 lg:mt-6">
+            <button
+              type="button"
+              onClick={() => toggleMobileSection("recruiters")}
+              className="w-full flex items-center justify-between md:cursor-default md:pointer-events-none text-left py-1 md:py-0"
+              aria-expanded={openMobileSection === "recruiters"}
+            >
+              <h3 className="text-xs sm:text-sm md:text-base font-extrabold uppercase tracking-wider md:mb-4 text-white">
+                For Recruiters
+              </h3>
+              <ChevronDown
+                size={15}
+                className={`md:hidden text-gray-400 shrink-0 transition-transform duration-200 ${
+                  openMobileSection === "recruiters" ? "rotate-180 text-white" : ""
+                }`}
+              />
+            </button>
+            <ul
+              className={`space-y-2.5 text-gray-400 text-xs sm:text-sm mt-2.5 md:mt-0 ${
+                openMobileSection === "recruiters" ? "block" : "hidden md:block"
+              }`}
+            >
+              <li>
+                <button type="button" onClick={handleCreateCompany} className="hover:text-white transition block text-left cursor-pointer">
+                  Create Company Profile
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={handleManageCompany} className="hover:text-white transition block text-left cursor-pointer">
+                  Manage Company Profile
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={handlePostJob} className="hover:text-white transition block text-left cursor-pointer">
+                  Post a Job Opening
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        {/* 5 & 6. CONTACT & CONTACT US INQUIRY (Separate cells on mobile 2-col grid, stacked in 1 column on desktop) */}
+        <div className="contents lg:block">
+          {/* CONTACT DROPDOWN */}
+          <div className="pb-1 md:pb-0">
+            <button
+              type="button"
+              onClick={() => toggleMobileSection("contact")}
+              className="w-full flex items-center justify-between md:cursor-default md:pointer-events-none text-left py-1 md:py-0"
+              aria-expanded={openMobileSection === "contact"}
+            >
+              <h3 className="text-xs sm:text-sm md:text-base font-extrabold uppercase tracking-wider md:mb-4 text-white">
+                Contact
+              </h3>
+              <ChevronDown
+                size={15}
+                className={`md:hidden text-gray-400 shrink-0 transition-transform duration-200 ${
+                  openMobileSection === "contact" ? "rotate-180 text-white" : ""
+                }`}
+              />
+            </button>
+            <ul
+              className={`space-y-3 text-gray-400 text-xs sm:text-sm mt-2.5 md:mt-0 ${
+                openMobileSection === "contact" ? "block" : "hidden md:block"
+              }`}
+            >
+              <li>
+                <div className="flex items-center gap-1.5">
+                  <a
+                    href={`mailto:${settings?.email || "admin.ti2a@gmail.com"}`}
+                    className="hover:text-white transition inline-flex items-center gap-1.5 min-w-0"
+                    title="Send Email"
+                  >
+                    <Mail size={14} className="shrink-0 text-gray-400" />
+                    <span className="truncate">{settings?.email || "admin.ti2a@gmail.com"}</span>
+                  </a>
+                  <a
+                    href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(settings?.email || "admin.ti2a@gmail.com")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 hover:scale-110 transition transform p-1 rounded bg-white/10 hover:bg-white/20"
+                    title="Compose in Gmail"
+                    aria-label="Compose in Gmail"
+                  >
+                    <GmailBrandIcon size={14} />
+                  </a>
+                </div>
+              </li>
+              <li>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={settings?.phone ? `tel:${settings.phone}` : "tel:+918608609661"}
+                    className="hover:text-white transition inline-flex items-center gap-1.5 min-w-0"
+                    title="Call Now"
+                  >
+                    <Phone size={14} className="shrink-0 text-gray-400" />
+                    <span className="truncate">{settings?.phone || "+91 8608609661"}</span>
+                  </a>
+                  <a
+                    href={`https://wa.me/${(settings?.whatsapp || settings?.phone || "918608609661").replace(/\D/g, "")}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 hover:scale-110 transition transform"
+                    title="Message on WhatsApp"
+                    aria-label="Message on WhatsApp"
+                  >
+                    <WhatsAppBrandIcon size={17} />
+                  </a>
+                </div>
+              </li>
+              <li className="flex items-center gap-1.5 text-gray-400">
+                <MapPin size={14} className="shrink-0 text-gray-400" />
+                <span>{settings?.contact_address || "Madurai, India"}</span>
+              </li>
+            </ul>
+          </div>
+
+          {/* CONTACT US / INQUIRY STANDALONE BUTTON */}
+          <div className="flex items-start md:block lg:mt-4">
+            <Link
+              href="/contact"
+              className="w-full md:w-auto inline-flex items-center justify-center md:justify-start gap-1.5 text-amber-400 hover:text-amber-300 font-semibold bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-2.5 sm:px-3 py-1.5 rounded-lg transition text-xs sm:text-sm whitespace-nowrap"
+            >
+              <span>Contact Us / Inquiry</span>
+              <ArrowRight size={14} className="shrink-0" />
+            </Link>
+          </div>
         </div>
       </div>
 

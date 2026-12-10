@@ -2,13 +2,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { Eye, EyeOff, Bell, Menu, X, ChevronDown, Check, ArrowRight, Mail, MailOpen, ShieldCheck, RefreshCw, AlertCircle, ExternalLink, Maximize2, Search } from "lucide-react";
 import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
 import { trackEvent } from "@/utils/analytics";
+import { trackQuizRegStep, clearQuizRegContext } from "@/utils/quizAnalytics";
 
 export default function Navbar() {
   const router = useRouter();
@@ -59,6 +60,13 @@ export default function Navbar() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
+  const lastQuizRegFieldRef = useRef<string | null>(null);
+  const handleQuizRegFieldTouch = (fieldName: string) => {
+    if (lastQuizRegFieldRef.current !== fieldName) {
+      lastQuizRegFieldRef.current = fieldName;
+      trackQuizRegStep("form_started", { lastFieldTouched: fieldName });
+    }
+  };
 
   useEffect(() => {
     if (currentUser && typeof window !== 'undefined') {
@@ -79,7 +87,14 @@ export default function Navbar() {
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [verifyStatusMessage, setVerifyStatusMessage] = useState<{ text: string; type: "error" | "success" } | null>(null);
   const [resendingCode, setResendingCode] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [agreedToPolicy, setAgreedToPolicy] = useState(false);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => prev - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotif, setShowNotif] = useState(false);
@@ -127,6 +142,102 @@ export default function Navbar() {
     } catch (e) {}
   }, []);
 
+// Helper to group multiple positions posted in the same job form into a single notification
+function groupJobsByBatch(jobs: any[]) {
+  const groups: Array<{
+    firm_name: string;
+    positions: string[];
+    jobIds: string[];
+    time: string;
+    firstJobId: string;
+  }> = [];
+
+  (jobs || []).forEach((j: any) => {
+    const firm = (j.firm_name || "Studio").trim();
+    const pos = (j.position || "").trim();
+    const timeStr = j.posted_date || j.updated_at || j.created_at || new Date().toISOString();
+    const timeMs = new Date(timeStr).getTime();
+
+    // Group jobs from the same firm posted within a 4-hour window (same flyer/form batch)
+    const existingGroup = groups.find((g) => {
+      if (g.firm_name.toLowerCase() !== firm.toLowerCase()) return false;
+      const gTimeMs = new Date(g.time).getTime();
+      return Math.abs(timeMs - gTimeMs) < 4 * 60 * 60 * 1000;
+    });
+
+    if (existingGroup) {
+      if (pos && !existingGroup.positions.some((p) => p.toLowerCase() === pos.toLowerCase())) {
+        existingGroup.positions.push(pos);
+      }
+      existingGroup.jobIds.push(j.id);
+    } else {
+      groups.push({
+        firm_name: firm,
+        positions: pos ? [pos] : [],
+        jobIds: [j.id],
+        time: timeStr,
+        firstJobId: j.id,
+      });
+    }
+  });
+
+  return groups;
+}
+
+function formatPositionsText(positions: string[]) {
+  if (!positions || positions.length === 0) return "";
+  if (positions.length === 1) return `"${positions[0]}"`;
+  if (positions.length === 2) return `2 positions ("${positions[0]}" & "${positions[1]}")`;
+  if (positions.length === 3) return `3 positions ("${positions[0]}", "${positions[1]}", "${positions[2]}")`;
+  return `${positions.length} positions ("${positions[0]}", "${positions[1]}" +${positions.length - 2} more)`;
+}
+
+function getNotifColorStyle(n: any, isUnread: boolean) {
+  const cat = String(n?.category || "");
+
+  // Approvals -> Rose/Red
+  if (cat === "approvals") {
+    return {
+      row: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 hover:bg-rose-50" : "bg-rose-50/20 hover:bg-rose-50/40"}`,
+      modalCard: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 border-rose-200 shadow-xs" : "bg-rose-50/20 border-gray-200 hover:border-rose-200"}`,
+      badge: "text-rose-800 bg-rose-100 border-rose-200",
+      dot: "bg-rose-600",
+      action: "text-rose-700",
+    };
+  }
+
+  // Messages -> Blue
+  if (cat === "replies") {
+    return {
+      row: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 hover:bg-blue-50" : "bg-blue-50/20 hover:bg-blue-50/40"}`,
+      modalCard: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 border-blue-200 shadow-xs" : "bg-blue-50/20 border-gray-200 hover:border-blue-200"}`,
+      badge: "text-blue-800 bg-blue-100 border-blue-200",
+      dot: "bg-blue-600",
+      action: "text-blue-700",
+    };
+  }
+
+  // Growth -> Emerald/Green
+  if (cat === "growth") {
+    return {
+      row: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 hover:bg-emerald-50" : "bg-emerald-50/20 hover:bg-emerald-50/40"}`,
+      modalCard: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 border-emerald-200 shadow-xs" : "bg-emerald-50/20 border-gray-200 hover:border-emerald-200"}`,
+      badge: "text-emerald-800 bg-emerald-100 border-emerald-200",
+      dot: "bg-emerald-600",
+      action: "text-emerald-700",
+    };
+  }
+
+  // Dispatches (company email dispatches & job published) -> Plain Neutral
+  return {
+    row: isUnread ? "bg-gray-50/70 hover:bg-gray-100/70" : "bg-white hover:bg-gray-50",
+    modalCard: isUnread ? "bg-gray-50/70 border-gray-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-gray-300",
+    badge: "text-gray-600 bg-gray-100 border-gray-200",
+    dot: "bg-gray-500",
+    action: "text-gray-700",
+  };
+}
+
   useEffect(() => {
     const fetchNotifs = async () => {
       if (!currentUser) return;
@@ -134,6 +245,7 @@ export default function Navbar() {
       const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(role);
       const isJobAdmin = role === "jobadmin";
       const notifs: any[] = [];
+      const seenDispatchKeys = new Set<string>();
 
       let userId = currentUser.id;
       let userProf: any = null;
@@ -262,33 +374,43 @@ export default function Navbar() {
             .select("id, firm_name, position, status, updated_at, posted_date")
             .eq("author_id", userId)
             .order("posted_date", { ascending: false })
-            .limit(5);
+            .limit(20);
 
-          (userJobs || []).forEach((j: any) => {
+          const publishedUserJobs = (userJobs || []).filter((j: any) => j.status === "published");
+          const rejectedUserJobs = (userJobs || []).filter((j: any) => j.status === "rejected");
+
+          const userJobGroups = groupJobsByBatch(publishedUserJobs);
+
+          userJobGroups.forEach((group) => {
+            const posText =
+              group.positions.length > 1
+                ? `Your job listings for ${formatPositionsText(group.positions)} at ${group.firm_name} have been approved and published!`
+                : `Your job listing for "${group.positions[0] || "position"}" at ${group.firm_name} has been approved and published!`;
+
+            notifs.push({
+              id: `job-pub-${group.firstJobId}`,
+              category: "dispatches",
+              categoryLabel: "Published",
+              icon: "✅",
+              message: posText,
+              time: group.time,
+              link: `/jobs`,
+              actionText: group.positions.length > 1 ? "View Jobs →" : "View Job →"
+            });
+          });
+
+          rejectedUserJobs.forEach((j: any) => {
             const jTime = j.updated_at || j.posted_date || new Date().toISOString();
-            if (j.status === "published") {
-              notifs.push({
-                id: `job-pub-${j.id}`,
-                category: "dispatches",
-                categoryLabel: "Published",
-                icon: "✅",
-                message: `Your job listing for "${j.position}" at ${j.firm_name} has been approved and published!`,
-                time: jTime,
-                link: `/jobs`,
-                actionText: "View Job →"
-              });
-            } else if (j.status === "rejected") {
-              notifs.push({
-                id: `job-rej-${j.id}`,
-                category: "dispatches",
-                categoryLabel: "Needs Revision",
-                icon: "⚠️",
-                message: `Your job submission for "${j.position}" was not approved. Review details and resubmit.`,
-                time: jTime,
-                link: `/post-job`,
-                actionText: "Resubmit →"
-              });
-            }
+            notifs.push({
+              id: `job-rej-${j.id}`,
+              category: "dispatches",
+              categoryLabel: "Needs Revision",
+              icon: "⚠️",
+              message: `Your job submission for "${j.position}" was not approved. Review details and resubmit.`,
+              time: jTime,
+              link: `/post-job`,
+              actionText: "Resubmit →"
+            });
           });
         } catch (e) {
           console.warn("Could not fetch user job status notif:", e);
@@ -354,7 +476,7 @@ export default function Navbar() {
 
           const { data: contactMsgs } = await supabase
             .from("contact_inquiries")
-            .select("id, name, email, subject, message, created_at, is_read")
+            .select("id, name, email, phone, subject, message, created_at, is_read")
             .order("created_at", { ascending: false })
             .limit(50);
 
@@ -362,18 +484,42 @@ export default function Navbar() {
             "NOTIFIED_COMPANY_JOB_POSTING",
             "COMPANY_JOB_EMAIL_SENT",
             "COMPANY_JOB_EMAIL_PENDING",
+            "USER_VERIFICATION_SENT",
             "NEW_USER_REGISTERED",
             "USER_VERIFIED",
             "USER_PHONE_VERIFIED",
+            "PHONE_VERIFICATION_REQUEST",
             "STUDIO_CLAIM_REQUEST",
             "NEW_STUDIO_REGISTERED",
+            "SUBSCRIBE_FORTNIGHTLY_BRIEFING",
+            "SUBSCRIBE_JOB_ALERTS",
+            "UNSUBSCRIBE_WEEKLY_DIGEST",
+            "UNSUBSCRIBE_FORTNIGHTLY_BRIEFING",
           ]);
+
+          const seenDirectChatSessions = new Set<string>();
 
           (contactMsgs || []).forEach((log: any) => {
             const subj = (log.subject || "").trim();
             const logTime = new Date(log.created_at);
 
-            if (!SYSTEM_SUBJECTS.has(subj) && !subj.startsWith("[Direct Chat]")) {
+            if (subj.startsWith("[Direct Chat]")) {
+              const sessionId = subj.replace("[Direct Chat]", "").trim() || log.id;
+              if (!log.is_read && !seenDirectChatSessions.has(sessionId)) {
+                seenDirectChatSessions.add(sessionId);
+                const preview = log.message ? (log.message.length > 65 ? log.message.slice(0, 65) + "..." : log.message) : "New visitor message";
+                notifs.push({
+                  id: `direct-chat-${sessionId}`,
+                  category: "replies",
+                  categoryLabel: "Needs Reply",
+                  icon: "⚡",
+                  message: `Live Chat from ${log.name || "Visitor"}: "${preview}"`,
+                  time: log.created_at,
+                  link: `/admin/contact?tab=chat&session=${encodeURIComponent(sessionId)}`,
+                  actionText: "Open Live Chat →"
+                });
+              }
+            } else if (!SYSTEM_SUBJECTS.has(subj)) {
               const preview = log.message ? (log.message.length > 70 ? log.message.slice(0, 70) + "..." : log.message) : "";
               notifs.push({
                 id: `inquiry-${log.id}`,
@@ -385,17 +531,66 @@ export default function Navbar() {
                 link: `/admin/contact?tab=inbox`,
                 actionText: "Reply in Inbox →"
               });
+            } else if (subj === "PHONE_VERIFICATION_REQUEST") {
+              if (!log.is_read) {
+                let parsedPhone = log.phone || "";
+                let parsedUsername = "";
+                try {
+                  const parsed = JSON.parse(log.message || "{}");
+                  if (parsed?.phone) parsedPhone = parsed.phone;
+                  if (parsed?.username) parsedUsername = parsed.username;
+                } catch {}
+                const who = log.name || (parsedUsername ? `@${parsedUsername}` : "An architect");
+                notifs.push({
+                  id: `phone-req-${log.id}`,
+                  category: "approvals",
+                  categoryLabel: "Needs Approval",
+                  icon: "📱",
+                  message: `Phone Verification Request: ${who} (${parsedPhone || "phone"}) requested WhatsApp/phone verification.`,
+                  time: log.created_at,
+                  link: `/admin/mails?channel=whatsapp`,
+                  actionText: "Verify Phone →"
+                });
+              }
             } else if (subj === "NEW_STUDIO_REGISTERED") {
-              notifs.push({
-                id: `studio-reg-${log.id}`,
-                category: "approvals",
-                categoryLabel: "Needs Approval",
-                icon: "🏢",
-                message: log.message,
-                time: log.created_at,
-                link: `/admin/companies?tab=submissions`,
-                actionText: "Review Studio →"
-              });
+              if (logTime >= new Date(twoWeeksAgo)) {
+                notifs.push({
+                  id: `studio-reg-${log.id}`,
+                  category: "growth",
+                  categoryLabel: "Growth & Studios",
+                  icon: "🏢",
+                  message: log.message,
+                  time: log.created_at,
+                  link: `/admin/companies?tab=submissions`,
+                  actionText: "View Studio →"
+                });
+              }
+            } else if (subj === "SUBSCRIBE_FORTNIGHTLY_BRIEFING" || subj === "SUBSCRIBE_JOB_ALERTS") {
+              if (logTime >= new Date(twoWeeksAgo)) {
+                let subMsg = log.message || "";
+                if (subj === "SUBSCRIBE_FORTNIGHTLY_BRIEFING") {
+                  subMsg = `New Fortnightly Briefing Subscriber: ${log.email || log.name || "Visitor"}`;
+                } else {
+                  let planLabel = "Job Alerts";
+                  try {
+                    if (log.message && log.message.startsWith("{")) {
+                      const parsed = JSON.parse(log.message);
+                      if (parsed?.plan) planLabel = parsed.plan;
+                    }
+                  } catch {}
+                  subMsg = `New ${planLabel} Subscriber: ${log.name || log.email || "Visitor"}${log.email && log.name ? ` (${log.email})` : ""}`;
+                }
+                notifs.push({
+                  id: `growth-sub-${log.id}`,
+                  category: "growth",
+                  categoryLabel: "New Subscriber",
+                  icon: "📬",
+                  message: subMsg,
+                  time: log.created_at,
+                  link: `/admin/subscriptions`,
+                  actionText: "View Subscribers →"
+                });
+              }
             } else if (subj === "NEW_USER_REGISTERED") {
               if (logTime >= new Date(twoWeeksAgo)) {
                 notifs.push({
@@ -435,19 +630,27 @@ export default function Navbar() {
                   actionText: "View Users →"
                 });
               }
-            } else if (subj === "COMPANY_JOB_EMAIL_PENDING" || subj === "COMPANY_JOB_EMAIL_SENT" || subj === "NOTIFIED_COMPANY_JOB_POSTING") {
+            } else if (subj === "COMPANY_JOB_EMAIL_PENDING" || subj === "COMPANY_JOB_EMAIL_SENT" || subj === "NOTIFIED_COMPANY_JOB_POSTING" || subj === "USER_VERIFICATION_SENT") {
               // 1 week retention for dispatches as requested
               if (logTime >= new Date(oneWeekAgo)) {
-                notifs.push({
-                  id: `dispatch-email-${log.id}`,
-                  category: "dispatches",
-                  categoryLabel: "Dispatches",
-                  icon: subj === "COMPANY_JOB_EMAIL_PENDING" ? "⏳" : "✉️",
-                  message: log.message,
-                  time: log.created_at,
-                  link: `/admin/mails`,
-                  actionText: "View Dispatches →"
-                });
+                // Deduplicate dispatches to the same studio / recipient within a 4-hour window
+                const dispatchRecipient = (log.email || log.name || log.message || "").toLowerCase().trim();
+                const dispatchHourBucket = Math.floor(new Date(log.created_at).getTime() / (4 * 60 * 60 * 1000));
+                const dispatchKey = `${subj}-${dispatchRecipient}-${dispatchHourBucket}`;
+
+                if (!seenDispatchKeys.has(dispatchKey)) {
+                  seenDispatchKeys.add(dispatchKey);
+                  notifs.push({
+                    id: `dispatch-email-${log.id}`,
+                    category: "dispatches",
+                    categoryLabel: subj === "USER_VERIFICATION_SENT" ? "Verification Mail" : "Dispatches",
+                    icon: subj === "COMPANY_JOB_EMAIL_PENDING" ? "⏳" : subj === "USER_VERIFICATION_SENT" ? "🔐" : "✉️",
+                    message: log.message,
+                    time: log.created_at,
+                    link: `/admin/mails`,
+                    actionText: "View Dispatches →"
+                  });
+                }
               }
             }
           });
@@ -500,18 +703,26 @@ export default function Navbar() {
             .eq('status', 'published')
             .gte('posted_date', oneWeekAgo)
             .order('posted_date', { ascending: false })
-            .limit(30);
+            .limit(60);
 
-          (pubJobs || []).forEach((j: any) => {
+          // Group multiple positions from the same job form into a single notification
+          const jobGroups = groupJobsByBatch(pubJobs || []);
+
+          jobGroups.forEach((group) => {
+            const posText =
+              group.positions.length > 1
+                ? `hiring post for ${formatPositionsText(group.positions)} is published on website.`
+                : `hiring post for "${group.positions[0] || "Architecture Role"}" is published on website.`;
+
             notifs.push({
-              id: `pub-job-${j.id}`,
+              id: `pub-job-${group.firstJobId}`,
               category: "dispatches",
               categoryLabel: "Job Published",
               icon: "🚀",
-              message: `${j.firm_name} hiring post for "${j.position}" is published on website.`,
-              time: j.posted_date || new Date().toISOString(),
+              message: `${group.firm_name} ${posText}`,
+              time: group.time,
               link: `/jobs`,
-              actionText: "View Opening →"
+              actionText: group.positions.length > 1 ? "View Openings →" : "View Opening →"
             });
           });
         } catch (err) {
@@ -529,18 +740,25 @@ export default function Navbar() {
             .eq("author_id", userId)
             .eq("status", "published")
             .order("posted_date", { ascending: false })
-            .limit(10);
+            .limit(30);
 
-          (myPublishedJobs || []).forEach((j: any) => {
+          const myJobGroups = groupJobsByBatch(myPublishedJobs || []);
+
+          myJobGroups.forEach((group) => {
+            const posText =
+              group.positions.length > 1
+                ? `Your job listings for ${formatPositionsText(group.positions)} at ${group.firm_name} are published live!`
+                : `Your job listing for "${group.positions[0] || "position"}" at ${group.firm_name} is published live!`;
+
             notifs.push({
-              id: `jobadmin-pub-${j.id}`,
+              id: `jobadmin-pub-${group.firstJobId}`,
               category: "dispatches",
               categoryLabel: "Published",
               icon: "✅",
-              message: `Your job listing for "${j.position}" at ${j.firm_name} is published live!`,
-              time: j.posted_date || j.updated_at || new Date().toISOString(),
+              message: posText,
+              time: group.time,
               link: `/jobs`,
-              actionText: "View Job →"
+              actionText: group.positions.length > 1 ? "View Jobs →" : "View Job →"
             });
           });
         } catch (err) {
@@ -819,7 +1037,7 @@ export default function Navbar() {
                 : "text-gray-600 hover:text-black hover:bg-gray-200/60"
             }`}
           >
-            <span>💬 Replies</span>
+            <span>💬 Messages</span>
             {replyCount > 0 && (
               <span
                 className={`text-[10px] px-1 rounded-full ${
@@ -888,19 +1106,18 @@ export default function Navbar() {
         ) : (
           displayedNotifs.map((n: any) => {
             const isItemUnread = isNotifUnread(n);
+            const cStyle = getNotifColorStyle(n, isItemUnread);
             return (
               <div
                 key={n.id}
                 onClick={() => handleNotificationClick(n)}
-                className={`p-3.5 transition text-left cursor-pointer group flex items-start gap-3 ${
-                  isItemUnread ? "bg-blue-50/40 hover:bg-blue-50/80" : "hover:bg-gray-50"
-                }`}
+                className={`p-3.5 transition text-left cursor-pointer group flex items-start gap-3 ${cStyle.row}`}
               >
                 <div className="text-xl shrink-0 mt-0.5">{n.icon || "🔔"}</div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-2 mb-1">
                     {n.categoryLabel && (
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-gray-600 bg-gray-100 px-1.5 py-0.5 rounded">
+                      <span className={`text-[10px] font-bold uppercase tracking-wider border px-1.5 py-0.5 rounded ${cStyle.badge}`}>
                         {n.categoryLabel}
                       </span>
                     )}
@@ -912,7 +1129,7 @@ export default function Navbar() {
                     {n.message}
                   </p>
                   {n.actionText && (
-                    <div className="mt-1.5 text-xs font-bold text-blue-600 group-hover:text-black group-hover:underline flex items-center gap-1">
+                    <div className={`mt-1.5 text-xs font-bold ${cStyle.action} group-hover:text-black group-hover:underline flex items-center gap-1`}>
                       <span>{n.actionText}</span>
                       <ExternalLink size={11} className="inline-block" />
                     </div>
@@ -928,14 +1145,14 @@ export default function Navbar() {
                     title={isItemUnread ? "Mark as read" : "Mark as unread"}
                     className={`p-1 rounded-md transition cursor-pointer ${
                       isItemUnread
-                        ? "text-blue-600 hover:bg-blue-100 hover:text-blue-800"
+                        ? `${cStyle.action} hover:bg-black/5`
                         : "text-gray-400 hover:bg-gray-200/70 hover:text-gray-700"
                     }`}
                   >
                     {isItemUnread ? <MailOpen size={13} /> : <Mail size={13} />}
                   </button>
                   {isItemUnread && (
-                    <span className="w-2 h-2 rounded-full bg-blue-600" />
+                    <span className={`w-2 h-2 rounded-full ${cStyle.dot}`} />
                   )}
                 </div>
               </div>
@@ -968,13 +1185,28 @@ useEffect(() => {
   }, []);
 
   useEffect(() => {
-  const handleOpenAuth = (e) => {
-    setAuthTab(e.detail);
-    setShowAuthPopup(true);
-  };
-  window.addEventListener('openAuth', handleOpenAuth);
-  return () => window.removeEventListener('openAuth', handleOpenAuth);
-}, []);
+    if (showAuthPopup) {
+      window.dispatchEvent(new CustomEvent("ti2a-auth-modal-opened"));
+    }
+  }, [showAuthPopup]);
+
+  useEffect(() => {
+    const handleOpenAuth = (e: any) => {
+      const tab = e?.detail === "login" ? "login" : "register";
+      setAuthTab(tab);
+      setShowAuthPopup(true);
+      if (tab === "register") {
+        lastQuizRegFieldRef.current = null;
+        trackQuizRegStep("form_opened");
+      }
+    };
+    window.addEventListener('openAuth', handleOpenAuth);
+    window.addEventListener('open-auth', handleOpenAuth);
+    return () => {
+      window.removeEventListener('openAuth', handleOpenAuth);
+      window.removeEventListener('open-auth', handleOpenAuth);
+    };
+  }, []);
 
 useEffect(() => {
     let isMounted = true;
@@ -1068,6 +1300,14 @@ useEffect(() => {
       const data = await res.json();
       if (res.ok && data.success) {
         trackEvent("register_verified", { email: verificationEmail });
+        trackQuizRegStep("email_verified", {
+          completed: true,
+          emailVerified: true,
+          registeredEmail: verificationEmail,
+          userId: verificationUserId,
+          dropReason: null,
+        });
+        clearQuizRegContext();
         setVerifyStatusMessage({
           text: data.message || "Email verified successfully! You've unlocked your Verified Badge (+5%).",
           type: "success",
@@ -1086,7 +1326,7 @@ useEffect(() => {
   };
 
   const handleResendVerificationCode = async () => {
-    if (!verificationEmail) return;
+    if (!verificationEmail || resendCooldown > 0) return;
     setResendingCode(true);
     try {
       const res = await fetch("/api/auth/send-verification-code", {
@@ -1102,6 +1342,7 @@ useEffect(() => {
       const data = await res.json();
       if (res.ok && data.success) {
         trackEvent("register_verified", { email: verificationEmail });
+        setResendCooldown(60);
         setVerifyStatusMessage({ text: "A fresh 6-digit code has been sent to your email!", type: "success" });
       } else {
         setVerifyStatusMessage({ text: data.error || "Failed to resend code.", type: "error" });
@@ -1391,14 +1632,6 @@ useEffect(() => {
         Quizzes
       </Link>
 
-      {/* CONTACTS */}
-      <Link
-        href="/contact"
-        className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
-      >
-        Contacts
-      </Link>
-
           {/* LOGIN REGISTER BUTTON */}
 
 
@@ -1586,7 +1819,6 @@ useEffect(() => {
 
     <Link href="/institutions" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Institutions</Link>
     <Link href="/quizzes" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Quizzes</Link>
-    <Link href="/contact" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Contacts</Link>
   </div>
 )}
 </nav>
@@ -1656,9 +1888,17 @@ useEffect(() => {
             {/* CLOSE BUTTON */}
 
             <button
-              onClick={() =>
-                setShowAuthPopup(false)
-              }
+              onClick={() => {
+                if (authTab === "register") {
+                  trackQuizRegStep("form_started", {
+                    lastFieldTouched: lastQuizRegFieldRef.current,
+                    dropReason: lastQuizRegFieldRef.current
+                      ? `Closed register modal at: ${lastQuizRegFieldRef.current}`
+                      : "Closed register modal before typing",
+                  });
+                }
+                setShowAuthPopup(false);
+              }}
               className="absolute top-3 right-3 w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-md text-3xl hover:bg-gray-100 transition z-50"
              aria-label="Close dialog">
               <X size={20} />
@@ -1683,9 +1923,11 @@ useEffect(() => {
               </button>
 
               <button
-                onClick={() =>
-                  setAuthTab("register")
-                }
+                onClick={() => {
+                  setAuthTab("register");
+                  lastQuizRegFieldRef.current = null;
+                  trackQuizRegStep("form_opened");
+                }}
                 className={`flex-1 py-3 font-semibold transition
                 ${
                   authTab === "register"
@@ -1779,19 +2021,41 @@ useEffect(() => {
       <button
         type="button"
         onClick={async () => {
-          const email = prompt("Enter your registered email address to recover your username:");
-          if (!email) return;
+          const identityInput = document.getElementById(
+            "login-identity"
+          ) as HTMLInputElement | null;
+          const currentVal = identityInput?.value?.trim() || "";
+          const initialEmail = currentVal.includes("@") ? currentVal : "";
+
+          const promptMessage =
+            "💡 Tip: You can also log in directly using your Email ID and Password without your username!\n\n" +
+            "If you still want to recover your @username, enter your registered email address below and we will email it to you:";
+
+          const prompted = prompt(promptMessage, initialEmail);
+          if (!prompted) return;
+          const email = prompted.trim();
+
+          if (!email || !email.includes("@")) {
+            alert("Please enter a valid email address.");
+            return;
+          }
+
           try {
             const res = await fetch("/api/auth/forgot-username", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email: email.trim() }),
+              body: JSON.stringify({ email }),
             });
             const data = await res.json();
-            if (res.ok) {
-              alert(data.message || "Your username has been emailed to you.");
+            if (res.ok && data.success) {
+              alert(
+                "📧 If an account is associated with this email address, we have sent your username to your inbox.\n\n💡 Remember: You can also log in right now using your Email ID and Password!"
+              );
             } else {
-              alert(data.error || "Could not retrieve username. Please verify your email.");
+              alert(
+                data.error ||
+                  "Could not retrieve username. Please verify your email address."
+              );
             }
           } catch (e) {
             alert("Error sending username reminder. Please try again.");
@@ -1805,19 +2069,38 @@ useEffect(() => {
       <button
         type="button"
         onClick={async () => {
-          const email = prompt("Enter your registered email address to receive a password reset link:");
-          if (!email) return;
+          const identityInput = document.getElementById(
+            "login-identity"
+          ) as HTMLInputElement | null;
+          let email = identityInput?.value?.trim() || "";
+
+          // If no email entered in login box or does not contain @, prompt user
+          if (!email || !email.includes("@")) {
+            const prompted = prompt(
+              "Enter your registered email address to receive a password reset link:",
+              email.includes("@") ? email : ""
+            );
+            if (!prompted) return;
+            email = prompted.trim();
+          }
+
           try {
             const res = await fetch("/api/auth/forgot-password", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email: email.trim() }),
+              body: JSON.stringify({ email }),
             });
             const data = await res.json();
-            if (res.ok) {
-              alert(data.message || "Password reset link has been sent to your email!");
+            if (res.ok && data.success) {
+              alert(
+                data.message ||
+                  "Password reset link has been sent to your email! Please check your inbox and spam folder."
+              );
             } else {
-              alert(data.error || "Failed to send reset link. Please verify your email.");
+              alert(
+                data.error ||
+                  "Failed to send reset link. Please verify your email."
+              );
             }
           } catch (e) {
             alert("Failed to send reset link. Please try again.");
@@ -1840,14 +2123,14 @@ useEffect(() => {
             document.getElementById(
               "login-identity"
             ) as HTMLInputElement
-          ).value;
+          )?.value?.trim();
 
         const password =
           (
             document.getElementById(
               "login-password"
             ) as HTMLInputElement
-          ).value;
+          )?.value;
 
         if (!identity || !password) {
 
@@ -1859,9 +2142,28 @@ useEffect(() => {
 
         }
 
+        // Support logging in via Email, Username (@username or username), or Phone
+        let resolvedEmail = identity;
+        if (!resolvedEmail.includes("@")) {
+          const cleanIdent = resolvedEmail.replace(/^@/, "").trim().toLowerCase();
+          try {
+            const { data: matchedProfile } = await supabase
+              .from("profiles")
+              .select("email")
+              .or(`username.ilike.${cleanIdent},phone.ilike.%${cleanIdent}%`)
+              .maybeSingle();
+
+            if (matchedProfile?.email) {
+              resolvedEmail = matchedProfile.email;
+            }
+          } catch (lookupErr) {
+            console.warn("Could not resolve username/phone to email:", lookupErr);
+          }
+        }
+
         const { data, error } =
   await supabase.auth.signInWithPassword({
-    email: identity,
+    email: resolvedEmail,
     password,
   });
 
@@ -1929,21 +2231,28 @@ if (data.user) {
       const activeGuestId = pendingObj?.guestSessionId || guestId;
       if (activeGuestId) {
         const displayName = sessionObj.displayName || sessionObj.fullName || sessionObj.username || "Architect";
-        let claimQuery = supabase
+        
+        // Claim all attempts matching this guest session
+        await supabase
           .from("quiz_scores")
           .update({
             user_id: data.user.id,
             display_name: displayName,
           })
-          .is("user_id", null);
+          .is("user_id", null)
+          .eq("guest_session_id", activeGuestId);
 
         if (pendingObj?.attemptId) {
-          claimQuery = claimQuery.eq("id", pendingObj.attemptId);
-        } else {
-          claimQuery = claimQuery.eq("guest_session_id", activeGuestId);
+          await supabase
+            .from("quiz_scores")
+            .update({
+              user_id: data.user.id,
+              display_name: displayName,
+            })
+            .is("user_id", null)
+            .eq("id", pendingObj.attemptId);
         }
 
-        await claimQuery;
         localStorage.removeItem("pending_quiz_attempt");
       }
     }
@@ -1954,10 +2263,13 @@ if (data.user) {
 
 setShowAuthPopup(false);
 
-// If currently on a quiz page, do NOT reload (which would wipe out the active quiz or scorecard)
-if (window.location.pathname.startsWith("/quizzes")) {
+try {
+  localStorage.setItem("ti2a_user_registered", "true");
   window.dispatchEvent(new CustomEvent("ti2a-auth-login", { detail: data.user }));
-} else {
+} catch (e) {}
+
+// If currently on a quiz page, do NOT reload (which would wipe out the active quiz or scorecard)
+if (!window.location.pathname.startsWith("/quizzes")) {
   window.location.reload();
 }
 
@@ -2050,11 +2362,15 @@ if (window.location.pathname.startsWith("/quizzes")) {
         <div className="flex items-center justify-between text-xs text-gray-500 pt-2 px-1">
           <button
             type="button"
-            disabled={resendingCode}
+            disabled={resendingCode || resendCooldown > 0}
             onClick={handleResendVerificationCode}
-            className="hover:text-black font-semibold underline underline-offset-4 cursor-pointer disabled:opacity-50"
+            className="hover:text-black font-semibold underline underline-offset-4 cursor-pointer disabled:opacity-50 disabled:no-underline"
           >
-            {resendingCode ? "Sending fresh code..." : "Resend Code"}
+            {resendingCode
+              ? "Sending fresh code..."
+              : resendCooldown > 0
+              ? `Resend in ${resendCooldown}s`
+              : "Resend Code"}
           </button>
 
           <button
@@ -2143,6 +2459,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
         id="register-name"
         type="text"
         placeholder="Enter full name"
+        onChange={() => handleQuizRegFieldTouch("Full Name")}
         className="w-full border rounded-xl px-4 py-3"
         required
       />
@@ -2198,7 +2515,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
     minLength={5}
     maxLength={12}
     onChange={(e) => {
-
+      handleQuizRegFieldTouch("Username");
       const value =
         e.target.value.toLowerCase();
 
@@ -2261,35 +2578,36 @@ if (window.location.pathname.startsWith("/quizzes")) {
     </label>
     <select
       id="register-profession"
+      onChange={() => handleQuizRegFieldTouch("Profession")}
       className="w-full border rounded-xl px-4 py-3"
       required
     >
       <option value="">Select Profession</option>
-      <option value="Practising Architect">Practising Architect</option>
-      <option value="Academician">Academician</option>
-      <option value="Undergraduate Student">Undergraduate Student</option>
-      <option value="Postgraduate Student">Postgraduate Student</option>
-      <option value="Research Scholar">Research Scholar</option>
+      <option value="Practising Architect / Principal Architect">Practising Architect / Principal Architect</option>
+      <option value="Academician / Professor / Faculty">Academician / Professor / Faculty</option>
+      <option value="Architecture Student">Architecture Student (Undergraduate / Postgraduate)</option>
+      <option value="Research Scholar / PhD">Research Scholar / PhD</option>
+      <option value="Other Design Professional">Other Design Professional / Enthusiast</option>
     </select>
   </div>
 
   {/* DISPLAY NAME */}
   <div className="relative">
     <div className="flex items-center gap-2 mb-2">
-      <label className="font-medium">
+      <label className="font-medium text-gray-800">
         Display Name
-        <span className="text-red-500"> *</span>
+        <span className="text-gray-400 font-normal text-xs ml-1.5">(Optional)</span>
       </label>
       
       {/* QUESTION MARK */}
       <div className="relative group">
-        <div className="w-5 h-5 rounded-full bg-gray-200 text-black flex items-center justify-center text-xs cursor-pointer">
+        <div className="w-5 h-5 rounded-full bg-gray-200 text-gray-700 flex items-center justify-center text-xs font-bold cursor-pointer">
           ?
         </div>
         
         {/* TOOLTIP */}
-        <div className="absolute left-7 top-0 hidden group-hover:block bg-black text-white text-xs rounded-xl px-4 py-3 w-56 z-50 shadow-lg">
-          Type Name to be displayed on the Profile
+        <div className="absolute left-7 top-0 hidden group-hover:block bg-gray-950 text-white text-[11px] rounded-xl px-3.5 py-2.5 w-60 z-50 shadow-xl leading-relaxed">
+          If left blank, your @username will be used automatically. You can customize this anytime in your profile settings.
         </div>
       </div>
     </div>
@@ -2297,9 +2615,8 @@ if (window.location.pathname.startsWith("/quizzes")) {
     <input
       id="register-display-name"
       type="text"
-      placeholder="e.g. John Doe"
-      className="w-full border rounded-xl px-4 py-3 text-black"
-      required
+      placeholder="Leave blank to use @username"
+      className="w-full border rounded-xl px-4 py-3 text-black text-base"
     />
   </div>
   
@@ -2324,7 +2641,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
       placeholder="Enter email"
       className="w-full border rounded-xl px-4 py-3"
       onChange={(e) => {
-
+        handleQuizRegFieldTouch("Email");
         const value =
           e.target.value.toLowerCase();
 
@@ -2369,7 +2686,8 @@ if (window.location.pathname.startsWith("/quizzes")) {
 <div>
 
   <label className="block mb-2 font-medium">
-    Phone Number <span className="text-sm font-normal text-gray-500">(Optional)</span>
+    Phone Number
+    <span className="text-red-500"> *</span>
   </label>
 
   {/* INSTRUCTION */}
@@ -2398,7 +2716,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
       placeholder="9876543210"
       className="flex-1 border rounded-xl px-4 py-3"
       onChange={(e) => {
-
+        handleQuizRegFieldTouch("Phone Number");
         const value =
           e.target.value;
 
@@ -2510,7 +2828,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
     minLength={8}
     maxLength={16}
     onChange={(e) => {
-
+      handleQuizRegFieldTouch("Password");
       const value = e.target.value;
 
       const passwordMessage =
@@ -2593,7 +2911,10 @@ if (window.location.pathname.startsWith("/quizzes")) {
         type="checkbox"
         id="agree-privacy-policy"
         checked={agreedToPolicy}
-        onChange={(e) => setAgreedToPolicy(e.target.checked)}
+        onChange={(e) => {
+          handleQuizRegFieldTouch("Privacy Policy");
+          setAgreedToPolicy(e.target.checked);
+        }}
         className="w-4 h-4 mt-0.5 rounded border-gray-300 text-black focus:ring-black accent-black cursor-pointer shrink-0"
       />
       <span className="leading-snug">
@@ -2663,24 +2984,23 @@ if (window.location.pathname.startsWith("/quizzes")) {
         /* VALIDATIONS */
 
         if (!fullName) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Full Name", dropReason: "Validation: Missing full name" });
           alert("Enter full name");
           return;
         }
 
         /* USERNAME RULES */
 
-        
-          if (!profession) {
-              alert("Select profession");
-              return;
-            }
-            if (!displayName) {
-            alert("Enter display name");
-            return;
-          }
-  const usernameRegex = /^[a-zA-Z0-9._]{5,12}$/;
+        if (!profession) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Profession", dropReason: "Validation: Profession not selected" });
+          alert("Select profession");
+          return;
+        }
+
+        const usernameRegex = /^[a-zA-Z0-9._]{5,12}$/;
 
         if (!usernameRegex.test(username)) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Username", dropReason: "Validation: Username rule (5-12 chars)" });
           alert(
             "Username must be 5 to 12 characters and only contain letters, numbers, dots, or underscores."
           );
@@ -2693,18 +3013,27 @@ if (window.location.pathname.startsWith("/quizzes")) {
           /^[a-zA-Z0-9!@#$%^&*()_+={}:;"'<>,.?/-]{8,16}$/;
 
         if (!passwordRegex.test(password)) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Password", dropReason: "Validation: Password rule (8-16 chars)" });
           alert("Password must be 8 to 16 characters.");
           return;
         }
 
-        /* EMAIL IS COMPULSORY, PHONE IS OPTIONAL */
+        /* EMAIL & PHONE VALIDATION */
 
         if (!email) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Email", dropReason: "Validation: Missing email address" });
           alert("Enter email address");
           return;
         }
 
+        if (!phone) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Phone Number", dropReason: "Validation: Missing phone number" });
+          alert("Enter phone number");
+          return;
+        }
+
         if (!agreedToPolicy) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Privacy Policy", dropReason: "Validation: Privacy Policy unchecked" });
           alert("Please tick the checkbox to agree to the Privacy Policy before registering.");
           return;
         }
@@ -2715,16 +3044,38 @@ if (window.location.pathname.startsWith("/quizzes")) {
           fullPhone = countryCode + phone;
         }
 
+        const finalDisplayName = displayName || username;
+
         /* CREATE USER IN SUPABASE AUTH */
         trackEvent("register_submit_click", { profession });
+        trackQuizRegStep("submit_clicked", {
+          profession,
+          registeredName: finalDisplayName || fullName,
+          registeredEmail: email,
+        });
 
         const { data: authData, error: authError } =
           await supabase.auth.signUp({
             email,
             password,
+            options: {
+              data: {
+                username,
+                full_name: fullName,
+                display_name: finalDisplayName,
+                profession,
+                phone: fullPhone || null,
+              },
+            },
           });
 
         if (authError) {
+          trackQuizRegStep("auth_failed", {
+            dropReason: `Signup error: ${authError.message}`,
+            registeredName: finalDisplayName || fullName,
+            registeredEmail: email,
+            profession,
+          });
           alert(authError.message);
           return;
         }
@@ -2741,28 +3092,31 @@ if (window.location.pathname.startsWith("/quizzes")) {
               error: profileError,
             } = await supabase
               .from("profiles")
-              .insert([
-                {
-                  id: authData.user.id,
-                  username,
-                  full_name: fullName,
-                  display_name: displayName,
-                  email,
-                  phone: fullPhone || null,
-                  profession,
-                  role: "user",
-                  bio: "",
-                },
-              ])
+              .upsert(
+                [
+                  {
+                    id: authData.user.id,
+                    username,
+                    full_name: fullName,
+                    display_name: finalDisplayName,
+                    email,
+                    phone: fullPhone || null,
+                    profession,
+                    role: "user",
+                    bio: "",
+                  },
+                ],
+                { onConflict: "id" }
+              )
               .select();
 
             if (!profileError && profileData?.length) {
               profileCreated = true;
             } else if (profileError) {
-              console.warn("Client profile insert error, invoking backend fallback:", profileError);
+              console.warn("Client profile upsert error, invoking backend fallback:", profileError);
             }
           } catch (insertErr) {
-            console.warn("Client insert failed:", insertErr);
+            console.warn("Client upsert failed:", insertErr);
           }
 
           // Fallback: If client insert failed (e.g. Row Level Security policy blocked it), create via service role
@@ -2776,7 +3130,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
                   email,
                   username,
                   fullName,
-                  displayName,
+                  displayName: finalDisplayName,
                   phone: fullPhone || null,
                   profession,
                   role: "user",
@@ -2792,6 +3146,67 @@ if (window.location.pathname.startsWith("/quizzes")) {
           }
 
           console.log("PROFILE CREATED SUCCESSFULLY");
+
+          // Score Preservation: Instantly claim any pending guest quiz attempt upon registration
+          let claimedQuizScore = false;
+          try {
+            const pendingStr = localStorage.getItem("pending_quiz_attempt");
+            const guestId = localStorage.getItem("quiz_guest_id");
+            if (pendingStr || guestId) {
+              let pendingObj: any = null;
+              try { if (pendingStr) pendingObj = JSON.parse(pendingStr); } catch (e) {}
+              const activeGuestId = pendingObj?.guestSessionId || guestId;
+              if (activeGuestId) {
+                const targetName = displayName || fullName || username || "Architect";
+                const { data: claimedGuestRows } = await supabase
+                  .from("quiz_scores")
+                  .update({
+                    user_id: authData.user.id,
+                    display_name: targetName,
+                  })
+                  .is("user_id", null)
+                  .eq("guest_session_id", activeGuestId)
+                  .select("id");
+                if (claimedGuestRows && claimedGuestRows.length > 0) claimedQuizScore = true;
+
+                // Also link any guest quiz_attempts rows to this registered user
+                await supabase
+                  .from("quiz_attempts")
+                  .update({
+                    user_id: authData.user.id,
+                    display_name: targetName,
+                    player_type: "registered",
+                  })
+                  .is("user_id", null)
+                  .eq("guest_session_id", activeGuestId);
+
+                if (pendingObj?.attemptId) {
+                  const { data: claimedIdRows } = await supabase
+                    .from("quiz_scores")
+                    .update({
+                      user_id: authData.user.id,
+                      display_name: targetName,
+                    })
+                    .is("user_id", null)
+                    .eq("id", pendingObj.attemptId)
+                    .select("id");
+                  if (claimedIdRows && claimedIdRows.length > 0) claimedQuizScore = true;
+                }
+              }
+            }
+          } catch (claimErr) {
+            console.warn("Registration quiz score claim error:", claimErr);
+          }
+
+          trackQuizRegStep("account_created", {
+            completed: true,
+            scoresClaimed: claimedQuizScore,
+            userId: authData.user.id,
+            registeredName: finalDisplayName || fullName,
+            registeredEmail: email,
+            profession,
+            dropReason: null,
+          });
 
           // Dispatch CEO Alert for New User Registration
           fetch("/api/notify/ceo", {
@@ -2819,6 +3234,10 @@ if (window.location.pathname.startsWith("/quizzes")) {
           setVerifyStatusMessage(null);
 
           await supabase.auth.signOut();
+          try {
+            localStorage.setItem("ti2a_user_registered", "true");
+            window.dispatchEvent(new CustomEvent("ti2a-auth-registered", { detail: { userId: authData.user.id, email } }));
+          } catch (e) {}
           trackEvent("register_success", { userId: authData.user.id });
           setAuthTab("success");
         }
@@ -3061,7 +3480,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
                       notifActiveTab === "replies" ? "bg-blue-600 text-white shadow-xs" : "bg-white text-gray-600 border border-gray-200 hover:text-black"
                     }`}
                   >
-                    <span>💬 Replies</span>
+                    <span>💬 Messages</span>
                     {replyCount > 0 && <span className="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.2 rounded-full font-black">{replyCount}</span>}
                   </button>
                   <button
@@ -3098,21 +3517,18 @@ if (window.location.pathname.startsWith("/quizzes")) {
               ) : (
                 modalFilteredNotifs.map((n: any) => {
                   const isItemUnread = isNotifUnread(n);
+                  const cStyle = getNotifColorStyle(n, isItemUnread);
                   return (
                     <div
                       key={n.id}
-                      className={`p-4 sm:p-5 rounded-2xl border transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${
-                        isItemUnread
-                          ? "bg-blue-50/50 border-blue-200 shadow-xs"
-                          : "bg-white border-gray-200/80 hover:border-gray-300"
-                      }`}
+                      className={`p-4 sm:p-5 rounded-2xl border transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 ${cStyle.modalCard}`}
                     >
                       <div className="flex items-start gap-3.5 flex-1 min-w-0">
                         <div className="text-2xl shrink-0 mt-0.5">{n.icon || "🔔"}</div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                             {n.categoryLabel && (
-                              <span className="text-[11px] font-black uppercase tracking-wider text-gray-700 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-md">
+                              <span className={`text-[11px] font-black uppercase tracking-wider border px-2 py-0.5 rounded-md ${cStyle.badge}`}>
                                 {n.categoryLabel}
                               </span>
                             )}
@@ -3131,7 +3547,7 @@ if (window.location.pathname.startsWith("/quizzes")) {
                               {timeAgo(n.time)}
                             </span>
                             {isItemUnread && (
-                              <span className="text-[10px] font-black uppercase bg-blue-600 text-white px-2 py-0.5 rounded-full ml-auto">
+                              <span className={`text-[10px] font-black uppercase text-white px-2 py-0.5 rounded-full ml-auto ${cStyle.dot}`}>
                                 New
                               </span>
                             )}

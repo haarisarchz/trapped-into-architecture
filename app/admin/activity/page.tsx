@@ -6,7 +6,78 @@ import Footer from "@/components/Footer";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/utils/formatDate";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Share2,
+  Download,
+  MessageCircle,
+  Copy,
+  Check,
+  X,
+  Briefcase,
+  FileText,
+  Bookmark,
+  Clock,
+  IndianRupee
+} from "lucide-react";
+
+interface ShareReportData {
+  adminId: string;
+  adminName: string;
+  adminEmail: string;
+  adminRole: string;
+  adminPhone: string;
+  periodLabel: string;
+  ratePerPost: number;
+  publishedCount: number;
+  formsSubmittedCount: number;
+  earnings: number;
+  draftsCount: number;
+  scheduledCount: number;
+}
+
+const toLocalYMD = (d: Date) => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
+const formatShortDate = (dateStr: string) => {
+  if (!dateStr) return "";
+  const ymdMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  const d = ymdMatch
+    ? new Date(Number(ymdMatch[1]), Number(ymdMatch[2]) - 1, Number(ymdMatch[3]))
+    : new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const drawRoundedRect = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) => {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+};
 
 export default function AdminActivityPage() {
   const router = useRouter();
@@ -22,18 +93,39 @@ export default function AdminActivityPage() {
   const [datePreset, setDatePreset] = useState("this_month");
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
-    d.setDate(1);
-    return d.toISOString().split("T")[0]; // first of current month
+    return toLocalYMD(new Date(d.getFullYear(), d.getMonth(), 1)); // first of current month (local)
   });
-  const [endDate, setEndDate] = useState("");
+  const [endDate, setEndDate] = useState(() => {
+    const d = new Date();
+    return toLocalYMD(new Date(d.getFullYear(), d.getMonth() + 1, 0)); // end of current month (local)
+  });
   const [rupeesPerPost, setRupeesPerPost] = useState(10); // Global config fallback
   
-  // CEO Filter
+  // CEO Filter & Share Modal
   const [selectedAdminId, setSelectedAdminId] = useState<string>("all");
+  const [shareReport, setShareReport] = useState<ShareReportData | null>(null);
+  const [cachedReportBlob, setCachedReportBlob] = useState<Blob | null>(null);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [sharingImage, setSharingImage] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
 
   useEffect(() => {
     checkAccess();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!shareReport) {
+      setCachedReportBlob(null);
+      return;
+    }
+    generateReportPngBlob(shareReport).then((blob) => {
+      if (active) setCachedReportBlob(blob);
+    });
+    return () => {
+      active = false;
+    };
+  }, [shareReport]);
 
   const checkAccess = async () => {
     const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
@@ -112,14 +204,23 @@ export default function AdminActivityPage() {
   };
 
   const filterByDate = (jobs: any[]) => {
+    const toLocalDateKey = (raw?: string | null) => {
+      if (!raw) return "";
+      const str = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+      const parsed = new Date(str);
+      if (!isNaN(parsed.getTime())) return toLocalYMD(parsed);
+      return str.split("T")[0].split(" ")[0];
+    };
+
     return jobs.filter(job => {
       let jobDate = "";
       if (job.status === "published") {
-        jobDate = (job.posted_date || "").split("T")[0].split(" ")[0];
+        jobDate = toLocalDateKey(job.posted_date);
       } else if (job.status === "scheduled") {
-        jobDate = (job.scheduled_date || "").split("T")[0].split(" ")[0];
+        jobDate = toLocalDateKey(job.scheduled_date);
       } else if (job.status === "draft") {
-        jobDate = (job.posted_date || job.created_at || "").split("T")[0].split(" ")[0]; 
+        jobDate = toLocalDateKey(job.posted_date || job.created_at);
       }
       
       if (!jobDate) return true; // If we can't find a date, include it
@@ -140,20 +241,20 @@ export default function AdminActivityPage() {
     let end = "";
     
     if (datePreset === "this_month") {
-      start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "previous_month") {
-      start = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 0));
     } else if (datePreset === "last_3_months") {
-      start = new Date(now.getFullYear(), now.getMonth() - 2, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "last_6_months") {
-      start = new Date(now.getFullYear(), now.getMonth() - 5, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 5, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "last_1_year") {
-      start = new Date(now.getFullYear() - 1, now.getMonth() + 1, 1).toISOString().split('T')[0];
-      end = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+      start = toLocalYMD(new Date(now.getFullYear() - 1, now.getMonth() + 1, 1));
+      end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
     } else if (datePreset === "lifetime") {
       start = "";
       end = "";
@@ -189,10 +290,308 @@ export default function AdminActivityPage() {
   };
 
   const displayAdmins = useMemo(() => {
-  if (userRole !== "ceo") return admins.filter(a => a.id === currentUser?.id);
-  if (selectedAdminId === "all") return admins;
-  return admins.filter(a => a.id === selectedAdminId);
-}, [admins, selectedAdminId, userRole, currentUser]);
+    if (userRole !== "ceo") return admins.filter(a => a.id === currentUser?.id);
+    if (selectedAdminId === "all") return admins;
+    return admins.filter(a => a.id === selectedAdminId);
+  }, [admins, selectedAdminId, userRole, currentUser]);
+
+  const getPeriodLabel = () => {
+    const presetNames: Record<string, string> = {
+      this_month: "This Month",
+      previous_month: "Previous Month",
+      last_3_months: "Last 3 Months",
+      last_6_months: "Last 6 Months",
+      last_1_year: "Last 1 Year",
+      lifetime: "Lifetime (All Time)",
+    };
+    if (datePreset === "lifetime") return "Lifetime (All Time)";
+    if (startDate && endDate) {
+      return `${formatShortDate(startDate)} – ${formatShortDate(endDate)}`;
+    }
+    if (startDate) return `From ${formatShortDate(startDate)}`;
+    return presetNames[datePreset] || "Selected Period";
+  };
+
+  const generateReportPngBlob = (r: ShareReportData): Promise<Blob | null> => {
+    return new Promise((resolve) => {
+      const width = 920;
+      const height = 560;
+      const scale = 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = width * scale;
+      canvas.height = height * scale;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(null);
+        return;
+      }
+      ctx.scale(scale, scale);
+
+      // Outer background
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillRect(0, 0, width, height);
+
+      // Card container
+      drawRoundedRect(ctx, 24, 24, width - 48, height - 48, 24);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.stroke();
+
+      // Dark Header Banner
+      ctx.save();
+      drawRoundedRect(ctx, 24, 24, width - 48, 134, 24);
+      ctx.clip();
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(24, 24, width - 48, 134);
+      ctx.restore();
+      // Square off bottom of header
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(24, 128, width - 48, 30);
+
+      // Brand header text
+      ctx.fillStyle = "#34d399";
+      ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
+      ctx.fillText("TRAPPED INTO ARCHITECTURE  •  MONTHLY PAYOUT REPORT", 56, 62);
+
+      // Admin Name
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
+      ctx.fillText(r.adminName, 56, 102);
+
+      // Admin Email / Role
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "500 14px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`${r.adminRole.replace(/_/g, " ")}  •  ${r.adminEmail || "Admin"}`, 56, 130);
+
+      // Period pill on right side of header
+      const periodText = r.periodLabel;
+      ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+      const pWidth = Math.min(320, ctx.measureText(periodText).width + 32);
+      drawRoundedRect(ctx, width - 56 - pWidth, 62, pWidth, 34, 10);
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.fill();
+      ctx.fillStyle = "#f8fafc";
+      ctx.textAlign = "center";
+      ctx.fillText(periodText, width - 56 - pWidth / 2, 84);
+      ctx.textAlign = "left";
+
+      // Rate label on right
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "500 12px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`Base Rate: ₹${r.ratePerPost}/post`, width - 56, 126);
+      ctx.textAlign = "left";
+
+      // Hero Payout Banner (Emerald)
+      drawRoundedRect(ctx, 56, 184, width - 112, 112, 18);
+      ctx.fillStyle = "#ecfdf5";
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "#a7f3d0";
+      ctx.stroke();
+
+      ctx.fillStyle = "#065f46";
+      ctx.font = "bold 13px system-ui, -apple-system, sans-serif";
+      ctx.fillText("TOTAL AMOUNT EARNED", 84, 220);
+
+      ctx.fillStyle = "#047857";
+      ctx.font = "500 14px system-ui, -apple-system, sans-serif";
+      ctx.fillText(`Verified payout for ${r.publishedCount} published job(s) across ${r.formsSubmittedCount} form(s)`, 84, 248);
+
+      ctx.fillStyle = "#065f46";
+      ctx.font = "800 44px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`₹${r.earnings}`, width - 84, 256);
+      ctx.textAlign = "left";
+
+      // 4 Metric Boxes Row
+      const boxes = [
+        { label: "JOBS POSTED", val: String(r.publishedCount), bg: "#eff6ff", border: "#bfdbfe", labelCol: "#1d4ed8", valCol: "#1e3a8a" },
+        { label: "JOB FORMS SUBMITTED", val: String(r.formsSubmittedCount), bg: "#eef2ff", border: "#c7d2fe", labelCol: "#4338ca", valCol: "#312e81" },
+        { label: "DRAFTS SAVED", val: String(r.draftsCount), bg: "#fffbeb", border: "#fde68a", labelCol: "#b45309", valCol: "#78350f" },
+        { label: "JOBS SCHEDULED", val: String(r.scheduledCount), bg: "#f0f9ff", border: "#bae6fd", labelCol: "#0369a1", valCol: "#0c4a6e" },
+      ];
+
+      const boxGap = 16;
+      const totalBoxesW = width - 112;
+      const boxW = (totalBoxesW - boxGap * 3) / 4;
+      const boxY = 318;
+      const boxH = 128;
+
+      boxes.forEach((b, idx) => {
+        const bx = 56 + idx * (boxW + boxGap);
+        drawRoundedRect(ctx, bx, boxY, boxW, boxH, 16);
+        ctx.fillStyle = b.bg;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = b.border;
+        ctx.stroke();
+
+        ctx.fillStyle = b.labelCol;
+        ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(b.label, bx + boxW / 2, boxY + 38);
+
+        ctx.fillStyle = b.valCol;
+        ctx.font = "800 38px system-ui, -apple-system, sans-serif";
+        ctx.fillText(b.val, bx + boxW / 2, boxY + 94);
+      });
+      ctx.textAlign = "left";
+
+      // Footer line
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(56, 476);
+      ctx.lineTo(width - 56, 476);
+      ctx.stroke();
+
+      ctx.fillStyle = "#64748b";
+      ctx.font = "500 12px system-ui, -apple-system, sans-serif";
+      ctx.fillText("Generated via Trapped Into Architecture Admin Panel", 56, 504);
+
+      ctx.textAlign = "right";
+      ctx.fillText(`Generated on ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`, width - 56, 504);
+      ctx.textAlign = "left";
+
+      canvas.toBlob((blob) => resolve(blob), "image/png");
+    });
+  };
+
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadReportPng = async () => {
+    if (!shareReport) return;
+    setSharingImage(true);
+    try {
+      const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
+      if (!blob) return;
+      const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+      downloadBlob(blob, `TIA_Report_${safeName}.png`);
+    } finally {
+      setSharingImage(false);
+    }
+  };
+
+  const buildSummaryText = (r: ShareReportData) =>
+    [
+      `*Trapped Into Architecture — Admin Activity Report*`,
+      `Admin: ${r.adminName} (${r.adminRole})`,
+      `Period: ${r.periodLabel}`,
+      `Jobs Posted: ${r.publishedCount} | Job Forms: ${r.formsSubmittedCount}`,
+      `Total Earned: ₹${r.earnings}`,
+    ].join("\n");
+
+  const handleShareButtonClick = async () => {
+    if (!shareReport) return;
+    setShareNotice(null);
+
+    const isMobile =
+      typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+    // On mobile, directly open native share sheet with the PNG image
+    if (isMobile) {
+      setSharingImage(true);
+      try {
+        const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
+        if (blob) {
+          const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+          const file = new File([blob], `TIA_Report_${safeName}.png`, { type: "image/png" });
+          if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: `${shareReport.adminName} — Activity Report`,
+              files: [file],
+            });
+            return;
+          }
+        }
+      } catch {
+        // User cancelled or fallback to submenu
+      } finally {
+        setSharingImage(false);
+      }
+    }
+
+    // On desktop (or fallback), toggle clean share submenu
+    setShareMenuOpen((prev) => !prev);
+  };
+
+  const handleCopyReportImage = async () => {
+    if (!shareReport) return;
+    setSharingImage(true);
+    setShareNotice(null);
+    setShareMenuOpen(false);
+    try {
+      const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
+      if (!blob) return;
+
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        setShareNotice("Image copied! Paste (Ctrl+V) in WhatsApp, Facebook, or anywhere.");
+      } else {
+        const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+        downloadBlob(blob, `TIA_Report_${safeName}.png`);
+        setShareNotice("Clipboard image copy isn't supported here — downloaded PNG instead.");
+      }
+    } catch {
+      setShareNotice("Could not copy image to clipboard. Use Download Image instead.");
+    } finally {
+      setSharingImage(false);
+    }
+  };
+
+  const handleSubmenuWhatsApp = () => {
+    if (!shareReport) return;
+    setShareMenuOpen(false);
+    const digits = (shareReport.adminPhone || "").replace(/[^0-9]/g, "");
+    const fullPhone = digits ? (digits.length === 10 ? "91" + digits : digits) : "";
+    const text = encodeURIComponent(buildSummaryText(shareReport));
+    const url = fullPhone
+      ? `https://wa.me/${fullPhone}?text=${text}`
+      : `https://wa.me/?text=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleSubmenuFacebook = () => {
+    if (!shareReport) return;
+    setShareMenuOpen(false);
+    const text = encodeURIComponent(buildSummaryText(shareReport));
+    const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent("https://trappedintoarchitecture.com")}&quote=${text}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const handleSubmenuSystemShare = async () => {
+    if (!shareReport) return;
+    setShareMenuOpen(false);
+    setSharingImage(true);
+    try {
+      const blob = cachedReportBlob || (await generateReportPngBlob(shareReport));
+      if (!blob) return;
+      const safeName = shareReport.adminName.replace(/[^a-z0-9]+/gi, "_");
+      const file = new File([blob], `TIA_Report_${safeName}.png`, { type: "image/png" });
+      if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: `${shareReport.adminName} — Activity Report`,
+          files: [file],
+        });
+      }
+    } catch {
+      // Ignore user cancel
+    } finally {
+      setSharingImage(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-gray-50 text-black flex flex-col">
@@ -277,8 +676,17 @@ export default function AdminActivityPage() {
                 
                 // Strictly use the filtered date range jobs for counts
                 const draftsCount = filteredAdminJobs.filter(j => j.status === 'draft').length;
-                  const scheduledCount = filteredAdminJobs.filter(j => j.status === 'scheduled').length;
-                  const publishedCount = filteredAdminJobs.filter(j => j.status === 'published').length;
+                const scheduledCount = filteredAdminJobs.filter(j => j.status === 'scheduled').length;
+                const publishedJobs = filteredAdminJobs.filter(j => j.status === 'published');
+                const publishedCount = publishedJobs.length;
+                const formsSubmittedCount = new Set(
+                  publishedJobs.map(j => {
+                    if (j.admin_post_id) return j.admin_post_id;
+                    if (j.image && typeof j.image === 'string' && j.image.trim()) return j.image.trim();
+                    const dateKey = (j.posted_date || '').split('T')[0];
+                    return `${(j.firm_name || '').trim().toLowerCase()}_${dateKey || j.id}`;
+                  })
+                ).size;
                   
                   const price = admin.rupees_per_post ?? rupeesPerPost ?? 10;
                   let earnings = 0;
@@ -308,61 +716,95 @@ export default function AdminActivityPage() {
                   });
                 
                 const isExpanded = expandedAdmin === admin.id;
+                const resolvedDisplayName = (() => {
+                  const displayName = admin.display_name || admin.full_name || admin.username;
+                  if (userRole !== "ceo" && admin.id !== currentUser.id) {
+                    const pRole = (admin.role || "").toLowerCase().replace(/[\s_]+/g, "");
+                    if (pRole === "ceo") return "CEO";
+                    if (pRole === "superadmin") return "Super Admin";
+                    return "Admin";
+                  }
+                  return displayName;
+                })();
+                const periodLabel = getPeriodLabel();
 
                 return (
-                  <div key={i} className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden flex flex-col">
-                    <div className="p-6 border-b border-gray-100 flex justify-between items-start">
-                      <div>
-                        <h3 className="text-xl font-bold text-gray-900">
-                          {(() => {
-                            let displayName = admin.display_name || admin.full_name || admin.username;
-                            if (userRole !== "ceo" && admin.id !== currentUser.id) {
-                              const pRole = (admin.role || "").toLowerCase().replace(/[\s_]+/g, "");
-                              if (pRole === "ceo") return "CEO";
-                              if (pRole === "superadmin") return "Super Admin";
-                              return "Admin";
-                            }
-                            return displayName;
-                          })()}
-                        </h3>
-                        { (userRole === "ceo" || admin.id === currentUser.id) && (
-                          <div className="text-sm text-gray-800 md:text-gray-500 mb-1">{admin.email}</div>
+                  <div key={i} className="bg-white rounded-3xl shadow-sm border border-slate-200/90 overflow-hidden flex flex-col hover:shadow-md transition-shadow">
+                    {/* DARK EXECUTIVE HEADER */}
+                    <div className="bg-slate-900 text-white p-5 sm:p-6 flex flex-col gap-4">
+                      <div className="flex justify-between items-start gap-3">
+                        <div className="min-w-0">
+                          <h3 className="text-xl font-bold text-white truncate">
+                            {resolvedDisplayName}
+                          </h3>
+                          {(userRole === "ceo" || admin.id === currentUser.id) && admin.email && (
+                            <div className="text-xs text-slate-300 truncate mt-0.5">{admin.email}</div>
+                          )}
+                          <span className="inline-block bg-white/10 text-slate-200 border border-white/15 text-[11px] px-2.5 py-0.5 rounded-full capitalize font-semibold mt-2">
+                            {(admin.role || "").replace(/_/g, " ")}
+                          </span>
+                        </div>
+
+                        {userRole === "ceo" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShareNotice(null);
+                              setShareMenuOpen(false);
+                              setShareReport({
+                                adminId: admin.id,
+                                adminName: resolvedDisplayName,
+                                adminEmail: admin.email || "",
+                                adminRole: (admin.role || "").replace(/_/g, " "),
+                                adminPhone: admin.whatsapp_number || admin.phone || "",
+                                periodLabel,
+                                ratePerPost: price,
+                                publishedCount,
+                                formsSubmittedCount,
+                                earnings,
+                                draftsCount,
+                                scheduledCount,
+                              });
+                            }}
+                            className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition shadow-sm cursor-pointer"
+                            title="Share Monthly Activity Report"
+                          >
+                            <Share2 size={14} />
+                            <span>Share</span>
+                          </button>
                         )}
-                        <span className="inline-block bg-blue-50 text-blue-700 text-xs px-2.5 py-1 rounded-full capitalize font-medium mt-1">
-                          {admin.role}
-                        </span>
                       </div>
-                      
+
                       {userRole === "ceo" && (
-                        <div className="text-right flex flex-col items-end">
-                          <div className="text-xs text-gray-800 md:text-gray-500 mb-1 font-semibold uppercase tracking-wider">Amount Paid Per Post</div>
+                        <div className="pt-3 border-t border-white/10 flex items-center justify-between text-xs">
+                          <span className="text-slate-400 font-semibold uppercase tracking-wider">Rate Per Post</span>
                           {editingRateAdminId === admin.id ? (
-                            <div className="flex items-center gap-2">
-                              <span className="text-gray-900 font-bold">₹</span>
-                              <input 
-                                type="number" 
-                                value={editingRateValue} 
-                                onChange={e => setEditingRateValue(e.target.value)} 
-                                className="w-16 px-2 py-1 text-sm border border-gray-300 rounded text-black"
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-white font-bold">₹</span>
+                              <input
+                                type="number"
+                                value={editingRateValue}
+                                onChange={e => setEditingRateValue(e.target.value)}
+                                className="w-16 px-2 py-1 text-xs bg-white text-black rounded font-semibold"
                               />
-                              <button 
+                              <button
                                 onClick={() => handleUpdateIndividualRate(admin.id, parseInt(editingRateValue) || 0)}
-                                className="text-xs bg-black text-white px-2 py-1 rounded hover:bg-gray-800"
+                                className="text-xs bg-emerald-500 text-slate-950 font-bold px-2.5 py-1 rounded hover:bg-emerald-400 cursor-pointer"
                               >
                                 Save
                               </button>
                             </div>
                           ) : (
                             <div className="flex items-center gap-2">
-                              <div className="text-lg font-bold text-gray-900">
-                                ₹ {admin.rupees_per_post ?? rupeesPerPost ?? 10}
-                              </div>
-                              <button 
+                              <span className="text-sm font-bold text-white">
+                                ₹{price}
+                              </span>
+                              <button
                                 onClick={() => {
                                   setEditingRateAdminId(admin.id);
-                                  setEditingRateValue((admin.rupees_per_post ?? rupeesPerPost ?? 10).toString());
+                                  setEditingRateValue(price.toString());
                                 }}
-                                className="text-xs text-blue-600 hover:underline"
+                                className="text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 underline cursor-pointer"
                               >
                                 Edit
                               </button>
@@ -371,59 +813,108 @@ export default function AdminActivityPage() {
                         </div>
                       )}
                     </div>
-                    
-                    <div className="p-6 grid grid-cols-2 gap-4 bg-gray-50/50">
-                      <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
-                        <div className="text-sm text-gray-800 md:text-gray-500 mb-1">Jobs Posted</div>
-                        <div className="text-2xl font-bold text-gray-900">{publishedCount}</div>
+
+                    {/* STRUCTURED 3-TIER COLOR-ACCENTED METRICS */}
+                    <div className="p-5 bg-slate-50/80 space-y-3 flex-1">
+                      {/* TIER 1: HERO AMOUNT EARNED */}
+                      <div className="bg-gradient-to-r from-emerald-50 to-teal-50/70 p-4 rounded-2xl border border-emerald-200/80 flex items-center justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-800">
+                            <IndianRupee size={13} />
+                            <span>Amount Earned</span>
+                          </div>
+                          <div className="text-[11px] text-emerald-700/80 font-medium mt-0.5">
+                            {periodLabel}
+                          </div>
+                        </div>
+                        <div className="text-3xl font-black text-emerald-700 tracking-tight">
+                          ₹{earnings}
+                        </div>
                       </div>
-                      <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
-                        <div className="text-sm text-gray-800 md:text-gray-500 mb-1">Amount Earned</div>
-                        <div className="text-2xl font-bold text-green-600">₹{earnings}</div>
+
+                      {/* TIER 2: JOBS POSTED & JOB FORMS SUBMITTED */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="bg-blue-50/80 p-3.5 rounded-2xl border border-blue-200/70 flex flex-col justify-between">
+                          <div className="flex items-center justify-between text-blue-700 mb-1.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wider">Jobs Posted</span>
+                            <Briefcase size={14} className="text-blue-500 shrink-0" />
+                          </div>
+                          <div className="text-2xl font-extrabold text-blue-950">{publishedCount}</div>
+                        </div>
+
+                        <div className="bg-indigo-50/80 p-3.5 rounded-2xl border border-indigo-200/70 flex flex-col justify-between">
+                          <div className="flex items-center justify-between text-indigo-700 mb-1.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wider">Job Forms</span>
+                            <FileText size={14} className="text-indigo-500 shrink-0" />
+                          </div>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-2xl font-extrabold text-indigo-950">{formsSubmittedCount}</span>
+                            <span className="text-[11px] font-semibold text-indigo-600">submitted</span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
-                        <div className="text-sm text-gray-800 md:text-gray-500 mb-1">Drafts Saved</div>
-                        <div className="text-xl font-semibold text-gray-700">{draftsCount}</div>
-                      </div>
-                      <div className="bg-white p-4 rounded-xl border border-gray-100 shadow-sm text-center">
-                        <div className="text-sm text-gray-800 md:text-gray-500 mb-1">Jobs Scheduled</div>
-                        <div className="text-xl font-semibold text-gray-700">{scheduledCount}</div>
+
+                      {/* TIER 3: DRAFTS & SCHEDULED */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="bg-amber-50/70 px-3.5 py-2.5 rounded-xl border border-amber-200/70 flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-amber-800">
+                            <Bookmark size={13} className="text-amber-600 shrink-0" />
+                            <span className="text-xs font-semibold">Drafts</span>
+                          </div>
+                          <span className="text-base font-bold text-amber-950">{draftsCount}</span>
+                        </div>
+
+                        <div className="bg-sky-50/70 px-3.5 py-2.5 rounded-xl border border-sky-200/70 flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-sky-800">
+                            <Clock size={13} className="text-sky-600 shrink-0" />
+                            <span className="text-xs font-semibold">Scheduled</span>
+                          </div>
+                          <span className="text-base font-bold text-sky-950">{scheduledCount}</span>
+                        </div>
                       </div>
                     </div>
 
-                    <button 
-                      onClick={() => setExpandedAdmin(isExpanded ? null : admin.id)} 
-                      className="w-full p-4 text-center text-sm font-medium text-gray-600 hover:text-black hover:bg-gray-50 transition border-t border-gray-100 flex items-center justify-center gap-2"
+                    <button
+                      onClick={() => setExpandedAdmin(isExpanded ? null : admin.id)}
+                      className="w-full px-5 py-3.5 text-center text-xs sm:text-sm font-semibold text-slate-700 hover:text-black bg-white hover:bg-slate-50 transition border-t border-slate-200/80 flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      {isExpanded ? <>Hide Details <ChevronUp size={16} /></> : <>Activity History <ChevronDown size={16} /></>}
+                      <span>{isExpanded ? "Hide Details" : "Activity History"}</span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600">
+                        {jobsList.length}
+                      </span>
+                      {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                     </button>
-                    
+
                     {isExpanded && (
-                      <div className="p-6 bg-white border-t border-gray-100 max-h-[300px] overflow-y-auto">
-                        <div className="flex justify-between items-center mb-4">
-                            <h4 className="font-semibold text-gray-900">Activity History</h4>
-                            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider w-16 text-right pr-1">Credit</div>
-                          </div>
+                      <div className="p-5 bg-white border-t border-slate-100 max-h-[300px] overflow-y-auto">
+                        <div className="flex justify-between items-center mb-3">
+                          <h4 className="font-semibold text-sm text-gray-900">Activity History</h4>
+                          <div className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider w-16 text-right pr-1">Credit</div>
+                        </div>
                         {jobsList.length > 0 ? (
-                          <div className="space-y-3">
-                            {jobsList.sort((a,b) => new Date(b.posted_date || b.created_at).getTime() - new Date(a.posted_date || a.created_at).getTime()).map((job, j) => (
-                              <div key={j} className="flex justify-between items-center text-sm p-3 rounded-lg border border-gray-100 bg-gray-50">
-                                <div className="flex-1 min-w-0 pr-4">
+                          <div className="space-y-2.5">
+                            {[...jobsList]
+                              .sort((a, b) => new Date(b.posted_date || b.scheduled_date || b.created_at || 0).getTime() - new Date(a.posted_date || a.scheduled_date || a.created_at || 0).getTime())
+                              .map((job, j) => (
+                                <div key={j} className="flex justify-between items-center text-sm p-3 rounded-xl border border-slate-100 bg-slate-50">
+                                  <div className="flex-1 min-w-0 pr-4">
                                     <div className="font-medium text-gray-800 truncate">{job.position}</div>
                                     <div className="text-xs text-gray-500 truncate mt-0.5">{job.firm_name}</div>
                                   </div>
-                                  <div className="text-right flex items-center gap-4 flex-shrink-0">
+                                  <div className="text-right flex items-center gap-3 flex-shrink-0">
                                     <div className="flex flex-col items-end">
-                                      <div className={`text-xs px-2 py-1 rounded-full capitalize inline-block mb-1 ${job.status === 'published' ? 'bg-green-100 text-green-800' : job.status === 'draft' ? 'bg-gray-200 text-gray-800' : 'bg-blue-100 text-blue-800'}`}>
+                                      <div className={`text-[11px] font-semibold px-2 py-0.5 rounded-full capitalize inline-block mb-1 ${job.status === 'published' ? 'bg-green-100 text-green-800' : job.status === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}`}>
                                         {job.status === 'published' ? 'Published' : job.status === 'draft' ? 'Saved Draft' : 'Scheduled'}
                                       </div>
-                                      <div className="text-gray-700 md:text-gray-400 text-xs">
-                                        {job.posted_date || job.created_at ? new Date(job.posted_date || job.created_at).toLocaleDateString('en-GB', {
-                                          day: '2-digit', month: 'short', year: 'numeric'
-                                        }) : ''}
+                                      <div className="text-gray-500 text-[11px]">
+                                        {(job.posted_date || job.scheduled_date || job.created_at)
+                                          ? new Date(job.posted_date || job.scheduled_date || job.created_at).toLocaleDateString('en-GB', {
+                                              day: '2-digit', month: 'short', year: 'numeric'
+                                            })
+                                          : ''}
                                       </div>
                                     </div>
-                                    <div className="w-16 text-right">
+                                    <div className="w-14 text-right">
                                       {job.creditedAmount > 0 ? (
                                         <div className="font-bold text-green-600 text-sm">₹{job.creditedAmount}</div>
                                       ) : (
@@ -431,11 +922,11 @@ export default function AdminActivityPage() {
                                       )}
                                     </div>
                                   </div>
-                              </div>
-                            ))}
+                                </div>
+                              ))}
                           </div>
                         ) : (
-                          <div className="text-center text-gray-800 md:text-gray-500 text-sm py-4">No activity in this period.</div>
+                          <div className="text-center text-gray-500 text-sm py-4">No activity in this period.</div>
                         )}
                       </div>
                     )}
@@ -446,6 +937,169 @@ export default function AdminActivityPage() {
           </div>
         )}
       </section>
+
+      {/* CEO SHARE REPORT MODAL */}
+      {shareReport && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-visible animate-in fade-in zoom-in-95 duration-150">
+            {/* Modal Header */}
+            <div className="px-6 py-4 bg-slate-900 text-white rounded-t-3xl flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  CEO Share Report
+                </div>
+                <h3 className="text-lg font-bold text-white">
+                  {shareReport.adminName} — Monthly Payout Card
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShareReport(null);
+                  setShareNotice(null);
+                  setShareMenuOpen(false);
+                }}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Clean Visual Preview of the Shareable Report */}
+            <div className="p-6 space-y-5 bg-slate-50 rounded-b-3xl">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                <div className="bg-slate-900 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-400">
+                      Trapped Into Architecture
+                    </div>
+                    <div className="text-lg font-extrabold text-white mt-0.5">
+                      {shareReport.adminName}
+                    </div>
+                    <div className="text-xs text-slate-300">
+                      {shareReport.adminRole} • Rate: ₹{shareReport.ratePerPost}/post
+                    </div>
+                  </div>
+                  <div className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/15 text-xs font-semibold text-white">
+                    {shareReport.periodLabel}
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-3">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                        Total Amount Earned
+                      </div>
+                      <div className="text-xs text-emerald-700 mt-0.5">
+                        {shareReport.publishedCount} published job(s) across {shareReport.formsSubmittedCount} form(s)
+                      </div>
+                    </div>
+                    <div className="text-3xl font-black text-emerald-700">
+                      ₹{shareReport.earnings}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2.5 text-center">
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-blue-700">Jobs Posted</div>
+                      <div className="text-lg font-extrabold text-blue-950 mt-0.5">{shareReport.publishedCount}</div>
+                    </div>
+                    <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-indigo-700">Job Forms</div>
+                      <div className="text-lg font-extrabold text-indigo-950 mt-0.5">{shareReport.formsSubmittedCount}</div>
+                    </div>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-amber-700">Drafts</div>
+                      <div className="text-lg font-extrabold text-amber-950 mt-0.5">{shareReport.draftsCount}</div>
+                    </div>
+                    <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-sky-700">Scheduled</div>
+                      <div className="text-lg font-extrabold text-sky-950 mt-0.5">{shareReport.scheduledCount}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {shareNotice && (
+                <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                  <Check size={15} className="text-emerald-600 shrink-0" />
+                  <span>{shareNotice}</span>
+                </div>
+              )}
+
+              {/* Action Buttons: Download Image + Simple Share (submenu on desktop, native share on mobile) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative">
+                <button
+                  type="button"
+                  onClick={handleDownloadReportPng}
+                  disabled={sharingImage}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-900 hover:bg-black text-white text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  <Download size={16} />
+                  <span>{sharingImage ? "Generating..." : "Download Image"}</span>
+                </button>
+
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={handleShareButtonClick}
+                    disabled={sharingImage}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <Share2 size={16} />
+                    <span>{sharingImage ? "Preparing..." : "Share"}</span>
+                  </button>
+
+                  {/* Desktop Share Submenu */}
+                  {shareMenuOpen && (
+                    <div className="absolute right-0 bottom-full mb-2 w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50 text-sm">
+                      <button
+                        type="button"
+                        onClick={handleCopyReportImage}
+                        className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-800 hover:bg-slate-50 font-semibold transition cursor-pointer"
+                      >
+                        <Copy size={15} className="text-indigo-600" />
+                        <span>Copy Image</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSubmenuWhatsApp}
+                        className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-800 hover:bg-emerald-50 font-semibold transition cursor-pointer"
+                      >
+                        <MessageCircle size={15} className="text-emerald-600" />
+                        <span>WhatsApp</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSubmenuFacebook}
+                        className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-800 hover:bg-blue-50 font-semibold transition cursor-pointer"
+                      >
+                        <Share2 size={15} className="text-blue-600" />
+                        <span>Facebook</span>
+                      </button>
+
+                      {typeof navigator !== "undefined" && typeof navigator.share === "function" && (
+                        <button
+                          type="button"
+                          onClick={handleSubmenuSystemShare}
+                          className="w-full px-4 py-2.5 text-left flex items-center gap-2.5 text-slate-600 hover:bg-slate-50 font-medium border-t border-slate-100 mt-1 pt-2.5 transition cursor-pointer"
+                        >
+                          <Share2 size={14} className="text-slate-500" />
+                          <span>More Apps...</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Footer />
     </main>
   );

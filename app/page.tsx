@@ -202,6 +202,35 @@ export default async function Home() {
     .from("companies")
     .select("*", { count: "exact", head: true });
 
+  // Fetch Latest News Feed Posts (for 2-Line News Feed)
+  let newsPosts: any[] = [];
+  try {
+    const { data: newsData } = await supabase
+      .from("news_feed_posts")
+      .select("id, title, category, summary, published_at")
+      .eq("status", "published")
+      .order("published_at", { ascending: false })
+      .limit(3);
+    if (newsData && newsData.length > 0) {
+      newsPosts = newsData;
+    }
+  } catch (e) {}
+
+  // Fetch Institutions & Quizzes counts
+  let institutionsCount = 0;
+  let quizzesCount = 0;
+  let questionsCount = 0;
+  try {
+    const [{ count: instCnt }, { count: quizCnt }, { count: qCnt }] = await Promise.all([
+      supabase.from("institutions").select("id", { count: "exact", head: true }).eq("is_active", true),
+      supabase.from("quizzes").select("id", { count: "exact", head: true }).eq("is_published", true).neq("slug", "daily-quiz"),
+      supabase.from("quiz_questions").select("id", { count: "exact", head: true }),
+    ]);
+    institutionsCount = instCnt || 0;
+    quizzesCount = quizCnt || 0;
+    questionsCount = qCnt || 0;
+  } catch (e) {}
+
   const lifetimePageViews = await getLifetimePageViews();
 
   const stats = {
@@ -210,6 +239,9 @@ export default async function Home() {
     jobs: jobsCount || 0,
     internships: internshipsCount || 0,
     companies: Object.keys(groupedCompanies).length || 0,
+    institutions: institutionsCount,
+    quizzes: quizzesCount,
+    questions: questionsCount,
   };
 
   const jsonLd = {
@@ -234,6 +266,7 @@ export default async function Home() {
         recentCompanies={recentCompanies || []} 
         popularCompanies={recentCompanies ? [...recentCompanies].reverse() : []}
         mostJobsCompanies={mostJobsCompanies || []}
+        newsPosts={newsPosts || []}
         stats={stats}
         siteSettings={siteSettings} 
       />

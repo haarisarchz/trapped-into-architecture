@@ -292,6 +292,27 @@ function AdminCompaniesContent() {
     if (!error) {
       showToast(`Studio "${company.firm_name}" moved to Trash.`);
       fetchCompaniesData();
+    } else if (
+      error.message?.includes("deleted_at") ||
+      error.message?.includes("deleted_by") ||
+      error.message?.includes("status") ||
+      error.message?.includes("schema cache")
+    ) {
+      if (confirm(`Trash columns (status/deleted_at) are not in the database schema. Permanently delete "${company.firm_name}" instead?`)) {
+        const { data: delData, error: delErr } = await supabase
+          .from("companies")
+          .delete()
+          .eq("id", company.id)
+          .select("id");
+        if (delErr) {
+          alert("Error deleting company: " + delErr.message);
+        } else if (!delData || delData.length === 0) {
+          alert("Delete blocked by Supabase RLS (0 rows removed). Please run the SQL policy in supabase/migrations/20261209_allow_admin_delete_companies.sql in your Supabase SQL Editor.");
+        } else {
+          showToast(`Studio "${company.firm_name}" permanently deleted.`);
+          fetchCompaniesData();
+        }
+      }
     } else {
       alert("Error moving company to Trash: " + error.message);
     }
@@ -311,6 +332,22 @@ function AdminCompaniesContent() {
     if (!error) {
       showToast(`Studio "${company.firm_name}" restored to active directory.`);
       fetchCompaniesData();
+    } else if (
+      error.message?.includes("deleted_at") ||
+      error.message?.includes("deleted_by") ||
+      error.message?.includes("status") ||
+      error.message?.includes("schema cache")
+    ) {
+      const { error: fbErr } = await supabase
+        .from("companies")
+        .update({ is_active: true })
+        .eq("id", company.id);
+      if (!fbErr) {
+        showToast(`Studio "${company.firm_name}" restored to active directory.`);
+        fetchCompaniesData();
+      } else {
+        alert("Error restoring company: " + fbErr.message);
+      }
     } else {
       alert("Error restoring company: " + error.message);
     }
@@ -318,12 +355,18 @@ function AdminCompaniesContent() {
 
   const handlePermanentDeleteCompany = async (company: any) => {
     if (!confirm(`Are you sure you want to PERMANENTLY delete "${company.firm_name}"? This action cannot be undone.`)) return;
-    const { error } = await supabase.from("companies").delete().eq("id", company.id);
-    if (!error) {
+    const { data: delData, error } = await supabase
+      .from("companies")
+      .delete()
+      .eq("id", company.id)
+      .select("id");
+    if (error) {
+      alert("Error permanently deleting: " + error.message);
+    } else if (!delData || delData.length === 0) {
+      alert("Delete blocked by Supabase RLS (0 rows removed). Please run the SQL policy in supabase/migrations/20261209_allow_admin_delete_companies.sql in your Supabase SQL Editor.");
+    } else {
       showToast(`Studio "${company.firm_name}" permanently deleted.`);
       fetchCompaniesData();
-    } else {
-      alert("Error permanently deleting: " + error.message);
     }
   };
 
@@ -514,7 +557,6 @@ function AdminCompaniesContent() {
       const { error } = await supabase
         .from("companies")
         .update({
-          status: "published",
           is_active: true,
           is_verified: true,
           updated_at: new Date().toISOString(),
@@ -531,20 +573,22 @@ function AdminCompaniesContent() {
   };
 
   const handleRejectSubmission = async (comp: any) => {
-    if (!confirm(`Reject studio submission for "${comp.firm_name}"?`)) return;
+    if (!confirm(`Reject and remove studio submission for "${comp.firm_name}"?`)) return;
     try {
-      const { error } = await supabase
+      const { data: delData, error } = await supabase
         .from("companies")
-        .update({
-          status: "rejected",
-          is_active: false,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", comp.id);
+        .delete()
+        .eq("id", comp.id)
+        .select("id");
 
       if (error) throw error;
 
-      showToast(`Studio "${comp.firm_name}" marked rejected.`);
+      if (!delData || delData.length === 0) {
+        alert("Delete blocked by Supabase RLS (0 rows removed). Please run the SQL policy in supabase/migrations/20261209_allow_admin_delete_companies.sql in your Supabase SQL Editor.");
+        return;
+      }
+
+      showToast(`Studio "${comp.firm_name}" rejected and removed.`);
       await fetchCompaniesData();
     } catch (err: any) {
       alert("Failed to reject submission: " + err.message);

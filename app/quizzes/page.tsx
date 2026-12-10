@@ -3,21 +3,42 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
 import { trackEvent } from "@/utils/analytics";
+import { startQuizRegContext, trackQuizRegStep } from "@/utils/quizAnalytics";
 import { 
   Trophy, Play, Clock, HelpCircle, Users, Sparkles, 
-  ArrowRight, ArrowDown, Filter, ChevronLeft, ChevronRight, Award, Flame, Search, Lock, 
+  ArrowRight, ArrowDown, Filter, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Award, Flame, Search, Lock, 
   CheckCircle2, XCircle, SlidersHorizontal, Zap, BookOpen, ShieldCheck, X, Crown, AlertCircle
 } from "lucide-react";
+import {
+  DAILY_QUIZ_SLUG,
+  getDailySeededLeaderboardEntries,
+  getIstDayRangeUtcIso,
+  getIstPeriodStartIso,
+  getTodayIstDateStr,
+} from "@/lib/dailyQuiz";
 import QuizRulesModal from "@/components/QuizRulesModal";
+import GuestGateModal from "@/components/quizzes/GuestGateModal";
+import {
+  PlayedQuizMeta,
+  getLocalPlayedQuizHistory,
+  getOrCreateQuizRecSeed,
+  getPlayedQuizMeta,
+  getQuizRecommendationScore,
+  isQuizPlayedByUser,
+} from "@/lib/quizRecommendation";
 
 export default function QuizzesHubPage() {
   const [quizzes, setQuizzes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"most_played" | "newest" | "oldest">("most_played");
+  const [sortBy, setSortBy] = useState<"recommended" | "most_played" | "newest" | "oldest">("recommended");
+  const [playedQuizMap, setPlayedQuizMap] = useState<Record<string, PlayedQuizMeta>>({});
+  const [recSeed, setRecSeed] = useState<string>("default_seed");
   const [currentPage, setCurrentPage] = useState<number>(1);
+  const [mobileActiveTab, setMobileActiveTab] = useState<"quizzes" | "leaderboard">("quizzes");
   const QUIZZES_PER_PAGE = 10;
   const [demoSelected, setDemoSelected] = useState<string>("Frank Lloyd Wright");
   
@@ -28,46 +49,102 @@ export default function QuizzesHubPage() {
   const [modalCount, setModalCount] = useState<number>(20);
   const [showGoldModal, setShowGoldModal] = useState<boolean>(false);
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
+  const [showGuestGateModal, setShowGuestGateModal] = useState<boolean>(false);
+  const [unclaimedScoresCount, setUnclaimedScoresCount] = useState<number>(0);
 
   // Auth state & Gold Tier status
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isGoldTier, setIsGoldTier] = useState<boolean>(false);
   const [pendingScore, setPendingScore] = useState<any>(null);
 
-  // Dynamic time estimate helper per question count & game difficulty:
-  // Easy: 15s/Q (100% Popular), Medium: 10s/Q (50/50 Blend), Hard: 5s/Q (75% Master)
-  const getTimeEstimate = (count: number, diff: string) => {
-    let perQ = 10;
-    const diffLower = (diff || "medium").toLowerCase();
-    if (diffLower === "easy" || diffLower === "popular") perQ = 15;
-    else if (diffLower === "hard" || diffLower === "master") perQ = 5;
-    else perQ = 10;
-    const totalSecs = count * perQ;
-    const mins = Math.floor(totalSecs / 60);
-    const secs = totalSecs % 60;
-    if (mins === 0) return `${secs}s`;
-    return secs === 0 ? `${mins} mins` : `${mins}m ${secs}s`;
+  // Quiz play continuous session duration rounded to nearer 30 minutes
+  const getQuizPlaySessionMinutes = (count: number) => {
+    return Math.max(30, Math.round(count / 30) * 30);
+  };
+
+  const getTimeEstimate = (count: number, _diff?: string) => {
+    const mins = getQuizPlaySessionMinutes(count);
+    return `${mins} mins`;
   };
 
   // Leaderboard state (3-tier game difficulty: "easy", "medium", "hard")
   const [leaderboardDifficulty, setLeaderboardDifficulty] = useState<string>("medium");
+  const [overallPeriod, setOverallPeriod] = useState<"weekly" | "monthly" | "yearly">("weekly");
   const [leaderboardQuizFilter, setLeaderboardQuizFilter] = useState<string>("all");
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
+  const [showExpandedLeaderboard, setShowExpandedLeaderboard] = useState<boolean>(false);
+
+  const loadUserPlayedQuizzes = async (userObj: any) => {
+    const merged: Record<string, PlayedQuizMeta> = { ...getLocalPlayedQuizHistory() };
+    const gid = typeof window !== "undefined" ? localStorage.getItem("quiz_guest_id") : null;
+    setRecSeed(getOrCreateQuizRecSeed(userObj?.id, gid));
+
+    try {
+      let scoreQuery = supabase
+        .from("quiz_scores")
+        .select("quiz_id, score, total_questions, points, created_at");
+
+      if (userObj?.id) {
+        scoreQuery = scoreQuery.eq("user_id", userObj.id);
+      } else if (gid) {
+        scoreQuery = scoreQuery.is("user_id", null).eq("guest_session_id", gid);
+      } else {
+        setPlayedQuizMap(merged);
+        return;
+      }
+
+      const { data: scoreRows } = await scoreQuery.limit(200);
+      if (scoreRows && scoreRows.length > 0) {
+        for (const row of scoreRows) {
+          if (!row.quiz_id) continue;
+          const acc = (row.total_questions || 10) > 0
+            ? Math.round(((row.score || 0) / (row.total_questions || 10)) * 100)
+            : 0;
+          const prev = merged[row.quiz_id] || {};
+          merged[row.quiz_id] = {
+            quizId: row.quiz_id,
+            bestAccuracy: Math.max(prev.bestAccuracy || 0, acc),
+            bestPoints: Math.max(prev.bestPoints || 0, row.points || 0),
+            playedAt: row.created_at ? new Date(row.created_at).getTime() : prev.playedAt,
+          };
+        }
+      }
+    } catch (e) {}
+    setPlayedQuizMap(merged);
+  };
 
   useEffect(() => {
     // Check if user is logged in
+    let parsedUser: any = null;
     const stored = localStorage.getItem("currentUser");
     if (stored) {
       try { 
-        const parsed = JSON.parse(stored);
-        setCurrentUser(parsed);
-        const tier = (parsed.tier || parsed.user_metadata?.tier || "").toLowerCase();
-        const completion = typeof parsed.completion === "number" ? parsed.completion : 0;
-        const isGold = ["gold", "platinum", "diamond"].includes(tier) || completion >= 66 || parsed.role === "admin" || parsed.is_gold === true;
+        parsedUser = JSON.parse(stored);
+        setCurrentUser(parsedUser);
+        const tier = (parsedUser.tier || parsedUser.user_metadata?.tier || "").toLowerCase();
+        const completion = typeof parsedUser.completion === "number" ? parsedUser.completion : 0;
+        const isGold = ["gold", "platinum", "diamond"].includes(tier) || completion >= 66 || parsedUser.role === "admin" || parsedUser.is_gold === true;
         setIsGoldTier(isGold);
       } catch (e) {}
+    } else {
+      // Query unclaimed guest scores for this browser session
+      const gid = localStorage.getItem("quiz_guest_id");
+      if (gid) {
+        supabase
+          .from("quiz_scores")
+          .select("id", { count: "exact", head: true })
+          .is("user_id", null)
+          .eq("guest_session_id", gid)
+          .then(
+            ({ count }) => {
+              if (typeof count === "number") setUnclaimedScoresCount(count);
+            },
+            () => {}
+          );
+      }
     }
+    loadUserPlayedQuizzes(parsedUser);
     fetchQuizzes();
 
     // Check for pending unclaimed quiz attempt in localStorage
@@ -82,9 +159,34 @@ export default function QuizzesHubPage() {
     } catch (e) {}
   }, []);
 
+  // Listen for login/registration event from Navbar to update auth state and dismiss guest modal
+  useEffect(() => {
+    const handleAuthLogin = () => {
+      setShowGuestGateModal(false);
+      const stored = localStorage.getItem("currentUser");
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          setCurrentUser(parsed);
+          loadUserPlayedQuizzes(parsed);
+          fetchLeaderboard();
+        } catch (e) {}
+      }
+    };
+    const handleAuthRegistered = () => {
+      setShowGuestGateModal(false);
+    };
+    window.addEventListener("ti2a-auth-login", handleAuthLogin);
+    window.addEventListener("ti2a-auth-registered", handleAuthRegistered);
+    return () => {
+      window.removeEventListener("ti2a-auth-login", handleAuthLogin);
+      window.removeEventListener("ti2a-auth-registered", handleAuthRegistered);
+    };
+  }, []);
+
   useEffect(() => {
     fetchLeaderboard();
-  }, [leaderboardDifficulty, leaderboardQuizFilter]);
+  }, [leaderboardDifficulty, overallPeriod, leaderboardQuizFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -109,54 +211,143 @@ export default function QuizzesHubPage() {
   const fetchLeaderboard = async () => {
     setLoadingLeaderboard(true);
     try {
-      let diffValues = ["medium"];
-      if (leaderboardDifficulty === "easy") {
-        diffValues = ["easy", "popular"];
-      } else if (leaderboardDifficulty === "hard") {
-        diffValues = ["hard", "master"];
-      } else {
-        diffValues = ["medium"];
-      }
-
       let query = supabase
         .from("quiz_scores")
-        .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id")
-        .in("difficulty", diffValues);
+        .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
-      if (leaderboardQuizFilter !== "all") {
-        query = query.eq("quiz_id", leaderboardQuizFilter);
+      const todayStr = getTodayIstDateStr();
+      if (leaderboardQuizFilter === "daily") {
+        const dailyQuizObj = quizzes.find((q) => q.slug === DAILY_QUIZ_SLUG);
+        const { startIso, endIso } = getIstDayRangeUtcIso(todayStr);
+        query = query.gte("created_at", startIso).lte("created_at", endIso);
+        if (dailyQuizObj?.id) {
+          query = query.eq("quiz_id", dailyQuizObj.id);
+        } else {
+          const { data: dq } = await supabase.from("quizzes").select("id").eq("slug", DAILY_QUIZ_SLUG).maybeSingle();
+          if (dq?.id) query = query.eq("quiz_id", dq.id);
+        }
+      } else if (leaderboardQuizFilter === "all") {
+        query = query.gte("created_at", getIstPeriodStartIso(overallPeriod));
+      } else {
+        let diffValues = ["medium"];
+        if (leaderboardDifficulty === "easy") {
+          diffValues = ["easy", "popular"];
+        } else if (leaderboardDifficulty === "hard") {
+          diffValues = ["hard", "master"];
+        }
+        query = query.in("difficulty", diffValues).eq("quiz_id", leaderboardQuizFilter);
       }
 
-      const { data, error } = await query.limit(50);
+      const { data, error } = await query.limit(500);
       if (error) throw error;
 
       if (data) {
-        // Distinguish real participants from namesake/seed entries
-        const realParticipants = data.filter(e => e.user_id !== null || (e.guest_session_id !== null && !e.display_name?.startsWith("Architect_#anon")));
-        const seedParticipants = data.filter(e => e.user_id === null && e.guest_session_id === null);
+        let playerEntries: any[] = [];
 
-        // RULE: Once every category/difficulty has 5 or more real participants, the pre-loaded namesake entries completely disappear!
-        let activeBoard: any[] = [];
-        if (realParticipants.length >= 5) {
-          activeBoard = realParticipants;
+        if (leaderboardQuizFilter === "daily") {
+          const playerMap = new Map<string, any>();
+          for (const entry of data) {
+            const key = entry.user_id
+              ? `user_${entry.user_id}`
+              : entry.guest_session_id
+              ? `guest_${entry.guest_session_id}`
+              : `name_${entry.display_name}`;
+            const existing = playerMap.get(key);
+            if (!existing || (entry.points || 0) > (existing.points || 0)) {
+              playerMap.set(key, entry);
+            }
+          }
+          playerEntries = Array.from(playerMap.values());
+          if (playerEntries.length < 5) {
+            const existingNames = new Set(playerEntries.map((e) => (e.display_name || "").toLowerCase()));
+            const seeded = getDailySeededLeaderboardEntries(todayStr).filter(
+              (s) => !existingNames.has(s.display_name.toLowerCase())
+            );
+            playerEntries = [...playerEntries, ...seeded.slice(0, 5 - playerEntries.length)];
+          }
+        } else if (leaderboardQuizFilter !== "all") {
+          // Specific quiz: Deduplicate by player so each user has strictly ONE entry (Personal Best)
+          const playerMap = new Map<string, any>();
+          for (const entry of data) {
+            const key = entry.user_id 
+              ? `user_${entry.user_id}` 
+              : (entry.guest_session_id ? `guest_${entry.guest_session_id}` : `name_${entry.display_name}`);
+            
+            const existing = playerMap.get(key);
+            if (!existing) {
+              playerMap.set(key, entry);
+            } else {
+              const exAcc = (existing.total_questions || 10) > 0 ? (existing.score || 0) / (existing.total_questions || 10) : 0;
+              const enAcc = (entry.total_questions || 10) > 0 ? (entry.score || 0) / (entry.total_questions || 10) : 0;
+              if (
+                (entry.points || 0) > (existing.points || 0) ||
+                ((entry.points || 0) === (existing.points || 0) && enAcc > exAcc)
+              ) {
+                playerMap.set(key, entry);
+              }
+            }
+          }
+          playerEntries = Array.from(playerMap.values());
         } else {
-          const remainingSlots = Math.max(0, 5 - realParticipants.length);
-          activeBoard = [...realParticipants, ...seedParticipants.slice(0, remainingSlots)];
+          // Overall All Quizzes: Aggregate cumulative points, questions, and quizzes played
+          const playerMap = new Map<string, {
+            id: string;
+            display_name: string;
+            user_id: string | null;
+            guest_session_id: string | null;
+            points: number;
+            score: number;
+            total_questions: number;
+            quizzes_played: Set<string>;
+            time_taken_seconds: number;
+          }>();
+
+          for (const entry of data) {
+            const key = entry.user_id 
+              ? `user_${entry.user_id}` 
+              : (entry.guest_session_id ? `guest_${entry.guest_session_id}` : `name_${entry.display_name}`);
+            
+            const existing = playerMap.get(key);
+            if (!existing) {
+              playerMap.set(key, {
+                id: entry.id,
+                display_name: entry.display_name,
+                user_id: entry.user_id,
+                guest_session_id: entry.guest_session_id,
+                points: entry.points || 0,
+                score: entry.score || 0,
+                total_questions: entry.total_questions || 10,
+                quizzes_played: new Set(entry.quiz_id ? [entry.quiz_id] : []),
+                time_taken_seconds: entry.time_taken_seconds || 0
+              });
+            } else {
+              existing.points += (entry.points || 0);
+              existing.score += (entry.score || 0);
+              existing.total_questions += (entry.total_questions || 10);
+              if (entry.quiz_id) existing.quizzes_played.add(entry.quiz_id);
+              existing.time_taken_seconds += (entry.time_taken_seconds || 0);
+            }
+          }
+
+          playerEntries = Array.from(playerMap.values()).map(p => ({
+            ...p,
+            quizzes_count: p.quizzes_played.size
+          }));
         }
 
-        const ranked = activeBoard.map(entry => {
+        const ranked = playerEntries.map(entry => {
           const acc = (entry.total_questions || 10) > 0 
             ? Math.round(((entry.score || 0) / (entry.total_questions || 10)) * 100) 
             : 0;
           return { ...entry, acc };
         }).sort((a, b) => {
-          if (b.acc !== a.acc) return b.acc - a.acc; // Higher accuracy first
-          const aIsReal = a.user_id !== null || a.guest_session_id !== null;
-          const bIsReal = b.user_id !== null || b.guest_session_id !== null;
-          if (aIsReal !== bIsReal) return aIsReal ? -1 : 1;
           if ((b.points || 0) !== (a.points || 0)) {
             return (b.points || 0) - (a.points || 0);
           }
+          if (b.acc !== a.acc) return b.acc - a.acc;
+          const aIsReal = a.user_id !== null || a.guest_session_id !== null;
+          const bIsReal = b.user_id !== null || b.guest_session_id !== null;
+          if (aIsReal !== bIsReal) return aIsReal ? -1 : 1;
           return (a.time_taken_seconds || 9999) - (b.time_taken_seconds || 9999);
         });
 
@@ -172,21 +363,19 @@ export default function QuizzesHubPage() {
   const getFeaturedQuizImage = (slug: string, fallbackCover?: string) => {
     switch (slug) {
       case "iconic-world-landmarks-guess-the-building":
-        return "/quizzes/fallingwater-kaufmann-residence.jpg";
+        return fallbackCover || "/quizzes/fallingwater-kaufmann-residence.jpg";
       case "master-architects-who-designed-it":
-        return "/quizzes/chapelle-notre-dame-du-haut-ronchamp.jpg";
+        return fallbackCover || "/quizzes/chapelle-notre-dame-du-haut-ronchamp.jpg";
       case "where-in-the-world-guess-the-city-country":
         return fallbackCover || "/quizzes/sydney-opera-house.jpg";
-      case "timeline-challenge-when-was-it-built":
-        return "/quizzes/villa-savoye.jpg";
       case "architectural-styles-and-movements":
-        return "/quizzes/centre-pompidou.jpg";
-      case "architectural-detective-guess-the-clues":
-        return "/quizzes/guggenheim-museum-bilbao.jpg";
-      case "architects-oeuvre-pair-the-masterpieces":
-        return "/quizzes/salk-institute.jpg";
+        return fallbackCover || "/quizzes/guggenheim-museum-bilbao.jpg";
+      case "visual-recognition-match-architect-building-photo":
+        return fallbackCover || "/quizzes/salk-institute.jpg";
+      case "architects-portfolio-match-celebrated-project-name":
+        return "/quizzes/heydar-aliyev-center.jpg";
       case "the-visionaries-faces-of-architecture":
-        return "/architect-photos/le-corbusier.jpg";
+        return fallbackCover || "/architect-photos/le-corbusier.jpg";
       default:
         return fallbackCover || "/quizzes/fallingwater-kaufmann-residence.jpg";
     }
@@ -200,14 +389,12 @@ export default function QuizzesHubPage() {
         return "Match legendary structures with their master architects and studios.";
       case "where-in-the-world-guess-the-city-country":
         return "Pinpoint the cities and countries of iconic architectural marvels.";
-      case "timeline-challenge-when-was-it-built":
-        return "Order landmark constructions chronologically across history.";
       case "architectural-styles-and-movements":
         return "Classify Brutalism, Bauhaus, Deconstructivism, and modern forms.";
-      case "architectural-detective-guess-the-clues":
-        return "Deduce the building from structural details, materials, and plans.";
-      case "architects-oeuvre-pair-the-masterpieces":
-        return "Recognize the distinctive oeuvres and signatures of master architects.";
+      case "visual-recognition-match-architect-building-photo":
+        return "Match visionary architects with photos of their iconic masterworks.";
+      case "architects-portfolio-match-celebrated-project-name":
+        return "Connect master architects to their full portfolios of celebrated works.";
       case "the-visionaries-faces-of-architecture":
         return "Identify celebrated world master architects from their iconic portrait photographs.";
       default:
@@ -220,13 +407,13 @@ export default function QuizzesHubPage() {
     "master-architects-who-designed-it": "📐 Architect Identification",
     "where-in-the-world-guess-the-city-country": "🌍 Location Identification",
     "architectural-styles-and-movements": "🎨 Style Classification",
-    "architects-oeuvre-pair-the-masterpieces": "👥 Portfolio Matching",
-    "the-visionaries-faces-of-architecture": "👤 Portrait Recognition",
-    "architectural-detective-guess-the-clues": "🕵️ Forensic Deduction"
+    "visual-recognition-match-architect-building-photo": "📸 Photo Matching",
+    "architects-portfolio-match-celebrated-project-name": "👥 Portfolio Matching",
+    "the-visionaries-faces-of-architecture": "👤 Portrait Recognition"
   };
 
   const categories = [
-    { id: "all", label: "🌟 All Quizzes (6)" },
+    { id: "all", label: "🌟 All Quizzes (7)" },
     { id: "Iconic Buildings", label: "🏛️ Iconic Buildings" },
     { id: "Master Architects", label: "📐 Master Architects" },
     { id: "Building Geography", label: "🌍 Building Geography" },
@@ -235,8 +422,24 @@ export default function QuizzesHubPage() {
     { id: "Detective Trivia", label: "🔍 Detective Trivia" }
   ];
 
+  const maxGlobalPlays = quizzes.reduce((max, q) => Math.max(max, q.quiz_scores?.[0]?.count || 0), 0);
+  const completedCount = quizzes.filter(q => isQuizPlayedByUser(q, playedQuizMap)).length;
+  const recContext = {
+    playedMap: playedQuizMap,
+    profession: currentUser?.profession || null,
+    userSeed: recSeed,
+    maxGlobalPlays,
+  };
+
+  const coreQuizzes = quizzes.filter(q => q.slug !== DAILY_QUIZ_SLUG);
+
+  // Top recommended unplayed quiz (or top recommended overall) for CTAs
+  const recommendedTopQuiz = coreQuizzes.length > 0
+    ? [...coreQuizzes].sort((a, b) => getQuizRecommendationScore(b, recContext) - getQuizRecommendationScore(a, recContext))[0]
+    : null;
+
   // Filter & Sort
-  const filteredAndSortedQuizzes = quizzes
+  const filteredAndSortedQuizzes = coreQuizzes
     .filter(q => {
       const qCat = (q.category || "").toLowerCase();
       const active = activeCategory.toLowerCase();
@@ -247,7 +450,9 @@ export default function QuizzesHubPage() {
       return matchesCat && matchesSearch;
     })
     .sort((a, b) => {
-      if (sortBy === "most_played") {
+      if (sortBy === "recommended") {
+        return getQuizRecommendationScore(b, recContext) - getQuizRecommendationScore(a, recContext);
+      } else if (sortBy === "most_played") {
         const playsA = a.quiz_scores?.[0]?.count || 0;
         const playsB = b.quiz_scores?.[0]?.count || 0;
         return playsB - playsA;
@@ -289,7 +494,15 @@ export default function QuizzesHubPage() {
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => window.dispatchEvent(new CustomEvent('openAuth', { detail: 'register' }))}
+                onClick={() => {
+                  startQuizRegContext({
+                    entrySource: "quizzes_banner",
+                    quizSlug: pendingScore.slug || null,
+                    quizTitle: pendingScore.quizTitle || null,
+                  });
+                  trackQuizRegStep("form_opened");
+                  window.dispatchEvent(new CustomEvent('openAuth', { detail: 'register' }));
+                }}
                 className="px-4 py-2 bg-black hover:bg-gray-900 text-white text-xs font-black rounded-xl transition shadow-xs cursor-pointer"
               >
                 Claim Score &amp; Join Leaderboard →
@@ -299,21 +512,29 @@ export default function QuizzesHubPage() {
         </div>
       )}
 
-      <div className="min-h-screen bg-[#f3f5f8] text-slate-900 pt-[66px] pb-12">
+      <div className="min-h-screen bg-[#f3f5f8] text-slate-900 pt-[60px] sm:pt-[66px] pb-12">
         
-        {/* COMPACT CLEAN HEADER (GAPS MINIMIZED, BOLD HEADING, FEATURE BUBBLES) */}
+        {/* COMPACT CLEAN HEADER (GAPS MINIMIZED, BOLD HEADING, QUICK JUMP TO LEADERBOARD) */}
         <div className="bg-white border-b border-gray-200/80 shadow-xs">
           <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 sm:py-3.5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               
-              {/* Title & Colorful Strength Bubbles */}
+              {/* Title & Quick Info */}
               <div>
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-gray-950 tracking-tight leading-tight">
-                  Architecture Quizzes &amp; Knowledge Arena
-                </h1>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xl sm:text-3xl lg:text-4xl font-black text-gray-950 tracking-tight leading-tight">
+                    Architecture Quizzes
+                  </h1>
+                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider bg-black text-white px-2.5 py-0.5 rounded-full">
+                    {filteredAndSortedQuizzes.length} Visual Quizzes
+                  </span>
+                </div>
+                <p className="text-xs text-gray-600 font-medium mt-0.5">
+                  Visual masterwork tests &amp; live national leaderboard rankings
+                </p>
 
-                {/* Platform Strength Badges (Vibrant Bubbles, No Hash Tags) */}
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                {/* Platform Strength Badges (Hidden on mobile to save vertical space) */}
+                <div className="mt-2 hidden sm:flex flex-wrap items-center gap-1.5 text-xs font-bold">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 shadow-2xs font-bold">
                     <span className="w-2 h-2 rounded-full bg-purple-500"></span> Multiple Modes (Practice &amp; Challenge)
                   </span>
@@ -329,17 +550,30 @@ export default function QuizzesHubPage() {
                 </div>
               </div>
 
-              {/* Balanced Catalog Stats Card (Proportionate Duo) */}
-              <div className="flex items-center gap-2.5 shrink-0 bg-gray-50 border border-gray-200 p-1.5 sm:p-2 rounded-2xl shadow-2xs self-start lg:self-center">
-                <div className="px-3.5 py-1.5 rounded-xl bg-black text-white text-center">
-                  <span className="text-base sm:text-lg font-black block leading-none">7</span>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-300">Active Quizzes</span>
-                </div>
-                <div className="h-7 w-px bg-gray-200"></div>
-                <div className="px-3.5 py-1.5 rounded-xl bg-amber-400 text-amber-950 text-center">
-                  <span className="text-base sm:text-lg font-black block leading-none">455</span>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-900">Total Questions</span>
-                </div>
+              {/* Action Buttons on Mobile: Jump to Leaderboard & Rules */}
+              <div className="flex items-center gap-2">
+                <a
+                  href="#leaderboard-section"
+                  className="lg:hidden px-3 py-1.5 bg-amber-400 hover:bg-amber-500 text-amber-950 rounded-xl text-xs font-black flex items-center gap-1.5 transition shadow-xs"
+                >
+                  <Trophy size={13} className="text-amber-950" />
+                  <span>Leaderboard ↓</span>
+                </a>
+                <Link
+                  href="/resources/landmarks"
+                  className="px-3.5 py-2 bg-white hover:bg-gray-100 text-gray-900 rounded-xl text-xs font-black flex items-center gap-1.5 transition border border-gray-300 shadow-2xs"
+                >
+                  <BookOpen size={14} className="text-blue-600" />
+                  <span>Study Guides (60+)</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowRulesModal(true)}
+                  className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-950 rounded-xl text-xs font-black flex items-center gap-1.5 transition border border-amber-300 shadow-2xs cursor-pointer"
+                >
+                  <BookOpen size={14} className="text-amber-600" />
+                  <span>How to Play &amp; Scoring Rules</span>
+                </button>
               </div>
 
             </div>
@@ -347,12 +581,12 @@ export default function QuizzesHubPage() {
         </div>
 
         {/* TOOLBAR SECTION: TWO SEPARATE WHITE BOXES FOR SEARCH CONTROLS & CATEGORY FILTERS */}
-        <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-2 space-y-2.5">
+        <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-2 space-y-2.5">
           
-          {/* BOX 1: SEARCH BAR + SORT BY + VIEW BY (DEDICATED SEPARATE WHITE BOX) */}
+          {/* BOX 1: SEARCH BAR + SORT BY */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-3 sm:p-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
             
-            {/* 1. Compact Sized Search Bar */}
+            {/* 1. Search Bar */}
             <div className="relative w-full md:w-80 lg:w-96">
               <div className="relative w-full flex items-center">
                 <Search size={15} className="absolute left-3.5 text-gray-400 pointer-events-none" />
@@ -372,7 +606,7 @@ export default function QuizzesHubPage() {
               </div>
             </div>
 
-            {/* 2. Controls Group: Sort By Dropdown with clear label */}
+            {/* 2. Controls Group: Sort By Dropdown */}
             <div className="flex items-center gap-1.5 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-200 shrink-0">
               <span className="text-[10px] font-black uppercase tracking-wider text-gray-500">Sort by:</span>
               <select
@@ -380,6 +614,7 @@ export default function QuizzesHubPage() {
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="text-xs font-black bg-transparent border-none text-gray-900 focus:outline-none cursor-pointer pr-1"
               >
+                <option value="recommended">✨ Recommended (For You)</option>
                 <option value="most_played">🔥 Most Played</option>
                 <option value="newest">✨ Newly Added</option>
                 <option value="oldest">⏳ Oldest Quiz</option>
@@ -387,7 +622,7 @@ export default function QuizzesHubPage() {
             </div>
           </div>
 
-          {/* BOX 2: CATEGORY FILTER PILLS (DEDICATED SEPARATE WHITE BOX) */}
+          {/* BOX 2: CATEGORY FILTER PILLS */}
           <div className="bg-white rounded-2xl border border-gray-200/90 p-2.5 sm:p-3 shadow-sm">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 scrollbar-none flex-wrap">
               <span className="text-[11px] font-black uppercase tracking-wider text-gray-400 mr-1 hidden sm:inline">Categories:</span>
@@ -409,12 +644,13 @@ export default function QuizzesHubPage() {
 
         </div>
 
-        {/* MAIN BODY: 66% (Left / Center) vs 33% (Right Sidebar) - START AT SAME BASELINE */}
+        {/* MAIN BODY: 66% (Left / Center) vs 33% (Right Sidebar) - CONTINUOUS NATURAL SCROLL */}
         <div className="max-w-[1440px] 2xl:max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-12">
+          
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             
-            {/* LEFT 66% (8 COLS): 2-COLUMN QUIZ CARDS */}
-            <div className="lg:col-span-8">
+            {/* LEFT 66% (8 COLS): ACTIVE QUIZZES */}
+            <div className="w-full lg:col-span-8">
               
               {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
@@ -447,6 +683,40 @@ export default function QuizzesHubPage() {
                 </div>
               </div>
 
+              {/* PERSONALIZED 7-QUIZ JOURNEY PROGRESS TRACKER */}
+              {!loading && quizzes.length > 0 && (
+                <div className="bg-white rounded-2xl border border-gray-200/90 px-4 py-3 mb-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center text-sm font-black shrink-0 border border-amber-200">
+                      🎯
+                    </span>
+                    <div>
+                      <p className="text-xs font-black text-gray-900">
+                        Your Quiz Journey: <span className="text-amber-700">{completedCount} / {quizzes.length}</span> Quizzes Played
+                      </p>
+                      <p className="text-[11px] text-gray-500 font-medium">
+                        {completedCount >= quizzes.length
+                          ? "🏆 Incredible! You have played every quiz in the arena!"
+                          : sortBy === "recommended"
+                          ? "Unplayed quizzes tailored to your profile are prioritized at the top."
+                          : "Switch Sort by to Recommended to discover unplayed quizzes first."}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="w-28 sm:w-32 bg-gray-100 h-2 rounded-full overflow-hidden border border-gray-200">
+                      <div
+                        className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-all duration-500"
+                        style={{ width: `${Math.round((completedCount / quizzes.length) * 100)}%` }}
+                      />
+                    </div>
+                    <span className="text-[11px] font-mono font-black text-gray-700">
+                      {Math.round((completedCount / quizzes.length) * 100)}%
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {loading ? (
                 <div className="p-12 text-center text-gray-400 font-medium bg-white rounded-3xl border border-gray-200">
                   Loading Quizzes...
@@ -468,34 +738,37 @@ export default function QuizzesHubPage() {
               ) : (
                 /* BALANCED SPLIT VIEW (Permanent Default Architecture View) */
                 <div className="space-y-4">
-                  {paginatedQuizzes.map(quiz => {
+                  {paginatedQuizzes.map((quiz, idx) => {
                     const questionCount = quiz.quiz_questions?.[0]?.count || 65;
                     const playsCount = quiz.quiz_scores?.[0]?.count || 0;
                     const featuredImg = getFeaturedQuizImage(quiz.slug, quiz.cover_image);
+                    const playedMeta = getPlayedQuizMeta(quiz, playedQuizMap);
+                    const isPlayed = Boolean(playedMeta);
+                    const isTopRecommended = sortBy === "recommended" && currentPage === 1 && idx === 0 && !isPlayed;
 
                     return (
                       <div 
                         key={quiz.id}
-                        className="bg-white rounded-3xl border border-gray-200/90 overflow-hidden shadow-xs hover:shadow-lg hover:border-black transition duration-200 flex flex-col sm:flex-row group"
+                        className={`bg-white rounded-2xl sm:rounded-3xl border-2 overflow-hidden shadow-sm hover:shadow-xl hover:border-black transition duration-200 flex flex-row group min-h-[105px] sm:min-h-[195px] ${
+                          isTopRecommended ? "border-amber-400 ring-1 ring-amber-200" : "border-gray-200/90"
+                        }`}
                       >
-                        {/* Left Docked Photo: Natural 4:3 Proportion, Zero Horizontal Stretching */}
-                        <div className="w-full sm:w-60 md:w-72 h-52 sm:h-auto bg-gray-900 relative shrink-0 overflow-hidden">
+                        {/* Compact photo for mobile (w-24 or w-28), full docked photo on tablet/desktop */}
+                        <div className="w-24 sm:w-60 md:w-72 h-auto self-stretch bg-gray-900 relative shrink-0 overflow-hidden">
                           <img 
                             referrerPolicy="no-referrer"
                             src={featuredImg} 
                             alt={quiz.title} 
-                            className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
+                            className="w-full h-full absolute inset-0 object-cover group-hover:scale-105 transition duration-500"
                             onError={(e) => { (e.target as HTMLElement).style.display = "none"; }}
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent sm:hidden" />
-                          
-                          <div className="absolute top-3 left-3 z-10">
+                          <div className="hidden sm:block absolute top-3 left-3 z-10">
                             <span className="bg-black/85 backdrop-blur-md text-white text-[10px] font-extrabold px-3 py-1 rounded-full border border-white/20 shadow-md">
                               {formatTagMap[quiz.slug] || quiz.category}
                             </span>
                           </div>
 
-                          <div className="absolute bottom-2.5 left-2.5 right-2.5 z-10 flex sm:hidden items-center justify-between text-[10px] text-white/90 font-mono font-bold">
+                          <div className="hidden sm:flex absolute bottom-2.5 left-2.5 right-2.5 z-10 items-center justify-between text-[10px] text-white/90 font-mono font-bold">
                             <span className="flex items-center gap-1 bg-black/60 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-white/10">
                               <HelpCircle size={11} className="text-amber-400" /> {questionCount} Qs
                             </span>
@@ -506,49 +779,83 @@ export default function QuizzesHubPage() {
                         </div>
 
                         {/* Right Content & Actions */}
-                        <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between">
+                        <div className="p-3 sm:p-6 flex-1 flex flex-col justify-between min-w-0">
                           <div>
-                            <div className="hidden sm:flex items-center gap-2 mb-2 flex-wrap">
-                              <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
+                            <div className="flex items-center gap-1.5 mb-1 sm:mb-2 flex-wrap">
+                              {isTopRecommended && (
+                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-amber-950 bg-amber-300/90 px-2 py-0.5 rounded-full border border-amber-400 shadow-2xs flex items-center gap-1">
+                                  ✨ Recommended Next
+                                </span>
+                              )}
+                              {isPlayed && (
+                                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-300 flex items-center gap-1">
+                                  ✓ Played{typeof playedMeta?.bestAccuracy === "number" && playedMeta.bestAccuracy > 0 ? ` • ${playedMeta.bestAccuracy}%` : ""}
+                                </span>
+                              )}
+                              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
                                 {quiz.category}
                               </span>
-                              <span className="text-[11px] font-mono text-gray-400 font-bold">
-                                {questionCount} Questions &bull; {playsCount} Plays
+                              <span className="text-[10px] sm:text-[11px] font-mono text-gray-500 font-bold">
+                                {questionCount} Qs &bull; {playsCount} Plays
                               </span>
                             </div>
 
-                            <h3 className="text-base sm:text-lg font-black text-gray-950 group-hover:text-blue-600 transition mb-1.5 leading-snug">
+                            <h3 className="text-xs sm:text-base md:text-lg font-black text-gray-950 group-hover:text-blue-600 transition mb-1 leading-snug line-clamp-2">
                               {quiz.title}
                             </h3>
-                            <p className="text-xs sm:text-sm font-medium text-gray-600 line-clamp-2 leading-relaxed">
+                            <p className="hidden sm:block text-xs sm:text-sm font-medium text-gray-600 line-clamp-2 leading-relaxed">
                               {getSimplifiedQuizDescription(quiz.slug, quiz.description)}
                             </p>
                           </div>
 
                           {/* Action Buttons */}
-                          <div className="pt-3.5 mt-3 border-t border-gray-100 flex items-center gap-2.5">
+                          <div className="pt-2 sm:pt-3.5 mt-1 sm:mt-3 border-t border-gray-100 flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => {
+                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" && localStorage.getItem("ti2a_user_registered") !== "true") {
+                                  const plays = Math.max(
+                                    parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
+                                    unclaimedScoresCount
+                                  );
+                                  if (plays >= 2) {
+                                    setShowGuestGateModal(true);
+                                    return;
+                                  }
+                                }
                                 const total = quiz.quiz_questions?.[0]?.count || 60;
                                 if (modalCount > total) setModalCount(total);
                                 setSetupModalQuiz(quiz);
                               }}
-                              className="px-5 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
+                              className="px-3 sm:px-5 py-1.5 sm:py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition cursor-pointer"
                             >
-                              <Play size={13} fill="currentColor" />
-                              <span>Play (Different Modes)</span>
+                              <Play size={12} fill="currentColor" />
+                              <span className="hidden sm:inline">Play (Different Modes)</span>
+                              <span className="sm:hidden">Play Modes</span>
                             </button>
 
-                            <Link 
-                              href={`/quizzes/${quiz.slug}?autostart=1`}
-                              onClick={() => trackEvent("quiz_start_click", { slug: quiz.slug, title: quiz.title, source: "quick_play" })}
-                              className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-black flex items-center gap-1 transition shrink-0"
+                            <button 
+                              type="button"
+                              onClick={() => {
+                                if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" && localStorage.getItem("ti2a_user_registered") !== "true") {
+                                  const plays = Math.max(
+                                    parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
+                                    unclaimedScoresCount
+                                  );
+                                  if (plays >= 2) {
+                                    setShowGuestGateModal(true);
+                                    return;
+                                  }
+                                }
+                                trackEvent("quiz_start_click", { slug: quiz.slug, title: quiz.title, source: "quick_play" });
+                                window.location.href = `/quizzes/${quiz.slug}?autostart=1`;
+                              }}
+                              className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-black flex items-center gap-1 transition shrink-0 cursor-pointer"
                               title="1-Click Instant Play (10 Questions)"
                             >
                               <Zap size={13} fill="currentColor" />
                               <span>Quick Play</span>
-                            </Link>
+                            </button>
                           </div>
                         </div>
                       </div>
@@ -622,149 +929,148 @@ export default function QuizzesHubPage() {
 
             </div>
 
-            {/* RIGHT 33% (4 COLS): LIVE DEMO (BLACK BOX WRAPPER) + LEADERBOARD + RULES */}
-            <div className="lg:col-span-4 space-y-4">
-              
-              {/* PROMINENT HIGH-CONTRAST SECTION HEADING */}
-              <div className="flex items-center justify-between mb-3.5 pb-2 border-b-2 border-gray-200/80 px-1">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-xl sm:text-2xl font-black text-gray-950 tracking-tight flex items-center gap-2">
-                      <Sparkles size={20} className="text-amber-500" /> Interactive Arena Demo
-                    </h2>
-                  </div>
-                  <p className="text-xs text-gray-500 font-medium mt-0.5">
-                    Live 1-minute question demo &amp; arena leaderboard
-                  </p>
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
-                  Live Preview
-                </span>
-              </div>
+            {/* RIGHT 33% (4 COLS): DAILY QUIZ + LIVE LEADERBOARD */}
+            <div className="w-full lg:col-span-4 space-y-5 mt-8 lg:mt-0">
 
-              {/* 1. ARCHITECTURAL "BLACK BOX" CONTAINER FOR THE INTERACTIVE DEMO */}
-              <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-emerald-500/40 relative overflow-hidden ring-1 ring-emerald-500/30">
+              {/* 1. DAILY QUIZ FEATURED CARD (Replaces Interactive Arena Demo) */}
+              <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-amber-400/60 relative overflow-hidden">
                 <div className="flex items-center justify-between mb-3 border-b border-white/10 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
-                      Try Me &bull; Live Question Demo
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
+                      ⚡ Daily Quiz
                     </span>
                   </div>
-                  <span className="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full font-bold">
-                    Easy Sample
+                  <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full font-bold font-mono">
+                    {getTodayIstDateStr()} IST
                   </span>
                 </div>
 
-                {/* Sample Photo */}
-                <div className="relative rounded-xl overflow-hidden h-40 bg-gray-900 mb-3 border border-white/10 shadow-inner">
-                  <img 
-                    referrerPolicy="no-referrer" 
-                    src="/quizzes/fallingwater-kaufmann-residence.jpg" 
-                    alt="Fallingwater" 
-                    className="w-full h-full object-cover"
+                <Link href={`/quizzes/${DAILY_QUIZ_SLUG}`} className="block relative rounded-xl overflow-hidden h-36 bg-gray-900 mb-3 border border-white/10 group">
+                  <img
+                    src="/quizzes/jawahar-kala-kendra-2.jpg"
+                    alt="Daily Architecture Quiz"
+                    className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   />
-                  <div className="absolute bottom-2 left-2 bg-black/85 backdrop-blur-md px-2.5 py-1 rounded-lg text-[10px] font-bold text-white border border-white/20">
-                    📍 Mill Run, Pennsylvania
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end justify-between p-2.5">
+                    <span className="text-[10px] font-black bg-amber-400 text-black px-2 py-0.5 rounded-full">
+                      15 Questions
+                    </span>
+                    <span className="text-[10px] font-bold text-white/95">
+                      Medium • 7m 30s
+                    </span>
                   </div>
-                </div>
+                </Link>
 
-                <p className="text-xs font-bold text-gray-200 mb-3 leading-snug">
-                  Which master architect designed the cantilevered terraces of &quot;Fallingwater&quot;?
+                <h3 className="text-sm font-black text-white mb-1">
+                  Today&apos;s Mixed Architecture Challenge
+                </h3>
+                <p className="text-xs text-gray-300 mb-3.5 leading-snug">
+                  Equal mix across all {coreQuizzes.length || 7} quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
                 </p>
 
-                {/* Four Options: Green Pre-checked Answer */}
-                <div className="grid grid-cols-2 gap-2 mb-3">
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Frank Lloyd Wright")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-emerald-500/25 border-emerald-500 text-emerald-300 font-extrabold shadow-sm"
-                  >
-                    <span className="truncate">Frank Lloyd Wright</span>
-                    <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Le Corbusier")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-white/5 border-white/10 text-gray-400 opacity-60"
-                  >
-                    <span className="truncate">Le Corbusier</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Mies van der Rohe")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-white/5 border-white/10 text-gray-400 opacity-60"
-                  >
-                    <span className="truncate">Mies van der Rohe</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDemoSelected("Louis Kahn")}
-                    className="p-2.5 rounded-xl border text-xs text-left transition flex items-center justify-between cursor-pointer bg-white/5 border-white/10 text-gray-400 opacity-60"
-                  >
-                    <span className="truncate">Louis Kahn</span>
-                  </button>
-                </div>
-
-                <div className="p-2 rounded-xl mb-3 text-xs font-bold text-center bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                  ✓ Correct! Designed 1935 over a waterfall in Mill Run, PA.
-                </div>
-
-                <Link 
-                  href="/quizzes/iconic-world-landmarks-guess-the-building?autostart=1"
-                  className="w-full py-3 bg-white text-black hover:bg-gray-100 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition shadow-md"
+                <Link
+                  href={`/quizzes/${DAILY_QUIZ_SLUG}`}
+                  className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-black rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition shadow-md"
                 >
-                  Play Full Quiz (65 Masterworks) <ArrowRight size={14} />
+                  Play Daily Quiz <ArrowRight size={14} />
                 </Link>
               </div>
 
               {/* 2. LEADERBOARD WIDGET */}
-              <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs">
+              <div id="leaderboard-section" className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs scroll-mt-20">
                 <div className="flex items-center justify-between mb-2.5">
                   <h3 className="text-xs sm:text-sm font-black text-gray-900 flex items-center gap-1.5">
                     <Trophy size={15} className="text-amber-500" /> Live Leaderboard
                   </h3>
                   <span className="text-[9px] font-bold uppercase tracking-wider bg-amber-50 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
-                    Live Points
+                    IST Live Points
                   </span>
                 </div>
 
-                {/* 3-Tier Difficulty Tabs: Easy / Medium / Hard */}
-                <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                {/* Scope Tabs: Daily Quiz (Separate) vs Overall Quizzes (Weekly/Monthly/Yearly) */}
+                <div className="grid grid-cols-2 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
                   <button
-                    onClick={() => setLeaderboardDifficulty("easy")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition ${
-                      leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
-                        ? "bg-white text-emerald-900 shadow-xs" 
+                    type="button"
+                    onClick={() => setLeaderboardQuizFilter("daily")}
+                    className={`py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                      leaderboardQuizFilter === "daily"
+                        ? "bg-white text-amber-900 shadow-xs"
                         : "text-gray-500 hover:text-black"
                     }`}
                   >
-                    Easy
+                    ⚡ Daily Quiz
                   </button>
                   <button
-                    onClick={() => setLeaderboardDifficulty("medium")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition ${
-                      leaderboardDifficulty === "medium"
-                        ? "bg-white text-amber-900 shadow-xs" 
+                    type="button"
+                    onClick={() => setLeaderboardQuizFilter("all")}
+                    className={`py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                      leaderboardQuizFilter !== "daily"
+                        ? "bg-white text-blue-900 shadow-xs"
                         : "text-gray-500 hover:text-black"
                     }`}
                   >
-                    Medium
-                  </button>
-                  <button
-                    onClick={() => setLeaderboardDifficulty("hard")}
-                    className={`py-1.5 text-xs font-black rounded-lg transition ${
-                      leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
-                        ? "bg-white text-blue-900 shadow-xs" 
-                        : "text-gray-500 hover:text-black"
-                    }`}
-                  >
-                    Hard
+                    🌐 Overall Standings
                   </button>
                 </div>
+
+                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Daily Label vs Quiz Difficulty */}
+                {leaderboardQuizFilter === "daily" ? (
+                  <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-black text-amber-950 flex items-center justify-between">
+                    <span>Daily Quiz Standings</span>
+                    <span className="font-mono text-[10px] text-amber-800">{getTodayIstDateStr()} IST</span>
+                  </div>
+                ) : leaderboardQuizFilter === "all" ? (
+                  <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                    {(["weekly", "monthly", "yearly"] as const).map((period) => (
+                      <button
+                        key={period}
+                        type="button"
+                        onClick={() => setOverallPeriod(period)}
+                        className={`py-1.5 text-xs font-black rounded-lg capitalize transition cursor-pointer ${
+                          overallPeriod === period
+                            ? "bg-white text-blue-900 shadow-xs"
+                            : "text-gray-500 hover:text-black"
+                        }`}
+                      >
+                        {period}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                    <button
+                      onClick={() => setLeaderboardDifficulty("easy")}
+                      className={`py-1.5 text-xs font-black rounded-lg transition ${
+                        leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular"
+                          ? "bg-white text-emerald-900 shadow-xs" 
+                          : "text-gray-500 hover:text-black"
+                      }`}
+                    >
+                      Easy
+                    </button>
+                    <button
+                      onClick={() => setLeaderboardDifficulty("medium")}
+                      className={`py-1.5 text-xs font-black rounded-lg transition ${
+                        leaderboardDifficulty === "medium"
+                          ? "bg-white text-amber-900 shadow-xs" 
+                          : "text-gray-500 hover:text-black"
+                      }`}
+                    >
+                      Medium
+                    </button>
+                    <button
+                      onClick={() => setLeaderboardDifficulty("hard")}
+                      className={`py-1.5 text-xs font-black rounded-lg transition ${
+                        leaderboardDifficulty === "hard" || leaderboardDifficulty === "master"
+                          ? "bg-white text-blue-900 shadow-xs" 
+                          : "text-gray-500 hover:text-black"
+                      }`}
+                    >
+                      Hard
+                    </button>
+                  </div>
+                )}
 
                 {/* Leaderboard Rows */}
                 {loadingLeaderboard ? (
@@ -777,7 +1083,7 @@ export default function QuizzesHubPage() {
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    {leaderboard.slice(0, 6).map((entry, idx) => {
+                    {leaderboard.slice(0, showExpandedLeaderboard ? 50 : 5).map((entry, idx) => {
                       const isCurrentUserEntry = currentUser && (
                         entry.user_id === currentUser.id || 
                         (currentUser.username && entry.display_name === currentUser.username) ||
@@ -818,6 +1124,7 @@ export default function QuizzesHubPage() {
                                 )}
                               </p>
                               <p className="text-[10px] text-gray-400 uppercase font-mono">
+                                {leaderboardQuizFilter === "all" && entry.quizzes_count ? `${entry.quizzes_count} Quizzes • ` : ""}
                                 {entry.total_questions || 10} Qs • <span className="text-emerald-700 font-bold">{entry.acc}% Acc</span>
                               </p>
                             </div>
@@ -830,6 +1137,66 @@ export default function QuizzesHubPage() {
                         </div>
                       );
                     })}
+
+                    {/* Expand/Collapse Standings Toggle (5 default -> up to 50 players) */}
+                    {leaderboard.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowExpandedLeaderboard(!showExpandedLeaderboard)}
+                        className="w-full mt-2 py-2 px-3 text-xs font-bold text-gray-700 hover:text-black bg-gray-50 hover:bg-gray-100 rounded-xl border border-gray-200 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        {showExpandedLeaderboard ? (
+                          <>
+                            <span>Show Top 5 Only</span>
+                            <ChevronUp size={14} className="text-gray-500" />
+                          </>
+                        ) : (
+                          <>
+                            <span>View Full Standings ({Math.min(leaderboard.length, 50)} Players)</span>
+                            <ChevronDown size={14} className="text-gray-500" />
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    {/* STICKY ROW FOR CURRENT USER IF RANKED OUTSIDE VISIBLE STANDINGS */}
+                    {(() => {
+                      const displayLimit = showExpandedLeaderboard ? 50 : 5;
+                      const userRank = leaderboard.findIndex(entry => currentUser && (
+                        entry.user_id === currentUser.id ||
+                        (currentUser.username && entry.display_name === currentUser.username) ||
+                        (currentUser.name && entry.display_name === currentUser.name)
+                      ));
+                      if (userRank < 0 || userRank < displayLimit) return null;
+                      const userEntry = leaderboard[userRank];
+                      const userDisplay = userEntry.display_name?.startsWith("@") ? userEntry.display_name : `@${userEntry.display_name || "Architect"}`;
+                      return (
+                        <div className="pt-2 border-t-2 border-dashed border-blue-200 mt-2">
+                          <div className="flex items-center justify-between p-2 rounded-xl border bg-blue-50/90 border-blue-400 ring-1 ring-blue-300 shadow-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 bg-blue-600 text-white">
+                                {userRank + 1}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-black text-blue-900 truncate flex items-center gap-1">
+                                  <span>{userDisplay}</span>
+                                  <span className="bg-blue-600 text-white text-[8px] font-black px-1.5 py-0.2 rounded">
+                                    YOU
+                                  </span>
+                                </p>
+                                <p className="text-[10px] text-blue-700 uppercase font-mono">
+                                  {leaderboardQuizFilter === "all" && userEntry.quizzes_count ? `${userEntry.quizzes_count} Quizzes • ` : ""}
+                                  {userEntry.total_questions || 10} Qs • <span className="text-emerald-700 font-bold">{userEntry.acc}% Acc</span>
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-xs font-mono font-extrabold text-blue-700 shrink-0">
+                              {userEntry.points} PTS
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -852,15 +1219,15 @@ export default function QuizzesHubPage() {
                 <div className="space-y-2 text-gray-600 leading-normal text-xs">
                   <div className="flex items-start gap-1.5">
                     <span className="font-black text-emerald-800 shrink-0">🟢 Easy:</span>
-                    <span>150 Pts &bull; 15s/Q &bull; 100% Popular Landmarks &bull; -50 pts/clue &bull; No Choice Shuffle</span>
+                    <span>150 Pts &bull; Relaxed 30m Session &bull; 100% Popular Landmarks &bull; -50 pts/clue &bull; No Choice Shuffle</span>
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="font-black text-amber-800 shrink-0">🟡 Medium:</span>
-                    <span>300 Pts &bull; 10s/Q &bull; 50-50 + Balanced Mix &bull; -100 pts/clue &bull; Shuffled Choices</span>
+                    <span>300 Pts &bull; Relaxed 30m Session &bull; 50-50 + Balanced Mix &bull; -100 pts/clue &bull; Shuffled Choices</span>
                   </div>
                   <div className="flex items-start gap-1.5">
                     <span className="font-black text-purple-800 shrink-0">🔴 Hard:</span>
-                    <span>450 Pts &bull; 5s/Q &bull; Master Pool &bull; -150 pts/clue &bull; Sequential Clue Lock 🔒</span>
+                    <span>450 Pts &bull; Relaxed 30m Session &bull; Master Pool &bull; -150 pts/clue &bull; Sequential Clue Lock 🔒</span>
                   </div>
                   <div className="pt-2 border-t border-gray-100 flex items-start gap-1.5 text-blue-800 font-medium">
                     <span className="font-black">⚡ Modes:</span>
@@ -884,37 +1251,45 @@ export default function QuizzesHubPage() {
 
         {/* START QUIZ CUSTOMIZATION MODAL (MODES & DIFFICULTY) */}
         {setupModalQuiz && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-            <div className="bg-white rounded-3xl border border-gray-200 max-w-lg w-full p-6 sm:p-7 shadow-2xl relative animate-in fade-in zoom-in-95 duration-200 my-8">
+          <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-hidden">
+            <div className="bg-white rounded-3xl border border-gray-200 max-w-lg w-full max-h-[90dvh] flex flex-col shadow-2xl relative animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
               
-              <button
-                type="button"
-                onClick={() => {
-                  setSetupModalQuiz(null);
-                  setShowGoldModal(false);
-                }}
-                className="absolute top-5 right-5 text-gray-400 hover:text-gray-700 p-1.5 rounded-full hover:bg-gray-100 transition cursor-pointer"
-                aria-label="Close setup modal"
-              >
-                <X size={20} />
-              </button>
-
-              <div className="mb-5 pr-8">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <span className="text-[11px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                    {setupModalQuiz.category || "Quiz Arena"}
-                  </span>
-                  <span className="text-xs font-mono text-gray-400 font-bold">
-                    {setupModalQuiz.quiz_questions?.[0]?.count || 65} Questions Available
-                  </span>
+              {/* STICKY HEADER WITH ALWAYS-VISIBLE CLOSE BUTTON */}
+              <div className="p-4 sm:p-5 border-b border-gray-200 bg-gray-50/90 flex items-center justify-between shrink-0">
+                <div className="pr-3 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                      {setupModalQuiz.category || "Quiz Arena"}
+                    </span>
+                    <span className="text-[11px] font-mono text-gray-500 font-bold">
+                      {setupModalQuiz.quiz_questions?.[0]?.count || 65} Questions
+                    </span>
+                  </div>
+                  <h3 className="text-base sm:text-lg font-black text-gray-950 leading-tight truncate">
+                    {setupModalQuiz.title}
+                  </h3>
                 </div>
-                <h3 className="text-lg sm:text-xl font-black text-gray-950 leading-tight">
-                  {setupModalQuiz.title}
-                </h3>
-                <p className="text-xs text-gray-500 mt-1">
-                  Customize your game mode, difficulty pace, and question round length.
-                </p>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSetupModalQuiz(null);
+                    setShowGoldModal(false);
+                  }}
+                  className="w-10 h-10 rounded-full bg-white hover:bg-gray-100 text-gray-500 hover:text-black flex items-center justify-center transition border border-gray-200 shadow-xs cursor-pointer shrink-0"
+                  aria-label="Close setup modal"
+                >
+                  <X size={20} />
+                </button>
               </div>
+
+              {/* SCROLLABLE BODY */}
+              <div className="overflow-y-auto flex-1 p-5 sm:p-6 space-y-5">
+                <div className="mb-1">
+                  <p className="text-xs text-gray-500">
+                    Customize your game mode, difficulty pace, and question round length.
+                  </p>
+                </div>
 
               {/* 1. Game Mode Selection */}
               <div className="mb-5">
@@ -995,9 +1370,9 @@ export default function QuizzesHubPage() {
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
-                    { id: "easy", label: "🟢 Easy", pts: "150 PTS", sub: "100% Popular", time: "15s / Q", activeClass: "border-emerald-500 bg-emerald-50/70 text-emerald-950 ring-2 ring-emerald-500/20" },
-                    { id: "medium", label: "🟡 Medium", pts: "300 PTS", sub: "50-50 Blend", time: "10s / Q", activeClass: "border-amber-500 bg-amber-50/70 text-amber-950 ring-2 ring-amber-500/20" },
-                    { id: "hard", label: "🔴 Hard", pts: "450 PTS", sub: "Master Pool", time: "5s / Q", activeClass: "border-purple-600 bg-purple-50/70 text-purple-950 ring-2 ring-purple-500/20" }
+                    { id: "easy", label: "🟢 Easy", pts: "150 PTS", sub: "100% Popular", time: "30m session", activeClass: "border-emerald-500 bg-emerald-50/70 text-emerald-950 ring-2 ring-emerald-500/20" },
+                    { id: "medium", label: "🟡 Medium", pts: "300 PTS", sub: "50-50 Blend", time: "30m session", activeClass: "border-amber-500 bg-amber-50/70 text-amber-950 ring-2 ring-amber-500/20" },
+                    { id: "hard", label: "🔴 Hard", pts: "450 PTS", sub: "Master Pool", time: "30m session", activeClass: "border-purple-600 bg-purple-50/70 text-purple-950 ring-2 ring-purple-500/20" }
                   ].map(d => {
                     const isSelected = modalDifficulty === d.id || (d.id === "easy" && modalDifficulty === "popular") || (d.id === "hard" && modalDifficulty === "master");
                     return (
@@ -1107,28 +1482,54 @@ export default function QuizzesHubPage() {
               </div>
 
               {/* View Rules Link */}
-              <div className="mb-4 text-center">
+              <div className="pt-1 text-center">
                 <button
                   type="button"
                   onClick={() => setShowRulesModal(true)}
-                  className="text-xs font-bold text-amber-900 hover:text-amber-950 underline underline-offset-2 flex items-center justify-center gap-1 mx-auto"
+                  className="text-xs font-bold text-amber-900 hover:text-amber-950 underline underline-offset-2 flex items-center justify-center gap-1 mx-auto cursor-pointer"
                 >
                   <BookOpen size={13} /> Read How to Play &amp; Scoring Rules
                 </button>
               </div>
 
-              {/* Launch Quiz Button */}
-              <Link
-                href={`/quizzes/${setupModalQuiz.slug}?mode=${modalMode}&difficulty=${modalDifficulty}&count=${modalCount}&autostart=1`}
+            </div>
+
+            {/* STICKY FOOTER ACTION BAR */}
+            <div className="p-4 sm:p-5 border-t border-gray-200 bg-gray-50 flex items-center gap-3 shrink-0">
+              <button
+                type="button"
                 onClick={() => {
                   setSetupModalQuiz(null);
                   setShowGoldModal(false);
                 }}
-                className="w-full py-3.5 bg-black hover:bg-gray-800 text-white rounded-2xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition cursor-pointer"
+                className="px-4 py-3 bg-white hover:bg-gray-100 text-gray-700 rounded-xl text-xs font-bold border border-gray-300 transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!currentUser && typeof window !== "undefined" && sessionStorage.getItem("ti2a_guest_gate_dismissed") !== "true" && localStorage.getItem("ti2a_user_registered") !== "true") {
+                    const plays = Math.max(
+                      parseInt(localStorage.getItem("tia_guest_plays_count") || "0", 10),
+                      unclaimedScoresCount
+                    );
+                    if (plays >= 2) {
+                      setSetupModalQuiz(null);
+                      setShowGuestGateModal(true);
+                      return;
+                    }
+                  }
+                  setSetupModalQuiz(null);
+                  setShowGoldModal(false);
+                  window.location.href = `/quizzes/${setupModalQuiz.slug}?mode=${modalMode}&difficulty=${modalDifficulty}&count=${modalCount}&autostart=1`;
+                }}
+                className="flex-1 py-3 bg-black hover:bg-gray-800 text-white rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 shadow-md hover:shadow-lg transition cursor-pointer"
               >
                 <span>Launch Quiz ({modalCount} Qs &bull; {getTimeEstimate(modalCount, modalDifficulty)})</span>
                 <ArrowRight size={16} />
-              </Link>
+              </button>
+            </div>
 
             </div>
           </div>
@@ -1196,7 +1597,18 @@ export default function QuizzesHubPage() {
           onClose={() => setShowRulesModal(false)} 
         />
 
+        {/* 2-GAME GUEST LIMIT REGISTRATION GATE MODAL */}
+        <GuestGateModal
+          isOpen={showGuestGateModal}
+          onClose={() => setShowGuestGateModal(false)}
+          savedScoresCount={unclaimedScoresCount}
+          quizSlug={pendingScore?.slug || null}
+          quizTitle={pendingScore?.quizTitle || null}
+        />
+
       </div>
+
+      <Footer />
     </>
   );
 }

@@ -43,6 +43,7 @@ export default function RegisterPracticePage() {
   const [submitted, setSubmitted] = useState(false);
   const [createdSlug, setCreatedSlug] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [existingFirmMatch, setExistingFirmMatch] = useState<{ firm_name: string; slug: string } | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [profileScore, setProfileScore] = useState<number | null>(null);
   const [checkingScore, setCheckingScore] = useState(true);
@@ -90,7 +91,8 @@ export default function RegisterPracticePage() {
           if (prof) {
             const { data: edus } = await supabase.from("profile_educations").select("*").eq("user_id", prof.id);
             const { data: exps } = await supabase.from("profile_experiences").select("*").eq("user_id", prof.id);
-            const res = calculateProfileCompletion(prof, edus || [], exps || []);
+            const normalizedProf = { ...prof, fullName: prof.fullName || prof.full_name };
+            const res = calculateProfileCompletion(normalizedProf, edus || [], exps || []);
             const calculatedPercentage = res.percentage || 0;
             const storedPercentage = prof.completion_percentage || 0;
             const effectiveScore = Math.max(calculatedPercentage, storedPercentage);
@@ -117,6 +119,12 @@ export default function RegisterPracticePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!currentUser?.id) {
+      setErrorMsg("Please sign in to your account before creating a studio profile.");
+      window.dispatchEvent(new CustomEvent("openAuth", { detail: "login" }));
+      return;
+    }
+
     if (!firmName.trim()) {
       setErrorMsg("Practice / Firm Name is required.");
       return;
@@ -129,8 +137,23 @@ export default function RegisterPracticePage() {
 
     setSaving(true);
     setErrorMsg(null);
+    setExistingFirmMatch(null);
 
     try {
+      // Check if firm_name already exists (prevents unique_firm_name error and guides user to claim)
+      const { data: duplicateFirm } = await supabase
+        .from("companies")
+        .select("id, firm_name, slug")
+        .ilike("firm_name", firmName.trim())
+        .maybeSingle();
+
+      if (duplicateFirm) {
+        setExistingFirmMatch({ firm_name: duplicateFirm.firm_name, slug: duplicateFirm.slug });
+        setErrorMsg(`"${duplicateFirm.firm_name}" is already listed in our directory. You can claim it directly instead of creating a duplicate.`);
+        setSaving(false);
+        return;
+      }
+
       const baseSlug = generateCompanySlug(firmName.trim());
       let finalSlug = baseSlug;
 
@@ -145,45 +168,48 @@ export default function RegisterPracticePage() {
         finalSlug = `${baseSlug}-${Math.floor(1000 + Math.random() * 9000)}`;
       }
 
-      const authorId = currentUser?.id || null;
+      const authorId = currentUser.id;
+      const nowIso = new Date().toISOString();
+      const combinedNeighborhood = [area.trim(), address.trim()].filter(Boolean).join(", ") || null;
 
-      const payload: any = {
+      const payload: Record<string, any> = {
         firm_name: firmName.trim(),
         slug: finalSlug,
         organization_type: organizationType,
         city: city.trim(),
         state: state.trim(),
-        neighborhood: area.trim() || null,
-        address: address.trim() || null,
+        country: "India",
+        neighborhood: combinedNeighborhood,
         logo_url: logoUrl || null,
-        company_description: description.trim() || null,
         description: description.trim() || null,
         principal_architect: principalArchitect.trim() || null,
-        founded_year: foundedYear ? parseInt(foundedYear) : null,
+        founded_year: foundedYear ? parseInt(foundedYear, 10) : null,
         employee_size: employeeSize || null,
-        website_link: website.trim() || null,
         website: website.trim() || null,
-        contact_email: email.trim() || null,
         email: email.trim() || null,
         phone: phone.trim() || null,
         instagram: instagram.trim() || null,
         linkedin: linkedin.trim() || null,
         created_by: authorId,
-        created_at: new Date().toISOString(),
+        created_at: nowIso,
+        is_verified: false,
+        is_active: true,
         is_claimed: true,
+        claimed_by: authorId,
+        claimed_at: nowIso,
         badge_tier: "bronze",
         completion_percentage: 40,
-        status: "pending_verification",
       };
 
       let { data, error } = await supabase.from("companies").insert([payload]).select().single();
 
       // If extended columns cause schema mismatch, fallback to core columns
-      if (error && (error.message?.includes("badge_tier") || error.message?.includes("status"))) {
+      if (error && (error.message?.includes("badge_tier") || error.message?.includes("claimed_"))) {
         delete payload.badge_tier;
         delete payload.completion_percentage;
         delete payload.is_claimed;
-        delete payload.status;
+        delete payload.claimed_by;
+        delete payload.claimed_at;
         const retry = await supabase.from("companies").insert([payload]).select().single();
         if (retry.error) throw retry.error;
         data = retry.data;
@@ -279,8 +305,36 @@ export default function RegisterPracticePage() {
         ) : (
           /* MAIN FORM CONTENT */
           <div>
-            {/* IN-DIALOG GATING: Silver Member Required */}
-        {!checkingScore && currentUser && profileScore !== null && profileScore < 45 ? (
+            {/* IN-DIALOG GATING: Login Required */}
+        {!checkingScore && !currentUser ? (
+          <div className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-gray-200 text-center max-w-2xl mx-auto my-8">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto mb-4 border border-blue-200">
+              <Building2 size={32} />
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 mb-3">
+              Sign In to Register Your Practice
+            </h1>
+            <p className="text-xs sm:text-sm text-gray-600 mb-6 leading-relaxed max-w-md mx-auto">
+              Please sign in or create an account so your new studio profile is linked to your profile for verification and management.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent("openAuth", { detail: "login" }))}
+                className="w-full sm:w-auto px-8 py-3.5 bg-black hover:bg-gray-800 text-white rounded-xl text-sm font-bold transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+              >
+                <span>Sign In / Register</span>
+                <ArrowRight size={16} />
+              </button>
+              <Link
+                href="/companies"
+                className="w-full sm:w-auto px-6 py-3.5 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl text-sm font-bold transition flex items-center justify-center"
+              >
+                Browse Directory
+              </Link>
+            </div>
+          </div>
+        ) : !checkingScore && currentUser && profileScore !== null && profileScore < 45 ? (
           <div className="bg-white rounded-3xl p-8 sm:p-12 shadow-sm border border-gray-200 text-center max-w-2xl mx-auto my-8">
             <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto mb-4 border border-slate-300">
               <ShieldCheck size={32} />
@@ -339,8 +393,17 @@ export default function RegisterPracticePage() {
             </div>
 
             {errorMsg && (
-              <div className="bg-red-50 text-red-700 p-4 rounded-2xl border border-red-200 mb-6 text-sm font-semibold">
-                {errorMsg}
+              <div className="bg-red-50 text-red-700 p-4 rounded-2xl border border-red-200 mb-6 text-sm font-semibold flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span>{errorMsg}</span>
+                {existingFirmMatch && (
+                  <Link
+                    href={`/companies/${existingFirmMatch.slug}?claim=true`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition"
+                  >
+                    <span>Claim {existingFirmMatch.firm_name}</span>
+                    <ArrowRight size={14} />
+                  </Link>
+                )}
               </div>
             )}
 

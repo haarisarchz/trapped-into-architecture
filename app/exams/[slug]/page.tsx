@@ -1,0 +1,1391 @@
+﻿"use client";
+
+import React, { useEffect, useState, useMemo, useCallback } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import { supabase } from "@/lib/supabase";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Flag,
+  HelpCircle,
+  Layers,
+  Loader2,
+  Lock,
+  Palette,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Trophy,
+  XCircle,
+} from "lucide-react";
+
+type ExamDetail = {
+  id: string;
+  slug: string;
+  title: string;
+  short_name: string;
+  category: string;
+  status: string;
+  version_label: string;
+  conducting_body: string | null;
+  official_urls: { label: string; url: string }[];
+  what_is_it: string;
+  history: string;
+  benefits: string;
+  eligibility: string;
+  rules_and_regulations: string;
+  exam_pattern_json: {
+    mode?: string;
+    duration_mins?: number;
+    total_marks?: number;
+    negative_marking?: string;
+    sections?: { name: string; marks: number; question_types?: string[] }[];
+  };
+};
+
+type SyllabusNode = {
+  id: string;
+  node_type: string;
+  title: string;
+  weightage_pct: number | null;
+  key_concepts: string[];
+  study_notes: string;
+};
+
+type PyqPaper = {
+  id: string;
+  year: number;
+  shift_label: string;
+  title: string;
+  paper_url: string | null;
+  answer_key_url: string | null;
+  total_questions: number;
+  notes: string;
+};
+
+type PracticeQuestion = {
+  id: string;
+  syllabus_node_id: string | null;
+  question_type: "mcq" | "msq" | "nat" | "spatial_svg" | "drawing_prompt";
+  stem: string;
+  svg_spec: string | null;
+  media_url: string | null;
+  options_json: { id: string; text: string }[];
+  answer_json: {
+    correct?: string;
+    correct_set?: string[];
+    exact?: number;
+    min?: number;
+    max?: number;
+    unit?: string;
+  };
+  explanation_md: string;
+  marks: number;
+  negative_marks: number;
+  difficulty: string;
+  access_tier: "free" | "paid";
+  verification_notes?: string;
+};
+
+const TOPIC_ACCENTS = [
+  { border: "border-t-indigo-600", bg: "bg-indigo-100", text: "text-indigo-950", badge: "bg-indigo-700 text-white" },
+  { border: "border-t-sky-600", bg: "bg-sky-100", text: "text-sky-950", badge: "bg-sky-700 text-white" },
+  { border: "border-t-violet-600", bg: "bg-violet-100", text: "text-violet-950", badge: "bg-violet-700 text-white" },
+  { border: "border-t-emerald-600", bg: "bg-emerald-100", text: "text-emerald-950", badge: "bg-emerald-700 text-white" },
+  { border: "border-t-amber-600", bg: "bg-amber-100", text: "text-amber-950", badge: "bg-amber-700 text-white" },
+  { border: "border-t-teal-600", bg: "bg-teal-100", text: "text-teal-950", badge: "bg-teal-700 text-white" },
+];
+
+function extractSvgAndText(text: string): { textOnly: string; svgs: string[] } {
+  const svgs: string[] = [];
+  const textOnly = (text || "")
+    .replace(/(<svg[\s\S]*?<\/svg>)/gi, (match) => {
+      svgs.push(match);
+      return "";
+    })
+    .replace(/###\s*Sketch Example:[^\n]*/gi, "")
+    .trim();
+  return { textOnly, svgs };
+}
+
+function SimpleMarkdown({ text }: { text: string }) {
+  const svgSplit = (text || "").split(/(<svg[\s\S]*?<\/svg>)/gi);
+  return (
+    <div className="space-y-2 text-sm text-gray-700 leading-relaxed">
+      {svgSplit.map((segment, sIdx) => {
+        if (segment.trim().toLowerCase().startsWith("<svg")) {
+          return (
+            <div
+              key={sIdx}
+              className="my-2 inline-block max-w-full bg-white p-3 rounded-xl border border-gray-200"
+              dangerouslySetInnerHTML={{ __html: segment }}
+            />
+          );
+        }
+        return segment.split("\n").map((line, i) => {
+          const trimmed = line.trim();
+          if (!trimmed) return <div key={`${sIdx}-${i}`} className="h-1" />;
+          const html = trimmed
+            .replace(/\*\*(.*?)\*\*/g, "<strong class='text-gray-900'>$1</strong>")
+            .replace(/^- /, "• ");
+          if (trimmed.startsWith("### ")) {
+            return (
+              <h4 key={`${sIdx}-${i}`} className="font-black text-gray-900 pt-2 text-xs uppercase tracking-wider">
+                {trimmed.replace(/^###\s+/, "")}
+              </h4>
+            );
+          }
+          return <p key={`${sIdx}-${i}`} dangerouslySetInnerHTML={{ __html: html }} />;
+        });
+      })}
+    </div>
+  );
+}
+
+function parseBulletItems(md: string): { title: string; detail: string }[] {
+  return (md || "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("- "))
+    .map((l) => {
+      const clean = l.slice(2);
+      const match = clean.match(/^\*\*(.*?)\*\*\s*:?\s*(.*)$/);
+      if (match) {
+        return { title: match[1].replace(/:$/, ""), detail: match[2].replace(/\*\*/g, "") };
+      }
+      return { title: clean.slice(0, 32), detail: clean };
+    });
+}
+
+function QuestionMedia({ svgSpec, mediaUrl }: { svgSpec: string | null; mediaUrl: string | null }) {
+  if (!svgSpec && !mediaUrl) return null;
+  return (
+    <div className="space-y-3">
+      {mediaUrl && (
+        <div className="overflow-hidden rounded-xl border border-gray-200 bg-gray-100 max-w-md">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={mediaUrl} alt="Architectural reference visual" className="w-full max-h-72 object-cover" />
+        </div>
+      )}
+      {svgSpec && (
+        <div
+          className="inline-block max-w-sm border border-gray-200 rounded-xl p-3 bg-gray-50"
+          dangerouslySetInnerHTML={{ __html: svgSpec }}
+        />
+      )}
+    </div>
+  );
+}
+
+function shuffleSlice<T>(arr: T[], count: number): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, count);
+}
+
+function isAnswerCorrect(
+  q: PracticeQuestion,
+  singleVal: string,
+  multiVal: string[],
+  natVal: string
+): boolean {
+  if (q.question_type === "mcq" || q.question_type === "spatial_svg") {
+    return Boolean(singleVal) && singleVal === q.answer_json?.correct;
+  }
+  if (q.question_type === "msq") {
+    const expected = [...(q.answer_json?.correct_set || [])].sort().join(",");
+    const actual = [...multiVal].sort().join(",");
+    return expected.length > 0 && expected === actual;
+  }
+  if (q.question_type === "nat") {
+    if (!natVal.trim()) return false;
+    const num = Number(natVal);
+    const min = Number(q.answer_json?.min ?? q.answer_json?.exact);
+    const max = Number(q.answer_json?.max ?? q.answer_json?.exact);
+    return Number.isFinite(num) && num >= min && num <= max;
+  }
+  return false;
+}
+
+export default function ExamSubPage() {
+  const params = useParams();
+  const slug = String(params?.slug || "");
+
+  const [loading, setLoading] = useState(true);
+  const [exam, setExam] = useState<ExamDetail | null>(null);
+  const [syllabus, setSyllabus] = useState<SyllabusNode[]>([]);
+  const [pyqs, setPyqs] = useState<PyqPaper[]>([]);
+  const [questions, setQuestions] = useState<PracticeQuestion[]>([]);
+  const [activeTab, setActiveTab] = useState<"overview" | "syllabus" | "examples" | "practice">("overview");
+  const [practiceMode, setPracticeMode] = useState<"topic" | "mock">("topic");
+
+  // Topic Practice state
+  const [selectedTopicId, setSelectedTopicId] = useState<string>("all");
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [selectedOption, setSelectedOption] = useState<string>("");
+  const [selectedMulti, setSelectedMulti] = useState<string[]>([]);
+  const [natInput, setNatInput] = useState<string>("");
+  const [submitted, setSubmitted] = useState(false);
+  const [score, setScore] = useState({ correct: 0, attempted: 0 });
+
+  // Part A Prompt drawer inside Syllabus
+  const [openPartAPrompts, setOpenPartAPrompts] = useState<Record<string, boolean>>({});
+  const [openRubrics, setOpenRubrics] = useState<Record<string, boolean>>({});
+
+  // Timed Mock Test state
+  const [mockStarted, setMockStarted] = useState(false);
+  const [mockFinished, setMockFinished] = useState(false);
+  const [mockQuestions, setMockQuestions] = useState<PracticeQuestion[]>([]);
+  const [mockIdx, setMockIdx] = useState(0);
+  const [mockAnswers, setMockAnswers] = useState<
+    Record<string, { single?: string; multi?: string[]; nat?: string }>
+  >({});
+  const [mockFlagged, setMockFlagged] = useState<Record<string, boolean>>({});
+  const [secondsLeft, setSecondsLeft] = useState(90 * 60);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      const isPreview = new URLSearchParams(window.location.search).get("preview") === "1";
+
+      let q = supabase.from("exam_resources").select("*").eq("slug", slug);
+      if (!isPreview) q = q.eq("status", "published");
+
+      const { data: examData } = await q.single();
+      if (!examData) {
+        setExam(null);
+        setLoading(false);
+        return;
+      }
+
+      setExam(examData as ExamDetail);
+
+      const [sylRes, pyqRes, qRes] = await Promise.all([
+        supabase
+          .from("exam_syllabus_nodes")
+          .select("*")
+          .eq("exam_id", examData.id)
+          .order("sort_order", { ascending: true }),
+        supabase
+          .from("exam_pyq_papers")
+          .select("*")
+          .eq("exam_id", examData.id)
+          .order("year", { ascending: false }),
+        supabase
+          .from("exam_questions")
+          .select("*")
+          .eq("exam_id", examData.id)
+          .eq("verification_status", "verified")
+          .order("created_at", { ascending: true }),
+      ]);
+
+      setSyllabus((sylRes.data || []) as SyllabusNode[]);
+      setPyqs((pyqRes.data || []) as PyqPaper[]);
+      setQuestions((qRes.data || []) as PracticeQuestion[]);
+      setLoading(false);
+    };
+    if (slug) load();
+  }, [slug]);
+
+  const partANodes = useMemo(() => syllabus.filter((s) => s.node_type === "part_a"), [syllabus]);
+  const partBNodes = useMemo(() => syllabus.filter((s) => s.node_type !== "part_a"), [syllabus]);
+
+  const partAPrompts = useMemo(
+    () => questions.filter((q) => q.question_type === "drawing_prompt"),
+    [questions]
+  );
+
+  const objectiveQuestions = useMemo(
+    () => questions.filter((q) => q.question_type !== "drawing_prompt"),
+    [questions]
+  );
+
+  const filteredQuestions = useMemo(() => {
+    if (selectedTopicId === "all") return objectiveQuestions;
+    return objectiveQuestions.filter((q) => q.syllabus_node_id === selectedTopicId);
+  }, [objectiveQuestions, selectedTopicId]);
+
+  const currentQuestion = filteredQuestions[currentIdx] || null;
+
+  const resetQuestionState = () => {
+    setSelectedOption("");
+    setSelectedMulti([]);
+    setNatInput("");
+    setSubmitted(false);
+  };
+
+  const handleSubmitAnswer = () => {
+    if (!currentQuestion || submitted) return;
+    const ok = isAnswerCorrect(currentQuestion, selectedOption, selectedMulti, natInput);
+    setSubmitted(true);
+    setScore((prev) => ({
+      correct: prev.correct + (ok ? 1 : 0),
+      attempted: prev.attempted + 1,
+    }));
+  };
+
+  const startMockTest = useCallback(() => {
+    const freePool = objectiveQuestions.filter((q) => q.access_tier === "free");
+    const ncqPool = freePool.filter((q) => q.question_type === "nat");
+    const mcqPool = freePool.filter((q) => q.question_type !== "nat");
+
+    const pickedNcq = shuffleSlice(ncqPool, 8);
+    const pickedMcq = shuffleSlice(mcqPool, Math.min(42, 50 - pickedNcq.length));
+    const combined = [...pickedMcq, ...pickedNcq];
+
+    setMockQuestions(combined);
+    setMockIdx(0);
+    setMockAnswers({});
+    setMockFlagged({});
+    setSecondsLeft(90 * 60);
+    setMockFinished(false);
+    setMockStarted(true);
+  }, [objectiveQuestions]);
+
+  useEffect(() => {
+    if (!mockStarted || mockFinished) return;
+    const timer = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setMockFinished(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [mockStarted, mockFinished]);
+
+  const formatTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  const mockSummary = useMemo(() => {
+    let correct = 0;
+    let attempted = 0;
+    for (const q of mockQuestions) {
+      const ans = mockAnswers[q.id];
+      const hasVal =
+        Boolean(ans?.single) ||
+        Boolean(ans?.multi && ans.multi.length > 0) ||
+        Boolean(ans?.nat && ans.nat.trim());
+      if (hasVal) {
+        attempted++;
+        if (isAnswerCorrect(q, ans?.single || "", ans?.multi || [], ans?.nat || "")) {
+          correct++;
+        }
+      }
+    }
+    return { correct, attempted, total: mockQuestions.length };
+  }, [mockQuestions, mockAnswers]);
+
+  // Curated on-site sample examples across all question types (no external redirect needed)
+  const sampleGallery = useMemo(() => {
+    const photoEx = objectiveQuestions.find((q) => Boolean(q.media_url));
+    const svgEx = objectiveQuestions.find((q) => q.question_type === "spatial_svg");
+    const natEx = objectiveQuestions.find((q) => q.question_type === "nat");
+    const mcqEx = objectiveQuestions.find((q) => q.question_type === "mcq" && !q.media_url);
+    return [photoEx, svgEx, natEx, mcqEx].filter(Boolean) as PracticeQuestion[];
+  }, [objectiveQuestions]);
+
+  const currentMockQ = mockQuestions[mockIdx] || null;
+
+  const UNDEVELOPED_TITLES: Record<string, string> = {
+    "jee-paper-2": "JEE Main Paper 2 (B.Arch / B.Plan)",
+    "gate-ar": "GATE Architecture & Planning (AR)",
+    "pg-nata": "PG NATA & State PG Architecture",
+    "igbc-ap": "IGBC Accredited Professional (AP)",
+    "leed-ga-ap": "LEED Green Associate & LEED AP",
+    "well-ap": "WELL Accredited Professional (AP)",
+  };
+  const fallbackTitle = UNDEVELOPED_TITLES[slug] || slug.toUpperCase().replace(/-/g, " ");
+
+  const historyMilestones = useMemo(() => parseBulletItems(exam?.history || ""), [exam]);
+  const benefitCards = useMemo(() => parseBulletItems(exam?.benefits || ""), [exam]);
+
+  return (
+    <main className="min-h-screen text-gray-900 flex flex-col" style={{ backgroundColor: "#F4F3EF" }}>
+      <Navbar />
+
+      {loading ? (
+        <div className="flex-1 flex flex-col items-center justify-center pt-28 pb-20 gap-3">
+          <Loader2 className="animate-spin text-gray-500" size={28} />
+          <p className="text-sm text-gray-500">Loading exam syllabus &amp; practice bank...</p>
+        </div>
+      ) : !exam ? (
+        <div className="flex-1 flex flex-col items-center justify-center pt-28 pb-20 px-6 text-center">
+          <div className="max-w-lg w-full bg-white rounded-3xl border border-gray-200 p-8 sm:p-10 shadow-sm space-y-5">
+            <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+              Currently Under Development
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-black text-gray-900">{fallbackTitle}</h1>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              This exam &amp; certification page is currently under development. Sorry for the inconvenience!
+              Meanwhile, feel free to explore the rest of our website for architecture jobs, institutions, and quizzes.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-xs font-bold">
+              <Link href="/exams/nata" className="py-2.5 px-4 rounded-xl bg-black text-white hover:bg-gray-800 transition">
+                Try NATA Prep (Live)
+              </Link>
+              <Link href="/quizzes" className="py-2.5 px-4 rounded-xl border border-gray-300 hover:bg-gray-50 transition">
+                Architecture Quizzes
+              </Link>
+              <Link href="/jobs" className="py-2.5 px-4 rounded-xl border border-gray-300 hover:bg-gray-50 transition">
+                Architecture Jobs
+              </Link>
+              <Link href="/institutions" className="py-2.5 px-4 rounded-xl border border-gray-300 hover:bg-gray-50 transition">
+                COA Institutions
+              </Link>
+            </div>
+            <div className="pt-2">
+              <Link href="/exams" className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-black">
+                <ArrowLeft size={14} /> Back to Exams &amp; Certifications
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Compact Light Header — cleanly separated from black Navbar, keeps content visible immediately */}
+          <section
+            className="pt-20 pb-5 px-4 sm:px-6 lg:px-8 bg-white border-b border-gray-200"
+            style={{
+              backgroundImage: "radial-gradient(#e5e7eb 1px, transparent 1px)",
+              backgroundSize: "18px 18px",
+            }}
+          >
+            <div className="max-w-7xl mx-auto">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                    <Link
+                      href="/exams"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-black"
+                    >
+                      <ArrowLeft size={13} /> Exams &amp; Certifications
+                    </Link>
+                    <span className="text-gray-300">/</span>
+                    <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                      {exam.version_label}
+                    </span>
+                    {exam.conducting_body && (
+                      <span className="text-xs text-gray-500 font-medium hidden sm:inline">
+                        {exam.conducting_body}
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-950">{exam.title}</h1>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    onClick={() => setActiveTab("syllabus")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold text-xs hover:border-black transition cursor-pointer"
+                  >
+                    <Layers size={14} />
+                    Study Syllabus
+                  </button>
+                  <button
+                    onClick={() => {
+                      setPracticeMode("topic");
+                      setActiveTab("practice");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer"
+                  >
+                    <Play size={14} />
+                    Practice ({objectiveQuestions.length} Qs)
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 4 Clean Tabs */}
+          <div className="bg-white border-b border-gray-200 sticky top-16 z-20 shadow-xs">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-2 py-2">
+              {[
+                { id: "overview", label: "Overview & Rules", icon: BookOpen },
+                { id: "syllabus", label: "Syllabus & Study Guide", icon: Layers },
+                { id: "examples", label: "Sample Papers & Examples", icon: FileText },
+                { id: "practice", label: "Practice & Mock Tests", icon: HelpCircle },
+              ].map((t) => {
+                const Icon = t.icon;
+                const active = activeTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setActiveTab(t.id as typeof activeTab)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${
+                      active ? "bg-black text-white" : "text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    <Icon size={15} />
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <section className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            {/* TAB 1: OVERVIEW & RULES */}
+            {activeTab === "overview" && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-8 space-y-6">
+                  {/* What is NATA */}
+                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-indigo-600 overflow-hidden shadow-xs">
+                    <div className="px-6 py-3.5 bg-indigo-100 border-b border-indigo-200">
+                      <h2 className="text-base sm:text-lg font-black text-indigo-950">
+                        What is {exam.short_name}?
+                      </h2>
+                    </div>
+                    <div className="p-6">
+                      <SimpleMarkdown text={exam.what_is_it} />
+                    </div>
+                  </div>
+
+                  {/* History & Evolution — Visual Connected Timeline */}
+                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-sky-600 overflow-hidden shadow-xs">
+                    <div className="px-6 py-3.5 bg-sky-100 border-b border-sky-200 flex items-center justify-between">
+                      <h2 className="text-base sm:text-lg font-black text-sky-950">
+                        How {exam.short_name} Evolved (Timeline)
+                      </h2>
+                      <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-sky-700 text-white">
+                        Milestones
+                      </span>
+                    </div>
+                    <div className="p-6">
+                      {historyMilestones.length > 0 ? (
+                        <div className="relative pl-6 border-l-2 border-sky-300 space-y-5">
+                          {historyMilestones.map((m, idx) => (
+                            <div key={idx} className="relative">
+                              <span className="absolute -left-[31px] top-1 w-4 h-4 rounded-full bg-sky-600 ring-4 ring-sky-100" />
+                              <div className="bg-sky-50/60 border border-sky-200 rounded-xl p-4">
+                                <div className="text-xs font-black text-sky-900 uppercase tracking-wide">
+                                  {m.title}
+                                </div>
+                                <p className="text-sm text-gray-700 mt-1 leading-relaxed">{m.detail}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <SimpleMarkdown text={exam.history} />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Benefits — Visual Cards */}
+                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-emerald-600 overflow-hidden shadow-xs">
+                    <div className="px-6 py-3.5 bg-emerald-100 border-b border-emerald-200">
+                      <h2 className="text-base sm:text-lg font-black text-emerald-950">
+                        Why Write {exam.short_name}? (Benefits &amp; Scope)
+                      </h2>
+                    </div>
+                    <div className="p-6">
+                      {benefitCards.length > 0 ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                          {benefitCards.map((b, idx) => (
+                            <div key={idx} className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                              <Award size={18} className="text-emerald-700" />
+                              <div className="text-sm font-black text-gray-900">{b.title}</div>
+                              <p className="text-xs text-gray-600 leading-relaxed">{b.detail}</p>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <SimpleMarkdown text={exam.benefits} />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Who Can Write */}
+                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-violet-600 overflow-hidden shadow-xs">
+                    <div className="px-6 py-3.5 bg-violet-100 border-b border-violet-200">
+                      <h2 className="text-base sm:text-lg font-black text-violet-950">
+                        Who Can Write? (Eligibility Criteria)
+                      </h2>
+                    </div>
+                    <div className="p-6">
+                      <SimpleMarkdown text={exam.eligibility} />
+                    </div>
+                  </div>
+
+                  {/* Rules & Regulations */}
+                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-amber-600 overflow-hidden shadow-xs">
+                    <div className="px-6 py-3.5 bg-amber-100 border-b border-amber-200">
+                      <h2 className="text-base sm:text-lg font-black text-amber-950">
+                        Rules &amp; Exam Guidelines
+                      </h2>
+                    </div>
+                    <div className="p-6">
+                      <SimpleMarkdown text={exam.rules_and_regulations} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Sidebar: Exam Pattern & Official Reference */}
+                <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-32">
+                  <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
+                    <div className="px-5 py-3.5 bg-black text-white">
+                      <h3 className="text-sm font-black uppercase tracking-wider">Exam Pattern at a Glance</h3>
+                    </div>
+                    <div className="p-5 space-y-4">
+                      <div className="space-y-2 text-xs">
+                        <div className="flex justify-between py-1.5 border-b border-gray-100 gap-2">
+                          <span className="text-gray-500">Mode</span>
+                          <span className="font-bold text-right">{exam.exam_pattern_json?.mode || "—"}</span>
+                        </div>
+                        <div className="flex justify-between py-1.5 border-b border-gray-100">
+                          <span className="text-gray-500">Duration</span>
+                          <span className="font-bold">{exam.exam_pattern_json?.duration_mins || 180} mins</span>
+                        </div>
+                        <div className="flex justify-between py-1.5 border-b border-gray-100">
+                          <span className="text-gray-500">Total Marks</span>
+                          <span className="font-bold">{exam.exam_pattern_json?.total_marks || "—"} Marks</span>
+                        </div>
+                      </div>
+
+                      {exam.exam_pattern_json?.negative_marking && (
+                        <div className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                          <strong>Marking Rule:</strong> {exam.exam_pattern_json.negative_marking}
+                        </div>
+                      )}
+
+                      {Array.isArray(exam.exam_pattern_json?.sections) && (
+                        <div className="space-y-2">
+                          <div className="text-[11px] font-black text-gray-500 uppercase">Sections</div>
+                          {exam.exam_pattern_json.sections.map((s) => (
+                            <div key={s.name} className="p-2.5 rounded-xl bg-gray-50 border border-gray-200 text-xs">
+                              <div className="font-bold text-gray-900">{s.name}</div>
+                              <div className="text-gray-500 mt-0.5">
+                                {s.marks} Marks {s.question_types?.length ? `• ${s.question_types.join(", ")}` : ""}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-2.5 shadow-xs">
+                    <div className="flex items-center gap-2 text-sm font-black text-gray-900">
+                      <ShieldCheck size={16} className="text-emerald-700" />
+                      Verified Official Data
+                    </div>
+                    <p className="text-xs text-gray-600 leading-relaxed">
+                      All syllabus topics, eligibility rules, and sample questions on this page follow the official{" "}
+                      <strong>{exam.conducting_body}</strong> guidelines.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: SYLLABUS & STUDY GUIDE (Part A unified + Part B 6 topics, text left / sketches right) */}
+            {activeTab === "syllabus" && (
+              <div className="space-y-10">
+                {/* PART A UNIFIED SECTION */}
+                {partANodes.length > 0 && (
+                  <div className="space-y-5">
+                    <div className="bg-amber-100 border border-amber-300 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-800 text-white">
+                          Part A • Offline Drawing &amp; 3D Test (80 Marks)
+                        </span>
+                        <h2 className="text-xl font-black text-amber-950 mt-1.5">
+                          Part A: Drawing, Sketching &amp; 3D Composition
+                        </h2>
+                        <p className="text-xs sm:text-sm text-amber-900 mt-0.5">
+                          Learn the core rules for each of the 3 offline tasks below, study the diagram on the right, and open the built-in practice prompts &amp; rubrics.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-5">
+                      {partANodes.map((node, idx) => {
+                        const { textOnly, svgs } = extractSvgAndText(node.study_notes);
+                        const nodePrompts = partAPrompts.filter((p) => p.syllabus_node_id === node.id);
+                        const promptsOpen = Boolean(openPartAPrompts[node.id]);
+
+                        return (
+                          <div
+                            key={node.id}
+                            className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-amber-600 overflow-hidden shadow-xs"
+                          >
+                            <div className="px-6 py-3.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5">
+                                <span className="w-7 h-7 rounded-lg bg-amber-800 text-white text-xs font-black flex items-center justify-center">
+                                  {idx + 1}
+                                </span>
+                                <h3 className="text-base sm:text-lg font-black text-amber-950">{node.title}</h3>
+                              </div>
+                              {nodePrompts.length > 0 && (
+                                <button
+                                  onClick={() =>
+                                    setOpenPartAPrompts((prev) => ({ ...prev, [node.id]: !promptsOpen }))
+                                  }
+                                  className="px-3.5 py-1.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                                >
+                                  {promptsOpen
+                                    ? "Hide Practice Prompts"
+                                    : `How to Practice (${nodePrompts.length} Prompts + Rubrics)`}
+                                </button>
+                              )}
+                            </div>
+
+                            {/* Text on Left, Sketch on Right */}
+                            <div className="p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                              <div className={svgs.length > 0 ? "md:col-span-7 space-y-4" : "md:col-span-12 space-y-4"}>
+                                <SimpleMarkdown text={textOnly} />
+                                {Array.isArray(node.key_concepts) && node.key_concepts.length > 0 && (
+                                  <div className="flex flex-wrap gap-2 pt-1">
+                                    {node.key_concepts.map((c) => (
+                                      <span
+                                        key={c}
+                                        className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-950"
+                                      >
+                                        {c}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {svgs.length > 0 && (
+                                <div className="md:col-span-5 flex flex-col items-center justify-center bg-gray-50 border border-gray-200 rounded-2xl p-4">
+                                  <div className="text-[11px] font-black uppercase text-gray-500 mb-2">
+                                    Visual Reference Sketch
+                                  </div>
+                                  <div dangerouslySetInnerHTML={{ __html: svgs[0] }} />
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Expandable Practice Prompts & Rubrics right inside Part A */}
+                            {promptsOpen && nodePrompts.length > 0 && (
+                              <div className="px-6 pb-6 pt-2 border-t border-gray-100 bg-gray-50/70">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
+                                  {nodePrompts.map((pr) => {
+                                    const rOpen = Boolean(openRubrics[pr.id]);
+                                    return (
+                                      <div key={pr.id} className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
+                                        <div className="text-xs font-bold text-amber-800">
+                                          {pr.marks} Marks • Suggested Time: 30 mins
+                                        </div>
+                                        <p className="text-sm font-bold text-gray-900">{pr.stem}</p>
+                                        {pr.svg_spec && (
+                                          <div
+                                            className="inline-block border border-gray-200 rounded-lg p-2 bg-gray-50"
+                                            dangerouslySetInnerHTML={{ __html: pr.svg_spec }}
+                                          />
+                                        )}
+                                        <button
+                                          onClick={() =>
+                                            setOpenRubrics((prev) => ({ ...prev, [pr.id]: !rOpen }))
+                                          }
+                                          className="w-full py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer"
+                                        >
+                                          {rOpen ? "Hide Self-Check Rubric" : "View Self-Check Rubric"}
+                                        </button>
+                                        {rOpen && (
+                                          <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-200">
+                                            <SimpleMarkdown text={pr.explanation_md} />
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* CLEAR PART B DIVIDER */}
+                <div className="space-y-5">
+                  <div className="bg-indigo-100 border border-indigo-300 rounded-2xl p-5">
+                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-indigo-800 text-white">
+                      Part B • Computer-Based Aptitude Test (120 Marks • 50 Qs)
+                    </span>
+                    <h2 className="text-xl font-black text-indigo-950 mt-1.5">
+                      Part B: Core Topics &amp; Study Portions
+                    </h2>
+                    <p className="text-xs sm:text-sm text-indigo-900 mt-0.5">
+                      Master each of the 6 Part B topics below (42 MCQs + 8 Numerical NCQs in the exam) and jump directly into topic practice.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5">
+                    {partBNodes.map((node, idx) => {
+                      const accent = TOPIC_ACCENTS[idx % TOPIC_ACCENTS.length];
+                      const { textOnly } = extractSvgAndText(node.study_notes);
+                      return (
+                        <div
+                          key={node.id}
+                          className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} overflow-hidden shadow-xs`}
+                        >
+                          <div className={`px-6 py-3.5 ${accent.bg} border-b border-gray-200 flex flex-wrap items-center justify-between gap-3`}>
+                            <div className="flex items-center gap-2.5">
+                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${accent.badge}`}>
+                                Topic {idx + 1}
+                              </span>
+                              <h3 className={`text-base sm:text-lg font-black ${accent.text}`}>{node.title}</h3>
+                              {node.weightage_pct !== null && (
+                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white text-gray-800">
+                                  ~{node.weightage_pct}% Weight
+                                </span>
+                              )}
+                            </div>
+
+                            <button
+                              onClick={() => {
+                                setSelectedTopicId(node.id);
+                                setCurrentIdx(0);
+                                resetQuestionState();
+                                setPracticeMode("topic");
+                                setActiveTab("practice");
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                            >
+                              Practice Topic {idx + 1} <ArrowRight size={13} />
+                            </button>
+                          </div>
+
+                          <div className="p-6 space-y-4">
+                            {textOnly && <SimpleMarkdown text={textOnly} />}
+                            {Array.isArray(node.key_concepts) && node.key_concepts.length > 0 && (
+                              <div className="pt-2 border-t border-gray-100">
+                                <div className="text-[11px] font-black uppercase text-gray-400 mb-2">
+                                  Key Concepts Covered
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                  {node.key_concepts.map((concept) => (
+                                    <span
+                                      key={concept}
+                                      className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-gray-100 text-gray-800 border border-gray-200"
+                                    >
+                                      {concept}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: SAMPLE PAPERS & EXAMPLES (Everything stays ON our website!) */}
+            {activeTab === "examples" && (
+              <div className="space-y-6">
+                <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-indigo-600 overflow-hidden shadow-xs">
+                  <div className="px-6 py-3.5 bg-indigo-100 border-b border-indigo-200">
+                    <h2 className="text-lg font-black text-indigo-950">
+                      Official Exam Paper Structure &amp; Past Pattern Reference
+                    </h2>
+                  </div>
+                  <div className="p-6 divide-y divide-gray-100">
+                    {pyqs.map((p) => (
+                      <div key={p.id} className="py-3.5 flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                          <div className="font-bold text-sm text-gray-900">
+                            {p.year} — {p.title}
+                          </div>
+                          <div className="text-xs text-gray-600 mt-0.5">{p.notes}</div>
+                        </div>
+                        <button
+                          onClick={() => {
+                            setPracticeMode("mock");
+                            setActiveTab("practice");
+                          }}
+                          className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                        >
+                          Try Pattern in Mock Mode →
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4 shadow-xs">
+                  <div>
+                    <h2 className="text-lg font-black text-gray-900">Solved Exam Examples (All Question Formats)</h2>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Study real {exam.short_name} question formats—Photo Identification, Spatial SVGs, Numerical (NCQ), and MCQs—right here without leaving the site.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {sampleGallery.map((q, i) => (
+                      <div key={q.id} className="p-5 rounded-2xl border border-gray-200 bg-gray-50 space-y-3 flex flex-col justify-between">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between text-[11px] font-black uppercase text-indigo-700">
+                            <span>Example {i + 1}</span>
+                            <span>{q.question_type.replace("_", " ")}</span>
+                          </div>
+                          <p className="text-sm font-bold text-gray-900">{q.stem}</p>
+                          <QuestionMedia svgSpec={q.svg_spec} mediaUrl={q.media_url} />
+                        </div>
+                        <div className="text-xs text-emerald-950 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                          <strong>Solution:</strong> <SimpleMarkdown text={q.explanation_md} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: PRACTICE & MOCK TESTS */}
+            {activeTab === "practice" && (
+              <div className="space-y-5">
+                {/* Mode Toggle */}
+                <div className="bg-white rounded-2xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => setPracticeMode("topic")}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                        practiceMode === "topic" ? "bg-black text-white" : "bg-gray-100 text-gray-700"
+                      }`}
+                    >
+                      Topic-Wise Practice ({objectiveQuestions.length} Qs)
+                    </button>
+                    <button
+                      onClick={() => setPracticeMode("mock")}
+                      className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
+                        practiceMode === "mock" ? "bg-black text-white" : "bg-gray-100 text-gray-700"
+                      }`}
+                    >
+                      90-Minute Timed Mock (50 Qs)
+                    </button>
+                  </div>
+
+                  {practiceMode === "topic" && (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <select
+                        value={selectedTopicId}
+                        onChange={(e) => {
+                          setSelectedTopicId(e.target.value);
+                          setCurrentIdx(0);
+                          resetQuestionState();
+                        }}
+                        className="px-3 py-1.5 text-xs font-bold border border-gray-300 rounded-xl bg-white"
+                      >
+                        <option value="all">All Part B Topics ({objectiveQuestions.length})</option>
+                        {partBNodes.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.title}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold">
+                        Score: {score.correct} / {score.attempted}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {practiceMode === "topic" ? (
+                  !currentQuestion ? (
+                    <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center text-sm text-gray-500">
+                      No verified questions found for this filter yet.
+                    </div>
+                  ) : currentQuestion.access_tier === "paid" ? (
+                    <div className="bg-white rounded-2xl border border-amber-200 p-10 text-center space-y-3">
+                      <Lock className="mx-auto text-amber-600" size={32} />
+                      <h3 className="text-lg font-black text-gray-900">Pro Practice Question</h3>
+                      <p className="text-sm text-gray-600 max-w-md mx-auto">
+                        Unlock the full {exam.short_name} practice bank with our upcoming Exam Pass.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-gray-500">
+                          Question {currentIdx + 1} of {filteredQuestions.length} •{" "}
+                          <span className="uppercase">{currentQuestion.question_type}</span> ({currentQuestion.marks} mark)
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                          <Sparkles size={11} /> {currentQuestion.verification_notes || "Verified"}
+                        </span>
+                      </div>
+
+                      <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-snug">
+                        {currentQuestion.stem}
+                      </h3>
+
+                      <QuestionMedia svgSpec={currentQuestion.svg_spec} mediaUrl={currentQuestion.media_url} />
+
+                      {(currentQuestion.question_type === "mcq" || currentQuestion.question_type === "spatial_svg") && (
+                        <div className="space-y-2.5">
+                          {currentQuestion.options_json.map((opt) => {
+                            const isSelected = selectedOption === opt.id;
+                            const isCorrectOpt = submitted && opt.id === currentQuestion.answer_json?.correct;
+                            return (
+                              <button
+                                key={opt.id}
+                                disabled={submitted}
+                                onClick={() => setSelectedOption(opt.id)}
+                                className={`w-full text-left p-3.5 rounded-xl border text-sm font-medium transition cursor-pointer ${
+                                  isCorrectOpt
+                                    ? "border-emerald-500 bg-emerald-50 text-emerald-950"
+                                    : isSelected
+                                    ? "border-black bg-gray-900 text-white"
+                                    : "border-gray-200 hover:border-gray-400 bg-white"
+                                }`}
+                              >
+                                <strong className="mr-2">{opt.id}.</strong> {opt.text}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {currentQuestion.question_type === "msq" && (
+                        <div className="space-y-2.5">
+                          {currentQuestion.options_json.map((opt) => {
+                            const checked = selectedMulti.includes(opt.id);
+                            return (
+                              <button
+                                key={opt.id}
+                                disabled={submitted}
+                                onClick={() =>
+                                  setSelectedMulti((prev) =>
+                                    prev.includes(opt.id) ? prev.filter((x) => x !== opt.id) : [...prev, opt.id]
+                                  )
+                                }
+                                className={`w-full text-left p-3.5 rounded-xl border text-sm font-medium transition cursor-pointer ${
+                                  checked
+                                    ? "border-black bg-gray-900 text-white"
+                                    : "border-gray-200 hover:border-gray-400 bg-white"
+                                }`}
+                              >
+                                <strong className="mr-2">[{checked ? "✓" : " "}] {opt.id}.</strong> {opt.text}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {currentQuestion.question_type === "nat" && (
+                        <div>
+                          <label className="block text-xs font-bold text-gray-600 mb-1">
+                            Enter Numerical Answer{" "}
+                            {currentQuestion.answer_json?.unit ? `(${currentQuestion.answer_json.unit})` : ""}
+                          </label>
+                          <input
+                            type="number"
+                            step="any"
+                            disabled={submitted}
+                            value={natInput}
+                            onChange={(e) => setNatInput(e.target.value)}
+                            placeholder="Type your numerical value..."
+                            className="w-full max-w-xs px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm font-bold"
+                          />
+                        </div>
+                      )}
+
+                      {submitted && (
+                        <div
+                          className={`p-4 rounded-xl border text-sm space-y-1.5 ${
+                            isAnswerCorrect(currentQuestion, selectedOption, selectedMulti, natInput)
+                              ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                              : "bg-red-50 border-red-200 text-red-950"
+                          }`}
+                        >
+                          <div className="font-black flex items-center gap-1.5">
+                            {isAnswerCorrect(currentQuestion, selectedOption, selectedMulti, natInput) ? (
+                              <>
+                                <CheckCircle2 size={16} /> Correct!
+                              </>
+                            ) : (
+                              <>
+                                <XCircle size={16} /> Incorrect — Expected:{" "}
+                                <code>{JSON.stringify(currentQuestion.answer_json)}</code>
+                              </>
+                            )}
+                          </div>
+                          <SimpleMarkdown text={currentQuestion.explanation_md} />
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between pt-2">
+                        <button
+                          disabled={currentIdx === 0}
+                          onClick={() => {
+                            setCurrentIdx((i) => i - 1);
+                            resetQuestionState();
+                          }}
+                          className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                        >
+                          Previous
+                        </button>
+
+                        <div className="flex items-center gap-2">
+                          {!submitted ? (
+                            <button
+                              onClick={handleSubmitAnswer}
+                              className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                            >
+                              Check Answer
+                            </button>
+                          ) : (
+                            currentIdx < filteredQuestions.length - 1 && (
+                              <button
+                                onClick={() => {
+                                  setCurrentIdx((i) => i + 1);
+                                  resetQuestionState();
+                                }}
+                                className="inline-flex items-center gap-1 px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                              >
+                                Next Question <ArrowRight size={13} />
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                ) : !mockStarted ? (
+                  <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center space-y-4">
+                    <Clock className="mx-auto text-emerald-700" size={36} />
+                    <h2 className="text-2xl font-black text-gray-900">
+                      {exam.short_name} Timed Mock Test (50 Questions / 90 Minutes)
+                    </h2>
+                    <p className="text-sm text-gray-600 max-w-lg mx-auto">
+                      Simulates the official CBT structure: <strong>42 MCQs / Visual Spatial</strong> +{" "}
+                      <strong>8 Numerical (NCQ)</strong> questions with a 90-minute countdown timer and full answer review.
+                    </p>
+                    <button
+                      onClick={startMockTest}
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-black text-white font-bold text-sm hover:bg-gray-800 cursor-pointer"
+                    >
+                      <Play size={16} /> Start 90-Minute Mock Test
+                    </button>
+                  </div>
+                ) : mockFinished ? (
+                  <div className="space-y-6">
+                    <div className="bg-white rounded-2xl border border-emerald-200 p-8 text-center space-y-3">
+                      <Trophy className="mx-auto text-emerald-600" size={38} />
+                      <h2 className="text-2xl font-black text-gray-900">Mock Test Completed!</h2>
+                      <div className="text-3xl font-black text-emerald-700">
+                        {mockSummary.correct} / {mockSummary.total} Correct
+                      </div>
+                      <p className="text-sm text-gray-500">
+                        Attempted: {mockSummary.attempted} of {mockSummary.total} • Accuracy:{" "}
+                        {mockSummary.attempted > 0
+                          ? Math.round((mockSummary.correct / mockSummary.attempted) * 100)
+                          : 0}
+                        %
+                      </p>
+                      <button
+                        onClick={startMockTest}
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                      >
+                        <RotateCcw size={14} /> Retake New Mock Set
+                      </button>
+                    </div>
+
+                    <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
+                      <h3 className="text-lg font-black">Answer Review</h3>
+                      {mockQuestions.map((q, i) => {
+                        const ans = mockAnswers[q.id];
+                        const ok = isAnswerCorrect(q, ans?.single || "", ans?.multi || [], ans?.nat || "");
+                        return (
+                          <div
+                            key={q.id}
+                            className={`p-4 rounded-xl border space-y-2 ${
+                              ok ? "border-emerald-200 bg-emerald-50/40" : "border-red-200 bg-red-50/40"
+                            }`}
+                          >
+                            <div className="text-xs font-bold flex items-center justify-between">
+                              <span>
+                                Q{i + 1} • {q.question_type.toUpperCase()}
+                              </span>
+                              <span className={ok ? "text-emerald-700" : "text-red-700"}>
+                                {ok ? "✓ Correct" : `✗ Expected: ${JSON.stringify(q.answer_json)}`}
+                              </span>
+                            </div>
+                            <p className="text-sm font-bold text-gray-900">{q.stem}</p>
+                            <SimpleMarkdown text={q.explanation_md} />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  currentMockQ && (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                      <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
+                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+                          <span className="text-xs font-bold text-gray-500">
+                            Question {mockIdx + 1} of {mockQuestions.length} •{" "}
+                            <span className="uppercase">{currentMockQ.question_type}</span>
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <button
+                              onClick={() =>
+                                setMockFlagged((prev) => ({
+                                  ...prev,
+                                  [currentMockQ.id]: !prev[currentMockQ.id],
+                                }))
+                              }
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                                mockFlagged[currentMockQ.id]
+                                  ? "bg-amber-100 text-amber-900"
+                                  : "bg-gray-100 text-gray-600"
+                              }`}
+                            >
+                              <Flag size={12} /> Review
+                            </button>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black text-white text-xs font-mono font-bold">
+                              <Clock size={13} /> {formatTimer(secondsLeft)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <h3 className="text-base font-bold text-gray-900">{currentMockQ.stem}</h3>
+                        <QuestionMedia svgSpec={currentMockQ.svg_spec} mediaUrl={currentMockQ.media_url} />
+
+                        {(currentMockQ.question_type === "mcq" || currentMockQ.question_type === "spatial_svg") && (
+                          <div className="space-y-2">
+                            {currentMockQ.options_json.map((opt) => {
+                              const picked = mockAnswers[currentMockQ.id]?.single === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  onClick={() =>
+                                    setMockAnswers((prev) => ({
+                                      ...prev,
+                                      [currentMockQ.id]: { ...prev[currentMockQ.id], single: opt.id },
+                                    }))
+                                  }
+                                  className={`w-full text-left p-3 rounded-xl border text-sm font-medium cursor-pointer ${
+                                    picked
+                                      ? "border-black bg-gray-900 text-white"
+                                      : "border-gray-200 hover:border-gray-400"
+                                  }`}
+                                >
+                                  <strong className="mr-2">{opt.id}.</strong> {opt.text}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {currentMockQ.question_type === "nat" && (
+                          <input
+                            type="number"
+                            step="any"
+                            value={mockAnswers[currentMockQ.id]?.nat || ""}
+                            onChange={(e) =>
+                              setMockAnswers((prev) => ({
+                                ...prev,
+                                [currentMockQ.id]: { ...prev[currentMockQ.id], nat: e.target.value },
+                              }))
+                            }
+                            placeholder="Enter numerical answer..."
+                            className="w-full max-w-xs px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm font-bold"
+                          />
+                        )}
+
+                        <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                          <button
+                            disabled={mockIdx === 0}
+                            onClick={() => setMockIdx((i) => i - 1)}
+                            className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                          >
+                            Previous
+                          </button>
+                          <div className="flex gap-2">
+                            {mockIdx < mockQuestions.length - 1 ? (
+                              <button
+                                onClick={() => setMockIdx((i) => i + 1)}
+                                className="px-5 py-2 rounded-xl bg-black text-white text-xs font-bold cursor-pointer"
+                              >
+                                Save &amp; Next
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => setMockFinished(true)}
+                                className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                              >
+                                Submit Mock Test
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="lg:col-span-4 bg-white rounded-2xl border border-gray-200 p-5 space-y-4 h-fit">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-black uppercase text-gray-500">Question Palette</h4>
+                          <button
+                            onClick={() => setMockFinished(true)}
+                            className="text-xs font-bold text-red-600 hover:underline cursor-pointer"
+                          >
+                            Finish Early
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-5 gap-2">
+                          {mockQuestions.map((mq, idx) => {
+                            const ans = mockAnswers[mq.id];
+                            const answered = Boolean(ans?.single || ans?.nat?.trim() || ans?.multi?.length);
+                            const flagged = Boolean(mockFlagged[mq.id]);
+                            const active = idx === mockIdx;
+                            return (
+                              <button
+                                key={mq.id}
+                                onClick={() => setMockIdx(idx)}
+                                className={`h-9 rounded-lg text-xs font-bold border cursor-pointer ${
+                                  active
+                                    ? "ring-2 ring-black bg-black text-white border-black"
+                                    : flagged
+                                    ? "bg-amber-100 text-amber-900 border-amber-300"
+                                    : answered
+                                    ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                    : "bg-gray-50 text-gray-700 border-gray-200"
+                                }`}
+                              >
+                                {idx + 1}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      <Footer />
+    </main>
+  );
+}

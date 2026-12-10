@@ -9,11 +9,11 @@ const fromEmail = process.env.RESEND_FROM_EMAIL || "Trapped Into Architecture <n
 // GET campaign status & next batch
 export async function GET() {
   try {
-    // 1. Fetch already notified company emails from contact_inquiries
+    // 1. Fetch already notified company emails from contact_inquiries (manual outreach + automatic job-published dispatch)
     const { data: notifiedRecords } = await supabase
       .from("contact_inquiries")
       .select("email, name, created_at")
-      .eq("subject", "NOTIFIED_COMPANY_JOB_POSTING");
+      .in("subject", ["NOTIFIED_COMPANY_JOB_POSTING", "COMPANY_JOB_EMAIL_SENT"]);
 
     const notifiedEmails = new Set(
       (notifiedRecords || []).map((r) => (r.email || "").trim().toLowerCase())
@@ -116,11 +116,11 @@ export async function POST(req: Request) {
     const limit = body.limit ? parseInt(body.limit, 10) : 15;
     const isDryRun = Boolean(body.dryRun);
 
-    // 1. Fetch already notified
+    // 1. Fetch already notified (manual outreach + automatic job-published dispatch)
     const { data: notifiedRecords } = await supabase
       .from("contact_inquiries")
       .select("email")
-      .eq("subject", "NOTIFIED_COMPANY_JOB_POSTING");
+      .in("subject", ["NOTIFIED_COMPANY_JOB_POSTING", "COMPANY_JOB_EMAIL_SENT"]);
 
     const notifiedEmails = new Set(
       (notifiedRecords || []).map((r) => (r.email || "").trim().toLowerCase())

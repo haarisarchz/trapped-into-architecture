@@ -17,7 +17,7 @@ export default function AdminQuickMenu() {
 
   // Accordion state
   const isJobActive = pathname === "/admin" || pathname === "/admin/jobs" || pathname === "/admin/add-job" || pathname === "/admin/companies";
-  const isDbActive = pathname === "/admin/catalog" || pathname === "/admin/quizzes";
+  const isDbActive = pathname === "/admin/catalog" || pathname === "/admin/quizzes" || pathname === "/admin/resources";
   const isOthersActive = pathname === "/admin/news-feed" || pathname === "/admin/contact" || pathname === "/admin/mails" || pathname === "/admin/whatsapp" || pathname === "/admin/subscriptions";
 
   const [jobOpen, setJobOpen] = useState(isJobActive);
@@ -180,7 +180,6 @@ export default function AdminQuickMenu() {
               {navItem("/admin/jobs", "Manage Jobs", true)}
               {navItem("/admin/add-job", "Add New Job", true)}
               {navItem("/admin/companies", "Manage Companies", true)}
-              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO Pages", true)}
             </div>
           )}
         </div>
@@ -201,6 +200,7 @@ export default function AdminQuickMenu() {
               <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
                 {navItem("/admin/catalog", "Architecture Catalog", true)}
                 {navItem("/admin/quizzes", "Architecture Quizzes", true)}
+                {navItem("/admin/resources", "Exam Resources", true)}
               </div>
             )}
           </div>
@@ -229,7 +229,7 @@ export default function AdminQuickMenu() {
           {othersOpen && (
             <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
               {navItem("/admin/news-feed", "News Feed Management", true)}
-              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions Hub", true)}
+              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO Pages", true)}
               {navItem("/admin/contact", "Contact & Suggestions", true)}
               {navItem("/admin/mails", "Mail & WhatsApp Center", true)}
             </div>

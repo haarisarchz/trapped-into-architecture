@@ -72,8 +72,12 @@ export default function ClaimCompanyModal({
                 if (prof.username) setUserUsername(prof.username);
                 const { data: edus } = await supabase.from('profile_educations').select("*").eq("user_id", prof.id);
                 const { data: exps } = await supabase.from('profile_experiences').select("*").eq("user_id", prof.id);
-                const completion = calculateProfileCompletion(prof, edus || [], exps || []);
-                setUserCompletion(completion.percentage);
+                const normalizedProf = { ...prof, fullName: prof.fullName || prof.full_name };
+                const completion = calculateProfileCompletion(normalizedProf, edus || [], exps || []);
+                const effectiveScore = Math.max(completion.percentage || 0, prof.completion_percentage || 0);
+                const tier = (prof.badge_tier || user.badge_tier || user.badgeTier || "").toLowerCase();
+                const isHighTier = ["silver", "gold", "platinum", "diamond"].includes(tier);
+                setUserCompletion(isHighTier ? Math.max(effectiveScore, 75) : effectiveScore);
               }
             });
         } catch (e) {

@@ -13,48 +13,72 @@ import { AlertCircle } from "lucide-react";
 import { findMatchingCompany, MatchResult } from "@/utils/companyMatcher";
 
 
+const MAX_COMPRESSED_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB target for reliable serverless upload
+
 const compressImage = async (file: File): Promise<File> => {
-  return new Promise((resolve) => {
+  if (!file.type || !file.type.startsWith("image/")) {
+    throw new Error("Please upload a valid image file (JPG, PNG, or WebP).");
+  }
+
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (event) => {
       const img = new Image();
       img.src = event.target?.result as string;
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        let width = img.width;
-        let height = img.height;
-        const maxDimension = 1600;
-        
-        if (width > height && width > maxDimension) {
-          height = Math.round((height * maxDimension) / width);
-          width = maxDimension;
-        } else if (height > maxDimension) {
-          width = Math.round((width * maxDimension) / height);
-          height = maxDimension;
-        }
-        
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx?.drawImage(img, 0, 0, width, height);
-        
-        canvas.toBlob(
-          (blob) => {
-            if (blob) {
-              const compressed = new File([blob], file.name, { type: "image/jpeg", lastModified: Date.now() });
-              resolve(compressed);
-            } else {
+      img.onload = async () => {
+        try {
+          const canvas = document.createElement("canvas");
+          let width = img.width;
+          let height = img.height;
+          const maxDimension = 1600;
+
+          if (width > height && width > maxDimension) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else if (height > maxDimension) {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+
+          const renderAt = (w: number, h: number, quality: number): Promise<Blob | null> => {
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx?.drawImage(img, 0, 0, w, h);
+            return new Promise((res) => canvas.toBlob((b) => res(b), "image/jpeg", quality));
+          };
+
+          let blob = await renderAt(width, height, 0.78);
+          if (blob && blob.size > MAX_COMPRESSED_IMAGE_BYTES) {
+            blob = await renderAt(Math.round(width * 0.8), Math.round(height * 0.8), 0.6);
+          }
+
+          if (!blob) {
+            if (file.size <= 4 * 1024 * 1024) {
               resolve(file);
+            } else {
+              reject(new Error("Image is too large to process. Please upload an image under 4 MB."));
             }
-          },
-          "image/jpeg",
-          0.7
-        );
+            return;
+          }
+
+          if (blob.size > 4 * 1024 * 1024) {
+            reject(new Error("Image remains too large after compression. Please use a smaller image (under 4 MB)."));
+            return;
+          }
+
+          const baseName = file.name.replace(/\.[^.]+$/, "") || "job-flyer";
+          resolve(new File([blob], `${baseName}.jpg`, { type: "image/jpeg", lastModified: Date.now() }));
+        } catch {
+          reject(new Error("Could not process this image. Please try a JPG or PNG file."));
+        }
       };
-      img.onerror = () => resolve(file);
+      img.onerror = () =>
+        reject(new Error("Could not read this image format. Please convert it to JPG or PNG and try again."));
     };
-    reader.onerror = () => resolve(file);
+    reader.onerror = () =>
+      reject(new Error("Failed to read the selected image file."));
   });
 };
 
@@ -65,45 +89,47 @@ import {
 import Autocomplete from "@/components/Autocomplete";
 import { AdminExperienceSlider, AdminSalarySlider } from "@/components/AdminSliderInputs";
 
-const AI_PROMPT_TEMPLATE = `Please extract all architectural job vacancy details from this image/flyer into the exact "Heading: Answer" format.
+const AI_PROMPT_TEMPLATE = `SOURCE-ONLY EXTRACTION: Please extract ONLY explicitly stated architectural job vacancy details from this image/flyer into the exact "Heading: Answer" format.
 
-CRITICAL INSTRUCTION:
-There are two sections. Write the Studio & Contact details ONLY ONCE in Section 1. Do NOT repeat Firm Name, City, State, Address, Email, or Phone for each position!
+CRITICAL GOLDEN RULE:
+You must NEVER invent, estimate, assume, or complete missing information using general knowledge or architecture industry norms.
+- If a field is NOT explicitly mentioned in the flyer, leave it blank after the colon (for essential fields) or omit the heading completely.
+- If a field is blurry or unreadable, write [UNCLEAR] after the colon.
+- Do NOT invent salary, experience, job roles, or software skills (such as AutoCAD, Revit, SketchUp, Lumion, V-Ray) unless they are explicitly written in the flyer.
 
 SECTION 1: STUDIO & CONTACT DETAILS (Write this ONCE at the top. Never repeat under positions):
-Firm Name: [Studio / Company name]
-City: [Job city location]
-State: [State in India, e.g. Tamil Nadu, Karnataka, Maharashtra, etc.]
-Workplace Type: [On-site / Hybrid / Remote]
-Employment Type: [Default employment type, e.g. Full-time / Internship]
-Application Email: [Email address to send applications/portfolios to]
-(Include the following ONLY if clearly mentioned in the flyer; otherwise omit heading entirely):
-Studio Address: [Office or street address if given]
-Phone: [Contact phone number if given]
-WhatsApp: [WhatsApp number if given]
-Studio Website: [Website URL if given]
-Last Date to Apply: [Deadline in YYYY-MM-DD if given]
-Organization Type: [MUST strictly be one of: Architecture Firm / Interior Design Studio / Architecture & Interior Design / Landscape & Urban Design / Construction & Development / Institution / Academic]
-Principal Architect: [Lead architect name if given]
+Firm Name: [Exact studio / company name if stated, otherwise blank]
+City: [Exact job city if stated, otherwise blank]
+State: [State if stated, otherwise blank]
+Workplace Type: [ONLY if stated: On-site / Hybrid / Remote, otherwise omit]
+Employment Type: [ONLY if stated: Full-time / Part-time / Contract / Internship, otherwise omit]
+Application Email: [Exact email address if stated, otherwise blank]
+(Include the following ONLY if explicitly mentioned in the flyer; otherwise omit heading entirely):
+Studio Address: [Exact office address if stated]
+Phone: [Exact phone number if stated]
+WhatsApp: [Exact WhatsApp number if stated]
+Studio Website: [Exact website URL if stated]
+Last Date to Apply: [Exact deadline in YYYY-MM-DD if stated]
+Organization Type: [ONLY if clearly stated/evidenced, strictly one of: Architecture Firm / Interior Design Studio / Architecture & Interior Design / Landscape & Urban Design / Construction & Development / Institution / Academic]
+Principal Architect: [Lead architect name ONLY if stated]
 
-SECTION 2: OPEN POSITIONS (List each vacancy with ONLY its position-specific details):
-For every position advertised in the flyer, output:
-Position: [Exact job title, e.g. Junior Architect, 3D Visualizer, Architecture Intern, Civil Engineer]
-Role: [Functional focus / what to do on the job, e.g. Site Supervision & Coordination, Architectural Planning & Working Drawings, 3D Rendering & Realistic Visualization, Quantity Estimation & BOQ]
-Experience: [Experience required if stated, or Fresher]
-Qualifications: [Degrees separated by COMMAS only, e.g. B.Arch, M.Arch or B.E, B.Tech, Diploma in Civil Engineering. Never use slashes '/']
-Skills: [Comma-separated software & tools, e.g. AutoCAD, SketchUp, Revit, Lumion, Enscape, V-Ray]
-Salary: [Salary range or stipend if stated]
-Job Description: [A complete professional summary stating which firm is hiring what position where, qualifications, software skills, and functional role. MUST ALSO include the application and contact instructions at the end (e.g. "Send your CV and portfolio to [Application Email]. Contact / WhatsApp: [Phone/WhatsApp]."). E.g.: "Tamil Architects is hiring an Architect / Junior Architect in Madurai, Tamil Nadu. Candidates should hold a B.Arch, M.Arch with skills in AutoCAD, SketchUp, Revit, and Lumion for architectural planning and working drawings. Interested candidates should send their resume/portfolio to careers@tamilarchitects.com. Contact / WhatsApp: +91 9876543210."]
+SECTION 2: OPEN POSITIONS (List each explicitly advertised position with ONLY its stated details):
+For every position explicitly advertised in the flyer, output:
+Position: [Exact job title stated, e.g. Junior Architect, Interior Designer, Architectural Intern. Do NOT invent titles]
+Role: [Functional responsibilities ONLY if stated in the flyer; otherwise omit]
+Experience: [Exact experience stated in the flyer; do NOT default to Fresher if unstated; omit if not mentioned]
+Qualifications: [ONLY explicitly mentioned degrees separated by COMMAS, e.g. B.Arch, M.Arch. Never use slashes '/'. Omit if unstated]
+Skills: [ONLY explicitly mentioned software & skills, comma-separated. Do NOT add AutoCAD, SketchUp, Revit, etc. unless written in the flyer. Omit if unstated]
+Salary: [Exact salary/stipend ONLY if explicitly stated, e.g. ₹25,000/month, 4-5 LPA, Negotiable. Omit if unstated — NEVER estimate]
+Job Description: [Concise factual summary using ONLY details explicitly present in the flyer, including stated application/contact instructions if any]
 
 RULES:
 1. Output ONLY in "Heading: Answer" format. Do NOT use JSON, markdown code blocks, or conversational text.
 2. NEVER repeat Section 1 fields (Firm Name, City, State, Address, Phone, Email) under each position!
 3. If an essential studio field (Firm Name, City, State, Application Email) is missing in the image, keep the heading and leave the answer blank after the colon (e.g. "City: ").
-4. If a non-essential field is not found in the flyer, omit the heading completely.
-5. In Qualifications, separate different degrees with COMMAS only (e.g. B.Arch, M.Arch). Never combine them with slashes '/'.
-6. Role must specify the functional focus / what to do (e.g. Site Supervision, Architectural Planning, 3D Rendering). Job Description must be a complete narrative summary answering which firm is hiring what position where, qualifications, skills, role duties, AND MUST explicitly include application & contact instructions (e.g., "Send CV to [email]. Contact / WhatsApp: [phone/whatsapp]").
-7. Organization Type MUST strictly be one of these 6 standard types: Architecture Firm, Interior Design Studio, Architecture & Interior Design, Landscape & Urban Design, Construction & Development, Institution / Academic.`;
+4. If any other field is not explicitly stated in the flyer, omit the heading completely.
+5. If text for a field is present but blurry/unreadable, write [UNCLEAR].
+6. In Qualifications, separate different degrees with COMMAS only (e.g. B.Arch, M.Arch). Never combine them with slashes '/'.`;
 
 function parseJobLocally(rawText: string): any | null {
   if (!rawText || !rawText.trim()) return null;
@@ -276,12 +302,19 @@ function parseJobLocally(rawText: string): any | null {
     val = val.replace(/^["'`*]+|["'`*]+$/g, "").trim();
 
     // If answer is empty or placeholder like "[Not mentioned]", treat as blank
-    if (/^\[?(not specified|not mentioned|not provided|n\/?a|none|nil|-+)\]?$/i.test(val)) {
+    if (/^\[?(not specified|not mentioned|not provided|not disclosed|n\/?a|none|nil|-+)\]?$/i.test(val)) {
       val = "";
     }
 
     const field = keyMap[rawHeading];
     if (!field) continue;
+
+    // Detect [UNCLEAR] / unreadable markers and record for manual review without guessing
+    if (/^\[?(unclear|unreadable|illegible|blurry)\]?$/i.test(val)) {
+      if (!Array.isArray(kvObj.unclear_fields)) kvObj.unclear_fields = [];
+      if (!kvObj.unclear_fields.includes(field)) kvObj.unclear_fields.push(field);
+      val = "";
+    }
 
     if (field === "position") {
       if (currentPos && (currentPos.position || currentPos.experience || currentPos.salary)) {
@@ -710,12 +743,14 @@ useEffect(() => {
 }, [currentUserRole, canEditPrompt]);
 const [showExtractedConfirmModal, setShowExtractedConfirmModal] = useState<boolean>(false);
 const [pendingExtractedData, setPendingExtractedData] = useState<any | null>(null);
+const [preserveExistingFields, setPreserveExistingFields] = useState<boolean>(true);
+const [smartError, setSmartError] = useState<string | null>(null);
 
 useEffect(() => {
   if (typeof window !== "undefined") {
     const savedPrompt = localStorage.getItem("ti2a_smart_job_prompt");
-    // Migrate to the latest prompt template (checks for signature "Contact / WhatsApp")
-    if (savedPrompt && savedPrompt.includes("Contact / WhatsApp") && savedPrompt.trim()) {
+    // Migrate to the latest strict source-only prompt template
+    if (savedPrompt && savedPrompt.includes("SOURCE-ONLY EXTRACTION") && savedPrompt.trim()) {
       setCustomPrompt(savedPrompt);
     } else {
       setCustomPrompt(AI_PROMPT_TEMPLATE);
@@ -852,41 +887,102 @@ const removePosition = (index) => {
   }
 };
 
-const applyExtractedJobToState = (ai: any) => {
+const applyExtractedJobToState = (ai: any, preserveExisting = true) => {
   setHasUnsavedChanges(true);
 
-  const fName = ai.firm_name || ai.company || ai.firm || ai.company_name || "";
-  if (fName) setFirmName(fName);
+  const canSet = (currentVal: any) => {
+    if (!preserveExisting) return true;
+    if (Array.isArray(currentVal)) return currentVal.length === 0;
+    return !String(currentVal || "").trim();
+  };
 
-  if (ai.organization_type) setOrganizationType(normalizeOrganizationType(ai.organization_type));
-  if (ai.city) setCity(ai.city);
-  if (ai.state) setState(ai.state);
-  if (ai.area) setArea(ai.area);
+  const isSalaryUnclear =
+    (Array.isArray(ai.unclear_fields) && ai.unclear_fields.includes("salary")) ||
+    ai.field_status?.salary === "unclear";
+
+  const resolveExtractedSalary = (rawSal: any) => {
+    const s = String(rawSal || "").trim();
+    if (s) return s;
+    return isSalaryUnclear ? "" : "Not Disclosed";
+  };
+
+  const fName = ai.firm_name || ai.company || ai.firm || ai.company_name || "";
+  if (fName && canSet(firmName)) setFirmName(fName);
+
+  if (ai.organization_type && canSet(organizationType)) {
+    setOrganizationType(normalizeOrganizationType(ai.organization_type));
+  }
+  if (ai.city && canSet(city)) setCity(ai.city);
+  if (ai.state && canSet(state)) setState(ai.state);
+  if (ai.area && canSet(area)) setArea(ai.area);
 
   if (ai.employmentType || ai.employment_type) {
     const emp = normEmp(ai.employmentType || ai.employment_type);
-    if (emp) setEmploymentType(emp);
+    if (emp && canSet(employmentType)) setEmploymentType(emp);
   }
   if (ai.workplaceType || ai.workplace_type) {
     const work = normWork(ai.workplaceType || ai.workplace_type);
-    if (work) setWorkplaceType(work);
+    if (work && canSet(workplaceType)) setWorkplaceType(work);
   }
 
-  const globalFirm = fName || "The studio";
-  const globalLoc = [ai.city, ai.state].filter(Boolean).join(", ");
+  const globalFirm = fName || firmName || "The studio";
+  const globalLoc = [ai.city || city, ai.state || state].filter(Boolean).join(", ");
   const appEmail = ai.applicationEmail || ai.application_email || ai.email || "";
   const contactArr = [ai.phone, ai.whatsapp].filter(Boolean);
   const appPhone = contactArr.length > 0 ? contactArr.join(" / ") : "";
   const applyClause = appEmail ? ` Interested candidates can send their resume and portfolio to ${appEmail}.` : "";
   const contactClause = appPhone ? ` Contact / WhatsApp: ${appPhone}.` : "";
 
+  const buildPositionObj = (p: any, index: number) => {
+    const existingId = positions[index] ? positions[index].id : undefined;
+    const posTitle = p.position || p.job_title || p.title || "";
+    const rawQual = Array.isArray(p.qualifications) ? p.qualifications.join(", ") : (p.qualifications || "");
+    const cleanQual = rawQual.replace(/\s*\/\s*/g, ", ").trim();
+    const posSkills = Array.from(new Set([
+      ...(Array.isArray(p.skills) ? p.skills : (p.skills ? [p.skills] : [])),
+      ...(Array.isArray(p.software) ? p.software : (p.software ? [p.software] : []))
+    ]));
+
+    let finalDesc = p.description || p.job_description || (index === 0 ? (ai.description || ai.job_description) : "") || "";
+    if (!finalDesc || finalDesc.length < 30) {
+      const qualPart = cleanQual ? ` Candidates should hold ${cleanQual}.` : "";
+      const skillPart = posSkills.length > 0 ? ` Skills required: ${posSkills.join(", ")}.` : "";
+      const rolePart = p.role ? ` Core responsibilities: ${p.role}.` : "";
+      const hasAnyDetail = Boolean(posTitle || qualPart || skillPart || rolePart || applyClause || contactClause);
+      finalDesc = hasAnyDetail
+        ? `${globalFirm} is hiring${posTitle ? ` a ${posTitle}` : ""}${globalLoc ? ` in ${globalLoc}` : ""}.${qualPart}${skillPart}${rolePart}${applyClause}${contactClause}`.trim()
+        : "";
+    } else {
+      const needEmail = appEmail && !finalDesc.toLowerCase().includes(appEmail.toLowerCase());
+      const needPhone = appPhone && !finalDesc.includes(appPhone);
+      if (needEmail) finalDesc += applyClause;
+      if (needPhone) finalDesc += contactClause;
+    }
+
+    return {
+      ...(existingId ? { id: existingId } : {}),
+      position: posTitle,
+      role: p.role || "",
+      experience: Array.isArray(p.experience) && p.experience.length > 0 && typeof p.experience[0] === 'string' && EXPERIENCE_OPTIONS.includes(p.experience[0])
+        ? p.experience
+        : parseExperience(p.experience),
+      salary: resolveExtractedSalary(p.salary),
+      description: finalDesc,
+      qualifications: cleanQual,
+      skills: posSkills,
+      skill_input: "",
+      completed: false
+    };
+  };
+
+  let extractedPositions: any[] = [];
   if (ai.positions && Array.isArray(ai.positions) && ai.positions.length > 0) {
     let hasDistinctRequirements = false;
     if (ai.positions.length > 1) {
-      const firstQual = (ai.positions[0].qualifications || "").replace(/\s*\/\s*/g, ", ").trim();
+      const firstQual = (Array.isArray(ai.positions[0].qualifications) ? ai.positions[0].qualifications.join(", ") : (ai.positions[0].qualifications || "")).replace(/\s*\/\s*/g, ", ").trim();
       const firstSkills = JSON.stringify(ai.positions[0].skills || ai.positions[0].software || []);
       for (let i = 1; i < ai.positions.length; i++) {
-        const itemQual = (ai.positions[i].qualifications || "").replace(/\s*\/\s*/g, ", ").trim();
+        const itemQual = (Array.isArray(ai.positions[i].qualifications) ? ai.positions[i].qualifications.join(", ") : (ai.positions[i].qualifications || "")).replace(/\s*\/\s*/g, ", ").trim();
         const itemSkills = JSON.stringify(ai.positions[i].skills || ai.positions[i].software || []);
         if (itemQual !== firstQual || itemSkills !== firstSkills) {
           hasDistinctRequirements = true;
@@ -896,13 +992,12 @@ const applyExtractedJobToState = (ai: any) => {
     }
     if (hasDistinctRequirements) setSameRequirements(false);
 
-    // Sync common requirements state
     const firstPos = ai.positions[0];
-    const rawFirstQual = Array.isArray(firstPos.qualifications) 
-      ? firstPos.qualifications.join(", ") 
+    const rawFirstQual = Array.isArray(firstPos.qualifications)
+      ? firstPos.qualifications.join(", ")
       : (firstPos.qualifications || "");
     const cleanFirstQual = rawFirstQual.replace(/\s*\/\s*/g, ", ").trim();
-    if (cleanFirstQual) {
+    if (cleanFirstQual && canSet(qualifications)) {
       setQualifications(cleanFirstQual as any);
     }
 
@@ -910,50 +1005,12 @@ const applyExtractedJobToState = (ai: any) => {
       ...(Array.isArray(firstPos.skills) ? firstPos.skills : (firstPos.skills ? [firstPos.skills] : [])),
       ...(Array.isArray(firstPos.software) ? firstPos.software : (firstPos.software ? [firstPos.software] : []))
     ]));
-    if (firstSkills.length > 0) {
+    if (firstSkills.length > 0 && canSet(skills)) {
       setSkills(firstSkills);
     }
 
-    setPositions(ai.positions.map((p: any, index: number) => {
-      const existingId = positions[index] ? positions[index].id : undefined;
-      const posTitle = p.position || p.job_title || p.title || "";
-      const rawQual = Array.isArray(p.qualifications) ? p.qualifications.join(", ") : (p.qualifications || "");
-      const cleanQual = rawQual.replace(/\s*\/\s*/g, ", ").trim();
-      const posSkills = Array.from(new Set([
-        ...(Array.isArray(p.skills) ? p.skills : (p.skills ? [p.skills] : [])),
-        ...(Array.isArray(p.software) ? p.software : (p.software ? [p.software] : []))
-      ]));
-
-      let finalDesc = p.description || p.job_description || (index === 0 ? (ai.description || ai.job_description) : "") || "";
-      if (!finalDesc || finalDesc.length < 30) {
-        const qualPart = cleanQual ? ` Candidates should hold ${cleanQual}.` : "";
-        const skillPart = posSkills.length > 0 ? ` Skills required: ${posSkills.join(", ")}.` : "";
-        const rolePart = p.role ? ` Core responsibilities: ${p.role}.` : "";
-        finalDesc = `${globalFirm} is hiring a ${posTitle || "professional"}${globalLoc ? ` in ${globalLoc}` : ""}.${qualPart}${skillPart}${rolePart}${applyClause}${contactClause}`;
-      } else {
-        const needEmail = appEmail && !finalDesc.toLowerCase().includes(appEmail.toLowerCase());
-        const needPhone = appPhone && !finalDesc.includes(appPhone);
-        if (needEmail) finalDesc += applyClause;
-        if (needPhone) finalDesc += contactClause;
-      }
-
-      return {
-        ...(existingId ? { id: existingId } : {}),
-        position: posTitle,
-        role: p.role || "",
-        experience: Array.isArray(p.experience) && p.experience.length > 0 && typeof p.experience[0] === 'string' && EXPERIENCE_OPTIONS.includes(p.experience[0]) 
-          ? p.experience 
-          : parseExperience(p.experience),
-        salary: p.salary || "",
-        description: finalDesc,
-        qualifications: cleanQual,
-        skills: posSkills,
-        skill_input: "",
-        completed: false
-      };
-    }));
-  } else if (ai.position || ai.job_title || ai.title) {
-    const posTitle = ai.position || ai.job_title || ai.title || "";
+    extractedPositions = ai.positions.map((p: any, index: number) => buildPositionObj(p, index));
+  } else if (ai.position || ai.job_title || ai.title || ai.role || ai.salary || ai.description) {
     const rawQual = Array.isArray(ai.qualifications) ? ai.qualifications.join(", ") : (ai.qualifications || "");
     const cleanQual = rawQual.replace(/\s*\/\s*/g, ", ").trim();
     const posSkills = Array.from(new Set([
@@ -961,77 +1018,86 @@ const applyExtractedJobToState = (ai: any) => {
       ...(Array.isArray(ai.software) ? ai.software : (ai.software ? [ai.software] : []))
     ]));
 
-    if (cleanQual) {
+    if (cleanQual && canSet(qualifications)) {
       setQualifications(cleanQual as any);
     }
-    if (posSkills.length > 0) {
+    if (posSkills.length > 0 && canSet(skills)) {
       setSkills(posSkills);
     }
 
-    let finalDesc = ai.description || ai.job_description || "";
-    if (!finalDesc || finalDesc.length < 30) {
-      const qualPart = cleanQual ? ` Candidates should hold ${cleanQual}.` : "";
-      const skillPart = posSkills.length > 0 ? ` Skills required: ${posSkills.join(", ")}.` : "";
-      const rolePart = ai.role ? ` Core responsibilities: ${ai.role}.` : "";
-      finalDesc = `${globalFirm} is hiring a ${posTitle || "professional"}${globalLoc ? ` in ${globalLoc}` : ""}.${qualPart}${skillPart}${rolePart}${applyClause}${contactClause}`;
+    extractedPositions = [buildPositionObj(ai, 0)];
+  }
+
+  if (extractedPositions.length > 0) {
+    const isInitialBlank =
+      positions.length === 1 &&
+      !positions[0].position &&
+      !positions[0].role &&
+      !positions[0].salary &&
+      !positions[0].description &&
+      (!positions[0].qualifications || positions[0].qualifications.length === 0) &&
+      (!positions[0].skills || positions[0].skills.length === 0);
+
+    if (!preserveExisting || isInitialBlank) {
+      setPositions(extractedPositions);
     } else {
-      const needEmail = appEmail && !finalDesc.toLowerCase().includes(appEmail.toLowerCase());
-      const needPhone = appPhone && !finalDesc.includes(appPhone);
-      if (needEmail) finalDesc += applyClause;
-      if (needPhone) finalDesc += contactClause;
+      const merged = positions.map((existing, idx) => {
+        const ext = extractedPositions[idx];
+        if (!ext) return existing;
+        return {
+          ...existing,
+          position: existing.position || ext.position,
+          role: existing.role || ext.role,
+          experience: existing.experience && existing.experience.length > 0 ? existing.experience : ext.experience,
+          salary: existing.salary || ext.salary,
+          description: existing.description || ext.description,
+          qualifications: existing.qualifications || ext.qualifications,
+          skills: existing.skills && existing.skills.length > 0 ? existing.skills : ext.skills,
+        };
+      });
+      if (extractedPositions.length > positions.length) {
+        merged.push(...extractedPositions.slice(positions.length));
+      }
+      setPositions(merged);
     }
-
-    setPositions([{
-      position: posTitle,
-      role: ai.role || "",
-      experience: Array.isArray(ai.experience) && ai.experience.length > 0 && typeof ai.experience[0] === 'string' && EXPERIENCE_OPTIONS.includes(ai.experience[0])
-        ? ai.experience
-        : parseExperience(ai.experience),
-      salary: ai.salary || "",
-      description: finalDesc,
-      qualifications: cleanQual,
-      skills: posSkills,
-      skill_input: "",
-      completed: false
-    }]);
   }
 
-  if (ai.deadline || ai.application_deadline || ai.last_date_to_apply) {
-    setLastDateToApply(ai.deadline || ai.application_deadline || ai.last_date_to_apply || "");
+  const nextDeadline = ai.deadline || ai.application_deadline || ai.last_date_to_apply || "";
+  if (nextDeadline && canSet(lastDateToApply)) {
+    setLastDateToApply(nextDeadline);
   }
 
-  if (appEmail) {
+  if (appEmail && canSet(application_email)) {
     setapplication_email(appEmail);
-    if (!ai.apply_link && !ai.applyLink) {
+    if (!ai.apply_link && !ai.applyLink && !apply_link) {
       setApplicationType("email");
     }
   }
 
   const appLink = ai.apply_link || ai.applyLink || ai.link || "";
-  if (appLink) {
+  if (appLink && canSet(apply_link)) {
     setapply_link(appLink);
     setApplicationType("apply");
   }
-  
-  if (ai.phone) setCompanyPhone(ai.phone);
-  if (ai.whatsapp) setCompanyWhatsapp(ai.whatsapp);
-  if (ai.website) setCompanyWebsite(ai.website);
-  if (ai.company_address || ai.address) setCompanyAddress(ai.company_address || ai.address);
-  if (ai.company_description) setCompanyDescription(ai.company_description);
 
-  // Automatically fill email in company section as well
+  if (ai.phone && canSet(companyPhone)) setCompanyPhone(ai.phone);
+  if (ai.whatsapp && canSet(companyWhatsapp)) setCompanyWhatsapp(ai.whatsapp);
+  if (ai.website && canSet(companyWebsite)) setCompanyWebsite(ai.website);
+  if ((ai.company_address || ai.address) && canSet(companyAddress)) setCompanyAddress(ai.company_address || ai.address);
+  if (ai.company_description && canSet(companyDescription)) setCompanyDescription(ai.company_description);
+
   const compEmail = ai.company_email || ai.companyEmail || ai.email || appEmail || "";
-  if (compEmail) {
+  if (compEmail && canSet(companyEmail)) {
     setCompanyEmail(compEmail);
   }
 
-  if (ai.facebook) setCompanyFacebook(ai.facebook);
-  if (ai.instagram) setCompanyInstagram(ai.instagram);
-  if (ai.linkedin) setCompanyLinkedin(ai.linkedin);
-  if (ai.twitter) setCompanyTwitter(ai.twitter);
-  if (ai.principal_architect || ai.principalArchitect) setPrincipalArchitect(ai.principal_architect || ai.principalArchitect);
-  if (ai.employee_size || ai.employeeSize) setEmployeeSize(ai.employee_size || ai.employeeSize);
-  if (ai.founded_year || ai.foundedYear) setFoundedYear(String(ai.founded_year || ai.foundedYear));
+  if (ai.facebook && canSet(companyFacebook)) setCompanyFacebook(ai.facebook);
+  if (ai.instagram && canSet(companyInstagram)) setCompanyInstagram(ai.instagram);
+  if (ai.linkedin && canSet(companyLinkedin)) setCompanyLinkedin(ai.linkedin);
+  if (ai.twitter && canSet(companyTwitter)) setCompanyTwitter(ai.twitter);
+  if ((ai.principal_architect || ai.principalArchitect) && canSet(principalArchitect)) setPrincipalArchitect(ai.principal_architect || ai.principalArchitect);
+  if ((ai.employee_size || ai.employeeSize) && canSet(employeeSize)) setEmployeeSize(ai.employee_size || ai.employeeSize);
+  if ((ai.founded_year || ai.foundedYear) && canSet(foundedYear)) setFoundedYear(String(ai.founded_year || ai.foundedYear));
 
   // Auto-expand studio details accordion if any studio-specific details are extracted
   if (ai.phone || ai.whatsapp || ai.website || ai.company_address || ai.address || ai.principal_architect || ai.principalArchitect || ai.founded_year || ai.foundedYear || compEmail) {
@@ -2796,6 +2862,18 @@ const handleSmartExtraction = async () => {
 
             {/* Scrollable details list */}
             <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-1 text-xs">
+              {Array.isArray(pendingExtractedData.unclear_fields) && pendingExtractedData.unclear_fields.length > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 text-amber-900">
+                  <div className="font-bold text-xs flex items-center gap-1.5">
+                    <span>⚠️</span> Manual Verification Needed
+                  </div>
+                  <p className="text-[11px] mt-1">
+                    Some fields in the source appeared blurry or unclear and were left blank instead of guessing:{" "}
+                    <span className="font-semibold">{pendingExtractedData.unclear_fields.join(", ")}</span>
+                  </p>
+                </div>
+              )}
+
               {/* Studio / Firm Info */}
               <div className="bg-gray-50 border border-gray-200/70 rounded-2xl p-4">
                 <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500 mb-2.5">
@@ -2859,9 +2937,16 @@ const handleSmartExtraction = async () => {
                         {p.role && (
                           <div className="text-gray-500 text-[11px] mt-1">Role: <span className="text-gray-800 font-medium">{p.role}</span></div>
                         )}
-                        {p.salary && (
-                          <div className="text-gray-500 text-[11px] mt-0.5">Salary: <span className="text-emerald-700 font-semibold">{p.salary}</span></div>
-                        )}
+                        <div className="text-gray-500 text-[11px] mt-0.5">
+                          Salary:{" "}
+                          {p.salary ? (
+                            <span className="text-emerald-700 font-semibold">{p.salary}</span>
+                          ) : (Array.isArray(pendingExtractedData.unclear_fields) && pendingExtractedData.unclear_fields.includes("salary")) ? (
+                            <span className="text-amber-700 font-semibold">⚠️ Unclear — Verify Manually</span>
+                          ) : (
+                            <span className="text-gray-500 italic">Not Disclosed</span>
+                          )}
+                        </div>
                         {p.qualifications && (
                           <div className="text-gray-500 text-[11px] mt-0.5">Qualifications: <span className="text-gray-800">{Array.isArray(p.qualifications) ? p.qualifications.join(", ") : p.qualifications}</span></div>
                         )}
@@ -2953,26 +3038,37 @@ const handleSmartExtraction = async () => {
             </div>
 
             {/* Confirmation Action Buttons */}
-            <div className="pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setShowExtractedConfirmModal(false)}
-                className="px-4 py-3 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition"
-              >
-                Back to Edit Text
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  applyExtractedJobToState(pendingExtractedData);
-                  setShowExtractedConfirmModal(false);
-                  setShowSmartUpload(false);
-                  setLoadingAI(false);
-                }}
-                className="flex-1 max-w-[280px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition active:scale-95"
-              >
-                <span>✓</span> Confirm &amp; Auto-Fill All Fields
-              </button>
+            <div className="pt-4 border-t border-gray-100 space-y-3">
+              <label className="flex items-center gap-2 text-xs text-gray-700 font-medium cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={preserveExistingFields}
+                  onChange={(e) => setPreserveExistingFields(e.target.checked)}
+                  className="w-4 h-4 rounded text-emerald-600"
+                />
+                Preserve my existing manual edits (fill empty fields only)
+              </label>
+              <div className="flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowExtractedConfirmModal(false)}
+                  className="px-4 py-3 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition"
+                >
+                  Back to Edit Text
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    applyExtractedJobToState(pendingExtractedData, preserveExistingFields);
+                    setShowExtractedConfirmModal(false);
+                    setShowSmartUpload(false);
+                    setLoadingAI(false);
+                  }}
+                  className="flex-1 max-w-[280px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-5 rounded-xl text-xs flex items-center justify-center gap-2 shadow-lg transition active:scale-95"
+                >
+                  <span>✓</span> Confirm &amp; Auto-Fill Draft
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -3122,64 +3218,78 @@ const handleSmartExtraction = async () => {
                   )}
                 </div>
 
+                {smartError && (
+                  <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 flex items-start justify-between gap-2">
+                    <div>
+                      <span className="font-bold block">Extraction Error</span>
+                      <span>{smartError}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSmartError(null)}
+                      className="text-red-500 hover:text-red-700 font-bold text-xs shrink-0"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
+
                 <button type="button"
                   disabled={!!loadingAI && loadingAI !== "done"}
     onClick={async () => {
+    if (loadingAI && loadingAI !== "done") return;
     try {
+      setSmartError(null);
       setLoadingAI("loading");
 
-      const formData = new FormData();
-      formData.append("mode", uploadMode);
-      if (uploadMode === "image" && smartImage) {
-          setLoadingAI("Compressing Image...");
-          const compressedImage = await compressImage(smartImage);
-          
+      let preparedImage: File | null = null;
+      if (uploadMode === "image") {
+        if (!smartImage) throw new Error("Please upload an image to extract.");
+        setLoadingAI("Compressing Image...");
+        preparedImage = await compressImage(smartImage);
+
+        try {
+          let uploadedUrl = "";
           try {
-            let smartUrl = "";
-            try {
-              const ikForm = new FormData();
-              ikForm.append("file", compressedImage);
-              ikForm.append("folder", "/job-images");
-              const ikRes = await fetch("/api/upload", {
-                method: "POST",
-                body: ikForm,
-              });
-              if (ikRes.ok) {
-                const ikData = await ikRes.json();
-                if (ikData.url) smartUrl = ikData.url;
-              }
-            } catch (ikErr) {
-              console.warn("ImageKit smart upload failed:", ikErr);
+            const ikForm = new FormData();
+            ikForm.append("file", preparedImage);
+            ikForm.append("folder", "/job-images");
+            const ikRes = await fetch("/api/upload", {
+              method: "POST",
+              body: ikForm,
+            });
+            if (ikRes.ok) {
+              const ikData = await ikRes.json();
+              if (ikData.url) uploadedUrl = ikData.url;
             }
-
-            if (!smartUrl) {
-              const extMatch = compressedImage.name.match(/\.[0-9a-z]+$/i);
-              const ext = extMatch ? extMatch[0].toLowerCase() : '';
-              const fileName = `smart-upload-${Date.now()}${ext}`;
-              const { data, error } = await supabase.storage.from("job-images").upload(fileName, compressedImage);
-              if (!error) {
-                 const { data: { publicUrl } } = supabase.storage.from("job-images").getPublicUrl(fileName);
-                 smartUrl = publicUrl;
-              } else {
-                 console.error("Smart image upload failed", error);
-              }
-            }
-
-            if (smartUrl) {
-              setImageUrl(smartUrl);
-            }
-          } catch (e) {
-            console.error("Storage error:", e);
+          } catch (ikErr) {
+            console.warn("ImageKit smart upload failed:", ikErr);
           }
-          
-          // Overwrite the variable so formData uses the compressed one
-          formData.append("image", compressedImage);
-          setLoadingAI("Extracting Smart Job...");
+
+          if (!uploadedUrl) {
+            const extMatch = preparedImage.name.match(/\.[0-9a-z]+$/i);
+            const ext = extMatch ? extMatch[0].toLowerCase() : ".jpg";
+            const fileName = `smart-upload-${Date.now()}${ext}`;
+            const { error } = await supabase.storage.from("job-images").upload(fileName, preparedImage);
+            if (!error) {
+              const { data: { publicUrl } } = supabase.storage.from("job-images").getPublicUrl(fileName);
+              uploadedUrl = publicUrl;
+            } else {
+              console.error("Smart image upload failed", error);
+            }
+          }
+
+          if (uploadedUrl) {
+            setImageUrl(uploadedUrl);
+          }
+        } catch (e) {
+          console.error("Storage error:", e);
         }
 
-      if (uploadMode === "text") {
+        setLoadingAI("Extracting Smart Job...");
+      } else if (uploadMode === "text") {
         if (!smartText || !smartText.trim()) throw new Error("Please paste text or AI JSON to extract.");
-        
+
         // 1. Instant Local Client-Side Parser (0ms, 0 external API calls)
         const localData = parseJobLocally(smartText);
         if (localData) {
@@ -3193,172 +3303,214 @@ const handleSmartExtraction = async () => {
 
         // 2. Unstructured plain text fallback -> send to server AI
         setIsLocalExtraction(false);
-        formData.append("text", smartText);
-      } else if (uploadMode === "image") {
-          if (!smartImage) throw new Error("Please upload an image to extract.");
-          // formData.append is already handled above with the compressed image
-        } else if (uploadMode === "url") {
-        if (!smartUrl) throw new Error("Please paste a URL to extract.");
-        formData.append("url", smartUrl);
+      } else if (uploadMode === "url") {
+        if (!smartUrl || !smartUrl.trim()) throw new Error("Please paste a URL to extract.");
+        throw new Error("Direct URL extraction is not supported yet. Please upload an image/screenshot or paste the job text.");
       } else {
         throw new Error("Mode not supported yet.");
       }
 
-      
-          const headers: any = {};
-          let result = null;
-          let lastError = null;
-          const newStatuses = [...keyStatuses];
+      const buildExtractFormData = () => {
+        const fd = new FormData();
+        fd.append("mode", uploadMode);
+        if (uploadMode === "image" && preparedImage) {
+          fd.append("image", preparedImage);
+        } else if (uploadMode === "text") {
+          fd.append("text", smartText);
+        }
+        return fd;
+      };
 
-          const tryKey = async (key: string, index: number) => {
-               const { data: { session } } = await supabase.auth.getSession();
-               if (session?.access_token) {
-                   headers["Authorization"] = `Bearer ${session.access_token}`;
-               }
-               headers["x-user-gemini-key"] = key;
-             try {
-                const res = await fetch("/api/extract-job", { headers, method: "POST", body: formData });
-                let data;
-                try { data = await res.json(); } catch(e) { throw new Error("Server error (Status " + res.status + "). The API took too long or failed to respond."); }
-                
-                if (!res.ok) {
-                  if (data.error && data.error.toLowerCase().includes("quota")) {
-                    if (index !== -1) { 
-                      newStatuses[index] = "Quota Exceeded"; 
-                      setKeyStatuses([...newStatuses]); 
-                      throw new Error("Quota Exceeded on Personal Server " + (index+1));
-                    } else {
-                      throw new Error(data.error || "Quota Exceeded on Shared/Selected Server");
-                    }
-                  }
-                  if (data.error && data.error.toLowerCase().includes("busy")) {
-                    if (index !== -1) { newStatuses[index] = "Server Busy"; setKeyStatuses([...newStatuses]); }
-                    throw new Error("Server Busy on Server " + (index+1));
-                  }
-                  throw new Error(data.error || "Failed to extract");
-                }
-                if (index !== -1) { newStatuses[index] = "Success"; setKeyStatuses([...newStatuses]); }
-                return data;
-             } catch(e) {
-                throw e;
-             }
-          };
+      const callExtractApi = async (key?: string, index = -1) => {
+        const newStatuses = [...keyStatuses];
+        const reqHeaders: Record<string, string> = {};
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.access_token) {
+          reqHeaders["Authorization"] = `Bearer ${session.access_token}`;
+        }
+        if (key) {
+          reqHeaders["x-user-gemini-key"] = key;
+        }
 
-          const tryPublic = async () => {
-             const cleanHeaders = { ...headers };
-             delete cleanHeaders["x-user-gemini-key"];
-             const res = await fetch("/api/extract-job", { headers: cleanHeaders, method: "POST", body: formData });
-             let data;
-             try { data = await res.json(); } catch(e) { throw new Error("Server error (Status " + res.status + "). The API took too long or failed to respond."); }
-             if (!res.ok) throw new Error(data.error || "Failed to extract using Public Server");
-             return data;
-          };
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 55000);
 
-          
-          
-          if (selectedServer === "auto") {
-              const personalKeys = dbKeys.filter((k: any) => k.type === "personal" && k.key_value.trim());
-              let success = false;
-              for (let i = 0; i < personalKeys.length; i++) {
-                 try {
-                    result = await tryKey(personalKeys[i].key_value.trim(), i);
-                    success = true;
-                    break;
-                 } catch (e: any) {
-                    lastError = e.message;
-                 }
+        try {
+          const res = await fetch("/api/extract-job", {
+            headers: reqHeaders,
+            method: "POST",
+            body: buildExtractFormData(),
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+
+          let data: any;
+          try {
+            data = await res.json();
+          } catch {
+            throw new Error(`Server error (Status ${res.status}). The API took too long or returned an invalid response. Please retry.`);
+          }
+
+          if (!res.ok) {
+            const errText = String(data?.error || "Failed to extract");
+            if (errText.toLowerCase().includes("quota")) {
+              if (index !== -1) {
+                newStatuses[index] = "Quota Exceeded";
+                setKeyStatuses([...newStatuses]);
+                throw new Error(`Quota Exceeded on Personal Server ${index + 1}`);
               }
-              
-              if (!success) {
-                 const sharedKeys = dbKeys.filter((k: any) => k.type === "shared");
-                 for (let i = 0; i < sharedKeys.length; i++) {
-                     try {
-                         result = await tryKey(sharedKeys[i].id, -1);
-                         success = true;
-                         break;
-                     } catch(e: any) {
-                         lastError = e.message;
-                     }
-                 }
+              throw new Error(errText);
+            }
+            if (errText.toLowerCase().includes("busy")) {
+              if (index !== -1) {
+                newStatuses[index] = "Server Busy";
+                setKeyStatuses([...newStatuses]);
               }
+              throw new Error(errText);
+            }
+            throw new Error(errText);
+          }
+
+          if (index !== -1) {
+            newStatuses[index] = "Success";
+            setKeyStatuses([...newStatuses]);
+          }
+          return data;
+        } catch (err: any) {
+          clearTimeout(timeoutId);
+          if (err?.name === "AbortError") {
+            throw new Error("Extraction timed out after 55 seconds. Your image is preserved — please retry or use a smaller image.");
+          }
+          if (err instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(err.message)) {
+            throw new Error("Network connection interrupted or request timed out while contacting the server. Your image is preserved — please retry.");
+          }
+          throw err;
+        }
+      };
+
+      let result: any = null;
+      let lastError: string | null = null;
+
+      if (selectedServer === "auto") {
+        const personalKeys = dbKeys.filter((k: any) => k.type === "personal" && k.key_value?.trim());
+        let success = false;
+        for (let i = 0; i < personalKeys.length; i++) {
+          try {
+            result = await callExtractApi(personalKeys[i].key_value.trim(), i);
+            success = true;
+            break;
+          } catch (e: any) {
+            lastError = e.message;
+          }
+        }
+
+        if (!success) {
+          const sharedKeys = dbKeys.filter((k: any) => k.type === "shared");
+          for (let i = 0; i < sharedKeys.length; i++) {
+            try {
+              result = await callExtractApi(sharedKeys[i].id, -1);
+              success = true;
+              break;
+            } catch (e: any) {
+              lastError = e.message;
+            }
+          }
+        }
+
+        if (!success) {
+          try {
+            result = await callExtractApi(undefined, -1);
+          } catch (e: any) {
+            lastError = e.message;
+          }
+        }
+      } else {
+        const selectedObj = dbKeys.find((k: any) => k.id === selectedServer);
+        if (selectedObj) {
+          try {
+            const valToSend = selectedObj.type === "personal" ? selectedObj.key_value.trim() : selectedObj.id;
+            result = await callExtractApi(valToSend, -1);
+          } catch (e: any) {
+            lastError = e.message;
+          }
+        } else {
+          // Fallback to server-configured key if dbKeys didn't load or was empty
+          try {
+            result = await callExtractApi(undefined, -1);
+          } catch (e: any) {
+            lastError = e.message;
+          }
+        }
+      }
+
+      if (!result) throw new Error(lastError || "Extraction failed. Please retry or switch to Auto-Failover in Server settings.");
+      const ai = typeof result.result === "string" ? JSON.parse(result.result) : (result.result || result);
+
+      // Normalize qualifications and contact info for image & server extraction without inventing missing facts
+      const globalAppEmail = ai.application_email || ai.applicationEmail || ai.email || ai.company_email || "";
+      if (globalAppEmail && !ai.company_email) ai.company_email = globalAppEmail;
+      if (globalAppEmail && !ai.application_email) ai.application_email = globalAppEmail;
+      const globalContactArr = [ai.phone, ai.whatsapp].filter(Boolean);
+      const globalAppPhone = globalContactArr.length > 0 ? globalContactArr.join(" / ") : "";
+      const globalApplyClause = globalAppEmail ? ` Interested candidates can send their resume and portfolio to ${globalAppEmail}.` : "";
+      const globalContactClause = globalAppPhone ? ` Contact / WhatsApp: ${globalAppPhone}.` : "";
+
+      if (ai.positions && Array.isArray(ai.positions)) {
+        ai.positions = ai.positions.map((p: any) => {
+          const qStr = Array.isArray(p.qualifications) ? p.qualifications.join(", ") : (p.qualifications || "");
+          const cleanQ = qStr.replace(/\s*\/\s*/g, ", ").trim();
+          const mergedSkills = Array.from(new Set([
+            ...(Array.isArray(p.skills) ? p.skills : (p.skills ? [p.skills] : [])),
+            ...(Array.isArray(p.software) ? p.software : (p.software ? [p.software] : []))
+          ]));
+          let desc = p.description || "";
+          if (!desc || desc.length < 30) {
+            const firm = ai.firm_name || ai.company || "The studio";
+            const loc = [ai.city, ai.state].filter(Boolean).join(", ");
+            const qPart = cleanQ ? ` Candidates should hold ${cleanQ}.` : "";
+            const sPart = mergedSkills.length > 0 ? ` Skills required: ${mergedSkills.join(", ")}.` : "";
+            const rPart = p.role ? ` Core responsibilities: ${p.role}.` : "";
+            const hasDetails = Boolean(p.position || qPart || sPart || rPart || globalApplyClause || globalContactClause);
+            desc = hasDetails
+              ? `${firm} is hiring${p.position ? ` a ${p.position}` : ""}${loc ? ` in ${loc}` : ""}.${qPart}${sPart}${rPart}${globalApplyClause}${globalContactClause}`.trim()
+              : "";
           } else {
-              const selectedObj = dbKeys.find((k: any) => k.id === selectedServer);
-              if (selectedObj) {
-                  try {
-                      const valToSend = selectedObj.type === "personal" ? selectedObj.key_value : selectedObj.id;
-                      result = await tryKey(valToSend, -1);
-                  } catch(e: any) {
-                      lastError = e.message;
-                  }
-              } else {
-                  throw new Error("Selected server is invalid or not loaded.");
-              }
+            if (globalAppEmail && !desc.toLowerCase().includes(globalAppEmail.toLowerCase())) desc += globalApplyClause;
+            if (globalAppPhone && !desc.includes(globalAppPhone)) desc += globalContactClause;
           }
+          return {
+            ...p,
+            qualifications: cleanQ,
+            skills: mergedSkills,
+            description: desc
+          };
+        });
+      } else if (ai.qualifications) {
+        const qStr = Array.isArray(ai.qualifications) ? ai.qualifications.join(", ") : String(ai.qualifications);
+        ai.qualifications = qStr.replace(/\s*\/\s*/g, ", ").trim();
+      }
 
-          if (!result) throw new Error(lastError || "Extraction failed. Please check the API Config or try another server.");
-          const ai = typeof result.result === "string" ? JSON.parse(result.result) : (result.result || result);
-
-          // Normalize qualifications and contact info for image & server extraction
-          const globalAppEmail = ai.application_email || ai.applicationEmail || ai.email || ai.company_email || "";
-          if (globalAppEmail && !ai.company_email) ai.company_email = globalAppEmail;
-          if (globalAppEmail && !ai.application_email) ai.application_email = globalAppEmail;
-          const globalContactArr = [ai.phone, ai.whatsapp].filter(Boolean);
-          const globalAppPhone = globalContactArr.length > 0 ? globalContactArr.join(" / ") : "";
-          const globalApplyClause = globalAppEmail ? ` Interested candidates can send their resume and portfolio to ${globalAppEmail}.` : "";
-          const globalContactClause = globalAppPhone ? ` Contact / WhatsApp: ${globalAppPhone}.` : "";
-
-          if (ai.positions && Array.isArray(ai.positions)) {
-            ai.positions = ai.positions.map((p: any) => {
-              const qStr = Array.isArray(p.qualifications) ? p.qualifications.join(", ") : (p.qualifications || "");
-              const cleanQ = qStr.replace(/\s*\/\s*/g, ", ").trim();
-              const mergedSkills = Array.from(new Set([
-                ...(Array.isArray(p.skills) ? p.skills : (p.skills ? [p.skills] : [])),
-                ...(Array.isArray(p.software) ? p.software : (p.software ? [p.software] : []))
-              ]));
-              let desc = p.description || "";
-              if (!desc || desc.length < 30) {
-                const firm = ai.firm_name || ai.company || "The studio";
-                const loc = [ai.city, ai.state].filter(Boolean).join(", ");
-                const qPart = cleanQ ? ` Candidates should hold ${cleanQ}.` : "";
-                const sPart = mergedSkills.length > 0 ? ` Skills required: ${mergedSkills.join(", ")}.` : "";
-                const rPart = p.role ? ` Core responsibilities: ${p.role}.` : "";
-                desc = `${firm} is hiring a ${p.position || "professional"}${loc ? ` in ${loc}` : ""}.${qPart}${sPart}${rPart}${globalApplyClause}${globalContactClause}`;
-              } else {
-                if (globalAppEmail && !desc.toLowerCase().includes(globalAppEmail.toLowerCase())) desc += globalApplyClause;
-                if (globalAppPhone && !desc.includes(globalAppPhone)) desc += globalContactClause;
-              }
-              return {
-                ...p,
-                qualifications: cleanQ,
-                skills: mergedSkills,
-                description: desc
-              };
-            });
-          } else if (ai.qualifications) {
-            const qStr = Array.isArray(ai.qualifications) ? ai.qualifications.join(", ") : String(ai.qualifications);
-            ai.qualifications = qStr.replace(/\s*\/\s*/g, ", ").trim();
-          }
-
-          setIsLocalExtraction(false);
-          setAiResult(result);
-          setPendingExtractedData(ai);
-          setShowExtractedConfirmModal(true);
-          setLoadingAI(false);
+      setIsLocalExtraction(false);
+      setAiResult(result);
+      setPendingExtractedData(ai);
+      setShowExtractedConfirmModal(true);
+      setLoadingAI(false);
 
     } catch (err: any) {
-      console.error(err);
-      const isBusy = err.message && (err.message.includes("busy") || err.message.includes("503") || err.message.includes("429"));
+      console.error("[Smart Job Upload] Extraction failed:", err);
+      const errMsg = err?.message || "Extraction Failed";
+      const isBusy = errMsg.includes("busy") || errMsg.includes("503") || errMsg.includes("429");
       if (isBusy && uploadMode === "text") {
-        alert("Google AI servers are currently busy.\n\n💡 Pro Tip: Click 'Prompt' above, copy the prompt into ChatGPT or Gemini with your flyer image, and paste the JSON back here for instant 0ms extraction!");
+        setSmartError("Google AI servers are currently busy. You can click 'Copy Prompt' above, run it in ChatGPT/Gemini, and paste the output here.");
       } else {
-        alert(err.message || "Extraction Failed");
+        setSmartError(errMsg);
       }
       setLoadingAI(false);
     }
   }}
-  className={`mt-6 w-full py-5 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${(loadingAI && loadingAI !== 'done') ? 'bg-gray-100 text-black cursor-not-allowed opacity-80' : 'bg-black text-white hover:bg-gray-800 shadow-xl'}`}
+  className={`mt-4 w-full py-5 rounded-xl font-bold flex items-center justify-center gap-2 transition-all ${(loadingAI && loadingAI !== 'done') ? 'bg-gray-100 text-black cursor-not-allowed opacity-80' : 'bg-black text-white hover:bg-gray-800 shadow-xl'}`}
 >
-  {(loadingAI && loadingAI !== 'done') ? (<><div className="w-5 h-5 border-2 border-black border-t-transparent rounded-full animate-spin"></div>{loadingAI === 'loading' ? 'Extracting...' : loadingAI}</>) : ('✨ Extract Details')}
+  {(loadingAI && loadingAI !== 'done') ? (<><div className="w-5 h-5 border-2 border-black border-t-transparent rounded-full animate-spin"></div>{loadingAI === 'loading' ? 'Extracting...' : loadingAI}</>) : (smartError ? '🔄 Retry Extraction' : '✨ Extract Details')}
 </button>
               </div>
             </div>
