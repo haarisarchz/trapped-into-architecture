@@ -13,6 +13,8 @@ import JobApplyAction from "@/components/JobApplyAction";
 import FortnightlyBriefingBanner from "@/components/FortnightlyBriefingBanner";
 import { generateJobPostingSchema, generateJobBreadcrumbs } from "@/utils/seoJobPosting";
 import { formatSalary, formatExperience } from "@/utils/formatJobDetails";
+import FeaturedBadge from "@/components/FeaturedBadge";
+import { isActiveFeatured } from "@/utils/featured";
 
 import { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -277,7 +279,12 @@ export default async function JobDetailsPage({
                 </div>
 
                 {/* INFO */}
-                <div className="flex-1 p-6 sm:p-8">
+                <div className="flex-1 p-6 sm:p-8 relative">
+                  {isActiveFeatured(job) && (
+                    <div className="flex justify-end mb-3">
+                      <FeaturedBadge />
+                    </div>
+                  )}
 
                   {/* POSITION — clickable */}
                   <Link href={`/jobs?position=${encodeURIComponent(job.position)}`} className="group">

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, Building2, ShieldCheck, Send, CheckCircle2, Sparkles, AlertCircle, Lock, ArrowRight, KeyRound, RefreshCw } from "lucide-react";
 import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { supabase } from "@/lib/supabase";
-import { trackEvent } from "@/utils/analytics";
+import { trackEvent, trackSiteEvent } from "@/utils/analytics";
 import Link from "next/link";
 
 interface ClaimCompanyModalProps {
@@ -210,6 +210,11 @@ export default function ClaimCompanyModal({
         company_slug: companySlug,
         company_name: companyName,
       });
+      trackSiteEvent("claim_studio", "verified", "claim_otp_verified", {
+        source: "claim_company_modal",
+        targetPath: `/companies/${companySlug}`,
+        meta: { company_id: companyId || null, company_name: companyName },
+      });
     } catch (err: any) {
       setErrorMsg(err.message || "Invalid verification code.");
     } finally {
@@ -242,8 +247,13 @@ export default function ClaimCompanyModal({
           </div>
 
           <button
-            onClick={onClose}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
             className="p-2 text-gray-400 hover:text-black rounded-xl hover:bg-gray-100 transition cursor-pointer"
+            aria-label="Close modal"
           >
             <X size={20} />
           </button>
