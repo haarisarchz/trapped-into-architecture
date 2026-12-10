@@ -553,6 +553,21 @@ return (
           </span>
         )}
       </button>
+
+      <button
+        onClick={() => {
+          setActiveMainTab("main");
+          router.push("/admin/jobs?status=trash");
+        }}
+        className={`pb-3 text-base font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
+          statusFilter === "trash"
+            ? "border-red-600 text-red-600"
+            : "border-transparent text-gray-400 hover:text-black"
+        }`}
+      >
+        <Trash2 size={18} />
+        <span>Recycle Bin</span>
+      </button>
     </div>
 
     {/* FILTERS (Visible on Main Jobs tab) */}
@@ -869,6 +884,15 @@ return (
                                 onFeature={canFeature ? () => setFeaturedTargetJob(job) : undefined}
                                 onApprove={isStaffAdmin && isPendingReview ? () => handleApproveJob(job) : undefined}
                                 onReject={isStaffAdmin && isPendingReview ? () => handleRejectJob(job) : undefined}
+                                onRestore={job.status === "trash" ? async () => {
+                                  const { error } = await supabase.from("jobs").update({ status: "published" }).eq("id", job.id);
+                                  if (!error) fetchJobs();
+                                } : undefined}
+                                onPermanentDelete={job.status === "trash" ? async () => {
+                                  if (!confirm(`Permanently delete "${job.position}"? This cannot be undone.`)) return;
+                                  const { error } = await supabase.from("jobs").delete().eq("id", job.id);
+                                  if (!error) fetchJobs();
+                                } : undefined}
                               />
                             </div>
                           );
@@ -992,7 +1016,7 @@ return (
 }
 
 
-function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [], onFeature, onApprove, onReject }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[], onFeature?: () => void, onApprove?: () => void, onReject?: () => void }) {
+function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [], onFeature, onApprove, onReject, onRestore, onPermanentDelete }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[], onFeature?: () => void, onApprove?: () => void, onReject?: () => void, onRestore?: () => void, onPermanentDelete?: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1200,7 +1224,23 @@ function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [],
             )}
           </div>
 
-          {canEdit && (
+          {onRestore && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onRestore(); setIsOpen(false); }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-emerald-50 text-emerald-700 transition flex items-center gap-3 font-semibold border-t border-gray-100 mt-1"
+            >
+              <RefreshCw size={16} className="text-emerald-600" /> Restore Job
+            </button>
+          )}
+
+          {onPermanentDelete ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); onPermanentDelete(); setIsOpen(false); }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-red-50 text-red-600 transition flex items-center gap-3 font-medium border-t border-gray-100 mt-1"
+            >
+              <Trash2 size={16} className="text-red-500" /> Delete Permanently
+            </button>
+          ) : canEdit && (
             <button 
               onClick={(e) => { e.stopPropagation(); deleteJob(job); setIsOpen(false); }}
               className="w-full text-left px-4 py-2.5 text-sm hover:bg-red-50 text-red-600 transition flex items-center gap-3 font-medium border-t border-gray-100 mt-1"
