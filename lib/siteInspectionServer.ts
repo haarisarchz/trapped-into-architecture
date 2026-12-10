@@ -1,0 +1,384 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+function isMissingTableError(error: any): boolean {
+  if (!error) return false;
+  const msg = String(error.message || "").toLowerCase();
+  return error.code === "42P01" || msg.includes("does not exist") || msg.includes("could not find the table");
+}
+
+function sortedEntries<T extends { total: number }>(map: Map<string, T>, limit = 25): T[] {
+  return Array.from(map.values())
+    .sort((a, b) => b.total - a.total)
+    .slice(0, limit);
+}
+
+/**
+ * Aggregates granular button/section clicks, funnels, and NATA/exam prep attempts
+ * from Supabase tables (`site_events` and `exam_attempts`) with graceful schema fallback.
+ */
+export async function buildSiteInspectionAnalytics(
+  sb: SupabaseClient,
+  sinceDate: string | null,
+  untilDate: string | null,
+  periodCompaniesCreated = 0
+) {
+  // 1. Fetch site_events
+  let eventsQuery = sb
+    .from("site_events")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(5000);
+  if (sinceDate) eventsQuery = eventsQuery.gte("created_at", sinceDate);
+  if (untilDate) eventsQuery = eventsQuery.lte("created_at", untilDate);
+
+  const { data: eventsData, error: eventsErr } = await eventsQuery;
+  const siteEventsReady = !isMissingTableError(eventsErr);
+  const events = siteEventsReady && Array.isArray(eventsData) ? eventsData : [];
+
+  // 2. Fetch exam_attempts
+  let examQuery = sb
+    .from("exam_attempts")
+    .select("*")
+    .order("started_at", { ascending: false })
+    .limit(1000);
+  if (sinceDate) examQuery = examQuery.gte("started_at", sinceDate);
+  if (untilDate) examQuery = examQuery.lte("started_at", untilDate);
+
+  const { data: examData, error: examErr } = await examQuery;
+  const examAttemptsReady = !isMissingTableError(examErr);
+  const examRows = examAttemptsReady && Array.isArray(examData) ? examData : [];
+
+  // Enrich registered names/emails on exam attempts if available
+  const userIds = new Set<string>();
+  examRows.forEach((r: any) => {
+    if (r.user_id) userIds.add(r.user_id);
+  });
+  const profileMap = new Map<string, any>();
+  if (userIds.size > 0) {
+    const { data: profilesData } = await sb
+      .from("profiles")
+      .select("id, username, full_name, display_name, email, profession, role")
+      .in("id", Array.from(userIds));
+    (profilesData || []).forEach((p: any) => profileMap.set(p.id, p));
+  }
+
+  // Aggregation maps
+  const navbarMap = new Map<string, { label: string; desktop: number; mobile: number; total: number }>();
+  const footerMap = new Map<string, { label: string; targetPath: string; total: number }>();
+  const homeCtaMap = new Map<string, { label: string; section: string; targetPath: string; total: number }>();
+  const outboundMap = new Map<string, { label: string; targetPath: string; source: string; total: number }>();
+
+  const registerPractice = {
+    pageViews: 0,
+    unauthBlocked: 0,
+    tierBlocked: 0,
+    duplicateMatch: 0,
+    duplicateClaimClicked: 0,
+    submitAttempts: 0,
+    createdCount: periodCompaniesCreated,
+  };
+
+  const claimStudio = {
+    loggedOutPrompts: 0,
+    loggedOutLoginClicks: 0,
+    loggedOutRegisterClicks: 0,
+    claimClicks: 0,
+    verifiedCount: 0,
+  };
+
+  const serviceMap = new Map<string, { service: string; ctaClicks: number; formOpens: number; formSubmits: number; total: number }>();
+  const ensureService = (svc: string) => {
+    const key = svc || "general";
+    if (!serviceMap.has(key)) {
+      serviceMap.set(key, { service: key, ctaClicks: 0, formOpens: 0, formSubmits: 0, total: 0 });
+    }
+    return serviceMap.get(key)!;
+  };
+  let directMailClicks = 0;
+  let directPhoneClicks = 0;
+  let directWhatsAppClicks = 0;
+
+  const institutions = {
+    directoryViews: 0,
+    detailViews: 0,
+    compareAdds: 0,
+    compareModalOpens: 0,
+    comparePageViews: 0,
+    mapToggles: 0,
+    filterUses: 0,
+  };
+  const instFilterMap = new Map<string, { label: string; total: number }>();
+
+  const landmarks = {
+    catalogViews: 0,
+    detailViews: 0,
+    filterUses: 0,
+  };
+
+  const examUi = {
+    examListViews: 0,
+    examDetailViews: 0,
+    tabSwitches: 0,
+    topicAnswers: 0,
+    mockStarts: 0,
+    mockFinishes: 0,
+    officialLinkClicks: 0,
+  };
+  const examTabMap = new Map<string, { label: string; total: number }>();
+
+  const community = {
+    chatOpens: 0,
+    chatLeads: 0,
+    chatMessages: 0,
+    companyFavorites: 0,
+    companyWebsites: 0,
+    newsFeedViews: 0,
+    newsFeedClicks: 0,
+    leaderboardViews: 0,
+    badgesViews: 0,
+    alertCardClicks: 0,
+  };
+
+  let navClicks = 0;
+  let footerClicks = 0;
+  let homeCtaClicks = 0;
+  let outboundClicks = 0;
+  let portfolioClicks = 0;
+
+  events.forEach((ev: any) => {
+    const cat = ev.event_category || "";
+    const act = ev.event_action || "click";
+    const lbl = ev.event_label || "unknown";
+    const src = ev.source || "";
+    const target = ev.target_path || "";
+
+    if (cat === "nav") {
+      navClicks += 1;
+      const cur = navbarMap.get(lbl) || { label: lbl, desktop: 0, mobile: 0, total: 0 };
+      if (src.includes("mobile")) cur.mobile += 1;
+      else cur.desktop += 1;
+      cur.total += 1;
+      navbarMap.set(lbl, cur);
+    } else if (cat === "footer") {
+      footerClicks += 1;
+      const cur = footerMap.get(lbl) || { label: lbl, targetPath: target, total: 0 };
+      cur.total += 1;
+      footerMap.set(lbl, cur);
+    } else if (cat === "home_cta") {
+      homeCtaClicks += 1;
+      const key = `${src}::${lbl}`;
+      const cur = homeCtaMap.get(key) || { label: lbl, section: src || "homepage", targetPath: target, total: 0 };
+      cur.total += 1;
+      homeCtaMap.set(key, cur);
+    } else if (cat === "outbound") {
+      outboundClicks += 1;
+      if (lbl.toLowerCase().includes("portfolio") || target.includes("thecosmofolio")) {
+        portfolioClicks += 1;
+      }
+      const key = `${lbl}::${src}`;
+      const cur = outboundMap.get(key) || { label: lbl, targetPath: target, source: src || "site", total: 0 };
+      cur.total += 1;
+      outboundMap.set(key, cur);
+    } else if (cat === "register_practice") {
+      if (act === "view") registerPractice.pageViews += 1;
+      else if (lbl === "unauth_blocked") registerPractice.unauthBlocked += 1;
+      else if (lbl === "silver_tier_blocked") registerPractice.tierBlocked += 1;
+      else if (lbl === "duplicate_firm_detected") registerPractice.duplicateMatch += 1;
+      else if (lbl === "duplicate_claim_redirect") registerPractice.duplicateClaimClicked += 1;
+      else if (lbl === "form_submit") registerPractice.submitAttempts += 1;
+      else if (lbl === "practice_created") registerPractice.createdCount = Math.max(registerPractice.createdCount, 0) + 1;
+    } else if (cat === "claim_studio") {
+      if (lbl === "logged_out_prompt_shown") claimStudio.loggedOutPrompts += 1;
+      else if (lbl === "logged_out_login_click") claimStudio.loggedOutLoginClicks += 1;
+      else if (lbl === "logged_out_register_click") claimStudio.loggedOutRegisterClicks += 1;
+      else if (lbl === "claim_button_click") claimStudio.claimClicks += 1;
+      else if (lbl === "claim_otp_verified") claimStudio.verifiedCount += 1;
+    } else if (cat === "contact_service") {
+      if (lbl === "direct_email") directMailClicks += 1;
+      else if (lbl === "direct_phone") directPhoneClicks += 1;
+      else if (lbl === "direct_whatsapp") directWhatsAppClicks += 1;
+      else {
+        const svcName = ev.meta?.service || lbl;
+        const entry = ensureService(svcName);
+        if (act === "cta_click") entry.ctaClicks += 1;
+        else if (act === "view") entry.formOpens += 1;
+        else if (act === "submit") entry.formSubmits += 1;
+        entry.total += 1;
+      }
+    } else if (cat === "institutions") {
+      if (lbl === "directory_view") institutions.directoryViews += 1;
+      else if (lbl === "college_detail_view") institutions.detailViews += 1;
+      else if (lbl === "compare_add") institutions.compareAdds += 1;
+      else if (lbl === "compare_modal_open") institutions.compareModalOpens += 1;
+      else if (lbl === "compare_page_view") institutions.comparePageViews += 1;
+      else if (lbl === "map_view_toggle") institutions.mapToggles += 1;
+      else if (act === "filter") {
+        institutions.filterUses += 1;
+        const cur = instFilterMap.get(lbl) || { label: lbl, total: 0 };
+        cur.total += 1;
+        instFilterMap.set(lbl, cur);
+      }
+    } else if (cat === "landmarks") {
+      if (lbl === "catalog_view") landmarks.catalogViews += 1;
+      else if (lbl === "landmark_detail_view") landmarks.detailViews += 1;
+      else if (act === "filter") landmarks.filterUses += 1;
+    } else if (cat === "exam_ui") {
+      if (lbl === "exams_hub_view") examUi.examListViews += 1;
+      else if (lbl === "exam_detail_view") examUi.examDetailViews += 1;
+      else if (act === "tab_switch") {
+        examUi.tabSwitches += 1;
+        const tabName = ev.meta?.tab || lbl;
+        const cur = examTabMap.get(tabName) || { label: tabName, total: 0 };
+        cur.total += 1;
+        examTabMap.set(tabName, cur);
+      } else if (lbl === "topic_answer_submit") examUi.topicAnswers += 1;
+      else if (lbl === "mock_test_start") examUi.mockStarts += 1;
+      else if (lbl === "mock_test_finish") examUi.mockFinishes += 1;
+      else if (lbl === "official_url_click") examUi.officialLinkClicks += 1;
+    } else if (cat === "company_profile") {
+      if (act === "favorite") community.companyFavorites += 1;
+      else if (act === "outbound") community.companyWebsites += 1;
+    } else if (cat === "chat") {
+      if (lbl === "chat_opened") community.chatOpens += 1;
+      else if (lbl === "chat_contact_saved") community.chatLeads += 1;
+      else if (lbl === "chat_message_sent") community.chatMessages += 1;
+    } else if (cat === "community") {
+      if (lbl === "news_feed_view") community.newsFeedViews += 1;
+      else if (lbl === "news_feed_click") community.newsFeedClicks += 1;
+      else if (lbl === "leaderboard_view") community.leaderboardViews += 1;
+      else if (lbl === "badges_perks_view") community.badgesViews += 1;
+      else if (lbl === "job_alerts_card_click") community.alertCardClicks += 1;
+    }
+  });
+
+  // If `periodCompaniesCreated` came from real `companies` DB count, use max of DB count and event count
+  const createdFromEvent = events.filter((e: any) => e.event_category === "register_practice" && e.event_label === "practice_created").length;
+  registerPractice.createdCount = Math.max(periodCompaniesCreated, createdFromEvent);
+
+  // Aggregate exam_attempts (identical pattern to quiz_attempts)
+  const STALE_MS = 2 * 60 * 60 * 1000;
+  const nowMs = Date.now();
+  const normalizedExamAttempts = examRows.map((row: any) => {
+    const profile = row.user_id ? profileMap.get(row.user_id) : null;
+    const isRegistered = row.player_type === "registered" || Boolean(row.user_id);
+    const displayName =
+      profile?.full_name ||
+      profile?.display_name ||
+      profile?.username ||
+      row.display_name ||
+      (isRegistered ? "Registered Candidate" : "Guest Candidate");
+    const startedMs = row.started_at ? new Date(row.started_at).getTime() : 0;
+    let status: "completed" | "abandoned" | "in_progress" = "completed";
+    if (row.status === "completed") status = "completed";
+    else if (row.status === "abandoned") status = "abandoned";
+    else status = startedMs > 0 && nowMs - startedMs > STALE_MS ? "abandoned" : "in_progress";
+
+    return {
+      id: String(row.id),
+      attemptToken: row.attempt_token,
+      examSlug: row.exam_slug,
+      examTitle: row.exam_title || row.exam_slug?.toUpperCase(),
+      mode: row.mode === "topic" ? "topic" : "mock",
+      playerType: isRegistered ? ("registered" as const) : ("guest" as const),
+      displayName,
+      userEmail: profile?.email || null,
+      status,
+      totalQuestions: Number(row.total_questions || 0),
+      questionsAnswered: Number(row.questions_answered || 0),
+      correctCount: Number(row.correct_count || 0),
+      accuracy: Number(row.accuracy || 0),
+      timeTakenSeconds: Number(row.time_taken_seconds || 0),
+      timedOut: Boolean(row.timed_out),
+      timestamp: row.completed_at || row.started_at,
+    };
+  });
+
+  const examCompleted = normalizedExamAttempts.filter((a) => a.status === "completed");
+  const examAbandoned = normalizedExamAttempts.filter((a) => a.status === "abandoned");
+  const examTried = normalizedExamAttempts.length;
+  const avgExamAccuracy =
+    examCompleted.length > 0
+      ? Math.round((examCompleted.reduce((sum, a) => sum + a.accuracy, 0) / examCompleted.length) * 10) / 10
+      : 0;
+
+  const byExamMap = new Map<string, { slug: string; title: string; tried: number; completed: number; abandoned: number; avgAccuracy: number; accSum: number }>();
+  normalizedExamAttempts.forEach((a) => {
+    const cur = byExamMap.get(a.examSlug) || { slug: a.examSlug, title: a.examTitle, tried: 0, completed: 0, abandoned: 0, avgAccuracy: 0, accSum: 0 };
+    cur.tried += 1;
+    if (a.status === "completed") {
+      cur.completed += 1;
+      cur.accSum += a.accuracy;
+    } else if (a.status === "abandoned") {
+      cur.abandoned += 1;
+    }
+    byExamMap.set(a.examSlug, cur);
+  });
+  const byExam = Array.from(byExamMap.values())
+    .map((e) => ({
+      slug: e.slug,
+      title: e.title,
+      tried: e.tried,
+      completed: e.completed,
+      abandoned: e.abandoned,
+      avgAccuracy: e.completed > 0 ? Math.round((e.accSum / e.completed) * 10) / 10 : 0,
+    }))
+    .sort((a, b) => b.tried - a.tried);
+
+  return {
+    schemaReady: {
+      siteEventsReady,
+      examAttemptsReady,
+    },
+    summary: {
+      totalTrackedEvents: events.length,
+      navClicks,
+      footerClicks,
+      homeCtaClicks,
+      outboundClicks,
+      portfolioClicks,
+      registerPracticeViews: registerPractice.pageViews,
+      institutionsActions:
+        institutions.directoryViews +
+        institutions.detailViews +
+        institutions.compareAdds +
+        institutions.compareModalOpens +
+        institutions.comparePageViews +
+        institutions.mapToggles +
+        institutions.filterUses,
+      landmarksActions: landmarks.catalogViews + landmarks.detailViews + landmarks.filterUses,
+      examActivityCount: examTried + examUi.examDetailViews + examUi.topicAnswers + examUi.examListViews,
+    },
+    navbarBreakdown: sortedEntries(navbarMap, 25),
+    footerBreakdown: sortedEntries(footerMap, 25),
+    homeCtaBreakdown: sortedEntries(homeCtaMap, 30),
+    outboundBreakdown: sortedEntries(outboundMap, 25),
+    registerPracticeFunnel: registerPractice,
+    claimStudioFunnel: claimStudio,
+    contactServices: {
+      services: Array.from(serviceMap.values()).sort((a, b) => b.total - a.total),
+      directMailClicks,
+      directPhoneClicks,
+      directWhatsAppClicks,
+    },
+    institutionsStats: {
+      ...institutions,
+      topFilters: sortedEntries(instFilterMap, 12),
+    },
+    landmarksStats: landmarks,
+    chatAndCommunity: community,
+    examAnalytics: {
+      examAttemptsReady,
+      totalTried: examTried,
+      totalCompleted: examCompleted.length,
+      abandoned: examAbandoned.length,
+      registeredCount: normalizedExamAttempts.filter((a) => a.playerType === "registered").length,
+      guestCount: normalizedExamAttempts.filter((a) => a.playerType === "guest").length,
+      avgAccuracy: avgExamAccuracy,
+      completionRate: examTried > 0 ? Math.round((examCompleted.length / examTried) * 100) : 0,
+      uiStats: examUi,
+      tabBreakdown: sortedEntries(examTabMap, 10),
+      byExam,
+      recentAttempts: normalizedExamAttempts.slice(0, 30),
+    },
+  };
+}

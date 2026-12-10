@@ -1,0 +1,211 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
+
+export const dynamic = "force-dynamic";
+
+function getSupabaseClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://bcifyymjfktabtsmocnc.supabase.co";
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjaWZ5eW1qZmt0YWJ0c21vY25jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMzU2MDYsImV4cCI6MjA5NDcxMTYwNn0.FNk_rSL4FDQL0puOyc_0-xGXgEmqieZ-cmc6yYLNa2Y";
+  return createClient(url, key);
+}
+
+export async function POST(request: Request) {
+  try {
+    const rawText = await request.text();
+    if (!rawText) {
+      return NextResponse.json({ ok: false, error: "Empty body" }, { status: 400 });
+    }
+
+    let body: any;
+    try {
+      body = JSON.parse(rawText);
+    } catch {
+      return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+    }
+
+    const sb = getSupabaseClient();
+    const kind = body.kind || "site_event";
+
+    if (kind === "site_event") {
+      const {
+        eventCategory,
+        eventAction,
+        eventLabel,
+        source,
+        targetPath,
+        pagePath,
+        visitorType,
+        userId,
+        guestSessionId,
+        meta,
+      } = body;
+
+      if (!eventCategory || !eventLabel) {
+        return NextResponse.json({ ok: false, error: "Missing eventCategory or eventLabel" }, { status: 400 });
+      }
+
+      const { error } = await sb.from("site_events").insert({
+        event_category: String(eventCategory).slice(0, 80),
+        event_action: String(eventAction || "click").slice(0, 60),
+        event_label: String(eventLabel).slice(0, 160),
+        source: source ? String(source).slice(0, 120) : null,
+        target_path: targetPath ? String(targetPath).slice(0, 500) : null,
+        page_path: pagePath ? String(pagePath).slice(0, 300) : null,
+        visitor_type: visitorType === "registered" || userId ? "registered" : "guest",
+        user_id: userId || null,
+        guest_session_id: guestSessionId ? String(guestSessionId).slice(0, 120) : null,
+        meta: meta && typeof meta === "object" ? meta : {},
+      });
+
+      if (error) {
+        return NextResponse.json({ ok: false, error: error.message }, { status: 200 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (kind === "exam_start") {
+      const {
+        attemptToken,
+        examSlug,
+        examTitle,
+        userId,
+        guestSessionId,
+        playerType,
+        displayName,
+        userRole,
+        mode,
+        topicCategory,
+        totalQuestions,
+      } = body;
+
+      if (!attemptToken || !examSlug) {
+        return NextResponse.json({ ok: false, error: "Missing attemptToken or examSlug" }, { status: 400 });
+      }
+
+      const { error } = await sb.from("exam_attempts").upsert(
+        {
+          attempt_token: attemptToken,
+          exam_slug: examSlug,
+          exam_title: examTitle || examSlug.toUpperCase(),
+          user_id: userId || null,
+          guest_session_id: guestSessionId || null,
+          player_type: playerType === "registered" || userId ? "registered" : "guest",
+          display_name: displayName || null,
+          user_role: userRole || (userId ? "user" : "guest"),
+          mode: mode === "topic" ? "topic" : "mock",
+          topic_category: topicCategory || null,
+          total_questions: Number(totalQuestions) || 0,
+          questions_answered: 0,
+          correct_count: 0,
+          accuracy: 0,
+          time_taken_seconds: 0,
+          status: "started",
+          started_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "attempt_token" }
+      );
+
+      if (error) {
+        return NextResponse.json({ ok: false, error: error.message }, { status: 200 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (kind === "exam_progress" || kind === "exam_abandon") {
+      const { attemptToken, questionsAnswered, correctCount, accuracy, timeTakenSeconds } = body;
+      if (!attemptToken) {
+        return NextResponse.json({ ok: false }, { status: 400 });
+      }
+
+      const { data: existing } = await sb
+        .from("exam_attempts")
+        .select("status, questions_answered, correct_count")
+        .eq("attempt_token", attemptToken)
+        .maybeSingle();
+
+      if (existing?.status === "completed") {
+        return NextResponse.json({ ok: true, skipped: "already_completed" });
+      }
+
+      const updateFields: Record<string, any> = {
+        questions_answered: Math.max(Number(existing?.questions_answered || 0), Number(questionsAnswered || 0)),
+        correct_count: Math.max(Number(existing?.correct_count || 0), Number(correctCount || 0)),
+        updated_at: new Date().toISOString(),
+      };
+      if (typeof accuracy === "number") updateFields.accuracy = Math.round(accuracy * 10) / 10;
+      if (typeof timeTakenSeconds === "number" && timeTakenSeconds >= 0) {
+        updateFields.time_taken_seconds = Math.round(timeTakenSeconds);
+      }
+      if (kind === "exam_abandon") {
+        updateFields.status = "abandoned";
+      }
+
+      const { error } = await sb
+        .from("exam_attempts")
+        .update(updateFields)
+        .eq("attempt_token", attemptToken);
+
+      if (error) {
+        return NextResponse.json({ ok: false, error: error.message }, { status: 200 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    if (kind === "exam_complete") {
+      const {
+        attemptToken,
+        userId,
+        displayName,
+        userRole,
+        questionsAnswered,
+        totalQuestions,
+        correctCount,
+        accuracy,
+        timeTakenSeconds,
+        timedOut,
+      } = body;
+
+      if (!attemptToken) {
+        return NextResponse.json({ ok: false }, { status: 400 });
+      }
+
+      const updateFields: Record<string, any> = {
+        status: "completed",
+        questions_answered: Number(questionsAnswered || 0),
+        correct_count: Number(correctCount || 0),
+        accuracy: Number(accuracy || 0),
+        time_taken_seconds: Number(timeTakenSeconds || 0),
+        timed_out: Boolean(timedOut),
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      if (typeof totalQuestions === "number" && totalQuestions > 0) {
+        updateFields.total_questions = totalQuestions;
+      }
+      if (userId) {
+        updateFields.user_id = userId;
+        updateFields.player_type = "registered";
+      }
+      if (displayName) updateFields.display_name = displayName;
+      if (userRole) updateFields.user_role = userRole;
+
+      const { error } = await sb
+        .from("exam_attempts")
+        .update(updateFields)
+        .eq("attempt_token", attemptToken);
+
+      if (error) {
+        return NextResponse.json({ ok: false, error: error.message }, { status: 200 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    return NextResponse.json({ ok: false, error: "Unknown kind" }, { status: 400 });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: err?.message || "Server error" }, { status: 500 });
+  }
+}
