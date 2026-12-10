@@ -124,7 +124,12 @@ export default function JobCard({
           </div>
         </div>
       )}
-        <div className="overflow-hidden rounded-t-2xl">
+        <div className="relative overflow-hidden rounded-t-2xl">
+          {featuredActive && (
+            <div className="absolute top-3 right-3 z-20">
+              <FeaturedBadge compact />
+            </div>
+          )}
           {image ? (
             <img src={image} alt={position} className="w-full aspect-[3/4] object-cover group-hover:scale-105 transition duration-500" />
           ) : (
@@ -134,14 +139,11 @@ export default function JobCard({
 
         <div className="p-4">
           <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {isExpired ? (
-                <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-semibold">Expired</span>
-              ) : (
-                <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-semibold">Active</span>
-              )}
-              {featuredActive && <FeaturedBadge compact />}
-            </div>
+            {isExpired ? (
+              <span className="bg-red-100 text-red-700 px-3 py-1 rounded-full text-xs font-semibold">Expired</span>
+            ) : (
+              <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-semibold">Active</span>
+            )}
             
             <div className="flex items-center gap-2">
               <SaveButton jobId={id} initialSaves={save_count} />
