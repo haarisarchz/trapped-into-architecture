@@ -554,6 +554,28 @@ function AdminCompaniesContent() {
     }
   };
 
+  const handleDeleteClaim = async (claim: any) => {
+    if (!confirm(`Delete claim request for "${claim.company_name}"?`)) return;
+    try {
+      const { data: delData, error } = await supabase
+        .from("company_claim_requests")
+        .delete()
+        .eq("id", claim.id)
+        .select("id");
+
+      if (error) throw error;
+      if (!delData || delData.length === 0) {
+        alert("Delete blocked by Supabase RLS (0 rows removed). Please run the SQL policy in supabase/migrations/20261210_allow_admin_delete_claims.sql in your Supabase SQL Editor.");
+        return;
+      }
+
+      setClaims((prev) => prev.filter((c) => c.id !== claim.id));
+      showToast("Claim request deleted.");
+    } catch (err: any) {
+      alert("Error deleting claim request: " + err.message);
+    }
+  };
+
   const handleRejectClaim = async (claimId: string) => {
     try {
       const { error } = await supabase
@@ -1478,10 +1500,31 @@ function AdminCompaniesContent() {
                             </button>
                           </>
                         ) : (
-                          <span className="text-xs text-gray-400 italic">
-                            Reviewed on {formatDate(claim.reviewed_at)}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-gray-400 italic">
+                              Reviewed on {formatDate(claim.reviewed_at)}
+                            </span>
+                            {claim.status === "rejected" && (
+                              <button
+                                type="button"
+                                onClick={() => handleApproveClaim(claim)}
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition flex items-center gap-1 cursor-pointer"
+                              >
+                                <CheckCircle2 size={13} />
+                                <span>Approve</span>
+                              </button>
+                            )}
+                          </div>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteClaim(claim)}
+                          className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition flex items-center gap-1 cursor-pointer"
+                          title="Delete Claim Request"
+                        >
+                          <Trash2 size={14} />
+                          <span>Delete</span>
+                        </button>
                       </div>
                     </div>
                   );
