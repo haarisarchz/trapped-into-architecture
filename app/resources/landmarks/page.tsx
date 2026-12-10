@@ -44,7 +44,7 @@ export default async function ResourcesLandmarksPage() {
                 href="/quizzes/daily-quiz"
                 className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-black text-xs sm:text-sm inline-flex items-center gap-1.5 shadow-xs transition"
               >
-                <Trophy size={15} /> Play Daily Quiz
+                <Trophy size={15} /> Play Weekly Challenge
               </Link>
               <Link
                 href="/quizzes"

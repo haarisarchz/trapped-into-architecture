@@ -81,14 +81,14 @@ export default function ResourcesSidebar({
             : "Play Architecture Quizzes"}
         </h3>
         <p className="text-xs text-slate-300 leading-relaxed mb-4">
-          Challenge yourself on Today&apos;s 15-Question Daily Quiz or explore all 7 visual quiz categories and national leaderboards.
+          Challenge yourself on this week&apos;s 15-Question Weekly Challenge or explore all 7 visual quiz categories and national leaderboards.
         </p>
         <div className="space-y-2.5">
           <Link
             href="/quizzes/daily-quiz"
             className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition"
           >
-            <span>Play Today&apos;s Daily Quiz</span>
+            <span>Play Weekly Challenge</span>
             <ArrowRight size={14} />
           </Link>
           <Link
