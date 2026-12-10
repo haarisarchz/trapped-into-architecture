@@ -8,7 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { Eye, EyeOff, Bell, Menu, X, ChevronDown, Check, ArrowRight, Mail, MailOpen, ShieldCheck, RefreshCw, AlertCircle, ExternalLink, Maximize2, Search } from "lucide-react";
 import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
-import { trackEvent } from "@/utils/analytics";
+import { trackEvent, trackNavClick, trackSiteEvent } from "@/utils/analytics";
 import { trackQuizRegStep, clearQuizRegContext } from "@/utils/quizAnalytics";
 
 export default function Navbar() {
@@ -1362,7 +1362,7 @@ useEffect(() => {
   {/* MOBILE HEADER - 2 LINES */}
   <div className="md:hidden flex flex-col w-full">
     <div className="w-full text-center py-4 border-b border-gray-800">
-      <Link href="/" className="text-sm sm:text-base md:text-xl font-bold tracking-wide md:tracking-widest uppercase flex items-center justify-center gap-2 whitespace-nowrap">
+      <Link href="/" onClick={() => trackNavClick("Brand Logo / Home", "navbar_mobile", "/")} className="text-sm sm:text-base md:text-xl font-bold tracking-wide md:tracking-widest uppercase flex items-center justify-center gap-2 whitespace-nowrap">
         {settings?.logo_url && <img src={settings.logo_url} alt="Site Logo" className="h-8 md:h-10 object-contain inline-block" />}
         <span>Trapped Into Architecture</span>
       </Link>
@@ -1422,6 +1422,7 @@ useEffect(() => {
               <button
                 onClick={() => {
                   trackEvent("post_job_click", { source: "navbar_admin_preview" });
+                  trackNavClick("Post a Job", "navbar_desktop", "/post-a-job");
                   router.push("/post-a-job?preview=true");
                   setShowUserMenu(false);
                 }}
@@ -1447,6 +1448,7 @@ useEffect(() => {
           <button
             onClick={() => {
               trackEvent("post_job_click", { source: "navbar_company_admin" });
+              trackNavClick("Post a Job", "navbar_desktop", "/post-a-job");
               router.push("/post-a-job");
               setShowUserMenu(false);
             }}
@@ -1456,12 +1458,13 @@ useEffect(() => {
           </button>
         )}
 
-        {/* Regular Users (Job Seekers / Unregistered / Non-admin) */}
+        {/* Regular Users (Job Seekers / Non-admin) */}
         {!isInternalAdmin && !isCompanyAdmin && (
           <button
             onClick={() => {
               trackEvent("post_job_click", { source: "navbar_regular_user" });
-              setShowCompanyAdminModal(true);
+              trackNavClick("Post a Job", "navbar_desktop", "/post-a-job");
+              router.push("/post-a-job");
               setShowUserMenu(false);
             }}
             className="w-full text-left px-5 py-4 hover:bg-gray-50 border-b border-gray-100 font-medium text-gray-900"
@@ -1487,7 +1490,7 @@ useEffect(() => {
         ) : (
           <div className="flex gap-4">
             <button 
-              onClick={() => { setAuthTab("login"); setShowAuthPopup(true); }}
+              onClick={() => { trackNavClick("Login", "navbar_desktop", "auth_login"); setAuthTab("login"); setShowAuthPopup(true); }}
               className="font-semibold hover:text-gray-300 transition"
             >
               Login
@@ -1495,6 +1498,7 @@ useEffect(() => {
             <button 
               onClick={() => { 
                 trackEvent("register_intent_click", { source: "navbar_desktop" });
+                trackNavClick("Register", "navbar_desktop", "auth_register");
                 setAuthTab("register"); 
                 setShowAuthPopup(true); 
               }}
@@ -1549,7 +1553,7 @@ useEffect(() => {
 
   {/* DESKTOP HEADER */}
   <div className="hidden md:flex px-8 py-5 items-center justify-between w-full">
-    <Link href="/" className="text-2xl font-bold flex items-center gap-3">
+    <Link href="/" onClick={() => trackNavClick("Brand Logo / Home", "navbar_desktop", "/")} className="text-2xl font-bold flex items-center gap-3">
         {settings?.logo_url && <img src={settings.logo_url} alt="Site Logo" className="h-8 md:h-10 object-contain inline-block" />}
         <span>Trapped Into Architecture</span>
       </Link>
@@ -1559,6 +1563,7 @@ useEffect(() => {
       {/* HOME */}
       <Link
         href="/"
+        onClick={() => trackNavClick("Home", "navbar_desktop", "/")}
         className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
       >
         Home
@@ -1567,6 +1572,7 @@ useEffect(() => {
       {/* FEED */}
       <Link
         href="/news-feed"
+        onClick={() => trackNavClick("Feed", "navbar_desktop", "/news-feed")}
         className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
       >
         Feed
@@ -1576,6 +1582,7 @@ useEffect(() => {
       <div className="relative vacancies-menu-container">
         <button
           onClick={() => {
+            if (!showVacanciesMenu) trackNavClick("Vacancies Dropdown", "navbar_desktop");
             setShowVacanciesMenu(!showVacanciesMenu);
             setShowProfilesMenu(false);
           }}
@@ -1590,7 +1597,7 @@ useEffect(() => {
           <div className="absolute left-0 mt-2.5 w-52 rounded-2xl bg-white text-black shadow-2xl overflow-hidden z-50 border border-gray-200 animate-in fade-in zoom-in-95 duration-100 divide-y divide-gray-200">
             <Link
               href="/jobs"
-              onClick={() => setShowVacanciesMenu(false)}
+              onClick={() => { trackNavClick("Jobs", "navbar_desktop", "/jobs"); setShowVacanciesMenu(false); }}
               className="w-full text-left px-5 py-3.5 hover:bg-gray-100 text-[15px] font-bold text-gray-900 flex items-center justify-between transition group"
             >
               <span>Jobs</span>
@@ -1598,7 +1605,7 @@ useEffect(() => {
             </Link>
             <Link
               href="/internships"
-              onClick={() => setShowVacanciesMenu(false)}
+              onClick={() => { trackNavClick("Internships", "navbar_desktop", "/internships"); setShowVacanciesMenu(false); }}
               className="w-full text-left px-5 py-3.5 hover:bg-gray-100 text-[15px] font-bold text-gray-900 flex items-center justify-between transition group"
             >
               <span>Internship</span>
@@ -1611,6 +1618,7 @@ useEffect(() => {
       {/* COMPANIES */}
       <Link
         href="/companies"
+        onClick={() => trackNavClick("Companies", "navbar_desktop", "/companies")}
         className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
       >
         Companies
@@ -1619,6 +1627,7 @@ useEffect(() => {
       {/* INSTITUTIONS */}
       <Link
         href="/institutions"
+        onClick={() => trackNavClick("Institutions", "navbar_desktop", "/institutions")}
         className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
       >
         Institutions
@@ -1627,6 +1636,7 @@ useEffect(() => {
       {/* QUIZZES */}
       <Link
         href="/quizzes"
+        onClick={() => trackNavClick("Quizzes", "navbar_desktop", "/quizzes")}
         className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
       >
         Quizzes
@@ -1651,6 +1661,7 @@ useEffect(() => {
 
         <button
           onClick={() => {
+            trackNavClick("My Profile", "navbar_desktop", `/profile/${currentUser.username}`);
             router.push(`/profile/${currentUser.username}`);
             setShowUserMenu(false);
           }}
@@ -1709,12 +1720,12 @@ useEffect(() => {
           </button>
         )}
 
-        {/* Regular Users (Job Seekers / Unregistered / Non-admin) */}
+        {/* Regular Users (Job Seekers / Non-admin) */}
         {!isInternalAdmin && !isCompanyAdmin && (
           <button
             onClick={() => {
               trackEvent("post_job_click", { source: "navbar_mobile_regular_user" });
-              setShowCompanyAdminModal(true);
+              router.push("/post-a-job");
               setShowUserMenu(false);
             }}
             className="w-full text-left px-5 py-3 hover:bg-gray-100 border-b border-gray-100 font-medium text-gray-900"
@@ -1740,6 +1751,7 @@ useEffect(() => {
   <button
     onClick={() => {
       trackEvent("register_intent_click", { source: "navbar_mobile" });
+      trackNavClick("Login / Register", "navbar_mobile", "auth");
       setShowAuthPopup(true);
     }}
     className="border border-white px-5 py-2 rounded-xl hover:bg-white hover:text-black transition"
@@ -1794,13 +1806,13 @@ useEffect(() => {
   {/* MOBILE MENU */}
 {mobileMenuOpen && (
   <div className="absolute top-full left-0 w-full bg-black text-white border-t border-gray-800 md:hidden z-50 shadow-2xl flex flex-col">
-    <Link href="/" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Home</Link>
-    <Link href="/news-feed" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Feed</Link>
+    <Link href="/" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Home", "navbar_mobile", "/"); setMobileMenuOpen(false); }}>Home</Link>
+    <Link href="/news-feed" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Feed", "navbar_mobile", "/news-feed"); setMobileMenuOpen(false); }}>Feed</Link>
     
     {/* MOBILE VACANCIES DROPDOWN */}
     <div className="border-b border-gray-800">
       <button
-        onClick={() => setMobileVacanciesOpen(!mobileVacanciesOpen)}
+        onClick={() => { if (!mobileVacanciesOpen) trackNavClick("Vacancies Dropdown", "navbar_mobile"); setMobileVacanciesOpen(!mobileVacanciesOpen); }}
         className="w-full flex items-center justify-between px-6 py-2.5 text-lg hover:bg-gray-900 transition text-left cursor-pointer"
       >
         <span>Vacancies</span>
@@ -1808,17 +1820,17 @@ useEffect(() => {
       </button>
       {mobileVacanciesOpen && (
         <div className="bg-gray-900 pl-10 pr-6 py-1 divide-y divide-gray-800">
-          <Link href="/jobs" className="block py-2.5 text-base font-bold text-white hover:text-amber-400 transition" onClick={() => setMobileMenuOpen(false)}>Jobs</Link>
-          <Link href="/internships" className="block py-2.5 text-base font-bold text-white hover:text-amber-400 transition" onClick={() => setMobileMenuOpen(false)}>Internship</Link>
+          <Link href="/jobs" className="block py-2.5 text-base font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("Jobs", "navbar_mobile", "/jobs"); setMobileMenuOpen(false); }}>Jobs</Link>
+          <Link href="/internships" className="block py-2.5 text-base font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("Internships", "navbar_mobile", "/internships"); setMobileMenuOpen(false); }}>Internship</Link>
         </div>
       )}
     </div>
 
     {/* MOBILE COMPANIES */}
-    <Link href="/companies" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Companies</Link>
+    <Link href="/companies" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Companies", "navbar_mobile", "/companies"); setMobileMenuOpen(false); }}>Companies</Link>
 
-    <Link href="/institutions" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Institutions</Link>
-    <Link href="/quizzes" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => setMobileMenuOpen(false)}>Quizzes</Link>
+    <Link href="/institutions" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Institutions", "navbar_mobile", "/institutions"); setMobileMenuOpen(false); }}>Institutions</Link>
+    <Link href="/quizzes" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Quizzes", "navbar_mobile", "/quizzes"); setMobileMenuOpen(false); }}>Quizzes</Link>
   </div>
 )}
 </nav>
