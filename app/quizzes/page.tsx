@@ -13,10 +13,11 @@ import {
 } from "lucide-react";
 import {
   DAILY_QUIZ_SLUG,
+  getCurrentWeekStartIstStr,
   getDailySeededLeaderboardEntries,
-  getIstDayRangeUtcIso,
   getIstPeriodStartIso,
-  getTodayIstDateStr,
+  getIstWeekLabel,
+  getIstWeekRangeUtcIso,
 } from "@/lib/dailyQuiz";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
@@ -215,19 +216,24 @@ export default function QuizzesHubPage() {
         .from("quiz_scores")
         .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
-      const todayStr = getTodayIstDateStr();
+      const currentWeekStr = getCurrentWeekStartIstStr();
+      let weeklyChallengeQuizId = quizzes.find((q) => q.slug === DAILY_QUIZ_SLUG)?.id || null;
+      if (!weeklyChallengeQuizId) {
+        const { data: dq } = await supabase.from("quizzes").select("id").eq("slug", DAILY_QUIZ_SLUG).maybeSingle();
+        weeklyChallengeQuizId = dq?.id || null;
+      }
+
       if (leaderboardQuizFilter === "daily") {
-        const dailyQuizObj = quizzes.find((q) => q.slug === DAILY_QUIZ_SLUG);
-        const { startIso, endIso } = getIstDayRangeUtcIso(todayStr);
+        const { startIso, endIso } = getIstWeekRangeUtcIso(currentWeekStr);
         query = query.gte("created_at", startIso).lte("created_at", endIso);
-        if (dailyQuizObj?.id) {
-          query = query.eq("quiz_id", dailyQuizObj.id);
-        } else {
-          const { data: dq } = await supabase.from("quizzes").select("id").eq("slug", DAILY_QUIZ_SLUG).maybeSingle();
-          if (dq?.id) query = query.eq("quiz_id", dq.id);
+        if (weeklyChallengeQuizId) {
+          query = query.eq("quiz_id", weeklyChallengeQuizId);
         }
       } else if (leaderboardQuizFilter === "all") {
         query = query.gte("created_at", getIstPeriodStartIso(overallPeriod));
+        if (weeklyChallengeQuizId) {
+          query = query.neq("quiz_id", weeklyChallengeQuizId);
+        }
       } else {
         let diffValues = ["medium"];
         if (leaderboardDifficulty === "easy") {
@@ -260,7 +266,7 @@ export default function QuizzesHubPage() {
           playerEntries = Array.from(playerMap.values());
           if (playerEntries.length < 5) {
             const existingNames = new Set(playerEntries.map((e) => (e.display_name || "").toLowerCase()));
-            const seeded = getDailySeededLeaderboardEntries(todayStr).filter(
+            const seeded = getDailySeededLeaderboardEntries(currentWeekStr).filter(
               (s) => !existingNames.has(s.display_name.toLowerCase())
             );
             playerEntries = [...playerEntries, ...seeded.slice(0, 5 - playerEntries.length)];
@@ -932,24 +938,24 @@ export default function QuizzesHubPage() {
             {/* RIGHT 33% (4 COLS): DAILY QUIZ + LIVE LEADERBOARD */}
             <div className="w-full lg:col-span-4 space-y-5 mt-8 lg:mt-0">
 
-              {/* 1. DAILY QUIZ FEATURED CARD (Replaces Interactive Arena Demo) */}
+              {/* 1. WEEKLY CHALLENGE FEATURED CARD (Replaces Interactive Arena Demo) */}
               <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-amber-400/60 relative overflow-hidden">
                 <div className="flex items-center justify-between mb-3 border-b border-white/10 pb-2.5">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
                     <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
-                      ⚡ Daily Quiz
+                      🏆 Weekly Challenge
                     </span>
                   </div>
                   <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full font-bold font-mono">
-                    {getTodayIstDateStr()} IST
+                    {getIstWeekLabel(getCurrentWeekStartIstStr())}
                   </span>
                 </div>
 
                 <Link href={`/quizzes/${DAILY_QUIZ_SLUG}`} className="block relative rounded-xl overflow-hidden h-36 bg-gray-900 mb-3 border border-white/10 group">
                   <img
                     src="/quizzes/jawahar-kala-kendra-2.jpg"
-                    alt="Daily Architecture Quiz"
+                    alt="Weekly Architecture Challenge"
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end justify-between p-2.5">
@@ -957,23 +963,23 @@ export default function QuizzesHubPage() {
                       15 Questions
                     </span>
                     <span className="text-[10px] font-bold text-white/95">
-                      Medium • 7m 30s
+                      Sun–Sat • 7m 30s
                     </span>
                   </div>
                 </Link>
 
                 <h3 className="text-sm font-black text-white mb-1">
-                  Today&apos;s Mixed Architecture Challenge
+                  This Week&apos;s Mixed Architecture Challenge
                 </h3>
                 <p className="text-xs text-gray-300 mb-3.5 leading-snug">
-                  Equal mix across all {coreQuizzes.length || 7} quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
+                  Equal mix across all {coreQuizzes.length || 7} quizzes (Sun–Sat). Compete all week for the #1 spot on the Weekly Challenge leaderboard!
                 </p>
 
                 <Link
                   href={`/quizzes/${DAILY_QUIZ_SLUG}`}
                   className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-black rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition shadow-md"
                 >
-                  Play Daily Quiz <ArrowRight size={14} />
+                  Play Weekly Challenge <ArrowRight size={14} />
                 </Link>
               </div>
 
@@ -988,7 +994,7 @@ export default function QuizzesHubPage() {
                   </span>
                 </div>
 
-                {/* Scope Tabs: Daily Quiz (Separate) vs Overall Quizzes (Weekly/Monthly/Yearly) */}
+                {/* Scope Tabs: Weekly Challenge (Separate) vs Overall Standings (Weekly/Monthly/Yearly) */}
                 <div className="grid grid-cols-2 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
                   <button
                     type="button"
@@ -999,7 +1005,7 @@ export default function QuizzesHubPage() {
                         : "text-gray-500 hover:text-black"
                     }`}
                   >
-                    ⚡ Daily Quiz
+                    🏆 Weekly Challenge
                   </button>
                   <button
                     type="button"
@@ -1014,11 +1020,11 @@ export default function QuizzesHubPage() {
                   </button>
                 </div>
 
-                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Daily Label vs Quiz Difficulty */}
+                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Weekly Challenge Label vs Quiz Difficulty */}
                 {leaderboardQuizFilter === "daily" ? (
                   <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-black text-amber-950 flex items-center justify-between">
-                    <span>Daily Quiz Standings</span>
-                    <span className="font-mono text-[10px] text-amber-800">{getTodayIstDateStr()} IST</span>
+                    <span>Weekly Challenge Standings</span>
+                    <span className="font-mono text-[10px] text-amber-800">{getIstWeekLabel(getCurrentWeekStartIstStr())}</span>
                   </div>
                 ) : leaderboardQuizFilter === "all" ? (
                   <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">

@@ -25,11 +25,12 @@ import {
   DAILY_QUIZ_SLUG,
   DAILY_QUIZ_TIMER_SECONDS,
   buildDailyQuizQuestions,
+  getCurrentWeekStartIstStr,
   getDailySeededLeaderboardEntries,
-  getIstDayRangeUtcIso,
   getIstPeriodStartIso,
-  getTodayIstDateStr,
-  getYesterdayIstDateStr,
+  getIstWeekLabel,
+  getIstWeekRangeUtcIso,
+  getPreviousWeekStartIstStr,
 } from "@/lib/dailyQuiz";
 import { 
   getQuestionsForGameDifficulty, 
@@ -108,8 +109,8 @@ export default function QuizPlayPage() {
   const slug = params?.slug as string;
   const isDailyQuiz = slug === DAILY_QUIZ_SLUG;
   const dailyDateParam = searchParams.get("date");
-  const todayIstDate = useMemo(() => getTodayIstDateStr(), []);
-  const yesterdayIstDate = useMemo(() => getYesterdayIstDateStr(), []);
+  const todayIstDate = useMemo(() => getCurrentWeekStartIstStr(), []);
+  const yesterdayIstDate = useMemo(() => getPreviousWeekStartIstStr(), []);
   const activeDailyDate = useMemo(
     () => (dailyDateParam && /^\d{4}-\d{2}-\d{2}$/.test(dailyDateParam) ? dailyDateParam : todayIstDate),
     [dailyDateParam, todayIstDate]
@@ -739,14 +740,18 @@ export default function QuizPlayPage() {
         .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
       if (leaderboardScope === "overall") {
-        // Overall Standings: sum ALL quizzes & difficulties within IST Weekly / Monthly / Yearly period
+        // Overall Standings: sum regular quizzes & difficulties within IST Weekly / Monthly / Yearly period (excluding Weekly Challenge)
         const periodStartIso = getIstPeriodStartIso(overallPeriod);
         query = query.gte("created_at", periodStartIso);
+        const { data: wcQuiz } = await supabase.from("quizzes").select("id").eq("slug", DAILY_QUIZ_SLUG).maybeSingle();
+        if (wcQuiz?.id) {
+          query = query.neq("quiz_id", wcQuiz.id);
+        }
       } else {
         let diffValues = ["medium"];
         if (isDailyQuiz) {
           diffValues = ["medium"];
-          const { startIso, endIso } = getIstDayRangeUtcIso(activeDailyDate);
+          const { startIso, endIso } = getIstWeekRangeUtcIso(activeDailyDate);
           query = query.gte("created_at", startIso).lte("created_at", endIso);
         } else if (leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular") {
           diffValues = ["easy", "popular"];
@@ -2012,7 +2017,7 @@ export default function QuizPlayPage() {
         <div className="mb-3.5 px-3 py-2 bg-amber-50/90 border border-amber-200/90 rounded-xl text-xs font-bold text-amber-950 flex items-center gap-2 shadow-2xs">
           <Trophy size={14} className="text-amber-600 shrink-0" />
           <span className="truncate" title={quiz?.title || "This Quiz"}>
-            {isDailyQuiz ? `Daily Quiz Standings (${activeDailyDate})` : (quiz?.title || "This Quiz")}
+            {isDailyQuiz ? `Weekly Challenge (${getIstWeekLabel(activeDailyDate)})` : (quiz?.title || "This Quiz")}
           </span>
         </div>
       ) : (
@@ -3011,7 +3016,7 @@ export default function QuizPlayPage() {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <p className="text-xs font-black text-amber-950 uppercase tracking-wider">
-                                  ⚡ Daily Quiz Rules ({activeDailyDate} IST)
+                                  🏆 Weekly Challenge Rules ({getIstWeekLabel(activeDailyDate)} • Sun–Sat IST)
                                 </p>
                                 <p className="text-[11px] text-amber-900/90 font-semibold mt-0.5">
                                   15 Mixed Questions across All Quizzes • Medium Mode (300 PTS/Q) • {gameMode === "challenge" ? "7m 30s Timer (30s/Q)" : "Untimed Practice"}
@@ -3026,7 +3031,7 @@ export default function QuizPlayPage() {
                                       : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                   }`}
                                 >
-                                  Today
+                                  This Week
                                 </Link>
                                 <Link
                                   href={`/quizzes/${DAILY_QUIZ_SLUG}?date=${yesterdayIstDate}`}
@@ -3036,7 +3041,7 @@ export default function QuizPlayPage() {
                                       : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
                                   }`}
                                 >
-                                  <Calendar size={11} /> Yesterday&apos;s Questions
+                                  <Calendar size={11} /> Last Week&apos;s Questions
                                 </Link>
                               </div>
                             </div>
