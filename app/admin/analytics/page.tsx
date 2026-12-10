@@ -25,6 +25,7 @@ import {
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import QuizAnalyticsTab from "@/components/admin/QuizAnalyticsTab";
+import SiteInspectionTab from "@/components/admin/SiteInspectionTab";
 import { getClubbedPositionInfo } from "@/utils/positionNormalize";
 
 const formatDuration = (seconds: any) => {
@@ -407,13 +408,13 @@ export default function AnalyticsPage() {
     "applyClicks" | "emailClicks" | "contactClicks" | "shareClicks" | "saveClicks"
   >("applyClicks");
   const [isCeoOrSuper, setIsCeoOrSuper] = useState(false);
-  type MainAnalyticsTab = "overview" | "jobs" | "growth" | "quizzes";
-  const MAIN_TAB_ORDER: MainAnalyticsTab[] = ["overview", "jobs", "growth", "quizzes"];
+  type MainAnalyticsTab = "overview" | "jobs" | "growth" | "inspection" | "quizzes";
+  const MAIN_TAB_ORDER: MainAnalyticsTab[] = ["overview", "jobs", "growth", "inspection", "quizzes"];
 
   const [activeMainTab, setActiveMainTab] = useState<MainAnalyticsTab>(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab");
-      if (t === "jobs" || t === "growth" || t === "quizzes") return t;
+      if (t === "jobs" || t === "growth" || t === "inspection" || t === "quizzes") return t;
     }
     return "overview";
   });
@@ -646,13 +647,14 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          {/* 4 CATEGORY VIEW TABS (OVERVIEW, TRAFFIC & SEO + JOBS & HIRING + GROWTH & FUNNELS + QUIZZES & PLAYERS) */}
+          {/* 5 CATEGORY VIEW TABS (OVERVIEW, TRAFFIC & SEO + JOBS & HIRING + GROWTH & FUNNELS + SECTIONS, NAV & PREP + QUIZZES & PLAYERS) */}
           <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-gray-200/70">
             <div className="flex items-center gap-2 overflow-x-auto max-w-full [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {[
                 { id: "overview" as const, icon: "📊", label: "Overview, Traffic & SEO" },
                 { id: "jobs" as const, icon: "💼", label: "Jobs & Hiring" },
                 { id: "growth" as const, icon: "🚀", label: "Growth & Funnels" },
+                { id: "inspection" as const, icon: "🧭", label: "Sections, Nav & Prep" },
                 { id: "quizzes" as const, icon: "🧩", label: "Quizzes & Players" },
               ].map((t) => (
                 <button
@@ -668,6 +670,17 @@ export default function AnalyticsPage() {
                 >
                   <span>{t.icon}</span>
                   <span>{t.label}</span>
+                  {t.id === "inspection" && data?.siteInspection?.summary && (
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
+                        activeMainTab === "inspection"
+                          ? "bg-white/20 text-white"
+                          : "bg-blue-100 text-blue-800"
+                      }`}
+                    >
+                      {data.siteInspection.summary.totalTrackedEvents || 0} tracked
+                    </span>
+                  )}
                   {t.id === "quizzes" && data?.quizAnalytics?.summary && (
                     <span
                       className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
@@ -782,6 +795,8 @@ export default function AnalyticsPage() {
                 quizAnalytics={data.quizAnalytics}
                 gaQuizEvents={data.conversions?.funnels?.quizzes}
               />
+            ) : activeMainTab === "inspection" ? (
+              <SiteInspectionTab siteInspection={data.siteInspection} />
             ) : (
             <>
             {activeMainTab === "overview" && (
@@ -1253,7 +1268,7 @@ export default function AnalyticsPage() {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
                       {/* CARD 1: REGISTRATION */}
                       <div className="bg-purple-50/50 p-4 rounded-xl border border-purple-100/90 flex flex-col justify-between">
                         <div>
@@ -1267,30 +1282,106 @@ export default function AnalyticsPage() {
                           </div>
                         </div>
                         <div className="mt-2 pt-2 border-t border-purple-200/50 text-[11px] text-purple-900/80 flex items-center justify-between">
-                          <span>{reg.intentClicks || 0} intent clicks</span>
+                          <span>{reg.intentClicks || 0} intent clicks · {reg.formSubmits || 0} submits</span>
                           <span className="font-bold font-mono text-purple-800">{reg.dropOffRate || 0}% drop</span>
                         </div>
                       </div>
 
-                      {/* CARD 2: POST A JOB */}
+                      {/* CARD 2: POST A JOB (WITH GATE BREAKDOWN) */}
                       <div className="bg-amber-50/50 p-4 rounded-xl border border-amber-100/90 flex flex-col justify-between">
                         <div>
                           <span className="text-xs font-bold text-amber-900 uppercase tracking-wider flex items-center mb-1">
                             Post a Job Funnel
-                            <InfoTooltip text="Tracks employers starting a job post vs published vacancies after passing login, tier, and firm gates." />
+                            <InfoTooltip text="Tracks employers starting a job post vs published vacancies after passing login, Silver tier, and studio gates." />
                           </span>
                           <div className="flex items-baseline gap-1.5">
                             <p className="text-2xl font-black text-amber-950">{post.published || 0}</p>
                             <span className="text-xs font-bold text-amber-700">published</span>
                           </div>
+                          <div className="flex flex-wrap gap-1 mt-2">
+                            <span className="text-[10px] font-semibold bg-white/80 text-amber-900 px-1.5 py-0.5 rounded border border-amber-200/70">
+                              {post.blockedUnauth || 0} unauth
+                            </span>
+                            <span className="text-[10px] font-semibold bg-white/80 text-amber-900 px-1.5 py-0.5 rounded border border-amber-200/70">
+                              {post.blockedTier || 0} tier gate
+                            </span>
+                            <span className="text-[10px] font-semibold bg-white/80 text-amber-900 px-1.5 py-0.5 rounded border border-amber-200/70">
+                              {post.blockedNoCompany || 0} no studio
+                            </span>
+                            <span className="text-[10px] font-semibold bg-white/80 text-amber-900 px-1.5 py-0.5 rounded border border-amber-200/70">
+                              {post.formUnlocked || 0} unlocked
+                            </span>
+                          </div>
                         </div>
                         <div className="mt-2 pt-2 border-t border-amber-200/50 text-[11px] text-amber-900/80 flex items-center justify-between">
-                          <span>{post.totalInterest || 0} intent clicks</span>
+                          <span>{post.totalInterest || 0} intent · {post.submits || 0} submits</span>
                           <span className="font-bold font-mono text-amber-800">{post.dropOffRate || 0}% drop</span>
                         </div>
                       </div>
 
-                      {/* CARD 3: ALERTS & SUBSCRIPTIONS */}
+                      {/* CARD 3: REGISTER YOUR PRACTICE */}
+                      {(() => {
+                        const rp = data.siteInspection?.registerPracticeFunnel || {};
+                        return (
+                          <div className="bg-indigo-50/50 p-4 rounded-xl border border-indigo-100/90 flex flex-col justify-between">
+                            <div>
+                              <span className="text-xs font-bold text-indigo-900 uppercase tracking-wider flex items-center mb-1">
+                                Register Practice Funnel
+                                <InfoTooltip text="Tracks studio owners visiting /companies/new, passing Silver 45% & duplicate checks, and registering a practice." />
+                              </span>
+                              <div className="flex items-baseline gap-1.5">
+                                <p className="text-2xl font-black text-indigo-950">{rp.createdCount || 0}</p>
+                                <span className="text-xs font-bold text-indigo-700">registered</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1 mt-2">
+                                <span className="text-[10px] font-semibold bg-white/80 text-indigo-900 px-1.5 py-0.5 rounded border border-indigo-200/70">
+                                  {rp.unauthBlocked || 0} unauth
+                                </span>
+                                <span className="text-[10px] font-semibold bg-white/80 text-indigo-900 px-1.5 py-0.5 rounded border border-indigo-200/70">
+                                  {rp.tierBlocked || 0} Silver gate
+                                </span>
+                                <span className="text-[10px] font-semibold bg-white/80 text-indigo-900 px-1.5 py-0.5 rounded border border-indigo-200/70">
+                                  {rp.duplicateMatch || 0} dup firm
+                                </span>
+                              </div>
+                            </div>
+                            <div className="mt-2 pt-2 border-t border-indigo-200/50 text-[11px] text-indigo-900/80 flex items-center justify-between">
+                              <span>{rp.pageViews || 0} views · {rp.submitAttempts || 0} submits</span>
+                              <span className="font-bold font-mono text-indigo-800">
+                                {rp.pageViews > 0 ? Math.max(0, Math.min(100, Math.round(((rp.pageViews - (rp.createdCount || 0)) / rp.pageViews) * 100))) : 0}% drop
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* CARD 4: STUDIO CLAIMS */}
+                      <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100/90 flex flex-col justify-between">
+                        <div>
+                          <span className="text-xs font-bold text-blue-900 uppercase tracking-wider flex items-center mb-1">
+                            Studio Claims
+                            <InfoTooltip text="Firm owners clicking 'Claim this Studio', seeing logged-out auth prompts, and verifying OTP ownership." />
+                          </span>
+                          <div className="flex items-baseline gap-1.5">
+                            <p className="text-2xl font-black text-blue-950">{claim.submits || 0}</p>
+                            <span className="text-xs font-bold text-blue-700">claimed</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1 mt-2">
+                            <span className="text-[10px] font-semibold bg-white/80 text-blue-900 px-1.5 py-0.5 rounded border border-blue-200/70">
+                              {data.siteInspection?.claimStudioFunnel?.loggedOutPrompts || 0} logged-out prompts
+                            </span>
+                            <span className="text-[10px] font-semibold bg-white/80 text-blue-900 px-1.5 py-0.5 rounded border border-blue-200/70">
+                              {data.siteInspection?.claimStudioFunnel?.verifiedCount || 0} OTP verified
+                            </span>
+                          </div>
+                        </div>
+                        <div className="mt-2 pt-2 border-t border-blue-200/50 text-[11px] text-blue-900/80 flex items-center justify-between">
+                          <span>{claim.claimClicks || 0} claim clicks</span>
+                          <span className="font-bold font-mono text-blue-800">{claim.dropOffRate || 0}% drop</span>
+                        </div>
+                      </div>
+
+                      {/* CARD 5: ALERTS & SUBSCRIPTIONS */}
                       <div className="bg-emerald-50/50 p-4 rounded-xl border border-emerald-100/90 flex flex-col justify-between">
                         <div>
                           <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center mb-1">
@@ -1308,25 +1399,7 @@ export default function AnalyticsPage() {
                         </div>
                       </div>
 
-                      {/* CARD 4: STUDIO CLAIMS */}
-                      <div className="bg-blue-50/50 p-4 rounded-xl border border-blue-100/90 flex flex-col justify-between">
-                        <div>
-                          <span className="text-xs font-bold text-blue-900 uppercase tracking-wider flex items-center mb-1">
-                            Studio Claims
-                            <InfoTooltip text="Firm owners clicking 'Claim this Studio' vs submitted proof of ownership." />
-                          </span>
-                          <div className="flex items-baseline gap-1.5">
-                            <p className="text-2xl font-black text-blue-950">{claim.submits || 0}</p>
-                            <span className="text-xs font-bold text-blue-700">claimed</span>
-                          </div>
-                        </div>
-                        <div className="mt-2 pt-2 border-t border-blue-200/50 text-[11px] text-blue-900/80 flex items-center justify-between">
-                          <span>{claim.claimClicks || 0} claim clicks</span>
-                          <span className="font-bold font-mono text-blue-800">{claim.dropOffRate || 0}% drop</span>
-                        </div>
-                      </div>
-
-                      {/* CARD 5: QUIZZES */}
+                      {/* CARD 6: QUIZZES */}
                       <div
                         onClick={() => handleSwitchMainTab("quizzes")}
                         className="bg-rose-50/50 p-4 rounded-xl border border-rose-100/90 flex flex-col justify-between cursor-pointer hover:border-rose-300 hover:shadow-xs transition"
@@ -1354,8 +1427,42 @@ export default function AnalyticsPage() {
                           </span>
                         </div>
                       </div>
-
                     </div>
+
+                    {/* CONTACT & SERVICE LEADS STRIP */}
+                    {data.siteInspection?.contactServices && (
+                      <div className="mt-4 pt-4 border-t border-gray-100">
+                        <div className="flex items-center justify-between mb-2.5">
+                          <p className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                            Service Inquiries &amp; Direct Contacts
+                          </p>
+                          <div className="flex items-center gap-2 text-[11px] font-mono text-gray-600">
+                            <span>✉️ {data.siteInspection.contactServices.directMailClicks || 0} email</span>
+                            <span>📞 {data.siteInspection.contactServices.directPhoneClicks || 0} call</span>
+                            <span>💬 {data.siteInspection.contactServices.directWhatsAppClicks || 0} WA</span>
+                          </div>
+                        </div>
+                        {(data.siteInspection.contactServices.services || []).length === 0 ? (
+                          <p className="text-xs text-gray-400 italic py-2">
+                            No service inquiries recorded in this timeframe yet (Feature Job, Spotlight Studio, Portfolio Critique, Software Tutor, Freelance Architect).
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                            {data.siteInspection.contactServices.services.map((svc: any) => (
+                              <div key={svc.service} className="bg-gray-50 border border-gray-200/80 rounded-xl p-3 text-xs">
+                                <p className="font-bold text-gray-900 truncate capitalize">
+                                  {String(svc.service).replace(/-/g, " ")}
+                                </p>
+                                <p className="text-lg font-black text-gray-950 mt-0.5">{svc.formSubmits}</p>
+                                <p className="text-[10px] text-gray-500">
+                                  {svc.ctaClicks} CTA · {svc.formOpens} views
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })()}
@@ -2261,7 +2368,33 @@ export default function AnalyticsPage() {
                           return false;
                         }
                         
-                        if (pageTab === "main") return ["/", "/jobs", "/internships", "/companies", "/contact", "/about"].includes(pathClean);
+                        if (pageTab === "main") {
+                          return (
+                            [
+                              "/",
+                              "/jobs",
+                              "/internships",
+                              "/companies",
+                              "/companies/new",
+                              "/institutions",
+                              "/compare-institutions",
+                              "/exams",
+                              "/quizzes",
+                              "/landmarks",
+                              "/news-feed",
+                              "/subscriptions",
+                              "/badges-and-perks",
+                              "/leaderboard/profiles",
+                              "/post-job",
+                              "/post-a-job",
+                              "/contact",
+                              "/about",
+                            ].includes(pathClean) ||
+                            pathClean.startsWith("/exams/") ||
+                            pathClean.startsWith("/quizzes/") ||
+                            pathClean.startsWith("/resources/landmarks")
+                          );
+                        }
                         if (pageTab === "jobs") return pathClean.startsWith("/jobs/") && pathClean !== "/jobs";
                         if (pageTab === "companies") return pathClean.startsWith("/companies/") && pathClean !== "/companies";
                         return true;
