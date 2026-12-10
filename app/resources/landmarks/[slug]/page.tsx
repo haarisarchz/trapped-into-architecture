@@ -398,9 +398,9 @@ export default async function ResourceLandmarkDetailPage({
           )}
             </div>
 
-            {/* RIGHT SIDEBAR: QUIZZES & ALL WEBSITE SECTIONS */}
+            {/* RIGHT SIDEBAR: QUIZZES, 3 SIMILAR GUIDES & WEBSITE SECTIONS */}
             <div className="lg:col-span-4 lg:sticky lg:top-20">
-              <ResourcesSidebar currentLandmarkName={landmark.name} />
+              <ResourcesSidebar currentLandmarkName={landmark.name} relatedLandmarks={related} />
             </div>
           </div>
         </div>

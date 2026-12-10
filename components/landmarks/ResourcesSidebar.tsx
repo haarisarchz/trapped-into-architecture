@@ -5,29 +5,39 @@ import {
   Briefcase,
   Building2,
   Compass,
-  ExternalLink,
   GraduationCap,
+  Laptop,
   Trophy,
 } from "lucide-react";
+import type { LandmarkItem } from "@/lib/landmarks";
 
 export default function ResourcesSidebar({
   currentLandmarkName,
+  relatedLandmarks = [],
 }: {
   currentLandmarkName?: string;
+  relatedLandmarks?: LandmarkItem[];
 }) {
   const siteLinks = [
     {
-      title: "Architecture Jobs & Internships",
-      desc: "Browse verified full-time roles & studio internships across India.",
+      title: "Architecture Jobs",
+      desc: "Explore verified full-time architect & designer openings across India.",
       href: "/jobs",
-      cta: "Explore Jobs",
+      cta: "Browse Jobs",
       icon: Briefcase,
     },
     {
+      title: "Architecture Internships",
+      desc: "Find paid studio internships & training opportunities for B.Arch students.",
+      href: "/internships",
+      cta: "Browse Internships",
+      icon: Compass,
+    },
+    {
       title: "Famous Architecture Studios",
-      desc: "Discover 200+ architecture & design practices with active openings.",
+      desc: "Discover 200+ architecture & design practices with active hiring.",
       href: "/companies",
-      cta: "View Studios",
+      cta: "Explore Studios",
       icon: Building2,
     },
     {
@@ -45,16 +55,18 @@ export default function ResourcesSidebar({
       icon: BookOpen,
     },
     {
-      title: "All Landmark Study Guides",
-      desc: "Browse all 60+ Indian & global architecture masterworks.",
-      href: "/resources/landmarks",
-      cta: "All Landmarks",
-      icon: Compass,
+      title: "1-on-1 Software Coaching",
+      desc: "Master AutoCAD, Revit, SketchUp, Rhino 3D & Lumion with practitioners.",
+      href: "/contact?service=software-tutor",
+      cta: "Book Coaching",
+      icon: Laptop,
     },
   ];
 
+  const similarThree = relatedLandmarks.slice(0, 3);
+
   return (
-    <aside className="space-y-4">
+    <aside className="space-y-5">
       {/* 1. Play Quizzes CTA Card */}
       <div className="bg-gradient-to-br from-slate-950 via-slate-900 to-black text-white rounded-2xl border-2 border-amber-400/70 p-5 shadow-md">
         <div className="flex items-center justify-between gap-2 mb-2">
@@ -71,17 +83,17 @@ export default function ResourcesSidebar({
         <p className="text-xs text-slate-300 leading-relaxed mb-4">
           Challenge yourself on Today&apos;s 15-Question Daily Quiz or explore all 7 visual quiz categories and national leaderboards.
         </p>
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <Link
             href="/quizzes/daily-quiz"
-            className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-black flex items-center justify-center gap-1.5 transition"
+            className="w-full py-3 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs sm:text-sm font-black flex items-center justify-center gap-1.5 transition"
           >
             <span>Play Today&apos;s Daily Quiz</span>
             <ArrowRight size={14} />
           </Link>
           <Link
             href="/quizzes"
-            className="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition border border-white/15"
+            className="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition border border-white/15"
           >
             <span>Browse All 7 Quizzes</span>
             <ArrowRight size={13} />
@@ -89,58 +101,84 @@ export default function ResourcesSidebar({
         </div>
       </div>
 
-      {/* 2. Explore Other Website Sections */}
+      {/* 2. Similar Study Guides (ONLY on individual landmark pages, max 3) */}
+      {currentLandmarkName && similarThree.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-xs">
+          <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+            <h3 className="text-xs sm:text-sm font-black text-slate-950 uppercase tracking-wider">
+              Similar Study Guides
+            </h3>
+            <span className="text-[10px] font-bold bg-amber-100 text-amber-950 px-2 py-0.5 rounded-full">
+              Top 3
+            </span>
+          </div>
+          <div className="p-3.5 space-y-2.5">
+            {similarThree.map((lm) => (
+              <Link
+                key={lm.id}
+                href={`/resources/landmarks/${lm.slug}`}
+                className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 hover:bg-white border border-slate-200 hover:border-black transition group"
+              >
+                <div className="w-14 h-14 rounded-lg overflow-hidden bg-slate-200 border border-slate-300 shrink-0">
+                  {lm.buildingPhoto ? (
+                    <img
+                      src={lm.buildingPhoto}
+                      alt={lm.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition"
+                    />
+                  ) : null}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h4 className="text-xs font-black text-slate-950 truncate">{lm.name}</h4>
+                  <p className="text-[11px] font-semibold text-slate-700 truncate">{lm.architect}</p>
+                  <span className="text-[10px] font-extrabold text-blue-700 inline-flex items-center gap-1 mt-0.5">
+                    Read Guide <ArrowRight size={10} />
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Explore Trapped Into Architecture (Expanded, High-Contrast Buttons) */}
       <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-xs">
-        <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+        <div className="bg-slate-50 border-b border-slate-200 px-4 py-3">
           <h3 className="text-xs sm:text-sm font-black text-slate-950 uppercase tracking-wider">
             Explore Trapped Into Architecture
           </h3>
         </div>
-        <div className="p-3.5 space-y-2.5">
+        <div className="p-4 space-y-3">
           {siteLinks.map((item) => {
             const Icon = item.icon;
             return (
-              <Link
+              <div
                 key={item.href}
-                href={item.href}
-                className="block p-3 rounded-xl bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-400 transition group"
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 hover:border-slate-500 transition"
               >
-                <div className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 mt-0.5">
-                    <Icon size={15} />
+                <div className="flex items-start gap-3 mb-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                    <Icon size={16} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-xs font-extrabold text-slate-950 group-hover:text-black truncate">
-                        {item.title}
-                      </h4>
-                      <ArrowRight size={12} className="text-slate-600 group-hover:translate-x-0.5 transition shrink-0" />
-                    </div>
-                    <p className="text-[11px] text-slate-700 leading-snug mt-0.5">
+                    <h4 className="text-xs sm:text-sm font-black text-slate-950">
+                      {item.title}
+                    </h4>
+                    <p className="text-xs text-slate-700 leading-snug mt-0.5">
                       {item.desc}
                     </p>
                   </div>
                 </div>
-              </Link>
+                <Link
+                  href={item.href}
+                  className="w-full py-2 px-3 rounded-lg bg-black hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                >
+                  <span>{item.cta}</span>
+                  <ArrowRight size={13} />
+                </Link>
+              </div>
             );
           })}
-
-          <a
-            href="https://thecosmofolio.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block p-3 rounded-xl bg-slate-900 hover:bg-black text-white transition"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h4 className="text-xs font-extrabold">📐 Portfolio Builder (Cosmofolio)</h4>
-                <p className="text-[11px] text-slate-300 mt-0.5">
-                  Build your architecture portfolio website in minutes.
-                </p>
-              </div>
-              <ExternalLink size={14} className="shrink-0 text-amber-400" />
-            </div>
-          </a>
         </div>
       </div>
     </aside>
