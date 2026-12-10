@@ -94,7 +94,6 @@ export async function POST(req: Request) {
           firm_name: companyPayload.firm_name.trim(),
           slug: baseSlug,
           created_by: userId,
-          status: "pending_verification",
           is_active: false,
           is_verified: false,
         };
