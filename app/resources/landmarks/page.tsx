@@ -3,6 +3,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import LandmarksCatalogClient from "@/components/landmarks/LandmarksCatalogClient";
+import ResourcesSidebar from "@/components/landmarks/ResourcesSidebar";
 import { fetchAllLandmarks } from "@/lib/landmarks";
 import { BookOpen, Trophy, ArrowRight } from "lucide-react";
 
@@ -56,7 +57,14 @@ export default async function ResourcesLandmarksPage() {
         </section>
 
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-          <LandmarksCatalogClient landmarks={landmarks} />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8">
+              <LandmarksCatalogClient landmarks={landmarks} />
+            </div>
+            <div className="lg:col-span-4 lg:sticky lg:top-20">
+              <ResourcesSidebar />
+            </div>
+          </div>
         </section>
       </main>
       <Footer />

@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { fetchAllLandmarks, fetchLandmarkBySlug } from "@/lib/landmarks";
 import { LANDMARK_VERIFIED_DATA } from "@/lib/landmarkVerifiedData";
+import ResourcesSidebar from "@/components/landmarks/ResourcesSidebar";
 import {
   ArrowLeft,
   ArrowRight,
@@ -109,19 +110,21 @@ export default async function ResourceLandmarkDetailPage({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
 
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
           {/* Breadcrumb */}
           <nav className="flex items-center gap-2 text-xs font-bold text-slate-700 mb-4 flex-wrap">
             <Link href="/" className="hover:text-black">Home</Link>
             <span>/</span>
-            <span className="text-slate-600">Resources</span>
+            <Link href="/resources" className="hover:text-black">Resources</Link>
             <span>/</span>
             <Link href="/resources/landmarks" className="hover:text-black">Architecture Landmarks</Link>
             <span>/</span>
             <span className="text-slate-950 truncate">{landmark.name}</span>
           </nav>
 
-          {/* HERO & QUICK FACTS SUMMARY CARD */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8">
+              {/* HERO & QUICK FACTS SUMMARY CARD */}
           <article className="bg-white rounded-3xl border border-slate-300 overflow-hidden shadow-sm">
             <div className="grid grid-cols-1 md:grid-cols-12">
               <div className="md:col-span-6 bg-slate-950 relative min-h-[280px] sm:min-h-[340px]">
@@ -361,7 +364,7 @@ export default async function ResourceLandmarkDetailPage({
                   <ArrowLeft size={13} /> All Landmarks
                 </Link>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {related.map((rel) => (
                   <Link
                     key={rel.id}
@@ -393,6 +396,13 @@ export default async function ResourceLandmarkDetailPage({
               </div>
             </section>
           )}
+            </div>
+
+            {/* RIGHT SIDEBAR: QUIZZES & ALL WEBSITE SECTIONS */}
+            <div className="lg:col-span-4 lg:sticky lg:top-20">
+              <ResourcesSidebar currentLandmarkName={landmark.name} />
+            </div>
+          </div>
         </div>
       </main>
       <Footer />

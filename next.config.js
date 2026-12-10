@@ -15,6 +15,20 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      {
+        source: "/resources/landmark",
+        destination: "/resources/landmarks",
+        permanent: false,
+      },
+      {
+        source: "/resources/landmark/:slug",
+        destination: "/resources/landmarks/:slug",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {
