@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { Metadata } from "next";
 import InteractiveHome from "@/components/home/InteractiveHome";
 import { getLifetimePageViews } from "@/lib/analytics";
+import { isHomeLockedFeatured, mergeHomeLockedItems } from "@/utils/featured";
 
 export const metadata: Metadata = {
   title: "Architecture Jobs, Internships & Top Design Firms in India | Trapped Into Architecture",
@@ -72,13 +73,18 @@ export default async function Home() {
   (allRealCompanies || []).forEach((comp: any) => {
     if (!comp.firm_name) return;
     groupedCompanies[comp.firm_name] = {
+      id: comp.id,
       firm_name: comp.firm_name,
       slug: comp.slug || comp.firm_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
       city: comp.city || '',
       logo_url: comp.logo_url || '',
       organization_type: comp.organization_type || 'Architecture Firm',
       created_at: comp.created_at ? new Date(comp.created_at).getTime() : 0,
-      job_count: 0
+      job_count: 0,
+      is_featured: Boolean(comp.is_featured),
+      featured_until: comp.featured_until || null,
+      featured_home_locked: Boolean(comp.featured_home_locked),
+      featured_ignore_filters: Boolean(comp.featured_ignore_filters),
     };
     if (comp.id) idToName[comp.id] = comp.firm_name;
   });
@@ -111,22 +117,31 @@ export default async function Home() {
   });
 
   const companiesArray = Object.values(groupedCompanies) as any[];
+  const homeLockedCompanies = companiesArray.filter((c) => isHomeLockedFeatured(c));
   
-  // Latest: Sorted by created_at (descending)
-  const recentCompanies = [...companiesArray].sort((a, b) => b.created_at - a.created_at).slice(0, 10);
+  // Latest: Sorted by created_at (descending), with home-locked featured companies pinned first
+  const recentCompanies = mergeHomeLockedItems(
+    homeLockedCompanies,
+    [...companiesArray].sort((a, b) => b.created_at - a.created_at),
+    10
+  );
   
-  // Most Jobs Posted: Sorted by job_count (descending), then by created_at (descending)
-  const mostJobsCompanies = [...companiesArray].sort((a, b) => {
-    if (b.job_count !== a.job_count) {
-      return b.job_count - a.job_count;
-    }
-    return b.created_at - a.created_at;
-  }).slice(0, 10);
+  // Most Jobs Posted: Sorted by job_count (descending), then by created_at (descending), with home-locked featured companies pinned first
+  const mostJobsCompanies = mergeHomeLockedItems(
+    homeLockedCompanies,
+    [...companiesArray].sort((a, b) => {
+      if (b.job_count !== a.job_count) {
+        return b.job_count - a.job_count;
+      }
+      return b.created_at - a.created_at;
+    }),
+    10
+  );
 
   const popularCompanies = [...mostJobsCompanies]; // Fallback for popular
 
 
-  // Fetch Recent Jobs & Internships for Twin Gateways
+  // Fetch Recent Jobs & Internships for Twin Gateways + Home-Locked Featured Jobs
   const { data: allRecentJobsData } = await supabase
     .from("jobs")
     .select("*")
@@ -134,13 +149,30 @@ export default async function Home() {
     .order("posted_date", { ascending: false })
     .limit(40);
 
-  const recentInternships = (allRecentJobsData || []).filter((job: any) => 
-    job.employment_type === 'Internship' || (job.position && job.position.toLowerCase().includes('intern'))
-  ).slice(0, 4);
+  let lockedFeaturedJobsData: any[] = [];
+  try {
+    const { data: lockedRows } = await supabase
+      .from("jobs")
+      .select("*")
+      .eq("status", "published")
+      .eq("is_featured", true)
+      .eq("featured_home_locked", true)
+      .order("posted_date", { ascending: false })
+      .limit(10);
+    lockedFeaturedJobsData = (lockedRows || []).filter((j: any) => isHomeLockedFeatured(j));
+  } catch (e) {}
 
-  const recentJobs = (allRecentJobsData || []).filter((job: any) => 
-    !(job.employment_type === 'Internship' || (job.position && job.position.toLowerCase().includes('intern')))
-  ).slice(0, 4);
+  const isInternshipJob = (job: any) =>
+    job.employment_type === 'Internship' || (job.position && job.position.toLowerCase().includes('intern'));
+
+  const lockedInternships = lockedFeaturedJobsData.filter(isInternshipJob);
+  const lockedJobs = lockedFeaturedJobsData.filter((j) => !isInternshipJob(j));
+
+  const regularInternships = (allRecentJobsData || []).filter(isInternshipJob);
+  const regularJobs = (allRecentJobsData || []).filter((j: any) => !isInternshipJob(j));
+
+  const recentInternships = mergeHomeLockedItems(lockedInternships, regularInternships, 12);
+  const recentJobs = mergeHomeLockedItems(lockedJobs, regularJobs, 12);
 
   // Fetch Popular Jobs: Sorted by views_count (falling back to engagement saves/shares)
   let popularJobs: any[] = [];

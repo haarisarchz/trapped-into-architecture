@@ -31,8 +31,16 @@ import {
   RefreshCw,
   Sparkles,
   MessageCircle,
+  Star,
+  Settings,
+  Share2,
+  Copy,
+  Check,
 } from "lucide-react";
 import Link from "next/link";
+import FeaturedPostModal from "@/components/admin/FeaturedPostModal";
+import FeaturedBadge from "@/components/FeaturedBadge";
+import { canManageFeatured, isActiveFeatured } from "@/utils/featured";
 
 function AdminCompaniesContent() {
   const router = useRouter();
@@ -110,6 +118,8 @@ function AdminCompaniesContent() {
   const [isMergeModalOpen, setIsMergeModalOpen] = useState(false);
   const [mergeSourceId, setMergeSourceId] = useState("");
   const [mergeTargetId, setMergeTargetId] = useState("");
+  const [featuredTargetCompany, setFeaturedTargetCompany] = useState<any>(null);
+  const [callerRole, setCallerRole] = useState<string>("");
 
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem("currentUser") || "null");
@@ -118,6 +128,21 @@ function AdminCompaniesContent() {
       return;
     }
     setCurrentUser(user);
+    setCallerRole(user.role || "");
+
+    const lookupField = user.id ? "id" : user.username ? "username" : null;
+    const lookupVal = user.id || user.username;
+    if (lookupField && lookupVal) {
+      supabase
+        .from("profiles")
+        .select("role")
+        .eq(lookupField, lookupVal)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.role) setCallerRole(data.role);
+        });
+    }
+
     fetchAllData();
   }, []);
 
@@ -526,6 +551,28 @@ function AdminCompaniesContent() {
       showToast("Claim approved! Studio is now marked Claimed & Gold Level.");
     } catch (err: any) {
       alert("Error approving claim: " + err.message);
+    }
+  };
+
+  const handleDeleteClaim = async (claim: any) => {
+    if (!confirm(`Delete claim request for "${claim.company_name}"?`)) return;
+    try {
+      const { data: delData, error } = await supabase
+        .from("company_claim_requests")
+        .delete()
+        .eq("id", claim.id)
+        .select("id");
+
+      if (error) throw error;
+      if (!delData || delData.length === 0) {
+        alert("Delete blocked by Supabase RLS (0 rows removed). Please run the SQL policy in supabase/migrations/20261210_allow_admin_delete_claims.sql in your Supabase SQL Editor.");
+        return;
+      }
+
+      setClaims((prev) => prev.filter((c) => c.id !== claim.id));
+      showToast("Claim request deleted.");
+    } catch (err: any) {
+      alert("Error deleting claim request: " + err.message);
     }
   };
 
@@ -1025,7 +1072,10 @@ function AdminCompaniesContent() {
                                 )}
                               </div>
                               <div>
-                                <span>{c.firm_name}</span>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span>{c.firm_name}</span>
+                                  {isActiveFeatured(c) && <FeaturedBadge compact />}
+                                </div>
                                 <span className="block text-[11px] font-normal text-gray-500">
                                   {c.organization_type || "Architecture Firm"}
                                 </span>
@@ -1056,42 +1106,13 @@ function AdminCompaniesContent() {
                             </button>
                           </td>
                           <td className="px-6 py-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              {c.slug && (
-                                <Link
-                                  href={`/companies/${c.slug}`}
-                                  target="_blank"
-                                  className="p-1.5 text-gray-400 hover:text-black hover:bg-gray-100 rounded-lg transition"
-                                  title="View Live Page"
-                                >
-                                  <ExternalLink size={15} />
-                                </Link>
-                              )}
-                              {!c.is_claimed && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleInviteStudioWhatsApp(c)}
-                                  className="p-1.5 text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 rounded-lg transition cursor-pointer"
-                                  title="Invite Studio to Claim via WhatsApp"
-                                >
-                                  <MessageCircle size={15} />
-                                </button>
-                              )}
-                              <Link
-                                href={`/admin/companies/edit/${c.id || "new"}?name=${encodeURIComponent(c.firm_name)}`}
-                                className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition"
-                                title="Edit Company"
-                              >
-                                <Edit2 size={15} />
-                              </Link>
-                              <button
-                                onClick={() => handleDeleteCompany(c)}
-                                className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition cursor-pointer"
-                                title="Delete Company"
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
+                            <CompanyActionMenu
+                              company={c}
+                              canFeature={canManageFeatured(callerRole || currentUser?.role)}
+                              onFeature={() => setFeaturedTargetCompany(c)}
+                              onInviteWhatsApp={() => handleInviteStudioWhatsApp(c)}
+                              onDelete={() => handleDeleteCompany(c)}
+                            />
                           </td>
                         </tr>
                       ))
@@ -1320,6 +1341,20 @@ function AdminCompaniesContent() {
                                   <span>Invite Studio</span>
                                 </button>
                               )}
+                              {canManageFeatured(currentUser?.role) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFeaturedTargetCompany(c)}
+                                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                                    isActiveFeatured(c)
+                                      ? "text-amber-600 bg-amber-50 hover:bg-amber-100"
+                                      : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
+                                  }`}
+                                  title={isActiveFeatured(c) ? "Featured Settings" : "Make Featured"}
+                                >
+                                  <Star size={15} className={isActiveFeatured(c) ? "fill-amber-500" : ""} />
+                                </button>
+                              )}
                               <Link
                                 href={`/admin/companies/edit/${c.id || "new"}?name=${encodeURIComponent(c.firm_name)}`}
                                 className="text-xs font-bold text-gray-600 hover:text-black flex items-center justify-end gap-1 hover:underline whitespace-nowrap"
@@ -1465,10 +1500,31 @@ function AdminCompaniesContent() {
                             </button>
                           </>
                         ) : (
-                          <span className="text-xs text-gray-400 italic">
-                            Reviewed on {formatDate(claim.reviewed_at)}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-gray-400 italic">
+                              Reviewed on {formatDate(claim.reviewed_at)}
+                            </span>
+                            {claim.status === "rejected" && (
+                              <button
+                                type="button"
+                                onClick={() => handleApproveClaim(claim)}
+                                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition flex items-center gap-1 cursor-pointer"
+                              >
+                                <CheckCircle2 size={13} />
+                                <span>Approve</span>
+                              </button>
+                            )}
+                          </div>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteClaim(claim)}
+                          className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition flex items-center gap-1 cursor-pointer"
+                          title="Delete Claim Request"
+                        >
+                          <Trash2 size={14} />
+                          <span>Delete</span>
+                        </button>
                       </div>
                     </div>
                   );
@@ -1834,8 +1890,154 @@ function AdminCompaniesContent() {
         )}
       </section>
 
+      <FeaturedPostModal
+        isOpen={Boolean(featuredTargetCompany)}
+        onClose={() => setFeaturedTargetCompany(null)}
+        entityType="company"
+        item={featuredTargetCompany}
+        onSaved={(updated) => {
+          setCompanies((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)));
+          showToast(
+            updated.is_featured
+              ? "Company marked as Featured!"
+              : "Removed Featured status from company."
+          );
+        }}
+      />
+
       <Footer />
     </main>
+  );
+}
+
+function CompanyActionMenu({
+  company,
+  canFeature,
+  onFeature,
+  onInviteWhatsApp,
+  onDelete,
+}: {
+  company: any;
+  canFeature: boolean;
+  onFeature: () => void;
+  onInviteWhatsApp: () => void;
+  onDelete: () => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const liveUrl =
+    typeof window !== "undefined" && company.slug
+      ? `${window.location.origin}/companies/${company.slug}`
+      : `https://www.trappedintoarchitecture.com/companies/${company.slug || ""}`;
+
+  const handleCopyLink = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(liveUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {}
+  };
+
+  return (
+    <div className="relative inline-block text-left" ref={menuRef}>
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setIsOpen((prev) => !prev);
+        }}
+        className="p-2 rounded-full hover:bg-gray-200 transition text-gray-800 cursor-pointer"
+        title="Company Actions"
+      >
+        <Settings strokeWidth={2.2} size={19} />
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 mt-2 w-52 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 overflow-hidden py-1.5">
+          {company.slug && (
+            <Link
+              href={`/companies/${company.slug}`}
+              target="_blank"
+              onClick={() => setIsOpen(false)}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition flex items-center gap-3 font-medium text-gray-700"
+            >
+              <Eye size={15} className="text-gray-400" /> View
+            </Link>
+          )}
+
+          <Link
+            href={`/admin/companies/edit/${company.id || "new"}?name=${encodeURIComponent(company.firm_name)}`}
+            onClick={() => setIsOpen(false)}
+            className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition flex items-center gap-3 font-medium text-gray-700"
+          >
+            <Edit2 size={15} className="text-blue-500" /> Edit
+          </Link>
+
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition flex items-center gap-3 font-medium text-gray-700 cursor-pointer"
+          >
+            {copied ? <Check size={15} className="text-emerald-600" /> : <Share2 size={15} className="text-gray-400" />}
+            <span>{copied ? "Copied Link!" : "Share / Copy Link"}</span>
+          </button>
+
+          {!company.is_claimed && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onInviteWhatsApp();
+                setIsOpen(false);
+              }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-emerald-50 transition flex items-center gap-3 font-medium text-emerald-700 cursor-pointer"
+            >
+              <MessageCircle size={15} className="text-emerald-600" /> Invite to Claim
+            </button>
+          )}
+
+          {canFeature && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFeature();
+                setIsOpen(false);
+              }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-amber-50 transition flex items-center gap-3 font-semibold text-amber-800 cursor-pointer"
+            >
+              <Star size={15} className="text-amber-500 fill-amber-400" />
+              <span>{isActiveFeatured(company) ? "Featured Settings" : "Make Featured"}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+              setIsOpen(false);
+            }}
+            className="w-full text-left px-4 py-2.5 text-sm hover:bg-red-50 text-red-600 transition flex items-center gap-3 font-medium border-t border-gray-100 mt-1 cursor-pointer"
+          >
+            <Trash2 size={15} className="text-red-500" /> Delete
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

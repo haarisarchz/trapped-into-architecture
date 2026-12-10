@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { EXPERIENCE_OPTIONS } from "@/app/constants/jobFilters";
 import { normalizePosition, matchesPosition, getClubbedPositionInfo } from "@/utils/positionNormalize";
 import SearchWithSuggestions from "@/components/SearchWithSuggestions";
+import { isActiveFeatured, isFilterBypassFeatured } from "@/utils/featured";
 
 import {
   LayoutGrid,
@@ -755,6 +756,10 @@ const [showFilters, setShowFilters] = useState(false);
     }
 
 
+    if (isFilterBypassFeatured(job) && expiryMatch) {
+      return true;
+    }
+
     return (
       stateMatch &&
       cityMatch &&
@@ -771,6 +776,10 @@ const [showFilters, setShowFilters] = useState(false);
   })
 
   .sort((a, b) => {
+      const featA = isActiveFeatured(a) ? 1 : 0;
+      const featB = isActiveFeatured(b) ? 1 : 0;
+      if (featA !== featB) return featB - featA;
+
       const getSal = (s) => {
         if (!s || s.toLowerCase().includes("not disclosed") || s.toLowerCase().includes("negotiable") || s.toLowerCase().includes("as per")) return null;
         const cl = s.replace(/,/g, "");
@@ -1346,6 +1355,8 @@ const [showFilters, setShowFilters] = useState(false);
       save_count={job.save_count || job.saveCount || 0}
       share_count={job.share_count || job.shareCount || 0}
       image={job.image}
+      is_featured={job.is_featured}
+      featured_until={job.featured_until}
     />
   ))
 ) : (
