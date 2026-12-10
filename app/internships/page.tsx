@@ -38,6 +38,7 @@ function InternshipsPageContent() {
   const [viewMode, setViewMode] = useState("visual");
   const [sortBy, setSortBy] = useState("latest");
   const [jobs, setJobs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [datePosted, setDatePosted] = useState("");
   const [excludeExpired, setExcludeExpired] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -157,6 +158,7 @@ function InternshipsPageContent() {
           }))
         );
       }
+      setLoading(false);
     };
 
     fetchInternships();
