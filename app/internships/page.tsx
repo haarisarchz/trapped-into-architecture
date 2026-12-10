@@ -8,6 +8,7 @@ import PaginationControls from "@/components/PaginationControls";
 import { supabase } from "@/lib/supabase";
 import { matchesPosition } from "@/utils/positionNormalize";
 import SearchWithSuggestions from "@/components/SearchWithSuggestions";
+import { isActiveFeatured, isFilterBypassFeatured } from "@/utils/featured";
 
 import {
   LayoutGrid,
@@ -208,6 +209,10 @@ function InternshipsPageContent() {
           }
         }
 
+        if (isFilterBypassFeatured(job) && expiryMatch) {
+          return true;
+        }
+
         return (
           stateMatch &&
           cityMatch &&
@@ -219,6 +224,10 @@ function InternshipsPageContent() {
         );
       })
       .sort((a, b) => {
+        const featA = isActiveFeatured(a) ? 1 : 0;
+        const featB = isActiveFeatured(b) ? 1 : 0;
+        if (featA !== featB) return featB - featA;
+
         const dateA = new Date(a.posted_date || 0).getTime();
         const dateB = new Date(b.posted_date || 0).getTime();
         if (sortBy === "oldest") return dateA - dateB;
@@ -242,6 +251,41 @@ function InternshipsPageContent() {
   useEffect(() => {
     setCurrentPage(1);
   }, [filteredJobs.length]);
+
+  // Track on-site internship searches with debouncing (1.5s)
+  useEffect(() => {
+    if (loading) return;
+    const q = searchQuery.trim();
+    const city = selectedCities[0] || null;
+    const state = selectedStates[0] || null;
+
+    if (!q && !city && !state) return;
+
+    const timer = setTimeout(() => {
+      try {
+        let uId = null;
+        try {
+          const stored = typeof window !== "undefined" ? JSON.parse(localStorage.getItem("currentUser") || "null") : null;
+          uId = stored?.id || null;
+        } catch (e) {}
+
+        fetch("/api/analytics/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: q || null,
+            city,
+            state,
+            position: "Internship",
+            resultsCount: filteredJobs.length,
+            userId: uId,
+          }),
+        }).catch(() => {});
+      } catch (err) {}
+    }, 1500);
+
+    return () => clearTimeout(timer);
+  }, [loading, searchQuery, selectedCities, selectedStates, filteredJobs.length]);
 
   const renderFiltersContent = (isMobile = false) => (
     <div className="space-y-6">
@@ -635,6 +679,8 @@ function InternshipsPageContent() {
                     save_count={job.save_count || 0}
                     share_count={job.share_count || 0}
                     image={job.image}
+                    is_featured={job.is_featured}
+                    featured_until={job.featured_until}
                   />
                 ))
               ) : (

@@ -10,6 +10,8 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { generateCompanySlug } from "@/utils/jobUrl";
 import FavoriteCompanyButton from "@/components/FavoriteCompanyButton";
 import PaginationControls from "@/components/PaginationControls";
+import FeaturedBadge from "@/components/FeaturedBadge";
+import { isActiveFeatured, isFilterBypassFeatured } from "@/utils/featured";
 
 const normalizeOrganizationType = (raw: any): string => {
   if (!raw) return "Architecture Firm";
@@ -134,6 +136,10 @@ function CompaniesPageContent() {
         created_at: comp.created_at || null,
         founded_year: comp.founded_year || null,
         favoriteCount: favoritesCount[comp.slug || generateCompanySlug(comp.firm_name)] || 0,
+        is_featured: Boolean(comp.is_featured),
+        featured_until: comp.featured_until || null,
+        featured_home_locked: Boolean(comp.featured_home_locked),
+        featured_ignore_filters: Boolean(comp.featured_ignore_filters),
       };
       if (comp.id) {
         idToName[comp.id] = comp.firm_name;
@@ -214,10 +220,14 @@ function CompaniesPageContent() {
   const filteredCompanies = useMemo(() => {
     let data = [...companies];
 
+    const bypassItems = data.filter((c: any) => isFilterBypassFeatured(c));
+    const bypassSet = new Set(bypassItems.map((c: any) => c.slug));
+
     // Search
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       data = data.filter((c: any) => 
+        bypassSet.has(c.slug) ||
         (c.company && c.company.toLowerCase().includes(q)) || 
         (c.city && c.city.toLowerCase().includes(q)) ||
         (c.state && c.state.toLowerCase().includes(q))
@@ -226,41 +236,44 @@ function CompaniesPageContent() {
 
     // Filters
     if (selectedCategories.length > 0) {
-      data = data.filter((c: any) => selectedCategories.includes(c.organizationType));
+      data = data.filter((c: any) => bypassSet.has(c.slug) || selectedCategories.includes(c.organizationType));
     }
     if (selectedStates.length > 0) {
-      data = data.filter((c: any) => selectedStates.includes(c.state));
+      data = data.filter((c: any) => bypassSet.has(c.slug) || selectedStates.includes(c.state));
     }
     if (selectedCities.length > 0) {
-      data = data.filter((c: any) => selectedCities.includes(c.city));
+      data = data.filter((c: any) => bypassSet.has(c.slug) || selectedCities.includes(c.city));
     }
 
-    // Sort
-    if (sortBy === "name_asc") {
-      data.sort((a: any, b: any) => a.company.localeCompare(b.company));
-    } else if (sortBy === "name_desc") {
-      data.sort((a: any, b: any) => b.company.localeCompare(a.company));
-    } else if (sortBy === "jobs") {
-      data.sort((a: any, b: any) => b.totalJobs - a.totalJobs);
-    } else if (sortBy === "date_added") {
-      data.sort((a: any, b: any) => {
+    // Sort (featured companies always stay on top regardless of sortBy)
+    const compareBase = (a: any, b: any) => {
+      if (sortBy === "name_asc") return a.company.localeCompare(b.company);
+      if (sortBy === "name_desc") return b.company.localeCompare(a.company);
+      if (sortBy === "jobs") return b.totalJobs - a.totalJobs;
+      if (sortBy === "date_added") {
         const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
         const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
         return timeB - timeA;
-      });
-    } else if (sortBy === "date_oldest") {
-      data.sort((a: any, b: any) => {
+      }
+      if (sortBy === "date_oldest") {
         const timeA = a.created_at ? new Date(a.created_at).getTime() : 0;
         const timeB = b.created_at ? new Date(b.created_at).getTime() : 0;
         return timeA - timeB;
-      });
-    } else if (sortBy === "year_founded") {
-      data.sort((a: any, b: any) => {
+      }
+      if (sortBy === "year_founded") {
         const yearA = parseInt(a.founded_year) || 0;
         const yearB = parseInt(b.founded_year) || 0;
         return yearB - yearA;
-      });
-    }
+      }
+      return 0;
+    };
+
+    data.sort((a: any, b: any) => {
+      const featA = isActiveFeatured(a) ? 1 : 0;
+      const featB = isActiveFeatured(b) ? 1 : 0;
+      if (featA !== featB) return featB - featA;
+      return compareBase(a, b);
+    });
 
     return data;
   }, [companies, searchQuery, selectedCategories, selectedStates, selectedCities, sortBy]);
@@ -596,8 +609,13 @@ function CompaniesPageContent() {
                     return (
                       <Fragment key={company.slug}>
                         {inFeedBanner}
-                        <Link href={`/companies/${company.slug}`} className="group bg-white rounded-3xl overflow-hidden border border-gray-100 shadow-sm hover:shadow-md transition flex flex-col h-full">
+                        <Link href={`/companies/${company.slug}`} className={`group rounded-3xl overflow-hidden border shadow-sm hover:shadow-md transition flex flex-col h-full ${isActiveFeatured(company) ? "bg-amber-50/30 border-amber-300" : "bg-white border-gray-100"}`}>
                         <div className="h-32 bg-gray-50 flex items-center justify-center p-6 border-b border-gray-100 relative">
+                          {isActiveFeatured(company) && (
+                            <div className="absolute top-3 left-3 z-10">
+                              <FeaturedBadge compact />
+                            </div>
+                          )}
                           {company.logo ? (
                             <img src={company.logo} alt={company.company} className="h-full w-auto object-contain max-w-[140px] group-hover:scale-105 transition-transform" />
                           ) : (
@@ -638,7 +656,7 @@ function CompaniesPageContent() {
                     return (
                       <Fragment key={company.slug}>
                         {inFeedBanner}
-                        <Link href={`/companies/${company.slug}`} className="group bg-white rounded-3xl p-6 md:p-8 border border-gray-100 shadow-sm hover:shadow-md transition flex flex-col md:flex-row gap-6 md:gap-8 items-start md:items-center">
+                        <Link href={`/companies/${company.slug}`} className={`group rounded-3xl p-6 md:p-8 border shadow-sm hover:shadow-md transition flex flex-col md:flex-row gap-6 md:gap-8 items-start md:items-center ${isActiveFeatured(company) ? "bg-amber-50/30 border-amber-300" : "bg-white border-gray-100"}`}>
                         <div className="w-20 h-20 md:w-24 md:h-24 rounded-2xl bg-gray-50 flex items-center justify-center overflow-hidden border border-gray-100 shrink-0 group-hover:scale-105 transition-transform">
                           {company.logo ? (
                             <img src={company.logo} alt={company.company} className="w-full h-full object-cover" />
@@ -651,6 +669,7 @@ function CompaniesPageContent() {
                             <h3 className="font-bold text-xl text-gray-900 group-hover:text-red-500 transition line-clamp-1">
                               {company.company}
                             </h3>
+                            {isActiveFeatured(company) && <FeaturedBadge compact />}
                             <span className="inline-block px-3 py-1 bg-gray-50 text-gray-600 text-xs font-medium rounded-full border border-gray-200 whitespace-nowrap w-fit">
                               {company.organizationType}
                             </span>
@@ -697,7 +716,7 @@ function CompaniesPageContent() {
                   return (
                     <Fragment key={company.slug}>
                       {inFeedBanner}
-                      <Link href={`/companies/${company.slug}`} className="group bg-white rounded-2xl p-4 border border-gray-100 hover:border-gray-300 hover:shadow-sm transition flex items-center gap-4">
+                      <Link href={`/companies/${company.slug}`} className={`group rounded-2xl p-4 border hover:border-gray-300 hover:shadow-sm transition flex items-center gap-4 ${isActiveFeatured(company) ? "bg-amber-50/30 border-amber-300" : "bg-white border-gray-100"}`}>
                       <div className="w-10 h-10 rounded-lg bg-gray-50 flex items-center justify-center overflow-hidden border border-gray-100 shrink-0">
                         {company.logo ? (
                           <img src={company.logo} alt={company.company} className="w-full h-full object-cover" />
@@ -707,9 +726,12 @@ function CompaniesPageContent() {
                       </div>
                       <div className="flex-1 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
                         <div className="md:col-span-5 flex flex-col min-w-0">
-                          <h3 className="font-bold text-base text-gray-900 group-hover:text-red-500 transition line-clamp-1">
-                            {company.company}
-                          </h3>
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-bold text-base text-gray-900 group-hover:text-red-500 transition line-clamp-1">
+                              {company.company}
+                            </h3>
+                            {isActiveFeatured(company) && <FeaturedBadge compact className="shrink-0" />}
+                          </div>
                           <span className="text-xs text-gray-500 line-clamp-1 block md:hidden mt-1">{company.organizationType} • {[company.city, company.state].filter(Boolean).join(', ') || "India"}</span>
                         </div>
                         <div className="hidden md:flex md:col-span-4 items-center text-sm text-gray-500">

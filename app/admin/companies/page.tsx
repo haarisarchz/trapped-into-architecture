@@ -31,8 +31,12 @@ import {
   RefreshCw,
   Sparkles,
   MessageCircle,
+  Star,
 } from "lucide-react";
 import Link from "next/link";
+import FeaturedPostModal from "@/components/admin/FeaturedPostModal";
+import FeaturedBadge from "@/components/FeaturedBadge";
+import { canManageFeatured, isActiveFeatured } from "@/utils/featured";
 
 function AdminCompaniesContent() {
   const router = useRouter();
@@ -110,6 +114,7 @@ function AdminCompaniesContent() {
   const [isMergeModalOpen, setIsMergeModalOpen] = useState(false);
   const [mergeSourceId, setMergeSourceId] = useState("");
   const [mergeTargetId, setMergeTargetId] = useState("");
+  const [featuredTargetCompany, setFeaturedTargetCompany] = useState<any>(null);
 
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem("currentUser") || "null");
@@ -1025,7 +1030,10 @@ function AdminCompaniesContent() {
                                 )}
                               </div>
                               <div>
-                                <span>{c.firm_name}</span>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span>{c.firm_name}</span>
+                                  {isActiveFeatured(c) && <FeaturedBadge compact />}
+                                </div>
                                 <span className="block text-[11px] font-normal text-gray-500">
                                   {c.organization_type || "Architecture Firm"}
                                 </span>
@@ -1075,6 +1083,20 @@ function AdminCompaniesContent() {
                                   title="Invite Studio to Claim via WhatsApp"
                                 >
                                   <MessageCircle size={15} />
+                                </button>
+                              )}
+                              {canManageFeatured(currentUser?.role) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFeaturedTargetCompany(c)}
+                                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                                    isActiveFeatured(c)
+                                      ? "text-amber-600 bg-amber-50 hover:bg-amber-100"
+                                      : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
+                                  }`}
+                                  title={isActiveFeatured(c) ? "Featured Settings" : "Make Featured"}
+                                >
+                                  <Star size={15} className={isActiveFeatured(c) ? "fill-amber-500" : ""} />
                                 </button>
                               )}
                               <Link
@@ -1318,6 +1340,20 @@ function AdminCompaniesContent() {
                                 >
                                   <MessageCircle size={13} />
                                   <span>Invite Studio</span>
+                                </button>
+                              )}
+                              {canManageFeatured(currentUser?.role) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFeaturedTargetCompany(c)}
+                                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                                    isActiveFeatured(c)
+                                      ? "text-amber-600 bg-amber-50 hover:bg-amber-100"
+                                      : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
+                                  }`}
+                                  title={isActiveFeatured(c) ? "Featured Settings" : "Make Featured"}
+                                >
+                                  <Star size={15} className={isActiveFeatured(c) ? "fill-amber-500" : ""} />
                                 </button>
                               )}
                               <Link
@@ -1833,6 +1869,21 @@ function AdminCompaniesContent() {
           </div>
         )}
       </section>
+
+      <FeaturedPostModal
+        isOpen={Boolean(featuredTargetCompany)}
+        onClose={() => setFeaturedTargetCompany(null)}
+        entityType="company"
+        item={featuredTargetCompany}
+        onSaved={(updated) => {
+          setCompanies((prev) => prev.map((c) => (c.id === updated.id ? { ...c, ...updated } : c)));
+          showToast(
+            updated.is_featured
+              ? "Company marked as Featured!"
+              : "Removed Featured status from company."
+          );
+        }}
+      />
 
       <Footer />
     </main>

@@ -13,8 +13,11 @@ import Footer from "@/components/Footer";
 import PaginationControls from "@/components/PaginationControls";
 
 
-import { Share, Check, Copy, Settings, Eye, Edit2, Trash2, ChevronRight, RefreshCw, CheckCircle2, XCircle, Clock, Building2, User, ExternalLink, AlertCircle, Briefcase, FileText } from "lucide-react";
+import { Share, Check, Copy, Settings, Eye, Edit2, Trash2, ChevronRight, RefreshCw, CheckCircle2, XCircle, Clock, Building2, User, ExternalLink, AlertCircle, Briefcase, FileText, Star } from "lucide-react";
 import { formatWhatsAppPost } from "@/utils/socialFormats";
+import FeaturedPostModal from "@/components/admin/FeaturedPostModal";
+import FeaturedBadge from "@/components/FeaturedBadge";
+import { canManageFeatured, isActiveFeatured } from "@/utils/featured";
 
 function AdminShareButton({ job, allJobs = [] }: { job: any, allJobs?: any[] }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -215,6 +218,7 @@ const tabParam = searchParams.get("tab");
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loggedProfile, setLoggedProfile] = useState<any>(null);
   const [jobToDelete, setJobToDelete] = useState<any>(null);
+  const [featuredTargetJob, setFeaturedTargetJob] = useState<any>(null);
   
   const [sortField, setSortField] = useState<string>("posted_date");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -836,9 +840,22 @@ return (
 
                       <td className="px-6 py-5 text-right">
                         {(() => {
-                          const myRole = (loggedProfile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
+                          const myRole = (loggedProfile?.role || currentUser?.role || "").toLowerCase().replace(/[\s_]+/g, "");
                           const canEdit = myRole === "ceo" || loggedProfile?.id === job.author_id;
-                          return <AdminActionMenu job={job} canEdit={canEdit} deleteJob={deleteJob} loggedProfile={loggedProfile} allJobs={jobs} />;
+                          const canFeature = canManageFeatured(loggedProfile?.role || currentUser?.role);
+                          return (
+                            <div className="inline-flex items-center gap-2">
+                              {isActiveFeatured(job) && <FeaturedBadge compact />}
+                              <AdminActionMenu
+                                job={job}
+                                canEdit={canEdit}
+                                deleteJob={deleteJob}
+                                loggedProfile={loggedProfile}
+                                allJobs={jobs}
+                                onFeature={canFeature ? () => setFeaturedTargetJob(job) : undefined}
+                              />
+                            </div>
+                          );
                         })()}
                       </td>
 
@@ -942,6 +959,16 @@ return (
           </div>
         </div>
       )}
+      <FeaturedPostModal
+        isOpen={Boolean(featuredTargetJob)}
+        onClose={() => setFeaturedTargetJob(null)}
+        entityType="job"
+        item={featuredTargetJob}
+        onSaved={(updated) => {
+          setJobs((prev) => prev.map((j) => (j.id === updated.id ? { ...j, ...updated } : j)));
+        }}
+      />
+
     </main>
 
   );
@@ -949,7 +976,7 @@ return (
 }
 
 
-function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [] }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[] }) {
+function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [], onFeature }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[], onFeature?: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1078,6 +1105,16 @@ function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [] 
               className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition flex items-center gap-3 font-medium text-gray-700"
             >
               <Edit2 size={16} className="text-gray-400" /> Edit
+            </button>
+          )}
+
+          {onFeature && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onFeature(); setIsOpen(false); }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-amber-50 transition flex items-center gap-3 font-semibold text-amber-800"
+            >
+              <Star size={16} className="text-amber-500 fill-amber-400" />
+              {isActiveFeatured(job) ? "Featured Settings" : "Make Featured"}
             </button>
           )}
 

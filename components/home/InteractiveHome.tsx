@@ -32,6 +32,8 @@ import { parseChannels, DEFAULT_WHATSAPP_CHANNELS, DEFAULT_TELEGRAM_CHANNELS } f
 import { InstagramIcon, FacebookIcon, TwitterIcon } from "@/components/icons/SocialIcons";
 import { LinkedInBrandIcon } from "@/components/icons/BrandIcons";
 import { trackHomeCta, trackOutboundClick, trackSiteEvent } from "@/utils/analytics";
+import FeaturedBadge from "@/components/FeaturedBadge";
+import { isActiveFeatured, isHomeLockedFeatured } from "@/utils/featured";
 
 const ensureHttp = (url?: string) => {
   if (!url) return "";
@@ -47,15 +49,30 @@ const ensureHttp = (url?: string) => {
 function pickDiverseHomepageJobs(jobs: any[], limit: number = 3, excludeFirms?: Set<string>): any[] {
   if (!Array.isArray(jobs) || jobs.length === 0) return [];
   const picked: any[] = [];
+  const seenIds = new Set<string>();
   const seenFirms = new Set<string>(excludeFirms ? Array.from(excludeFirms) : []);
   const seenPositions = new Set<string>();
 
+  // 1. Always lock active home-locked featured items first (up to limit)
   for (const job of jobs) {
     if (picked.length >= limit) break;
+    if (!isHomeLockedFeatured(job)) continue;
+    if (job.id) seenIds.add(String(job.id));
+    const firmKey = (job.firm_name || "").trim().toLowerCase();
+    const posKey = (job.position || "").trim().toLowerCase();
+    if (firmKey) seenFirms.add(firmKey);
+    if (posKey) seenPositions.add(posKey);
+    picked.push(job);
+  }
+
+  for (const job of jobs) {
+    if (picked.length >= limit) break;
+    if (job.id && seenIds.has(String(job.id))) continue;
     const firmKey = (job.firm_name || "").trim().toLowerCase();
     const posKey = (job.position || "").trim().toLowerCase();
     if (firmKey && seenFirms.has(firmKey)) continue;
     if (posKey && seenPositions.has(posKey)) continue;
+    if (job.id) seenIds.add(String(job.id));
     if (firmKey) seenFirms.add(firmKey);
     if (posKey) seenPositions.add(posKey);
     picked.push(job);
@@ -134,14 +151,18 @@ export default function InteractiveHome({
 
   // Famous Studios Tabs (default to most-jobs so notable active firms lead)
   const [companyTab, setCompanyTab] = useState<"most-jobs" | "latest">("most-jobs");
-  const displayCompanies = (companyTab === "most-jobs" ? mostJobsCompanies : recentCompanies).slice(0, 6);
+  const companySource = companyTab === "most-jobs" ? mostJobsCompanies : recentCompanies;
+  const hasLockedCompany = companySource.some((c: any) => isHomeLockedFeatured(c));
+  const displayCompanies = companySource.slice(0, hasLockedCompany ? 4 : 3);
 
   // Diverse Homepage Jobs & Internships (distinct studios & distinct roles across both boxes)
-  const homepageJobs = pickDiverseHomepageJobs(recentJobs, 3);
+  const hasLockedJobs = recentJobs.some((j: any) => isHomeLockedFeatured(j));
+  const homepageJobs = pickDiverseHomepageJobs(recentJobs, hasLockedJobs ? 4 : 3);
   const homepageJobFirms = new Set(
     homepageJobs.map((j) => (j.firm_name || "").trim().toLowerCase()).filter(Boolean)
   );
-  const homepageInternships = pickDiverseHomepageJobs(recentInternships, 3, homepageJobFirms);
+  const hasLockedInternships = recentInternships.some((j: any) => isHomeLockedFeatured(j));
+  const homepageInternships = pickDiverseHomepageJobs(recentInternships, hasLockedInternships ? 4 : 3, homepageJobFirms);
 
   // Expandable Community Channels
   const [expandedSocial, setExpandedSocial] = useState<"whatsapp" | "telegram" | null>(null);
@@ -393,7 +414,11 @@ export default function InteractiveHome({
                         <Link
                           key={job.id}
                           href={`/jobs/${job.id}`}
-                          className="block bg-white hover:bg-slate-50 p-3.5 rounded-xl border border-slate-300 hover:border-slate-500 transition group shadow-2xs"
+                          className={`block p-3.5 rounded-xl border transition group shadow-2xs ${
+                            isActiveFeatured(job)
+                              ? "bg-amber-50/40 hover:bg-amber-50/70 border-amber-300 hover:border-amber-400"
+                              : "bg-white hover:bg-slate-50 border-slate-300 hover:border-slate-500"
+                          }`}
                         >
                           <div className="flex items-center gap-3.5">
                             <div className="w-14 h-14 rounded-xl bg-slate-50 flex items-center justify-center shrink-0 overflow-hidden border border-slate-300 shadow-2xs p-1">
@@ -404,9 +429,12 @@ export default function InteractiveHome({
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h3 className="font-extrabold text-sm text-slate-950 group-hover:text-black truncate">
-                                {job.position}
-                              </h3>
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="font-extrabold text-sm text-slate-950 group-hover:text-black truncate">
+                                  {job.position}
+                                </h3>
+                                {isActiveFeatured(job) && <FeaturedBadge compact className="shrink-0" />}
+                              </div>
                               <p className="text-xs text-slate-700 font-semibold truncate mt-0.5">
                                 {job.firm_name} • {job.city || "India"}
                               </p>
@@ -467,7 +495,11 @@ export default function InteractiveHome({
                         <Link
                           key={job.id}
                           href={`/jobs/${job.id}`}
-                          className="block bg-white hover:bg-slate-50 p-3.5 rounded-xl border border-slate-300 hover:border-slate-500 transition group shadow-2xs"
+                          className={`block p-3.5 rounded-xl border transition group shadow-2xs ${
+                            isActiveFeatured(job)
+                              ? "bg-amber-50/40 hover:bg-amber-50/70 border-amber-300 hover:border-amber-400"
+                              : "bg-white hover:bg-slate-50 border-slate-300 hover:border-slate-500"
+                          }`}
                         >
                           <div className="flex items-center gap-3.5">
                             <div className="w-14 h-14 rounded-xl bg-slate-50 flex items-center justify-center shrink-0 overflow-hidden border border-slate-300 shadow-2xs p-1">
@@ -478,9 +510,12 @@ export default function InteractiveHome({
                               )}
                             </div>
                             <div className="min-w-0 flex-1">
-                              <h3 className="font-extrabold text-sm text-slate-950 group-hover:text-black truncate">
-                                {job.position}
-                              </h3>
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="font-extrabold text-sm text-slate-950 group-hover:text-black truncate">
+                                  {job.position}
+                                </h3>
+                                {isActiveFeatured(job) && <FeaturedBadge compact className="shrink-0" />}
+                              </div>
                               <p className="text-xs text-slate-700 font-semibold truncate mt-0.5">
                                 {job.firm_name} • {job.city || "India"}
                               </p>
@@ -553,12 +588,16 @@ export default function InteractiveHome({
                 </div>
               </div>
 
-              <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {displayCompanies.slice(0, 3).map((comp: any, idx: number) => (
+              <div className={`p-4 sm:p-5 grid grid-cols-1 gap-3 ${displayCompanies.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
+                {displayCompanies.map((comp: any, idx: number) => (
                   <Link
                     key={comp.slug || idx}
                     href={`/companies/${comp.slug}`}
-                    className="bg-white hover:bg-slate-50 border border-slate-300 hover:border-slate-500 rounded-xl p-4 transition group flex flex-col justify-between shadow-2xs"
+                    className={`rounded-xl p-4 transition group flex flex-col justify-between shadow-2xs border ${
+                      isActiveFeatured(comp)
+                        ? "bg-amber-50/40 hover:bg-amber-50/70 border-amber-300 hover:border-amber-400"
+                        : "bg-white hover:bg-slate-50 border-slate-300 hover:border-slate-500"
+                    }`}
                   >
                     <div className="flex items-center gap-3 mb-3">
                       <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-300 flex items-center justify-center shrink-0 overflow-hidden p-1 shadow-2xs">
@@ -570,11 +609,14 @@ export default function InteractiveHome({
                           </span>
                         )}
                       </div>
-                      <div className="min-w-0">
-                        <h3 className="font-extrabold text-sm text-slate-950 truncate group-hover:text-black">
-                          {comp.firm_name}
-                        </h3>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <h3 className="font-extrabold text-sm text-slate-950 truncate group-hover:text-black">
+                            {comp.firm_name}
+                          </h3>
+                        </div>
                         <p className="text-[11px] font-semibold text-slate-700 truncate mt-0.5">{comp.city || "India"}</p>
+                        {isActiveFeatured(comp) && <FeaturedBadge compact className="mt-1" />}
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-[11px] pt-2 border-t border-slate-200">
