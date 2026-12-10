@@ -5,10 +5,10 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   DAILY_QUIZ_SLUG,
+  getCurrentWeekStartIstStr,
   getDailySeededLeaderboardEntries,
-  getIstDayRangeUtcIso,
   getIstPeriodStartIso,
-  getTodayIstDateStr,
+  getIstWeekRangeUtcIso,
 } from "@/lib/dailyQuiz";
 import { formatSalary } from "@/utils/formatJobDetails";
 import Link from "next/link";
@@ -31,6 +31,7 @@ import {
 import { parseChannels, DEFAULT_WHATSAPP_CHANNELS, DEFAULT_TELEGRAM_CHANNELS } from "@/lib/channels";
 import { InstagramIcon, FacebookIcon, TwitterIcon } from "@/components/icons/SocialIcons";
 import { LinkedInBrandIcon } from "@/components/icons/BrandIcons";
+import { trackHomeCta, trackOutboundClick, trackSiteEvent } from "@/utils/analytics";
 
 const ensureHttp = (url?: string) => {
   if (!url) return "";
@@ -123,7 +124,12 @@ export default function InteractiveHome({
     const params = new URLSearchParams();
     if (searchQuery.trim()) params.set("search", searchQuery.trim());
     if (cityQuery.trim()) params.set("city", cityQuery.trim());
-    router.push(`/jobs?${params.toString()}`);
+    const dest = `/jobs?${params.toString()}`;
+    trackHomeCta("hero_search", "Hero Search Bar Submit", dest, {
+      query: searchQuery.trim() || null,
+      city: cityQuery.trim() || null,
+    });
+    router.push(dest);
   };
 
   // Famous Studios Tabs (default to most-jobs so notable active firms lead)
@@ -150,14 +156,15 @@ export default function InteractiveHome({
     const loadHomeLeaderboard = async () => {
       setLoadingHomeLb(true);
       try {
+        const { data: dailyQuizRow } = await supabase
+          .from("quizzes")
+          .select("id")
+          .eq("slug", DAILY_QUIZ_SLUG)
+          .maybeSingle();
+
         if (homeLbTab === "daily") {
-          const todayStr = getTodayIstDateStr();
-          const { startIso, endIso } = getIstDayRangeUtcIso(todayStr);
-          const { data: dailyQuizRow } = await supabase
-            .from("quizzes")
-            .select("id")
-            .eq("slug", DAILY_QUIZ_SLUG)
-            .maybeSingle();
+          const weekStr = getCurrentWeekStartIstStr();
+          const { startIso, endIso } = getIstWeekRangeUtcIso(weekStr);
 
           let realRows: any[] = [];
           if (dailyQuizRow?.id) {
@@ -179,18 +186,21 @@ export default function InteractiveHome({
             }
           }
           const existingNames = new Set(realRows.map((r) => (r.display_name || "").toLowerCase()));
-          const seeded = getDailySeededLeaderboardEntries(todayStr).filter(
+          const seeded = getDailySeededLeaderboardEntries(weekStr).filter(
             (s) => !existingNames.has(s.display_name.toLowerCase())
           );
           const combined = [...realRows, ...seeded].sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
           if (active) setHomeLbRows(combined);
         } else {
           const periodStartIso = getIstPeriodStartIso(homeLbTab);
-          const { data: scores } = await supabase
+          let overallQuery = supabase
             .from("quiz_scores")
             .select("id, display_name, points, score, total_questions, user_id, guest_session_id")
-            .gte("created_at", periodStartIso)
-            .limit(400);
+            .gte("created_at", periodStartIso);
+          if (dailyQuizRow?.id) {
+            overallQuery = overallQuery.neq("quiz_id", dailyQuizRow.id);
+          }
+          const { data: scores } = await overallQuery.limit(400);
 
           const pMap = new Map<string, any>();
           for (const s of scores || []) {
@@ -297,19 +307,19 @@ export default function InteractiveHome({
           {/* Popular Tag Pills */}
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-600">
             <span className="text-slate-500 font-bold">Popular:</span>
-            <Link href="/jobs?search=Junior%20Architect" className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
+            <Link href="/jobs?search=Junior%20Architect" onClick={() => trackHomeCta("hero_chips", "Chip: Junior Architect", "/jobs?search=Junior%20Architect")} className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
               Junior Architect
             </Link>
-            <Link href="/internships" className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
+            <Link href="/internships" onClick={() => trackHomeCta("hero_chips", "Chip: Internships", "/internships")} className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
               Internships
             </Link>
-            <Link href="/jobs?search=Landscape" className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
+            <Link href="/jobs?search=Landscape" onClick={() => trackHomeCta("hero_chips", "Chip: Landscape", "/jobs?search=Landscape")} className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
               Landscape
             </Link>
-            <Link href="/jobs?city=Bengaluru" className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
+            <Link href="/jobs?city=Bengaluru" onClick={() => trackHomeCta("hero_chips", "Chip: Bengaluru", "/jobs?city=Bengaluru")} className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
               Bengaluru
             </Link>
-            <Link href="/jobs?city=Mumbai" className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
+            <Link href="/jobs?city=Mumbai" onClick={() => trackHomeCta("hero_chips", "Chip: Mumbai", "/jobs?city=Mumbai")} className="bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 px-3 py-1 rounded-full transition font-semibold">
               Mumbai
             </Link>
           </div>
@@ -319,7 +329,7 @@ export default function InteractiveHome({
       {/* 2. FULL-WIDTH PLATFORM STATISTICS STRIP */}
       <section className="py-3.5 px-4 sm:px-6 lg:px-12 bg-black text-white">
         <div className="max-w-6xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-3 text-center divide-y md:divide-y-0 md:divide-x divide-gray-800">
-          <Link href="/jobs" className="p-2 rounded-xl hover:bg-white/10 transition group block">
+          <Link href="/jobs" onClick={() => trackHomeCta("stats_strip", "Stats: Jobs Available", "/jobs")} className="p-2 rounded-xl hover:bg-white/10 transition group block">
             <div className="text-2xl sm:text-3xl font-black group-hover:scale-105 transition-transform">{stats?.jobs || 0}</div>
             <div className="text-gray-400 group-hover:text-white font-medium flex items-center justify-center gap-1 text-xs sm:text-sm mt-0.5">
               <span>Jobs Available</span>
@@ -327,7 +337,7 @@ export default function InteractiveHome({
             </div>
           </Link>
 
-          <Link href="/internships" className="p-2 rounded-xl hover:bg-white/10 transition group block">
+          <Link href="/internships" onClick={() => trackHomeCta("stats_strip", "Stats: Internship Openings", "/internships")} className="p-2 rounded-xl hover:bg-white/10 transition group block">
             <div className="text-2xl sm:text-3xl font-black group-hover:scale-105 transition-transform">{stats?.internships || 0}</div>
             <div className="text-gray-400 group-hover:text-white font-medium flex items-center justify-center gap-1 text-xs sm:text-sm mt-0.5">
               <span>Internship Openings</span>
@@ -335,7 +345,7 @@ export default function InteractiveHome({
             </div>
           </Link>
 
-          <Link href="/companies" className="p-2 rounded-xl hover:bg-white/10 transition group block">
+          <Link href="/companies" onClick={() => trackHomeCta("stats_strip", "Stats: Studios Listed", "/companies")} className="p-2 rounded-xl hover:bg-white/10 transition group block">
             <div className="text-2xl sm:text-3xl font-black group-hover:scale-105 transition-transform">{stats?.companies || 0}</div>
             <div className="text-gray-400 group-hover:text-white font-medium flex items-center justify-center gap-1 text-xs sm:text-sm mt-0.5">
               <span>Studios Listed</span>
@@ -597,6 +607,7 @@ export default function InteractiveHome({
               </p>
               <Link
                 href="/subscriptions"
+                onClick={() => trackHomeCta("employer_alerts", "Subscribe for Alerts", "/subscriptions")}
                 className="w-full text-center bg-white hover:bg-zinc-100 text-black font-extrabold text-xs sm:text-sm py-2.5 rounded-xl transition block"
               >
                 Subscribe for Alerts &rarr;
@@ -615,6 +626,7 @@ export default function InteractiveHome({
               <div className="space-y-2">
                 <Link
                   href="/post-job"
+                  onClick={() => trackHomeCta("employer_recruiters", "Post a Job Opening", "/post-job")}
                   className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition"
                 >
                   <div>
@@ -628,6 +640,10 @@ export default function InteractiveHome({
 
                 <Link
                   href="/contact?service=feature-job"
+                  onClick={() => {
+                    trackHomeCta("employer_recruiters", "Feature Your Job (5X)", "/contact?service=feature-job");
+                    trackSiteEvent("contact_service", "cta_click", "feature-job", { source: "home_recruiters", meta: { service: "feature-job" } });
+                  }}
                   className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition"
                 >
                   <div>
@@ -641,6 +657,10 @@ export default function InteractiveHome({
 
                 <Link
                   href="/contact?service=feature-company"
+                  onClick={() => {
+                    trackHomeCta("employer_recruiters", "Spotlight Your Studio", "/contact?service=feature-company");
+                    trackSiteEvent("contact_service", "cta_click", "feature-company", { source: "home_recruiters", meta: { service: "feature-company" } });
+                  }}
                   className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition"
                 >
                   <div>
@@ -673,12 +693,14 @@ export default function InteractiveHome({
                 <div className="grid grid-cols-2 gap-2">
                   <Link
                     href="/companies"
+                    onClick={() => trackHomeCta("studio_ownership", "Claim Studio", "/companies")}
                     className="text-center bg-black hover:bg-slate-800 text-white font-bold text-xs py-2.5 rounded-xl transition"
                   >
                     Claim Studio &rarr;
                   </Link>
                   <Link
                     href="/companies/new"
+                    onClick={() => trackHomeCta("studio_ownership", "Register Practice", "/companies/new")}
                     className="text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 font-bold text-xs py-2.5 rounded-xl transition"
                   >
                     Register Practice
@@ -698,7 +720,7 @@ export default function InteractiveHome({
                 <h2 className="text-base font-extrabold text-slate-900">Architecture Quizzes &amp; Knowledge Arena</h2>
               </div>
               <span className="text-[11px] font-bold bg-black text-white px-2.5 py-0.5 rounded-full">
-                {stats?.quizzes ? `${stats.quizzes} Quizzes + Daily Quiz • ${stats.questions || 392}+ Qs` : "7 Quizzes + Daily Quiz • 392+ Qs"}
+                {stats?.quizzes ? `${stats.quizzes} Quizzes + Weekly Challenge • ${stats.questions || 392}+ Qs` : "7 Quizzes + Weekly Challenge • 392+ Qs"}
               </span>
             </div>
 
@@ -731,6 +753,7 @@ export default function InteractiveHome({
                 </div>
                 <Link
                   href="/quizzes"
+                  onClick={() => trackHomeCta("quizzes_arena", "Play Visual Quizzes", "/quizzes")}
                   className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
                 >
                   Play {stats?.quizzes || 7} Quizzes &rarr;
@@ -748,26 +771,27 @@ export default function InteractiveHome({
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-between p-2.5">
                       <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
-                        ⚡ Daily Quiz
+                        🏆 Weekly Challenge
                       </span>
                       <span className="text-[10px] font-bold text-white/95">
-                        15 Qs • Medium • 7m 30s
+                        15 Qs • Sun–Sat • 7m 30s
                       </span>
                     </div>
                   </Link>
                   <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-bold text-sm text-slate-900">⚡ Daily Architecture Quiz</h3>
-                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Resets Daily</span>
+                    <h3 className="font-bold text-sm text-slate-900">🏆 Weekly Challenge</h3>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Sun – Sat</span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                    15 mixed questions across all quizzes in Medium Mode. Earn Daily &amp; Overall Leaderboard points!
+                    15 mixed questions across all quizzes (Sun–Sat). Compete for the 7-day Weekly Challenge #1 spot!
                   </p>
                 </div>
                 <Link
                   href="/quizzes/daily-quiz"
+                  onClick={() => trackHomeCta("quizzes_arena", "Play Weekly Challenge", "/quizzes/daily-quiz")}
                   className="w-full text-center bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
                 >
-                  Play Daily Quiz &rarr;
+                  Play Weekly Challenge &rarr;
                 </Link>
               </div>
 
@@ -786,7 +810,7 @@ export default function InteractiveHome({
                   <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-lg mb-3">
                     {(
                       [
-                        { id: "daily", label: "Daily" },
+                        { id: "daily", label: "Challenge" },
                         { id: "weekly", label: "Weekly" },
                         { id: "monthly", label: "Monthly" },
                         { id: "yearly", label: "Yearly" },
@@ -911,12 +935,14 @@ export default function InteractiveHome({
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       href="/institutions"
+                      onClick={() => trackHomeCta("institutions_card", "Explore Colleges", "/institutions")}
                       className="bg-black hover:bg-slate-800 text-white font-bold text-xs px-4 py-2 rounded-xl transition"
                     >
                       Explore Colleges &rarr;
                     </Link>
                     <Link
                       href="/compare-institutions"
+                      onClick={() => trackHomeCta("institutions_card", "Compare Colleges Side-by-Side", "/compare-institutions")}
                       className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 font-bold text-xs px-4 py-2 rounded-xl transition"
                     >
                       Compare Side-by-Side
@@ -969,6 +995,7 @@ export default function InteractiveHome({
                 </div>
                 <Link
                   href="/exams/nata"
+                  onClick={() => trackHomeCta("nata_hub", "Explore Complete NATA Guide", "/exams/nata")}
                   className="w-full text-center bg-black hover:bg-slate-800 text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
                 >
                   Explore Complete NATA Guide &rarr;
@@ -1044,6 +1071,10 @@ export default function InteractiveHome({
                     href="https://thecosmofolio.com/"
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => {
+                      trackHomeCta("home_services", "Build Your Portfolio (Cosmofolio)", "https://thecosmofolio.com/");
+                      trackOutboundClick("Portfolio Builder (Cosmofolio)", "https://thecosmofolio.com/", "home_services");
+                    }}
                     className="w-full text-center bg-black hover:bg-slate-800 text-white text-xs font-bold py-2 rounded-lg transition inline-flex items-center justify-center gap-1.5"
                   >
                     <span>Build Your Portfolio</span>
@@ -1079,6 +1110,10 @@ export default function InteractiveHome({
                   </p>
                   <Link
                     href="/contact?service=software-tutor"
+                    onClick={() => {
+                      trackHomeCta("home_services", "Find a Software Tutor", "/contact?service=software-tutor");
+                      trackSiteEvent("contact_service", "cta_click", "software-tutor", { source: "home_services", meta: { service: "software-tutor" } });
+                    }}
                     className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
                   >
                     Find a Software Tutor &rarr;
@@ -1107,6 +1142,10 @@ export default function InteractiveHome({
                   </p>
                   <Link
                     href="/contact?service=freelance-architect"
+                    onClick={() => {
+                      trackHomeCta("home_services", "Request an Architect", "/contact?service=freelance-architect");
+                      trackSiteEvent("contact_service", "cta_click", "freelance-architect", { source: "home_services", meta: { service: "freelance-architect" } });
+                    }}
                     className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
                   >
                     Request an Architect &rarr;
@@ -1124,6 +1163,10 @@ export default function InteractiveHome({
                   </p>
                   <Link
                     href="/contact?service=portfolio-review"
+                    onClick={() => {
+                      trackHomeCta("home_services", "Book Portfolio Critique", "/contact?service=portfolio-review");
+                      trackSiteEvent("contact_service", "cta_click", "portfolio-review", { source: "home_services", meta: { service: "portfolio-review" } });
+                    }}
                     className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
                   >
                     Book Portfolio Critique &rarr;
@@ -1164,6 +1207,7 @@ export default function InteractiveHome({
                             href={ensureHttp(ch.url)}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() => trackOutboundClick(`WhatsApp: ${ch.name}`, ensureHttp(ch.url), "home_channels")}
                             className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-white border border-emerald-100 hover:border-emerald-400 text-xs font-bold text-emerald-950 transition"
                           >
                             <span className="truncate pr-2">{ch.name}</span>
@@ -1180,6 +1224,7 @@ export default function InteractiveHome({
                     href={ensureHttp(whatsappChannels[0]?.url || siteSettings?.whatsapp_channel_url || "https://whatsapp.com/channel/0029Vaz1p0kCRs1uBTCWpJ2X")}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackOutboundClick("WhatsApp Channel", ensureHttp(whatsappChannels[0]?.url || siteSettings?.whatsapp_channel_url || "https://whatsapp.com/channel/0029Vaz1p0kCRs1uBTCWpJ2X"), "home_channels")}
                     className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-extrabold transition"
                   >
                     <span className="flex items-center gap-2">
@@ -1212,6 +1257,7 @@ export default function InteractiveHome({
                             href={ensureHttp(ch.url)}
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() => trackOutboundClick(`Telegram: ${ch.name}`, ensureHttp(ch.url), "home_channels")}
                             className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-white border border-sky-100 hover:border-sky-400 text-xs font-bold text-sky-950 transition"
                           >
                             <span className="truncate pr-2">{ch.name}</span>
@@ -1228,6 +1274,7 @@ export default function InteractiveHome({
                     href={ensureHttp(telegramChannels[0]?.url || siteSettings?.website_url || "https://t.me/ArchitectJobsTi2A")}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackOutboundClick("Telegram Channel", ensureHttp(telegramChannels[0]?.url || siteSettings?.website_url || "https://t.me/ArchitectJobsTi2A"), "home_channels")}
                     className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-900 text-xs font-extrabold transition"
                   >
                     <span className="flex items-center gap-2">
@@ -1244,6 +1291,7 @@ export default function InteractiveHome({
                     href={ensureHttp(siteSettings?.instagram || "https://www.instagram.com/trappedintoarchitecture/")}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackOutboundClick("Instagram", ensureHttp(siteSettings?.instagram || "https://www.instagram.com/trappedintoarchitecture/"), "home_social")}
                     className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-gradient-to-r from-[#f09433] via-[#dc2743] to-[#bc1888] text-white font-bold text-xs hover:opacity-90 transition"
                   >
                     <InstagramIcon size={15} />
@@ -1253,6 +1301,7 @@ export default function InteractiveHome({
                     href={ensureHttp(siteSettings?.linkedin || "https://www.linkedin.com/company/trapped-into-architecture/")}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackOutboundClick("LinkedIn", ensureHttp(siteSettings?.linkedin || "https://www.linkedin.com/company/trapped-into-architecture/"), "home_social")}
                     className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#0a66c2] text-white font-bold text-xs hover:opacity-90 transition"
                   >
                     <LinkedInBrandIcon size={15} />
@@ -1262,6 +1311,7 @@ export default function InteractiveHome({
                     href={ensureHttp(siteSettings?.facebook || "https://www.facebook.com/trappedintoarchitecture")}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackOutboundClick("Facebook", ensureHttp(siteSettings?.facebook || "https://www.facebook.com/trappedintoarchitecture"), "home_social")}
                     className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-[#1877f2] text-white font-bold text-xs hover:opacity-90 transition"
                   >
                     <FacebookIcon size={15} />
@@ -1271,6 +1321,7 @@ export default function InteractiveHome({
                     href={ensureHttp(siteSettings?.twitter || "https://x.com/trappedin2archz")}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackOutboundClick("X / Twitter", ensureHttp(siteSettings?.twitter || "https://x.com/trappedin2archz"), "home_social")}
                     className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-black text-white font-bold text-xs hover:bg-zinc-800 transition"
                   >
                     <TwitterIcon size={15} />

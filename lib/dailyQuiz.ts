@@ -25,6 +25,43 @@ export function getYesterdayIstDateStr(date: Date = new Date()): string {
   return getTodayIstDateStr(new Date(date.getTime() - 24 * 60 * 60 * 1000));
 }
 
+/** Returns Sunday YYYY-MM-DD of the current Sunday–Saturday week in IST. */
+export function getCurrentWeekStartIstStr(date: Date = new Date()): string {
+  const ist = getIstShiftedDate(date);
+  const dow = ist.getUTCDay(); // 0 = Sunday
+  const sundayUtc = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() - dow));
+  const y = sundayUtc.getUTCFullYear();
+  const m = String(sundayUtc.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(sundayUtc.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** Returns Sunday YYYY-MM-DD of the previous Sunday–Saturday week in IST. */
+export function getPreviousWeekStartIstStr(date: Date = new Date()): string {
+  return getCurrentWeekStartIstStr(new Date(date.getTime() - 7 * 24 * 60 * 60 * 1000));
+}
+
+/** Converts an IST Sunday YYYY-MM-DD into a 7-day UTC ISO range (Sun 00:00 IST -> Sat 23:59:59 IST). */
+export function getIstWeekRangeUtcIso(weekStartStr: string): { startIso: string; endIso: string } {
+  const [y, m, d] = weekStartStr.split("-").map((n) => parseInt(n, 10));
+  const startUtcMs = Date.UTC(y, m - 1, d, 0, 0, 0, 0) - IST_OFFSET_MS;
+  const endUtcMs = Date.UTC(y, m - 1, d + 6, 23, 59, 59, 999) - IST_OFFSET_MS;
+  return {
+    startIso: new Date(startUtcMs).toISOString(),
+    endIso: new Date(endUtcMs).toISOString(),
+  };
+}
+
+/** Returns a human-friendly Sunday–Saturday label, e.g. "Dec 6 – Dec 12". */
+export function getIstWeekLabel(weekStartStr: string): string {
+  const [y, m, d] = weekStartStr.split("-").map((n) => parseInt(n, 10));
+  const start = new Date(Date.UTC(y, m - 1, d));
+  const end = new Date(Date.UTC(y, m - 1, d + 6));
+  const fmt = (dt: Date) =>
+    dt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return `${fmt(start)} – ${fmt(end)}`;
+}
+
 /** Converts an IST YYYY-MM-DD string into UTC ISO start/end boundaries for DB filtering. */
 export function getIstDayRangeUtcIso(dateStr: string): { startIso: string; endIso: string } {
   const [y, m, d] = dateStr.split("-").map((n) => parseInt(n, 10));
