@@ -30,7 +30,55 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${BASE_URL}/internships`,
       lastModified: new Date(),
       changeFrequency: "daily",
+      priority: 0.85,
+    },
+    {
+      url: `${BASE_URL}/institutions`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.9,
+    },
+    {
+      url: `${BASE_URL}/compare-institutions`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.85,
+    },
+    {
+      url: `${BASE_URL}/exams`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
       priority: 0.8,
+    },
+    {
+      url: `${BASE_URL}/practice-exams`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/career-advice`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/resume-tips`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/individuals`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.75,
+    },
+    {
+      url: `${BASE_URL}/leaderboard`,
+      lastModified: new Date(),
+      changeFrequency: "daily",
+      priority: 0.7,
     },
     {
       url: `${BASE_URL}/privacy-policy`,
@@ -146,6 +194,29 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.6,
       });
     });
+  }
+
+  // Fetch Institutions (583+ Architecture Colleges across India)
+  try {
+    const { data: institutions } = await supabase
+      .from('institutions')
+      .select('slug, updated_at, created_at')
+      .eq('is_active', true);
+
+    if (institutions && institutions.length > 0) {
+      institutions.forEach((inst) => {
+        if (inst.slug) {
+          sitemapData.push({
+            url: `${BASE_URL}/institutions/${inst.slug}`,
+            lastModified: inst.updated_at || inst.created_at || new Date(),
+            changeFrequency: 'monthly',
+            priority: 0.75,
+          });
+        }
+      });
+    }
+  } catch (err) {
+    console.error('Error adding institutions to sitemap:', err);
   }
 
   // Fetch Quizzes
