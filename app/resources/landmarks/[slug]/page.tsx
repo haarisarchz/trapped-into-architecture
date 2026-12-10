@@ -217,7 +217,7 @@ export default async function ResourceLandmarkDetailPage({
                     href="/quizzes/daily-quiz"
                     className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-black transition inline-flex items-center justify-center gap-1"
                   >
-                    ⚡ Daily Quiz
+                    🏆 Weekly Challenge
                   </Link>
                 </div>
               </div>
