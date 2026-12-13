@@ -198,8 +198,16 @@ export default function AdminExamResourcesPage() {
     setSetupRequired(false);
     const list = (data || []) as ExamResource[];
     setExams(list);
-    if (list.length > 0 && !selectedExamId) {
-      setSelectedExamId(list[0].id);
+    if (list.length > 0) {
+      const examParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("exam") : null;
+      const matched = examParam
+        ? list.find((e) => e.slug === examParam || e.id === examParam)
+        : null;
+      if (matched) {
+        setSelectedExamId(matched.id);
+      } else if (!selectedExamId) {
+        setSelectedExamId(list[0].id);
+      }
     }
   }, [selectedExamId]);
 

@@ -28,6 +28,7 @@ import {
   ExternalLink,
   Menu,
   X,
+  Landmark,
 } from "lucide-react";
 
 interface NavItem {
@@ -42,10 +43,27 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userRoleNormalized, setUserRoleNormalized] = useState<string>("");
+  const [examItems, setExamItems] = useState<{ id: string; slug?: string; title: string }[]>([]);
 
   const [jobsOpen, setJobsOpen] = useState(true);
   const [companiesOpen, setCompaniesOpen] = useState(true);
   const [dbOpen, setDbOpen] = useState(true);
+  const [resourcesOpen, setResourcesOpen] = useState(true);
+
+  useEffect(() => {
+    const loadExamMenu = async () => {
+      try {
+        const { data } = await supabase
+          .from("exam_resources")
+          .select("id, slug, title")
+          .order("sort_order", { ascending: true });
+        if (data) setExamItems(data);
+      } catch (err) {
+        console.error("AdminShell exam_resources load error:", err);
+      }
+    };
+    loadExamMenu();
+  }, [pathname]);
 
   useEffect(() => {
     const loadRole = async () => {
@@ -151,6 +169,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <div className="space-y-1">
           {renderNavLink({ label: "Admin Overview", href: "/admin", icon: LayoutDashboard })}
           {renderNavLink({ label: "Admin Activity", href: "/admin/activity", icon: Activity })}
+          {renderNavLink({ label: "Analytics", href: "/admin/analytics", icon: BarChart3 })}
         </div>
 
         {/* Jobs Section */}
@@ -190,25 +209,57 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           )}
         </div>
 
-        {/* Database & Education Section (CEO + Super Admin only) */}
-        {isSuperAdminOrCeo && (
+        {/* Database Section (CEO only) */}
+        {isCEO && (
           <div className="space-y-1">
             <button
               type="button"
               onClick={() => setDbOpen(!dbOpen)}
               className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
             >
-              <span>Database &amp; Education</span>
+              <span>Database</span>
               {dbOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
             {dbOpen && (
               <div className="space-y-1">
-                {isCEO && renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
-                {isCEO && renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
-                {renderNavLink({ label: "Exam Resources", href: "/admin/resources", icon: BookOpen })}
-                {renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
+                {renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
+                {renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Exam Resources Section (Dynamic: Landmarks, NATA, GATE, etc.) */}
+        {isSuperAdminOrCeo && (
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setResourcesOpen(!resourcesOpen)}
+              className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+            >
+              <span>Exam Resources</span>
+              {resourcesOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            </button>
+            {resourcesOpen && (
+              <div className="space-y-1">
+                {renderNavLink({ label: "All Exam Resources", href: "/admin/resources", icon: BookOpen })}
+                {renderNavLink({ label: "Landmarks", href: "/resources/landmarks", icon: Landmark })}
+                {examItems.map((ex) =>
+                  renderNavLink({
+                    label: ex.title,
+                    href: `/admin/resources?exam=${encodeURIComponent(ex.slug || ex.id)}`,
+                    icon: BookOpen,
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Institutions (Separate heading without sub-headings) */}
+        {isSuperAdminOrCeo && (
+          <div className="space-y-1">
+            {renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
           </div>
         )}
 
@@ -221,7 +272,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           {isSuperAdminOrCeo && renderNavLink({ label: "Subscriptions & SEO", href: "/admin/subscriptions", icon: Bell })}
           {renderNavLink({ label: "News Feed & Approvals", href: "/admin/news-feed", icon: Newspaper })}
           {isGeneralAdmin && renderNavLink({ label: "Contact & Messages", href: "/admin/contact", icon: MessageSquare })}
-          {renderNavLink({ label: "Analytics", href: "/admin/analytics", icon: BarChart3 })}
         </div>
       </div>
     </div>
