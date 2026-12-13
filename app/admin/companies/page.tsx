@@ -85,7 +85,8 @@ function AdminCompaniesContent() {
   const [filterMode, setFilterMode] = useState<"all" | "missing-logo">(
     urlFilter === "missing-logo" ? "missing-logo" : "all"
   );
-  const [contactFilter, setContactFilter] = useState<string>("all");
+  const [contactFilter, setContactFilter] = useState<string>(searchParams.get("contact") || "all");
+  const [showMobileCoverage, setShowMobileCoverage] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<string>("created_at");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -921,7 +922,7 @@ function AdminCompaniesContent() {
   };
 
   return (
-    <main className="min-h-screen bg-gray-50 text-black flex flex-col">
+    <div className="text-black flex flex-col">
 
       <section className="flex-1 w-full px-6 lg:px-10 py-6 max-w-[1400px] mx-auto">
         {/* HEADER */}
@@ -970,7 +971,16 @@ function AdminCompaniesContent() {
         {/* COMPANY CONTACT & OUTREACH COVERAGE */}
         <div className="space-y-2.5 mb-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            <button
+              type="button"
+              onClick={() => setShowMobileCoverage(!showMobileCoverage)}
+              className="md:hidden w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer"
+            >
+              <span>Contact Coverage · {contactCoverage.total} Studios</span>
+              <span>{showMobileCoverage ? "▲ Hide" : "▼ Show"}</span>
+            </button>
+
+            <div className="hidden md:flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
               <span className="w-2 h-2 rounded-full bg-slate-900" />
               <span>Company Contact &amp; Outreach Coverage</span>
             </div>
@@ -988,7 +998,7 @@ function AdminCompaniesContent() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+          <div className={`grid-cols-1 xl:grid-cols-12 gap-3 ${showMobileCoverage ? "grid" : "hidden md:grid"}`}>
             {/* Channels (6 compact cards) */}
             <div className="xl:col-span-6 grid grid-cols-3 sm:grid-cols-6 gap-2">
               {[
@@ -2194,7 +2204,7 @@ function AdminCompaniesContent() {
           );
         }}
       />
-    </main>
+    </div>
   );
 }
 

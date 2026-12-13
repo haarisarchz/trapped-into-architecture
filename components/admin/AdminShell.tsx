@@ -146,7 +146,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
+      <div className="flex-1 overflow-y-auto px-3 pt-3 pb-20 space-y-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
         {/* Core */}
         <div className="space-y-1">
           {renderNavLink({ label: "Admin Overview", href: "/admin", icon: LayoutDashboard })}

@@ -32,7 +32,7 @@ export default function SocialConfigPage() {
   ];
 
   return (
-    <main className="min-h-screen bg-white text-black">
+    <div className="text-black">
       <div className="max-w-4xl mx-auto py-12 px-6">
         <div className="flex justify-between items-center mb-8">
           <h1 className="text-3xl font-bold">Social Media Configuration</h1>
@@ -76,6 +76,6 @@ export default function SocialConfigPage() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

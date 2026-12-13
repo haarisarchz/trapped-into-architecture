@@ -432,6 +432,9 @@ export default function AdminOverviewPage() {
       ],
       actions: [
         { label: "Manage Companies", href: "/admin/companies", primary: true },
+        ...(stats.pendingClaims > 0
+          ? [{ label: `Claims Queue (${stats.pendingClaims})`, href: "/admin/companies?tab=claims" }]
+          : []),
         ...(isGeneralAdmin
           ? [
               { label: "Dispatched Mails", href: "/admin/mails" },

@@ -511,7 +511,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   });
 
   return (
-    <main className="min-h-screen bg-gray-50 flex flex-col text-black">
+    <div className="flex flex-col text-black">
 
       <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 md:py-10">
         {/* TOP LEVEL CHANNEL SWITCHER */}
@@ -1775,7 +1775,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }
 

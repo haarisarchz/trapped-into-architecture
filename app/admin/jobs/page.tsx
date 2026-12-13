@@ -210,6 +210,7 @@ const tabParam = searchParams.get("tab");
   );
   const [selectedFlyer, setSelectedFlyer] = useState<string | null>(null);
   const [reviewModalJob, setReviewModalJob] = useState<any | null>(null);
+  const [showMobileStats, setShowMobileStats] = useState(false);
 
   const [jobs, setJobs] = useState<any[]>([]);
   const [jobStats, setJobStats] = useState({
@@ -570,7 +571,7 @@ const fetchJobs = async () => {
   const currentJobs = sortedJobs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
 return (
-      <main className="min-h-screen bg-white text-black">
+      <div className="text-black">
 
       <section className="w-full px-6 lg:px-10 py-6">
 
@@ -766,8 +767,20 @@ return (
 
   </div>
 
+  {/* MOBILE STATS TOGGLE */}
+  <div className="w-full xl:hidden">
+    <button
+      type="button"
+      onClick={() => setShowMobileStats(!showMobileStats)}
+      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer"
+    >
+      <span>Stats Summary · {jobStats.totalJobs} Jobs · {jobStats.totalInternships} Internships</span>
+      <span>{showMobileStats ? "▲ Hide" : "▼ Show"}</span>
+    </button>
+  </div>
+
   {/* TOP-RIGHT CORNER: STACKED ARCHITECTURE JOBS & INTERNSHIPS */}
-  <div className="w-full xl:w-[500px] shrink-0 flex flex-col justify-between gap-3">
+  <div className={`w-full xl:w-[500px] shrink-0 flex-col justify-between gap-3 ${showMobileStats ? "flex" : "hidden xl:flex"}`}>
     {/* ARCHITECTURE JOBS */}
     <div className="bg-[#f8fafc] border border-slate-300 rounded-xl p-3.5 flex-1 flex flex-col justify-center">
       <div className="flex items-center justify-between mb-2.5">
@@ -916,9 +929,25 @@ return (
   </div>
 
 </div>
+        {/* ACTIVE FILTER INDICATOR */}
+        {(statusFilter || typeFilter) && (
+          <div className="mb-3 px-4 py-2 rounded-xl bg-[#f8fafc] border border-slate-300 flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-700">
+              Filtered view: <strong>{typeFilter || "all types"}</strong> · <strong>{statusFilter || "all statuses"}</strong> ({jobs.length} shown)
+            </span>
+            <button
+              type="button"
+              onClick={() => router.push("/admin/jobs")}
+              className="font-bold text-slate-900 underline hover:text-black cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        )}
+
         {/* JOBS TABLE */}
 
-        <div className="bg-white rounded-3xl shadow-md border overflow-visible">
+        <div className="bg-[#f8fafc] rounded-3xl shadow-sm border border-slate-300 overflow-visible">
 
           <div className="overflow-x-auto md:overflow-visible">
 
@@ -1223,7 +1252,7 @@ return (
         }}
       />
 
-    </main>
+    </div>
 
   );
 

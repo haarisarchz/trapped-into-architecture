@@ -591,7 +591,7 @@ export default function AdminActivityPage() {
   };
 
   return (
-    <main className="min-h-screen bg-gray-50 text-black flex flex-col">
+    <div className="text-black flex flex-col">
       <section className="flex-1 w-full px-6 lg:px-12 py-10 max-w-[1400px] mx-auto">
         <div className="flex justify-between items-center mb-8">
           <div>
@@ -1094,7 +1094,7 @@ export default function AdminActivityPage() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }
 

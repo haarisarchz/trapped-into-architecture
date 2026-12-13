@@ -206,14 +206,14 @@ export default function AdminNewsFeedPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="flex items-center justify-center">
         <div className="text-sm font-semibold text-gray-500 animate-pulse">Loading News Feed Management...</div>
       </div>
     );
   }
 
   return (
-    <main className="min-h-screen bg-gray-50 text-gray-900 flex flex-col justify-between">
+    <div className="text-gray-900 flex flex-col justify-between">
       <div>
 
         <div className="max-w-6xl mx-auto py-10 px-4 sm:px-6">
@@ -545,6 +545,6 @@ export default function AdminNewsFeedPage() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

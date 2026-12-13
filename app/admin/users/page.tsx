@@ -1222,7 +1222,7 @@ export default function AdminUsersPage() {
   }, [users]);
 
   return (
-    <main className="min-h-screen bg-gray-50 text-black flex flex-col">
+    <div className="text-black flex flex-col">
       <section className="flex-1 w-full px-4 sm:px-6 lg:px-10 py-10 max-w-[1700px] mx-auto">
         {/* Page Top Header */}
         <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
@@ -2414,6 +2414,6 @@ export default function AdminUsersPage() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

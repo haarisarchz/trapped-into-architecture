@@ -847,7 +847,7 @@ export default function AdminInstitutionsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex items-center justify-center">
+      <div className="flex items-center justify-center">
         <div className="text-sm font-semibold text-gray-500 flex items-center gap-2">
           <RefreshCw size={16} className="animate-spin text-black" />
           <span>Checking authorization...</span>
@@ -859,7 +859,7 @@ export default function AdminInstitutionsPage() {
   return (
     <div className="min-h-screen bg-[#fafafa] flex flex-col font-sans">
 
-      <main className="flex-1 pb-20">
+      <div className="flex-1 pb-20">
         {/* HEADER / QUICK NAV */}
         <div className="bg-white border-b border-gray-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4">
@@ -2315,7 +2315,7 @@ export default function AdminInstitutionsPage() {
             </div>
           )}
         </div>
-      </main>
+      </div>
 
       {/* Global CSS for always-visible high-contrast table horizontal scrollbars */}
       <style jsx global>{`
