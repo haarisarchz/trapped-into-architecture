@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { calculateCompanyLevel } from "@/utils/companyLevel";
 import {
   Mail,
   Send,
@@ -387,16 +388,59 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   const handleConfirmWhatsApp = async (studio: any) => {
     try {
+      const { data: comp } = await supabase
+        .from("companies")
+        .select("*")
+        .eq("id", studio.id)
+        .maybeSingle();
+
+      const updatedComp = { ...(comp || {}), whatsapp: studio.rawPhone };
+      const level = calculateCompanyLevel(updatedComp);
+
       const { error } = await supabase
         .from("companies")
-        .update({ whatsapp: studio.rawPhone })
+        .update({
+          whatsapp: studio.rawPhone,
+          completion_percentage: level.score,
+          badge_tier: level.tier,
+        })
         .eq("id", studio.id);
       if (error) throw error;
+
       setWaNextBatch((prev) =>
         prev.map((s: any) => (s.id === studio.id ? { ...s, isWhatsappConfirmed: true } : s))
       );
     } catch (err: any) {
       alert("Failed to confirm WhatsApp number: " + err.message);
+    }
+  };
+
+  const handleRevertWhatsApp = async (studio: any) => {
+    try {
+      const { data: comp } = await supabase
+        .from("companies")
+        .select("*")
+        .eq("id", studio.id)
+        .maybeSingle();
+
+      const updatedComp = { ...(comp || {}), whatsapp: null };
+      const level = calculateCompanyLevel(updatedComp);
+
+      const { error } = await supabase
+        .from("companies")
+        .update({
+          whatsapp: null,
+          completion_percentage: level.score,
+          badge_tier: level.tier,
+        })
+        .eq("id", studio.id);
+      if (error) throw error;
+
+      setWaNextBatch((prev) =>
+        prev.map((s: any) => (s.id === studio.id ? { ...s, isWhatsappConfirmed: false } : s))
+      );
+    } catch (err: any) {
+      alert("Failed to revert WhatsApp number: " + err.message);
     }
   };
 
@@ -1362,7 +1406,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
                             {/* ACTION */}
                             <div className="flex items-center gap-2 shrink-0">
-                              {!studio.isWhatsappConfirmed && (
+                              {!studio.isWhatsappConfirmed ? (
                                 <button
                                   type="button"
                                   onClick={() => handleConfirmWhatsApp(studio)}
@@ -1371,6 +1415,16 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                                 >
                                   <Check size={12} />
                                   <span>Confirm WA</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRevertWhatsApp(studio)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-red-200 hover:bg-red-50 text-red-600 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                                  title="Remove WhatsApp number from this studio"
+                                >
+                                  <X size={12} />
+                                  <span>Revert WA</span>
                                 </button>
                               )}
                               {isDispatched ? (
