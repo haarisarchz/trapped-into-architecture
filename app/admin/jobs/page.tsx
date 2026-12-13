@@ -572,11 +572,11 @@ const fetchJobs = async () => {
 return (
       <main className="min-h-screen bg-white text-black">
 
-      <section className="w-full px-6 lg:px-12 py-10">
+      <section className="w-full px-6 lg:px-10 py-6">
 
         {/* PAGE TITLE */}
 
-<div className="flex flex-col xl:flex-row justify-between items-start gap-6 mb-6">
+<div className="flex flex-col xl:flex-row justify-between items-stretch gap-6 mb-4">
 
   <div className="flex-1 min-w-0">
 
@@ -631,7 +631,7 @@ return (
 
     {/* FILTERS (Visible on Main Jobs tab) */}
 {activeMainTab === "main" && (
-<div className="mt-4 mb-8 space-y-3">
+<div className="mt-4 mb-1 space-y-2.5">
   {/* CATEGORY SWITCHER */}
   <div className="flex flex-wrap items-center gap-2">
     <span className="text-xs font-bold text-gray-500 uppercase tracking-wider mr-1">Category:</span>
@@ -767,149 +767,149 @@ return (
   </div>
 
   {/* TOP-RIGHT CORNER: STACKED ARCHITECTURE JOBS & INTERNSHIPS */}
-  <div className="w-full xl:w-[440px] shrink-0 space-y-2.5">
+  <div className="w-full xl:w-[500px] shrink-0 flex flex-col justify-between gap-3">
     {/* ARCHITECTURE JOBS */}
-    <div className="bg-[#f8fafc] border border-slate-300 rounded-xl p-2.5">
-      <div className="flex items-center justify-between mb-1.5">
-        <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-700">
-          <span className="w-1.5 h-1.5 rounded-full bg-slate-900" />
+    <div className="bg-[#f8fafc] border border-slate-300 rounded-xl p-3.5 flex-1 flex flex-col justify-center">
+      <div className="flex items-center justify-between mb-2.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          <span className="w-2 h-2 rounded-full bg-slate-900" />
           <span>Architecture Jobs</span>
         </div>
-        <span className="text-[10px] text-slate-500">Drafts &amp; Sched in Total</span>
+        <span className="text-[11px] font-medium text-slate-500">Drafts &amp; Sched in Total</span>
       </div>
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("active", "job"))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "active" && typeFilter === "job"
               ? "bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Active</div>
-          <div className="text-base font-extrabold text-emerald-700 tabular-nums">{jobStats.activeJobs}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Active</div>
+          <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{jobStats.activeJobs}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("outdated", "job"))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "outdated" && typeFilter === "job"
               ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Out</div>
-          <div className="text-base font-extrabold text-amber-600 tabular-nums">{jobStats.outdatedJobs}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Out</div>
+          <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.outdatedJobs}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("expired", "job"))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "expired" && typeFilter === "job"
               ? "bg-red-50 border-red-500 ring-1 ring-red-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Exp</div>
-          <div className="text-base font-extrabold text-red-600 tabular-nums">{jobStats.expiredJobs}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Exp</div>
+          <div className="text-2xl font-extrabold text-red-600 tabular-nums mt-0.5">{jobStats.expiredJobs}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("draft", null))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "draft"
               ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Draft</div>
-          <div className="text-base font-extrabold text-amber-600 tabular-nums">{jobStats.draftJobs}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Draft</div>
+          <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.draftJobs}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("scheduled", null))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "scheduled"
               ? "bg-blue-50 border-blue-500 ring-1 ring-blue-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Sched</div>
-          <div className="text-base font-extrabold text-blue-700 tabular-nums">{jobStats.scheduledJobs}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Sched</div>
+          <div className="text-2xl font-extrabold text-blue-700 tabular-nums mt-0.5">{jobStats.scheduledJobs}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push("/admin/jobs?type=job")}
-          className="p-1.5 rounded-lg bg-[#0f172a] text-slate-100 text-left hover:bg-[#1e293b] transition cursor-pointer"
+          className="p-2.5 rounded-lg bg-[#0f172a] text-slate-100 text-left hover:bg-[#1e293b] transition cursor-pointer"
         >
-          <div className="text-[9px] font-bold uppercase text-slate-300">Total</div>
-          <div className="text-base font-extrabold text-white tabular-nums">{jobStats.totalJobs}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-300">Total</div>
+          <div className="text-2xl font-extrabold text-white tabular-nums mt-0.5">{jobStats.totalJobs}</div>
         </button>
       </div>
     </div>
 
     {/* ARCHITECTURE INTERNSHIPS */}
-    <div className="bg-[#f8fafc] border border-slate-300 rounded-xl p-2.5">
-      <div className="flex items-center justify-between mb-1.5">
-        <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-800">
-          <span className="w-1.5 h-1.5 rounded-full bg-indigo-700" />
+    <div className="bg-[#f8fafc] border border-slate-300 rounded-xl p-3.5 flex-1 flex flex-col justify-center">
+      <div className="flex items-center justify-between mb-2.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+          <span className="w-2 h-2 rounded-full bg-indigo-700" />
           <span>Architecture Internships</span>
         </div>
-        <span className="text-[10px] text-slate-500">Published only</span>
+        <span className="text-[11px] font-medium text-slate-500">Published only</span>
       </div>
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("active", "internship"))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "active" && typeFilter === "internship"
               ? "bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Active</div>
-          <div className="text-base font-extrabold text-emerald-700 tabular-nums">{jobStats.activeInternships}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Active</div>
+          <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{jobStats.activeInternships}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("outdated", "internship"))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "outdated" && typeFilter === "internship"
               ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Outdated</div>
-          <div className="text-base font-extrabold text-amber-600 tabular-nums">{jobStats.outdatedInternships}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Outdated</div>
+          <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.outdatedInternships}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push(getFilterUrl("expired", "internship"))}
-          className={`p-1.5 rounded-lg border text-left transition cursor-pointer ${
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
             statusFilter === "expired" && typeFilter === "internship"
               ? "bg-red-50 border-red-500 ring-1 ring-red-500"
               : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
           }`}
         >
-          <div className="text-[9px] font-bold uppercase text-slate-500">Expired</div>
-          <div className="text-base font-extrabold text-red-600 tabular-nums">{jobStats.expiredInternships}</div>
+          <div className="text-[11px] font-bold uppercase text-slate-600">Expired</div>
+          <div className="text-2xl font-extrabold text-red-600 tabular-nums mt-0.5">{jobStats.expiredInternships}</div>
         </button>
 
         <button
           type="button"
           onClick={() => router.push("/admin/jobs?type=internship")}
-          className="p-1.5 rounded-lg bg-indigo-950 text-indigo-50 text-left hover:bg-indigo-900 transition cursor-pointer"
+          className="p-2.5 rounded-lg bg-indigo-950 text-indigo-50 text-left hover:bg-indigo-900 transition cursor-pointer"
         >
-          <div className="text-[9px] font-bold uppercase text-indigo-200">Total</div>
-          <div className="text-base font-extrabold text-white tabular-nums">{jobStats.totalInternships}</div>
+          <div className="text-[11px] font-bold uppercase text-indigo-200">Total</div>
+          <div className="text-2xl font-extrabold text-white tabular-nums mt-0.5">{jobStats.totalInternships}</div>
         </button>
       </div>
     </div>
