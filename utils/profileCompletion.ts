@@ -100,27 +100,27 @@ export function calculateProfileCompletion(
     missing.push({ label: "WhatsApp Number (or Same as Phone)", points: 5 });
   }
 
-  // 2.3 Email Verification (5%) - Verification Requirement
+  // 2.3 Email Verification (8%) - Verification Requirement
   const isEmailVerified = Boolean(
     user?.email_verified ||
     user?.is_email_verified ||
     user?.email_confirmed_at
   );
   if (isEmailVerified) {
-    score += 5;
+    score += 8;
   } else {
-    missing.push({ label: "Verify Email Address", points: 5 });
+    missing.push({ label: "Verify Email Address", points: 8 });
   }
 
-  // 2.4 Phone Verification (5%) - Verification Requirement
+  // 2.4 Phone Verification (7%) - Verification Requirement
   const isPhoneVerified = Boolean(
     user?.phone_verified ||
     user?.is_phone_verified
   );
   if (isPhoneVerified) {
-    score += 5;
+    score += 7;
   } else {
-    missing.push({ label: "Verify Phone Number", points: 5 });
+    missing.push({ label: "Verify Phone Number", points: 7 });
   }
 
   // 3. Professional & Council Credentials (25% total)
@@ -165,12 +165,7 @@ export function calculateProfileCompletion(
     missing.push({ label: "About Me / Professional Bio", points: 5 });
   }
 
-  // 4.2 Date of Birth & Gender (5%)
-  if (user?.dob && user?.gender) {
-    score += 5;
-  } else {
-    missing.push({ label: "Date of Birth & Gender", points: 5 });
-  }
+  // 4.2 Date of Birth & Gender (0% - optional personal detail)
 
   // 5. Education Details (15% total)
   if (educations.length > 0) {
