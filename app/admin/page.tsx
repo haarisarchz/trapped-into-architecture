@@ -32,6 +32,7 @@ export default function AdminOverviewPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [userRole, setUserRole] = useState<string>("");
 
   const [stats, setStats] = useState({
     totalJobs: 0,
@@ -63,7 +64,13 @@ export default function AdminOverviewPage() {
     subscribersCount: 0,
   });
 
-  const fetchOverviewCounts = useCallback(async (isManual = false) => {
+  const fetchOverviewCounts = useCallback(async (roleOverride?: string, isManual = false) => {
+    const activeRole = roleOverride || userRole;
+    if (!activeRole) return;
+    const isCEO = activeRole === "ceo";
+    const isCeoOrSuper = activeRole === "ceo" || activeRole === "superadmin";
+    const isGeneralAdmin = activeRole === "ceo" || activeRole === "superadmin" || activeRole === "admin";
+
     if (isManual) setRefreshing(true);
     try {
       const now = new Date();
@@ -92,32 +99,50 @@ export default function AdminOverviewPage() {
           .from("company_claim_requests")
           .select("id", { count: "exact", head: true })
           .eq("status", "pending"),
-        supabase
-          .from("contact_inquiries")
-          .select("id", { count: "exact", head: true })
-          .ilike("subject", "%OUTREACH%"),
-        supabase
-          .from("contact_inquiries")
-          .select("id", { count: "exact", head: true })
-          .ilike("subject", "%WHATSAPP%"),
-        supabase.from("profiles").select("role, phone, phone_verified, is_verified"),
-        supabase
-          .from("contact_inquiries")
-          .select("id", { count: "exact", head: true })
-          .eq("is_read", false)
-          .not("subject", "ilike", "%OUTREACH%")
-          .not("subject", "ilike", "%WHATSAPP%")
-          .not("subject", "ilike", "%NEW_USER_REGISTERED%"),
-        supabase
-          .from("contact_inquiries")
-          .select("id", { count: "exact", head: true })
-          .not("subject", "ilike", "%OUTREACH%")
-          .not("subject", "ilike", "%WHATSAPP%")
-          .not("subject", "ilike", "%NEW_USER_REGISTERED%"),
-        supabase.from("architecture_catalog").select("id", { count: "exact", head: true }),
-        supabase.from("quizzes").select("id", { count: "exact", head: true }),
-        supabase.from("institutions").select("id", { count: "exact", head: true }),
-        supabase.from("job_alert_subscriptions").select("id", { count: "exact", head: true }),
+        isGeneralAdmin
+          ? supabase
+              .from("contact_inquiries")
+              .select("id", { count: "exact", head: true })
+              .ilike("subject", "%OUTREACH%")
+          : Promise.resolve({ count: 0 }),
+        isGeneralAdmin
+          ? supabase
+              .from("contact_inquiries")
+              .select("id", { count: "exact", head: true })
+              .ilike("subject", "%WHATSAPP%")
+          : Promise.resolve({ count: 0 }),
+        isCEO
+          ? supabase.from("profiles").select("role, phone, phone_verified, is_verified")
+          : Promise.resolve({ data: [] as any[] }),
+        isGeneralAdmin
+          ? supabase
+              .from("contact_inquiries")
+              .select("id", { count: "exact", head: true })
+              .eq("is_read", false)
+              .not("subject", "ilike", "%OUTREACH%")
+              .not("subject", "ilike", "%WHATSAPP%")
+              .not("subject", "ilike", "%NEW_USER_REGISTERED%")
+          : Promise.resolve({ count: 0 }),
+        isGeneralAdmin
+          ? supabase
+              .from("contact_inquiries")
+              .select("id", { count: "exact", head: true })
+              .not("subject", "ilike", "%OUTREACH%")
+              .not("subject", "ilike", "%WHATSAPP%")
+              .not("subject", "ilike", "%NEW_USER_REGISTERED%")
+          : Promise.resolve({ count: 0 }),
+        isCEO
+          ? supabase.from("architecture_catalog").select("id", { count: "exact", head: true })
+          : Promise.resolve({ count: 0 }),
+        isCEO
+          ? supabase.from("quizzes").select("id", { count: "exact", head: true })
+          : Promise.resolve({ count: 0 }),
+        isCeoOrSuper
+          ? supabase.from("institutions").select("id", { count: "exact", head: true })
+          : Promise.resolve({ count: 0 }),
+        isCeoOrSuper
+          ? supabase.from("job_alert_subscriptions").select("id", { count: "exact", head: true })
+          : Promise.resolve({ count: 0 }),
       ]);
 
       let activeJobs = 0;
@@ -204,7 +229,7 @@ export default function AdminOverviewPage() {
     } finally {
       if (isManual) setRefreshing(false);
     }
-  }, []);
+  }, [userRole]);
 
   useEffect(() => {
     const checkAccess = async () => {
@@ -228,18 +253,21 @@ export default function AdminOverviewPage() {
         return;
       }
 
-      await fetchOverviewCounts();
+      setUserRole(normalizedRole);
+      await fetchOverviewCounts(normalizedRole, false);
       setLoading(false);
     };
 
     checkAccess();
-  }, [router, fetchOverviewCounts]);
+  }, [router]);
 
   useEffect(() => {
-    const onFocus = () => fetchOverviewCounts(false);
+    const onFocus = () => {
+      if (userRole) fetchOverviewCounts(userRole, false);
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [fetchOverviewCounts]);
+  }, [fetchOverviewCounts, userRole]);
 
   if (loading) {
     return (
@@ -248,6 +276,10 @@ export default function AdminOverviewPage() {
       </div>
     );
   }
+
+  const isCEO = userRole === "ceo";
+  const isCeoOrSuper = userRole === "ceo" || userRole === "superadmin";
+  const isGeneralAdmin = userRole === "ceo" || userRole === "superadmin" || userRole === "admin";
 
   const topics: TopicBand[] = [
     {
@@ -287,8 +319,10 @@ export default function AdminOverviewPage() {
     },
     {
       id: "companies",
-      title: "Companies & Studio Outreach",
-      subtitle: "Studio profiles, ownership claims, email & WhatsApp dispatches",
+      title: isGeneralAdmin ? "Companies & Studio Outreach" : "Companies",
+      subtitle: isGeneralAdmin
+        ? "Studio profiles, ownership claims, email & WhatsApp dispatches"
+        : "Studio profiles and ownership claim requests",
       badge: stats.pendingClaims > 0 ? `${stats.pendingClaims} Pending Claims` : "Claims Clear",
       badgeClass:
         stats.pendingClaims > 0
@@ -301,81 +335,99 @@ export default function AdminOverviewPage() {
           numClass: "text-[#0f172a]",
           sub: `${stats.pendingClaims} Claim Requests`,
         },
-        {
-          label: "Mail Logs",
-          value: stats.sentMails,
-          numClass: "text-[#047857]",
-          sub: "Outreach & Alerts",
-        },
-        {
-          label: "WA Logs",
-          value: stats.sentWhatsapp,
-          numClass: "text-[#0369a1]",
-          sub: "Studio Dispatches",
-        },
+        ...(isGeneralAdmin
+          ? [
+              {
+                label: "Mail Logs",
+                value: stats.sentMails,
+                numClass: "text-[#047857]",
+                sub: "Outreach & Alerts",
+              },
+              {
+                label: "WA Logs",
+                value: stats.sentWhatsapp,
+                numClass: "text-[#0369a1]",
+                sub: "Studio Dispatches",
+              },
+            ]
+          : []),
       ],
       actions: [
         { label: "Manage Companies", href: "/admin/companies", primary: true },
-        { label: "Dispatched Mails", href: "/admin/mails" },
-        { label: "Dispatched WhatsApp", href: "/admin/whatsapp" },
+        ...(isGeneralAdmin
+          ? [
+              { label: "Dispatched Mails", href: "/admin/mails" },
+              { label: "Dispatched WhatsApp", href: "/admin/whatsapp" },
+            ]
+          : []),
       ],
     },
-    {
-      id: "users",
-      title: "Users & Verifications",
-      subtitle: "Registered accounts, staff roles, email & WhatsApp phone verifications",
-      badge:
-        stats.pendingPhoneVerifications > 0
-          ? `${stats.pendingPhoneVerifications} Phone Pending`
-          : "All Verified",
-      badgeClass:
-        stats.pendingPhoneVerifications > 0
-          ? "bg-[#ffedd5] text-[#9a3412] border border-[#fdba74]"
-          : "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
-      metrics: [
-        {
-          label: "Total Users",
-          value: stats.totalUsers,
-          numClass: "text-[#0f172a]",
-          sub: `${stats.staffCount} Admins & Staff`,
-        },
-        {
-          label: "Verified",
-          value: stats.verifiedUsers,
-          numClass: "text-[#047857]",
-          sub: "Email / WhatsApp",
-        },
-        {
-          label: "Pending WA",
-          value: stats.pendingPhoneVerifications,
-          numClass: "text-[#b45309]",
-          sub: "Awaiting Verification",
-        },
-      ],
-      actions: [
-        { label: "Manage Users", href: "/admin/users", primary: true },
-        { label: "Levels & Verifications", href: "/admin/users?tab=verification" },
-      ],
-    },
+    ...(isCEO
+      ? [
+          {
+            id: "users",
+            title: "Users & Verifications",
+            subtitle: "Registered accounts, staff roles, email & WhatsApp phone verifications",
+            badge:
+              stats.pendingPhoneVerifications > 0
+                ? `${stats.pendingPhoneVerifications} Phone Pending`
+                : "All Verified",
+            badgeClass:
+              stats.pendingPhoneVerifications > 0
+                ? "bg-[#ffedd5] text-[#9a3412] border border-[#fdba74]"
+                : "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
+            metrics: [
+              {
+                label: "Total Users",
+                value: stats.totalUsers,
+                numClass: "text-[#0f172a]",
+                sub: `${stats.staffCount} Admins & Staff`,
+              },
+              {
+                label: "Verified",
+                value: stats.verifiedUsers,
+                numClass: "text-[#047857]",
+                sub: "Email / WhatsApp",
+              },
+              {
+                label: "Pending WA",
+                value: stats.pendingPhoneVerifications,
+                numClass: "text-[#b45309]",
+                sub: "Awaiting Verification",
+              },
+            ],
+            actions: [
+              { label: "Manage Users", href: "/admin/users", primary: true },
+              { label: "Levels & Verifications", href: "/admin/users?tab=verification" },
+            ],
+          },
+        ]
+      : []),
     {
       id: "growth",
-      title: "Growth, SEO & Subscriptions",
-      subtitle: "City/State SEO landing pages, WhatsApp alert channels & traffic analytics",
-      badge: "Auto-SEO Active",
+      title: isCeoOrSuper ? "Growth, SEO & Subscriptions" : "Analytics",
+      subtitle: isCeoOrSuper
+        ? "City/State SEO landing pages, WhatsApp alert channels & traffic analytics"
+        : "Job board traffic, search queries & performance insights",
+      badge: isCeoOrSuper ? "Auto-SEO Active" : "Live Tracking",
       badgeClass: "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
       metrics: [
-        {
-          label: "Subscribers",
-          value: stats.subscribersCount,
-          numClass: "text-[#047857]",
-          sub: "Job Alert Signups",
-        },
-        {
-          label: "SEO Pages",
-          value: "Auto",
-          numClass: "text-[#0f172a]",
-          sub: "5+ Jobs City/State Rule",
-        },
+        ...(isCeoOrSuper
+          ? [
+              {
+                label: "Subscribers",
+                value: stats.subscribersCount,
+                numClass: "text-[#047857]",
+                sub: "Job Alert Signups",
+              },
+              {
+                label: "SEO Pages",
+                value: "Auto",
+                numClass: "text-[#0f172a]",
+                sub: "5+ Jobs City/State Rule",
+              },
+            ]
+          : []),
         {
           label: "Analytics",
           value: "Live",
@@ -384,35 +436,44 @@ export default function AdminOverviewPage() {
         },
       ],
       actions: [
-        { label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true },
-        { label: "Analytics", href: "/admin/analytics" },
+        ...(isCeoOrSuper
+          ? [{ label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true }]
+          : []),
+        { label: "Analytics", href: "/admin/analytics", primary: !isCeoOrSuper },
       ],
     },
     {
       id: "ops",
-      title: "Team Ops, Feed & Contact",
-      subtitle: "Monthly admin payouts, news feed approvals & visitor contact inquiries",
-      badge:
-        stats.unreadInquiries > 0
+      title: isGeneralAdmin ? "Team Ops, Feed & Contact" : "Team Ops & News Feed",
+      subtitle: isGeneralAdmin
+        ? "Monthly admin payouts, news feed approvals & visitor contact inquiries"
+        : "Your monthly activity, posted jobs & news feed approvals",
+      badge: isGeneralAdmin
+        ? stats.unreadInquiries > 0
           ? `${stats.unreadInquiries} Unread Inquiries`
-          : "0 Unread Inquiries",
+          : "0 Unread Inquiries"
+        : "Active",
       badgeClass:
-        stats.unreadInquiries > 0
+        isGeneralAdmin && stats.unreadInquiries > 0
           ? "bg-[#fee2e2] text-[#991b1b] border border-[#fca5a5]"
           : "bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1]",
       metrics: [
         {
-          label: "Payouts",
+          label: isCEO ? "Payouts" : "My Activity",
           value: "Monthly",
           numClass: "text-[#0f172a]",
           sub: "Jobs + Job Forms",
         },
-        {
-          label: "Unread",
-          value: stats.unreadInquiries,
-          numClass: stats.unreadInquiries > 0 ? "text-[#b91c1c]" : "text-[#0f172a]",
-          sub: `${stats.totalInquiries} Total Inquiries`,
-        },
+        ...(isGeneralAdmin
+          ? [
+              {
+                label: "Unread",
+                value: stats.unreadInquiries,
+                numClass: stats.unreadInquiries > 0 ? "text-[#b91c1c]" : "text-[#0f172a]",
+                sub: `${stats.totalInquiries} Total Inquiries`,
+              },
+            ]
+          : []),
         {
           label: "News Feed",
           value: "Live",
@@ -423,42 +484,69 @@ export default function AdminOverviewPage() {
       actions: [
         { label: "Admin Activity", href: "/admin/activity", primary: true },
         { label: "News Feed", href: "/admin/news-feed" },
-        { label: "Contact Inbox", href: "/admin/contact" },
+        ...(isGeneralAdmin ? [{ label: "Contact Inbox", href: "/admin/contact" }] : []),
       ],
     },
-    {
-      id: "database",
-      title: "Database & Institutions",
-      subtitle: "Architecture catalog, practice quizzes, exam resources & COA colleges",
-      badge: "Directory Live",
-      badgeClass: "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
-      metrics: [
-        {
-          label: "Catalog",
-          value: stats.catalogCount,
-          numClass: "text-[#0f172a]",
-          sub: "Materials & Entries",
-        },
-        {
-          label: "Quizzes",
-          value: stats.quizzesCount,
-          numClass: "text-[#4338ca]",
-          sub: "Practice Assessments",
-        },
-        {
-          label: "COA Colleges",
-          value: stats.institutionsCount,
-          numClass: "text-[#047857]",
-          sub: "Institutions Listed",
-        },
-      ],
-      actions: [
-        { label: "Architecture Catalog", href: "/admin/catalog", primary: true },
-        { label: "Manage Quizzes", href: "/admin/quizzes" },
-        { label: "Exam Resources", href: "/admin/resources" },
-        { label: "Institutions", href: "/admin/institutions" },
-      ],
-    },
+    ...(isGeneralAdmin
+      ? [
+          {
+            id: "database",
+            title: isCEO ? "Database & Institutions" : isCeoOrSuper ? "Resources & Institutions" : "Exam Resources",
+            subtitle: isCEO
+              ? "Architecture catalog, practice quizzes, exam resources & COA colleges"
+              : isCeoOrSuper
+              ? "Exam study resources & COA institutions directory"
+              : "Exam study resources & materials",
+            badge: "Directory Live",
+            badgeClass: "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
+            metrics: [
+              ...(isCEO
+                ? [
+                    {
+                      label: "Catalog",
+                      value: stats.catalogCount,
+                      numClass: "text-[#0f172a]",
+                      sub: "Materials & Entries",
+                    },
+                    {
+                      label: "Quizzes",
+                      value: stats.quizzesCount,
+                      numClass: "text-[#4338ca]",
+                      sub: "Practice Assessments",
+                    },
+                  ]
+                : []),
+              ...(isCeoOrSuper
+                ? [
+                    {
+                      label: "COA Colleges",
+                      value: stats.institutionsCount,
+                      numClass: "text-[#047857]",
+                      sub: "Institutions Listed",
+                    },
+                  ]
+                : [
+                    {
+                      label: "Resources",
+                      value: "Live",
+                      numClass: "text-[#0f172a]",
+                      sub: "Study Materials",
+                    },
+                  ]),
+            ],
+            actions: [
+              ...(isCEO
+                ? [
+                    { label: "Architecture Catalog", href: "/admin/catalog", primary: true },
+                    { label: "Manage Quizzes", href: "/admin/quizzes" },
+                  ]
+                : []),
+              { label: "Exam Resources", href: "/admin/resources", primary: !isCEO },
+              ...(isCeoOrSuper ? [{ label: "Institutions", href: "/admin/institutions" }] : []),
+            ],
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -475,7 +563,7 @@ export default function AdminOverviewPage() {
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => fetchOverviewCounts(true)}
+            onClick={() => fetchOverviewCounts(userRole, true)}
             disabled={refreshing}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-[#0f172a] text-xs font-bold hover:border-[#0f172a] transition-colors cursor-pointer"
           >

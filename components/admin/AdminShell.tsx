@@ -135,7 +135,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   }, [pathname]);
 
   const userRoleNormalized = (currentUser?.role || "").toLowerCase().replace(/[\s_]+/g, "");
+  const isCEO = userRoleNormalized === "ceo";
   const isSuperAdminOrCeo = ["superadmin", "ceo"].includes(userRoleNormalized);
+  const isGeneralAdmin = ["superadmin", "ceo", "admin"].includes(userRoleNormalized);
 
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin";
@@ -219,41 +221,43 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           {companiesOpen && (
             <div className="space-y-1">
               {renderNavLink({ label: "Manage Companies", href: "/admin/companies", icon: Building2 })}
-              {renderNavLink({ label: "Dispatched Mails", href: "/admin/mails", icon: Mail })}
-              {renderNavLink({ label: "Dispatched WhatsApp", href: "/admin/whatsapp", icon: MessageCircle })}
+              {isGeneralAdmin && renderNavLink({ label: "Dispatched Mails", href: "/admin/mails", icon: Mail })}
+              {isGeneralAdmin && renderNavLink({ label: "Dispatched WhatsApp", href: "/admin/whatsapp", icon: MessageCircle })}
             </div>
           )}
         </div>
 
-        {/* Database Section */}
-        <div className="space-y-1">
-          <button
-            type="button"
-            onClick={() => setDbOpen(!dbOpen)}
-            className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
-          >
-            <span>Database</span>
-            {dbOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-          </button>
-          {dbOpen && (
-            <div className="space-y-1">
-              {renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
-              {renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
-              {renderNavLink({ label: "Exam Resources", href: "/admin/resources", icon: BookOpen })}
-              {renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
-            </div>
-          )}
-        </div>
+        {/* Database Section (Hidden for Job Admin) */}
+        {isGeneralAdmin && (
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setDbOpen(!dbOpen)}
+              className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+            >
+              <span>Database</span>
+              {dbOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            </button>
+            {dbOpen && (
+              <div className="space-y-1">
+                {isCEO && renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
+                {isCEO && renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
+                {renderNavLink({ label: "Exam Resources", href: "/admin/resources", icon: BookOpen })}
+                {isSuperAdminOrCeo && renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Community & Growth */}
         <div className="space-y-1">
           <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Community &amp; Growth
           </div>
-          {renderNavLink({ label: "Users & Verifications", href: "/admin/users", icon: Users })}
-          {renderNavLink({ label: "Subscriptions & SEO", href: "/admin/subscriptions", icon: Bell })}
+          {isCEO && renderNavLink({ label: "Users & Verifications", href: "/admin/users", icon: Users })}
+          {isSuperAdminOrCeo && renderNavLink({ label: "Subscriptions & SEO", href: "/admin/subscriptions", icon: Bell })}
           {renderNavLink({ label: "News Feed & Approvals", href: "/admin/news-feed", icon: Newspaper })}
-          {renderNavLink({ label: "Contact & Suggestions", href: "/admin/contact", icon: MessageSquare })}
+          {isGeneralAdmin && renderNavLink({ label: "Contact & Suggestions", href: "/admin/contact", icon: MessageSquare })}
           {renderNavLink({ label: "Analytics", href: "/admin/analytics", icon: BarChart3 })}
         </div>
       </div>
