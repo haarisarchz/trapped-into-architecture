@@ -305,14 +305,98 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   const loadWhatsAppQueue = async () => {
     try {
-      const res = await fetch("/api/admin/whatsapp-outreach");
-      const data = await res.json();
-      if (data.success) {
-        setWaStats(data.stats);
-        setWaNextBatch(data.nextBatch || []);
-      }
-    } catch (err) {
+      const [{ data: comps }, { data: jobs }, { data: waLogs }] = await Promise.all([
+        supabase
+          .from("companies")
+          .select("id, firm_name, slug, city, state, phone, whatsapp, is_claimed")
+          .eq("is_claimed", false),
+        supabase
+          .from("jobs")
+          .select("id, company_id, firm_name")
+          .eq("status", "published"),
+        supabase
+          .from("contact_inquiries")
+          .select("email, name")
+          .eq("subject", "WHATSAPP_STUDIO_INVITE_SENT"),
+      ]);
+
+      const invitedSet = new Set(
+        (waLogs || []).map((l: any) => (l.name || "").trim().toLowerCase())
+      );
+
+      const normalizeWaPhone = (raw: string) => {
+        const digits = String(raw || "").replace(/\D/g, "");
+        if (digits.length === 10) return "91" + digits;
+        if (digits.startsWith("0") && digits.length === 11) return "91" + digits.slice(1);
+        return digits;
+      };
+
+      const allWithPhone = (comps || [])
+        .filter((c: any) => (c.whatsapp && c.whatsapp.trim()) || (c.phone && c.phone.trim()))
+        .map((c: any) => {
+          const rawPhone = (c.whatsapp && c.whatsapp.trim()) || (c.phone && c.phone.trim()) || "";
+          const fullPhone = normalizeWaPhone(rawPhone);
+          const slug =
+            c.slug ||
+            (c.firm_name || "")
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/(^-|-$)/g, "");
+          const jobCount = (jobs || []).filter(
+            (j: any) =>
+              j.company_id === c.id ||
+              (j.firm_name || "").trim().toLowerCase() === (c.firm_name || "").trim().toLowerCase()
+          ).length;
+          const claimUrl = `https://www.trappedintoarchitecture.com/companies/${slug}?claim=true`;
+          const whatsappMessage = `Hi ${c.firm_name} team 👋\n\nTrapped Into Architecture (Ti2A) is India's dedicated architecture careers & studio directory connecting students and architects across India.\n\nYour jobs (${jobCount} active openings) have been listed on Trapped Into Architecture.\n\nClaim your studio profile in 30 seconds (free) to edit your details and keep it updated for students and architects across India:\n👉 ${claimUrl}\n\nOnce claimed, we'll also feature your studio on our Home Page for 7 days free.\n\n— Admin Team, Trapped Into Architecture`;
+
+          return {
+            id: c.id,
+            firmName: c.firm_name,
+            slug,
+            city: c.city || "",
+            state: c.state || "",
+            rawPhone,
+            fullPhone,
+            isWhatsappConfirmed: Boolean(c.whatsapp && c.whatsapp.trim()),
+            jobCount,
+            claimUrl,
+            whatsappMessage,
+            inviteText: whatsappMessage,
+            waUrl: `https://wa.me/${fullPhone}?text=${encodeURIComponent(whatsappMessage)}`,
+            isAlreadyInvited: invitedSet.has((c.firm_name || "").trim().toLowerCase()),
+          };
+        })
+        .filter((s: any) => s.fullPhone.length >= 10)
+        .sort((a: any, b: any) => b.jobCount - a.jobCount);
+
+      const pending = allWithPhone.filter((s: any) => !s.isAlreadyInvited);
+      const batch = pending.slice(0, 15);
+
+      setWaStats({
+        totalWithWhatsApp: allWithPhone.length,
+        alreadyNotifiedCount: allWithPhone.length - pending.length,
+        pendingCount: pending.length,
+        batchSize: batch.length,
+      });
+      setWaNextBatch(batch);
+    } catch (err: any) {
       console.error("Error loading WhatsApp queue:", err);
+    }
+  };
+
+  const handleConfirmWhatsApp = async (studio: any) => {
+    try {
+      const { error } = await supabase
+        .from("companies")
+        .update({ whatsapp: studio.rawPhone })
+        .eq("id", studio.id);
+      if (error) throw error;
+      setWaNextBatch((prev) =>
+        prev.map((s: any) => (s.id === studio.id ? { ...s, isWhatsappConfirmed: true } : s))
+      );
+    } catch (err: any) {
+      alert("Failed to confirm WhatsApp number: " + err.message);
     }
   };
 
@@ -1225,38 +1309,70 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                     </div>
                   ) : (
                     <div className="divide-y divide-gray-100">
-                      {waNextBatch.map((studio, idx) => {
+                      {waNextBatch.map((studio: any, idx: number) => {
                         const isDispatched = waDispatchedIds.includes(studio.id);
                         return (
                           <div
                             key={studio.id}
-                            className="px-4 py-3.5 hover:bg-slate-50 transition flex items-center justify-between gap-3 text-xs"
+                            className="px-4 py-3.5 hover:bg-slate-50 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                           >
                             {/* NUMBER + FIRM */}
-                            <div className="flex items-center gap-3 min-w-[240px] max-w-[280px] shrink-0">
+                            <div className="flex items-center gap-3 min-w-[240px] max-w-[300px] shrink-0">
                               <span className="w-6 h-6 rounded-lg bg-gray-100 text-gray-600 font-bold flex items-center justify-center text-[11px] shrink-0">
                                 {idx + 1}
                               </span>
                               <div className="truncate">
-                                <span className="font-extrabold text-gray-900 block truncate">{studio.firmName}</span>
-                                <span className="text-[11px] text-gray-500 font-mono block truncate">
-                                  +{studio.fullPhone}
-                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-extrabold text-gray-900 truncate">{studio.firmName}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold text-[10px] shrink-0">
+                                    {studio.jobCount} Jobs
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 mt-0.5">
+                                  <span className="text-[11px] text-gray-500 font-mono truncate">
+                                    +{studio.fullPhone}
+                                  </span>
+                                  {studio.isWhatsappConfirmed ? (
+                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[9px] uppercase">
+                                      WA Confirmed
+                                    </span>
+                                  ) : (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[9px] uppercase">
+                                      From Phone
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
-                            {/* LOCATION & LINK */}
-                            <div className="flex-1 min-w-0 flex items-center gap-2">
+                            {/* LOCATION & SLUG LINK */}
+                            <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
                               <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-md bg-gray-100 text-gray-700">
                                 {[studio.city, studio.state].filter(Boolean).join(", ") || "India"}
                               </span>
-                              <span className="truncate text-gray-400 text-[11px]">
-                                {studio.claimUrl}
-                              </span>
+                              <a
+                                href={`/companies/${studio.slug}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="truncate text-blue-600 hover:underline font-mono text-[11px]"
+                              >
+                                /companies/{studio.slug}
+                              </a>
                             </div>
 
                             {/* ACTION */}
                             <div className="flex items-center gap-2 shrink-0">
+                              {!studio.isWhatsappConfirmed && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleConfirmWhatsApp(studio)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                                  title="Save this phone number as a verified WhatsApp number"
+                                >
+                                  <Check size={12} />
+                                  <span>Confirm WA</span>
+                                </button>
+                              )}
                               {isDispatched ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
                                   <Check size={12} />
