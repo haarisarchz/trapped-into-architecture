@@ -49,6 +49,9 @@ export default function AdminOverviewPage() {
     expiredInternships: 0,
 
     totalCompanies: 0,
+    companyDomainEmails: 0,
+    companyGmailEmails: 0,
+    companyWithWhatsapp: 0,
     pendingClaims: 0,
     sentMails: 0,
     sentWhatsapp: 0,
@@ -97,7 +100,7 @@ export default function AdminOverviewPage() {
           subsRes,
         ] = await Promise.all([
           supabase.from("jobs").select("*"),
-          supabase.from("companies").select("id", { count: "exact", head: true }),
+          supabase.from("companies").select("email, whatsapp, phone, status"),
           supabase
             .from("company_claim_requests")
             .select("id", { count: "exact", head: true })
@@ -203,6 +206,27 @@ export default function AdminOverviewPage() {
           (p: any) => p.phone && !p.phone_verified
         ).length;
 
+        let totalCompanies = 0;
+        let companyDomainEmails = 0;
+        let companyGmailEmails = 0;
+        let companyWithWhatsapp = 0;
+
+        (companiesRes.data || []).forEach((c: any) => {
+          if (c.status === "pending_verification" || c.status === "trash") return;
+          totalCompanies++;
+          const emailStr = (c.email || "").trim().toLowerCase();
+          if (emailStr) {
+            if (emailStr.endsWith("@gmail.com") || emailStr.endsWith("@googlemail.com")) {
+              companyGmailEmails++;
+            } else {
+              companyDomainEmails++;
+            }
+          }
+          if ((c.whatsapp || c.phone || "").replace(/\D/g, "").length >= 7) {
+            companyWithWhatsapp++;
+          }
+        });
+
         setStats({
           totalJobs: activeJobs + outdatedJobs + expiredJobs + draftsCount + scheduledCount,
           activeJobs,
@@ -217,7 +241,10 @@ export default function AdminOverviewPage() {
           outdatedInternships,
           expiredInternships,
 
-          totalCompanies: companiesRes.count || 0,
+          totalCompanies,
+          companyDomainEmails,
+          companyGmailEmails,
+          companyWithWhatsapp,
           pendingClaims: claimsRes.count || 0,
           sentMails,
           sentWhatsapp,
@@ -387,22 +414,18 @@ export default function AdminOverviewPage() {
           numClass: "text-[#0f172a]",
           sub: `${stats.pendingClaims} Claim Requests`,
         },
-        ...(isGeneralAdmin
-          ? [
-              {
-                label: "Mail Logs",
-                value: stats.sentMails,
-                numClass: "text-[#047857]",
-                sub: "Outreach & Alerts",
-              },
-              {
-                label: "WA Logs",
-                value: stats.sentWhatsapp,
-                numClass: "text-[#0369a1]",
-                sub: "Studio Dispatches",
-              },
-            ]
-          : []),
+        {
+          label: "With Email",
+          value: stats.companyDomainEmails + stats.companyGmailEmails,
+          numClass: "text-[#047857]",
+          sub: `${stats.companyDomainEmails} Domain · ${stats.companyGmailEmails} Gmail`,
+        },
+        {
+          label: "WA / Phone",
+          value: stats.companyWithWhatsapp,
+          numClass: "text-[#0369a1]",
+          sub: isGeneralAdmin ? `${stats.sentMails} Mails · ${stats.sentWhatsapp} WA` : "Direct Contact",
+        },
       ],
       actions: [
         { label: "Manage Companies", href: "/admin/companies", primary: true },

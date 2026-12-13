@@ -85,6 +85,7 @@ function AdminCompaniesContent() {
   const [filterMode, setFilterMode] = useState<"all" | "missing-logo">(
     urlFilter === "missing-logo" ? "missing-logo" : "all"
   );
+  const [contactFilter, setContactFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<string>("created_at");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -680,9 +681,102 @@ function AdminCompaniesContent() {
     }).length;
   }, [companies, currentUser]);
 
+  const contactCoverage = useMemo(() => {
+    const active = companies.filter((c) => c.status !== "pending_verification" && c.status !== "trash");
+    let withEmail = 0;
+    let domainEmails = 0;
+    let gmailEmails = 0;
+    let withWhatsapp = 0;
+    let withWebsite = 0;
+    let withInstagram = 0;
+
+    let emailAndWa = 0;
+    let emailOnly = 0;
+    let waOnly = 0;
+    let webOrIgOnly = 0;
+    let noContact = 0;
+
+    active.forEach((c) => {
+      const emailStr = (c.email || "").trim().toLowerCase();
+      const hasEmail = Boolean(emailStr);
+      const isGmail = hasEmail && (emailStr.endsWith("@gmail.com") || emailStr.endsWith("@googlemail.com"));
+      const hasWa = Boolean((c.whatsapp || c.phone || "").replace(/\D/g, "").length >= 7);
+      const hasWeb = Boolean((c.website || "").trim());
+      const hasIg = Boolean((c.instagram || "").trim());
+
+      if (hasEmail) {
+        withEmail++;
+        if (isGmail) gmailEmails++;
+        else domainEmails++;
+      }
+      if (hasWa) withWhatsapp++;
+      if (hasWeb) withWebsite++;
+      if (hasIg) withInstagram++;
+
+      if (hasEmail && hasWa) emailAndWa++;
+      else if (hasEmail && !hasWa) emailOnly++;
+      else if (!hasEmail && hasWa) waOnly++;
+      else if (hasWeb || hasIg) webOrIgOnly++;
+      else noContact++;
+    });
+
+    return {
+      total: active.length,
+      withEmail,
+      domainEmails,
+      gmailEmails,
+      withWhatsapp,
+      withWebsite,
+      withInstagram,
+      emailAndWa,
+      emailOnly,
+      waOnly,
+      webOrIgOnly,
+      noContact,
+    };
+  }, [companies]);
+
   // Filtered for Tab 1 (All Companies)
   const filteredCompaniesTab1 = useMemo(() => {
     let list = [...companies].filter((c) => c.status !== "pending_verification" && c.status !== "trash");
+
+    if (contactFilter !== "all") {
+      list = list.filter((c) => {
+        const emailStr = (c.email || "").trim().toLowerCase();
+        const hasEmail = Boolean(emailStr);
+        const isGmail = hasEmail && (emailStr.endsWith("@gmail.com") || emailStr.endsWith("@googlemail.com"));
+        const hasWa = Boolean((c.whatsapp || c.phone || "").replace(/\D/g, "").length >= 7);
+        const hasWeb = Boolean((c.website || "").trim());
+        const hasIg = Boolean((c.instagram || "").trim());
+
+        switch (contactFilter) {
+          case "email":
+            return hasEmail;
+          case "domain_email":
+            return hasEmail && !isGmail;
+          case "gmail":
+            return isGmail;
+          case "whatsapp":
+            return hasWa;
+          case "website":
+            return hasWeb;
+          case "instagram":
+            return hasIg;
+          case "email_wa":
+            return hasEmail && hasWa;
+          case "email_only":
+            return hasEmail && !hasWa;
+          case "wa_only":
+            return !hasEmail && hasWa;
+          case "web_ig_only":
+            return !hasEmail && !hasWa && (hasWeb || hasIg);
+          case "no_contact":
+            return !hasEmail && !hasWa && !hasWeb && !hasIg;
+          default:
+            return true;
+        }
+      });
+    }
 
     if (filterMode === "missing-logo") {
       list = list.filter((c) => {
@@ -706,7 +800,7 @@ function AdminCompaniesContent() {
     }
 
     return list;
-  }, [companies, filterMode, searchQuery, currentUser]);
+  }, [companies, filterMode, contactFilter, searchQuery, currentUser]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -872,6 +966,109 @@ function AdminCompaniesContent() {
             {error}
           </div>
         )}
+
+        {/* COMPANY CONTACT & OUTREACH COVERAGE */}
+        <div className="space-y-4 mb-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              <span className="w-2 h-2 rounded-full bg-slate-900" />
+              <span>Company Contact &amp; Outreach Coverage</span>
+            </div>
+            {contactFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContactFilter("all");
+                  setCurrentPage(1);
+                }}
+                className="text-xs font-bold text-slate-700 hover:text-black underline cursor-pointer"
+              >
+                Clear Contact Filter ({filteredCompaniesTab1.length} shown)
+              </button>
+            )}
+          </div>
+
+          {/* Row 1: Individual Channels */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              { key: "all", label: "Total Studios", value: contactCoverage.total, sub: "Active Directory", color: "text-slate-900" },
+              { key: "domain_email", label: "Domain Emails", value: contactCoverage.domainEmails, sub: `of ${contactCoverage.withEmail} total emails`, color: "text-emerald-700" },
+              { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "@gmail.com", color: "text-amber-700" },
+              { key: "whatsapp", label: "WhatsApp / Phone", value: contactCoverage.withWhatsapp, sub: "Direct number", color: "text-sky-700" },
+              { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Studio site", color: "text-indigo-700" },
+              { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "IG handle", color: "text-pink-700" },
+            ].map((item) => {
+              const active = contactFilter === item.key && item.key !== "all";
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    const next = contactFilter === item.key ? "all" : item.key;
+                    setContactFilter(next);
+                    if (activeMainTab !== "all") handleTabSwitch("all");
+                    setCurrentPage(1);
+                  }}
+                  className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+                    active
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                  }`}
+                >
+                  <div className={`text-[11px] font-bold uppercase ${active ? "text-slate-300" : "text-slate-500"}`}>
+                    {item.label}
+                  </div>
+                  <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                    {item.value}
+                  </div>
+                  <div className={`text-[10px] mt-0.5 ${active ? "text-slate-300" : "text-slate-500"}`}>
+                    {item.sub}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Row 2: Contact Combinations */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {[
+              { key: "email_wa", label: "Email + WhatsApp", value: contactCoverage.emailAndWa, sub: "Best outreach", color: "text-emerald-700" },
+              { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No phone/WA", color: "text-slate-900" },
+              { key: "wa_only", label: "WhatsApp Only", value: contactCoverage.waOnly, sub: "No email", color: "text-sky-700" },
+              { key: "web_ig_only", label: "Website / IG Only", value: contactCoverage.webOrIgOnly, sub: "No email or WA", color: "text-amber-700" },
+              { key: "no_contact", label: "No Contact Info", value: contactCoverage.noContact, sub: "Needs research", color: "text-red-600" },
+            ].map((item) => {
+              const active = contactFilter === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    const next = contactFilter === item.key ? "all" : item.key;
+                    setContactFilter(next);
+                    if (activeMainTab !== "all") handleTabSwitch("all");
+                    setCurrentPage(1);
+                  }}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    active
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+                  }`}
+                >
+                  <div className={`text-[11px] font-bold uppercase ${active ? "text-slate-300" : "text-slate-600"}`}>
+                    {item.label}
+                  </div>
+                  <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                    {item.value}
+                  </div>
+                  <div className={`text-[10px] mt-0.5 ${active ? "text-slate-300" : "text-slate-500"}`}>
+                    {item.sub}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* 4 MAIN TABS */}
         <div className="flex items-center gap-2 border-b border-gray-200 mb-8 overflow-x-auto pb-px">
