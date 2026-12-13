@@ -156,7 +156,10 @@ export default function AdminOverviewPage() {
           }
           if (status !== "published") return;
 
-          const isIntern = (job.category || "").toLowerCase().includes("intern");
+          const isIntern =
+            (job.employment_type || "").toLowerCase().includes("intern") ||
+            (job.position || "").toLowerCase().includes("intern") ||
+            (job.category || "").toLowerCase().includes("intern");
           const isExpired = Boolean(job.post_expiry_date && job.post_expiry_date < todayStr);
           const isOutdated =
             !isExpired && Boolean(job.posted_date && new Date(job.posted_date) < thirtyDaysAgo);

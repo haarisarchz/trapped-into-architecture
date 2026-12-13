@@ -282,7 +282,10 @@ const tabParam = searchParams.get("tab");
         }
         if (job.status !== "published") return;
 
-        const isIntern = (job.category || "").toLowerCase().includes("intern");
+        const isIntern =
+          (job.employment_type || "").toLowerCase().includes("intern") ||
+          (job.position || "").toLowerCase().includes("intern") ||
+          (job.category || "").toLowerCase().includes("intern");
         const isExpired = Boolean(job.post_expiry_date && job.post_expiry_date < todayStr);
         const isOutdated = !isExpired && Boolean(job.posted_date && new Date(job.posted_date) < thirtyDaysAgo);
 
@@ -585,160 +588,150 @@ return (
       View, verify, and manage all architectural job listings and employer submissions.
     </p>
 
-    {/* MOVED FROM /admin: ARCHITECTURE JOBS & INTERNSHIPS SPLIT-UP CARDS */}
-    <div className="space-y-4 mt-6 mb-2">
-      {/* ARCHITECTURE JOBS SECTION */}
-      <div>
+    {/* MOVED FROM /admin: COMPACT SIDE-BY-SIDE JOBS & INTERNSHIPS SPLIT-UP */}
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 mt-5 mb-2">
+      {/* ARCHITECTURE JOBS SECTION (7 cols) */}
+      <div className="xl:col-span-7 bg-[#f8fafc] border border-slate-300 rounded-xl p-3">
         <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-700">
             <span className="w-2 h-2 rounded-full bg-slate-900" />
             <span>Architecture Jobs</span>
           </div>
-          <span className="text-[11px] text-slate-500">Drafts &amp; Scheduled in Total</span>
+          <span className="text-[10px] text-slate-500">Drafts &amp; Scheduled in Total</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("active", "job"))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "active" && typeFilter === "job"
                 ? "bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Active</div>
-            <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{jobStats.activeJobs}</div>
-            <div className="text-[10px] text-slate-500">&lt; 30d</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Active</div>
+            <div className="text-xl font-extrabold text-emerald-700 tabular-nums">{jobStats.activeJobs}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("outdated", "job"))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "outdated" && typeFilter === "job"
                 ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Outdated</div>
-            <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.outdatedJobs}</div>
-            <div className="text-[10px] text-slate-500">&gt; 30d</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Outdated</div>
+            <div className="text-xl font-extrabold text-amber-600 tabular-nums">{jobStats.outdatedJobs}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("expired", "job"))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "expired" && typeFilter === "job"
                 ? "bg-red-50 border-red-500 ring-1 ring-red-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Expired</div>
-            <div className="text-2xl font-extrabold text-red-600 tabular-nums mt-0.5">{jobStats.expiredJobs}</div>
-            <div className="text-[10px] text-slate-500">Deadline</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Expired</div>
+            <div className="text-xl font-extrabold text-red-600 tabular-nums">{jobStats.expiredJobs}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("draft", null))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "draft"
                 ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Drafts</div>
-            <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.draftJobs}</div>
-            <div className="text-[10px] text-slate-500">Saved</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Drafts</div>
+            <div className="text-xl font-extrabold text-amber-600 tabular-nums">{jobStats.draftJobs}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("scheduled", null))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "scheduled"
                 ? "bg-blue-50 border-blue-500 ring-1 ring-blue-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Scheduled</div>
-            <div className="text-2xl font-extrabold text-blue-700 tabular-nums mt-0.5">{jobStats.scheduledJobs}</div>
-            <div className="text-[10px] text-slate-500">Future</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Sched</div>
+            <div className="text-xl font-extrabold text-blue-700 tabular-nums">{jobStats.scheduledJobs}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push("/admin/jobs?type=job")}
-            className="p-3.5 rounded-xl bg-[#0f172a] text-slate-100 text-left hover:bg-[#1e293b] transition cursor-pointer"
+            className="p-2.5 rounded-lg bg-[#0f172a] text-slate-100 text-left hover:bg-[#1e293b] transition cursor-pointer"
           >
-            <div className="text-[11px] font-bold uppercase text-slate-300">Total Jobs</div>
-            <div className="text-2xl font-extrabold text-white tabular-nums mt-0.5">{jobStats.totalJobs}</div>
-            <div className="text-[10px] text-slate-300">All + Drafts</div>
+            <div className="text-[10px] font-bold uppercase text-slate-300">Total</div>
+            <div className="text-xl font-extrabold text-white tabular-nums">{jobStats.totalJobs}</div>
           </button>
         </div>
       </div>
 
-      {/* ARCHITECTURE INTERNSHIPS SECTION */}
-      <div>
+      {/* ARCHITECTURE INTERNSHIPS SECTION (5 cols) */}
+      <div className="xl:col-span-5 bg-[#f8fafc] border border-slate-300 rounded-xl p-3">
         <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-800">
+          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-indigo-800">
             <span className="w-2 h-2 rounded-full bg-indigo-700" />
             <span>Architecture Internships</span>
           </div>
-          <span className="text-[11px] text-slate-500">Without drafts/scheduled</span>
+          <span className="text-[10px] text-slate-500">Published only</span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("active", "internship"))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "active" && typeFilter === "internship"
                 ? "bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Active</div>
-            <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{jobStats.activeInternships}</div>
-            <div className="text-[10px] text-slate-500">&lt; 30d</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Active</div>
+            <div className="text-xl font-extrabold text-emerald-700 tabular-nums">{jobStats.activeInternships}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("outdated", "internship"))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "outdated" && typeFilter === "internship"
                 ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Outdated</div>
-            <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.outdatedInternships}</div>
-            <div className="text-[10px] text-slate-500">&gt; 30d</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Outdated</div>
+            <div className="text-xl font-extrabold text-amber-600 tabular-nums">{jobStats.outdatedInternships}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push(getFilterUrl("expired", "internship"))}
-            className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
+            className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
               statusFilter === "expired" && typeFilter === "internship"
                 ? "bg-red-50 border-red-500 ring-1 ring-red-500"
-                : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
             }`}
           >
-            <div className="text-[11px] font-bold uppercase text-slate-500">Expired</div>
-            <div className="text-2xl font-extrabold text-red-600 tabular-nums mt-0.5">{jobStats.expiredInternships}</div>
-            <div className="text-[10px] text-slate-500">Deadline</div>
+            <div className="text-[10px] font-bold uppercase text-slate-500">Expired</div>
+            <div className="text-xl font-extrabold text-red-600 tabular-nums">{jobStats.expiredInternships}</div>
           </button>
 
           <button
             type="button"
             onClick={() => router.push("/admin/jobs?type=internship")}
-            className="p-3.5 rounded-xl bg-indigo-950 text-indigo-50 text-left hover:bg-indigo-900 transition cursor-pointer"
+            className="p-2.5 rounded-lg bg-indigo-950 text-indigo-50 text-left hover:bg-indigo-900 transition cursor-pointer"
           >
-            <div className="text-[11px] font-bold uppercase text-indigo-200">Total Interns</div>
-            <div className="text-2xl font-extrabold text-white tabular-nums mt-0.5">{jobStats.totalInternships}</div>
-            <div className="text-[10px] text-indigo-200">Active+Out+Exp</div>
+            <div className="text-[10px] font-bold uppercase text-indigo-200">Total</div>
+            <div className="text-xl font-extrabold text-white tabular-nums">{jobStats.totalInternships}</div>
           </button>
         </div>
       </div>
