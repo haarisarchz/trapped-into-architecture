@@ -923,9 +923,9 @@ function AdminCompaniesContent() {
   return (
     <main className="min-h-screen bg-gray-50 text-black flex flex-col">
 
-      <section className="flex-1 w-full px-6 lg:px-12 py-10 max-w-[1400px] mx-auto">
+      <section className="flex-1 w-full px-6 lg:px-10 py-6 max-w-[1400px] mx-auto">
         {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
           <div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
               Manage Companies
@@ -934,10 +934,10 @@ function AdminCompaniesContent() {
               Oversee the architecture practice directory, assign studio levels, approve claim requests, and review new submissions.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setIsMergeModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
               title="Merge duplicate studios into a single master profile"
             >
               <span>🔀 Merge Studios</span>
@@ -945,7 +945,7 @@ function AdminCompaniesContent() {
             <Link
               href="/companies/new"
               target="_blank"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs whitespace-nowrap"
             >
               <Building2 size={14} />
               <span>+ Add / Register Studio</span>
@@ -968,7 +968,7 @@ function AdminCompaniesContent() {
         )}
 
         {/* COMPANY CONTACT & OUTREACH COVERAGE */}
-        <div className="space-y-4 mb-8">
+        <div className="space-y-2.5 mb-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
               <span className="w-2 h-2 rounded-full bg-slate-900" />
@@ -988,90 +988,92 @@ function AdminCompaniesContent() {
             )}
           </div>
 
-          {/* Row 1: Individual Channels */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {[
-              { key: "all", label: "Total Studios", value: contactCoverage.total, sub: "Active Directory", color: "text-slate-900" },
-              { key: "domain_email", label: "Domain Emails", value: contactCoverage.domainEmails, sub: `of ${contactCoverage.withEmail} total emails`, color: "text-emerald-700" },
-              { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "@gmail.com", color: "text-amber-700" },
-              { key: "whatsapp", label: "WhatsApp / Phone", value: contactCoverage.withWhatsapp, sub: "Direct number", color: "text-sky-700" },
-              { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Studio site", color: "text-indigo-700" },
-              { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "IG handle", color: "text-pink-700" },
-            ].map((item) => {
-              const active = contactFilter === item.key && item.key !== "all";
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    const next = contactFilter === item.key ? "all" : item.key;
-                    setContactFilter(next);
-                    if (activeMainTab !== "all") handleTabSwitch("all");
-                    setCurrentPage(1);
-                  }}
-                  className={`p-3.5 rounded-xl border text-left transition cursor-pointer ${
-                    active
-                      ? "bg-slate-900 text-white border-slate-900"
-                      : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
-                  }`}
-                >
-                  <div className={`text-[11px] font-bold uppercase ${active ? "text-slate-300" : "text-slate-500"}`}>
-                    {item.label}
-                  </div>
-                  <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
-                    {item.value}
-                  </div>
-                  <div className={`text-[10px] mt-0.5 ${active ? "text-slate-300" : "text-slate-500"}`}>
-                    {item.sub}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+            {/* Channels (6 compact cards) */}
+            <div className="xl:col-span-6 grid grid-cols-3 sm:grid-cols-6 gap-2">
+              {[
+                { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900" },
+                { key: "domain_email", label: "Domain", value: contactCoverage.domainEmails, sub: "Emails", color: "text-emerald-700" },
+                { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "Free mail", color: "text-amber-700" },
+                { key: "whatsapp", label: "WA/Phone", value: contactCoverage.withWhatsapp, sub: "Number", color: "text-sky-700" },
+                { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Site", color: "text-indigo-700" },
+                { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "Handle", color: "text-pink-700" },
+              ].map((item) => {
+                const active = contactFilter === item.key && item.key !== "all";
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      const next = contactFilter === item.key ? "all" : item.key;
+                      setContactFilter(next);
+                      if (activeMainTab !== "all") handleTabSwitch("all");
+                      setCurrentPage(1);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                    }`}
+                  >
+                    <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                      {item.label}
+                    </div>
+                    <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                      {item.value}
+                    </div>
+                    <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                      {item.sub}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
 
-          {/* Row 2: Contact Combinations */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {[
-              { key: "email_wa", label: "Email + WhatsApp", value: contactCoverage.emailAndWa, sub: "Best outreach", color: "text-emerald-700" },
-              { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No phone/WA", color: "text-slate-900" },
-              { key: "wa_only", label: "WhatsApp Only", value: contactCoverage.waOnly, sub: "No email", color: "text-sky-700" },
-              { key: "web_ig_only", label: "Website / IG Only", value: contactCoverage.webOrIgOnly, sub: "No email or WA", color: "text-amber-700" },
-              { key: "no_contact", label: "No Contact Info", value: contactCoverage.noContact, sub: "Needs research", color: "text-red-600" },
-            ].map((item) => {
-              const active = contactFilter === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    const next = contactFilter === item.key ? "all" : item.key;
-                    setContactFilter(next);
-                    if (activeMainTab !== "all") handleTabSwitch("all");
-                    setCurrentPage(1);
-                  }}
-                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                    active
-                      ? "bg-slate-900 text-white border-slate-900"
-                      : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
-                  }`}
-                >
-                  <div className={`text-[11px] font-bold uppercase ${active ? "text-slate-300" : "text-slate-600"}`}>
-                    {item.label}
-                  </div>
-                  <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
-                    {item.value}
-                  </div>
-                  <div className={`text-[10px] mt-0.5 ${active ? "text-slate-300" : "text-slate-500"}`}>
-                    {item.sub}
-                  </div>
-                </button>
-              );
-            })}
+            {/* Combinations (5 compact cards) */}
+            <div className="xl:col-span-6 grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {[
+                { key: "email_wa", label: "Email + WA", value: contactCoverage.emailAndWa, sub: "Both", color: "text-emerald-700" },
+                { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No WA", color: "text-slate-900" },
+                { key: "wa_only", label: "WA Only", value: contactCoverage.waOnly, sub: "No Email", color: "text-sky-700" },
+                { key: "web_ig_only", label: "Web / IG", value: contactCoverage.webOrIgOnly, sub: "No Direct", color: "text-amber-700" },
+                { key: "no_contact", label: "No Contact", value: contactCoverage.noContact, sub: "Missing", color: "text-red-600" },
+              ].map((item) => {
+                const active = contactFilter === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      const next = contactFilter === item.key ? "all" : item.key;
+                      setContactFilter(next);
+                      if (activeMainTab !== "all") handleTabSwitch("all");
+                      setCurrentPage(1);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+                    }`}
+                  >
+                    <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-600"}`}>
+                      {item.label}
+                    </div>
+                    <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                      {item.value}
+                    </div>
+                    <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                      {item.sub}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
         {/* 4 MAIN TABS */}
-        <div className="flex items-center gap-2 border-b border-gray-200 mb-8 overflow-x-auto pb-px">
+        <div className="flex items-center gap-2 border-b border-gray-200 mb-5 overflow-x-auto pb-px">
           <button
             onClick={() => handleTabSwitch("all")}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
