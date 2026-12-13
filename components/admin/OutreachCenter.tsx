@@ -110,7 +110,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   // ===================== EMAIL CENTER STATE =====================
   const [emailTab, setEmailTab] = useState<"sent" | "campaign" | "inbox">("sent");
-  const [sentFilter, setSentFilter] = useState<"all" | "outreach" | "verification" | "direct">("all");
+  const [sentFilter, setSentFilter] = useState<"all" | "outreach" | "claim" | "verification" | "direct">("all");
   const [emailSearchQuery, setEmailSearchQuery] = useState("");
   const [allRecords, setAllRecords] = useState<ContactInquiry[]>([]);
   const [selectedEmailItem, setSelectedEmailItem] = useState<ContactInquiry | null>(null);
@@ -124,12 +124,19 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const [composeBody, setComposeBody] = useState("");
   const [sendingEmail, setSendingEmail] = useState(false);
 
-  // Email Campaign State
-  const [campaignStats, setCampaignStats] = useState<any>(null);
-  const [campaignNextBatch, setCampaignNextBatch] = useState<any[]>([]);
-  const [campaignLoading, setCampaignLoading] = useState(false);
-  const [dispatchingBatch, setDispatchingBatch] = useState(false);
-  const [batchSuccessMessage, setBatchSuccessMessage] = useState<string | null>(null);
+  // Claim Studio Invitation State
+  const [claimStudios, setClaimStudios] = useState<any[]>([]);
+  const [claimSearch, setClaimSearch] = useState("");
+  const [claimEmailFilter, setClaimEmailFilter] = useState<"all" | "domain" | "gmail">("all");
+  const [claimHideInvited, setClaimHideInvited] = useState(true);
+  const [claimSubjectTemplate, setClaimSubjectTemplate] = useState(
+    "Your jobs are live on Trapped Into Architecture — Claim {{studio_name}}"
+  );
+  const [claimBodyTemplate, setClaimBodyTemplate] = useState(
+    `Hi {{studio_name}} team,\n\nTrapped Into Architecture (Ti2A) is India's dedicated architecture careers & studio directory connecting architecture students and architects across India.\n\nYour jobs ({{jobs_count}} active openings) have been listed on Trapped Into Architecture.\n\nPlease claim your studio profile in 30 seconds (free) so you can edit your details, manage your job openings, and keep your practice updated for students and architects across India:\n{{claim_link}}\n\nOnce claimed, we will also activate a complimentary 7-day Featured spotlight for your studio on our Home Page.\n\nWarm regards,\nAdmin Team\nTrapped Into Architecture`
+  );
+  const [sendingClaimId, setSendingClaimId] = useState<string | null>(null);
+  const [batchClaimSending, setBatchClaimSending] = useState(false);
 
   // ===================== WHATSAPP CENTER STATE =====================
   const [waTab, setWaTab] = useState<"queue" | "dispatched">("queue");
@@ -184,19 +191,116 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   };
 
   const loadCampaignData = async () => {
-    setCampaignLoading(true);
     try {
-      const res = await fetch("/api/admin/company-outreach");
-      const data = await res.json();
-      if (data.success) {
-        setCampaignStats(data.stats);
-        setCampaignNextBatch(data.nextBatch || []);
-      }
+      const [{ data: comps }, { data: jobs }] = await Promise.all([
+        supabase
+          .from("companies")
+          .select("id, firm_name, slug, city, state, email, is_claimed")
+          .eq("is_claimed", false),
+        supabase
+          .from("jobs")
+          .select("id, company_id, firm_name, position")
+          .eq("status", "published"),
+      ]);
+
+      const freeDomains = new Set([
+        "gmail.com", "yahoo.com", "yahoo.co.in", "hotmail.com", "outlook.com",
+        "rediffmail.com", "icloud.com", "live.com", "aol.com", "protonmail.com",
+      ]);
+
+      const list = (comps || [])
+        .filter((c: any) => c.email && String(c.email).includes("@"))
+        .map((c: any) => {
+          const cJobs = (jobs || []).filter(
+            (j: any) =>
+              j.company_id === c.id ||
+              (j.firm_name || "").trim().toLowerCase() === (c.firm_name || "").trim().toLowerCase()
+          );
+          const dom = String(c.email).trim().toLowerCase().split("@")[1] || "";
+          const emailType = dom === "gmail.com" ? "gmail" : freeDomains.has(dom) ? "webmail" : "domain";
+          const slug = c.slug || (c.firm_name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+          return {
+            id: c.id,
+            firm_name: c.firm_name,
+            slug,
+            city: c.city || "",
+            state: c.state || "",
+            email: c.email.trim(),
+            emailType,
+            jobCount: cJobs.length,
+            positions: cJobs.map((j: any) => j.position).filter(Boolean),
+            claimUrl: `https://www.trappedintoarchitecture.com/companies/${slug}?claim=true`,
+          };
+        })
+        .sort((a: any, b: any) => b.jobCount - a.jobCount);
+
+      setClaimStudios(list);
     } catch (err: any) {
-      console.error("Error loading email campaign:", err);
-    } finally {
-      setCampaignLoading(false);
+      console.error("Error loading claim studios:", err);
     }
+  };
+
+  const renderClaimTemplate = (tpl: string, studio: any) => {
+    const titles = studio.positions?.slice(0, 4).join(", ") || "Architecture & Design roles";
+    return tpl
+      .replace(/\{\{studio_name\}\}/g, studio.firm_name || "Studio")
+      .replace(/\{\{jobs_count\}\}/g, String(studio.jobCount || 0))
+      .replace(/\{\{job_titles\}\}/g, titles)
+      .replace(/\{\{claim_link\}\}/g, studio.claimUrl || "");
+  };
+
+  const handleSendClaimInvite = async (studio: any) => {
+    setSendingClaimId(studio.id);
+    try {
+      const subject = renderClaimTemplate(claimSubjectTemplate, studio);
+      const body = renderClaimTemplate(claimBodyTemplate, studio);
+      const res = await fetch("/api/admin/claim-invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: studio.id,
+          studioName: studio.firm_name,
+          email: studio.email,
+          subject,
+          body,
+          claimUrl: studio.claimUrl,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to send");
+      await loadEmailData();
+    } catch (err: any) {
+      alert("Error sending invitation: " + err.message);
+    } finally {
+      setSendingClaimId(null);
+    }
+  };
+
+  const handleBatchClaimInvite = async (targets: any[]) => {
+    if (targets.length === 0) return;
+    if (!confirm(`Send Claim Studio Invitation to ${targets.length} studio(s)?`)) return;
+    setBatchClaimSending(true);
+    let sent = 0;
+    for (const st of targets) {
+      try {
+        const res = await fetch("/api/admin/claim-invite", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            companyId: st.id,
+            studioName: st.firm_name,
+            email: st.email,
+            subject: renderClaimTemplate(claimSubjectTemplate, st),
+            body: renderClaimTemplate(claimBodyTemplate, st),
+            claimUrl: st.claimUrl,
+          }),
+        });
+        if (res.ok) sent++;
+      } catch {}
+    }
+    await loadEmailData();
+    setBatchClaimSending(false);
+    alert(`Sent ${sent} Claim Studio Invitation(s)!`);
   };
 
   const loadWhatsAppQueue = async () => {
@@ -238,34 +342,6 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   };
 
   // ===================== EMAIL HANDLERS =====================
-  const handleDispatchEmailBatch = async (dryRun: boolean = false) => {
-    setDispatchingBatch(true);
-    setBatchSuccessMessage(null);
-    try {
-      const res = await fetch("/api/admin/company-outreach", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ limit: 15, dryRun }),
-      });
-      const result = await res.json();
-      if (result.success) {
-        setBatchSuccessMessage(
-          dryRun
-            ? `Simulation complete: ${result.sent} emails would be sent.`
-            : `Success! Dispatched outreach emails to ${result.sent} companies (${result.totalPendingRemaining} remaining in queue).`
-        );
-        loadCampaignData();
-        loadEmailData();
-      } else {
-        alert("Batch dispatch error: " + (result.error || "Unknown"));
-      }
-    } catch (err: any) {
-      alert("Network error: " + err.message);
-    } finally {
-      setDispatchingBatch(false);
-    }
-  };
-
   const handleSendComposeEmail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!composeTo || !composeSubject || !composeBody) {
@@ -323,6 +399,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     return (
       s === "NOTIFIED_COMPANY_JOB_POSTING" ||
       s === "COMPANY_JOB_EMAIL_SENT" ||
+      s === "CLAIM_STUDIO_INVITE_SENT" ||
       s === "USER_VERIFICATION_SENT" ||
       s === "ADMIN_DIRECT" ||
       s.startsWith("[LIVE ON TI2A]") ||
@@ -369,10 +446,12 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
       s === "NOTIFIED_COMPANY_JOB_POSTING" ||
       s === "COMPANY_JOB_EMAIL_SENT" ||
       s.startsWith("[LIVE ON TI2A]");
+    const isClaim = s === "CLAIM_STUDIO_INVITE_SENT";
     const isVerification = s === "USER_VERIFICATION_SENT";
     const isDirect = s === "ADMIN_DIRECT";
 
     if (sentFilter === "outreach" && !isOutreach) return false;
+    if (sentFilter === "claim" && !isClaim) return false;
     if (sentFilter === "verification" && !isVerification) return false;
     if (sentFilter === "direct" && !isDirect) return false;
 
@@ -611,18 +690,16 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                   }`}
                 >
                   <Sparkles size={13} className="text-amber-400" />
-                  <span>Outreach Campaign (10-15/day)</span>
-                  {campaignStats && (
-                    <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                        emailTab === "campaign"
-                          ? "bg-white/20 text-white"
-                          : "bg-amber-100 text-amber-800 font-bold"
-                      }`}
-                    >
-                      {campaignStats.pendingCount} queued
-                    </span>
-                  )}
+                  <span>Claim Studio Invitation</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                      emailTab === "campaign"
+                        ? "bg-white/20 text-white"
+                        : "bg-emerald-100 text-emerald-800 font-bold"
+                    }`}
+                  >
+                    {claimStudios.length}
+                  </span>
                 </button>
 
                 <button
@@ -670,7 +747,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                   </div>
 
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                    {(["all", "outreach", "verification", "direct"] as const).map((cat) => (
+                    {(["all", "outreach", "claim", "verification", "direct"] as const).map((cat) => (
                       <button
                         key={cat}
                         onClick={() => setSentFilter(cat)}
@@ -684,6 +761,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                           ? `All Sent (${sentMails.length})`
                           : cat === "outreach"
                           ? "Studio Outreach"
+                          : cat === "claim"
+                          ? "Claim Studio"
                           : cat === "verification"
                           ? "User Verification"
                           : "Admin Direct"}
@@ -703,6 +782,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                         item.subject === "NOTIFIED_COMPANY_JOB_POSTING" ||
                         item.subject === "COMPANY_JOB_EMAIL_SENT" ||
                         (item.subject || "").startsWith("[Live on Ti2A]");
+                      const isClaim = item.subject === "CLAIM_STUDIO_INVITE_SENT";
                       const isVerif = item.subject === "USER_VERIFICATION_SENT";
                       const isDirect = item.subject === "ADMIN_DIRECT";
 
@@ -727,6 +807,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                               className={`shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-md ${
                                 isOutreach
                                   ? "bg-purple-100 text-purple-800"
+                                  : isClaim
+                                  ? "bg-emerald-100 text-emerald-800"
                                   : isVerif
                                   ? "bg-blue-100 text-blue-800"
                                   : isDirect
@@ -736,6 +818,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                             >
                               {isOutreach
                                 ? "Studio Outreach"
+                                : isClaim
+                                ? "Claim Studio"
                                 : isVerif
                                 ? "User Verification"
                                 : isDirect
@@ -772,170 +856,157 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
               </div>
             )}
 
-            {/* TAB: OUTREACH CAMPAIGN */}
-            {emailTab === "campaign" && (
-              <div className="space-y-6">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
-                      Total Practices in Ti2A
-                    </span>
-                    <span className="text-2xl font-black text-gray-900 mt-1 block">
-                      {campaignStats?.totalCompanies ?? "..."}
-                    </span>
-                  </div>
-                  <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs">
-                    <span className="text-xs font-bold text-purple-600 uppercase tracking-wider block">
-                      Already Contacted
-                    </span>
-                    <span className="text-2xl font-black text-purple-700 mt-1 block">
-                      {campaignStats?.alreadyNotifiedCount ?? "..."}
-                    </span>
-                  </div>
-                  <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs">
-                    <span className="text-xs font-bold text-amber-600 uppercase tracking-wider block">
-                      Pending in Queue
-                    </span>
-                    <span className="text-2xl font-black text-amber-700 mt-1 block">
-                      {campaignStats?.pendingCount ?? "..."}
-                    </span>
-                  </div>
-                  <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-2xs">
-                    <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider block">
-                      Next Batch Ready
-                    </span>
-                    <span className="text-2xl font-black text-emerald-700 mt-1 block">
-                      {campaignStats?.batchSize ?? "..."}
-                    </span>
-                  </div>
-                </div>
+            {/* TAB: CLAIM STUDIO INVITATION */}
+            {emailTab === "campaign" && (() => {
+              const invitedEmails = new Set(
+                allRecords
+                  .filter((r) => (r.subject || "").toUpperCase() === "CLAIM_STUDIO_INVITE_SENT")
+                  .map((r) => (r.email || "").trim().toLowerCase())
+              );
+              const filteredClaimStudios = claimStudios.filter((st) => {
+                const isInvited = invitedEmails.has(st.email.toLowerCase());
+                if (claimHideInvited && isInvited) return false;
+                if (claimEmailFilter === "domain" && st.emailType !== "domain") return false;
+                if (claimEmailFilter === "gmail" && st.emailType !== "gmail") return false;
+                if (claimSearch.trim()) {
+                  const q = claimSearch.toLowerCase();
+                  return (
+                    (st.firm_name || "").toLowerCase().includes(q) ||
+                    (st.city || "").toLowerCase().includes(q) ||
+                    (st.email || "").toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              });
+              const next10 = filteredClaimStudios.slice(0, 10);
 
-                <div className="bg-gradient-to-r from-gray-900 via-slate-900 to-black rounded-3xl p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-md">
-                  <div className="space-y-1">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-amber-400 block">
-                      Automated Campaign Throttle (10–15 Practice Invites/Day)
-                    </span>
-                    <h3 className="text-lg sm:text-xl font-black text-white">
-                      Next Daily Batch Ready: {campaignNextBatch.length} Practices
-                    </h3>
-                    <p className="text-xs text-gray-300 max-w-xl leading-relaxed">
-                      Sends personalized claim invitations containing live job vacancy cards to practice founders &amp; HR leads. Protects domain reputation with safe daily volume.
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <button
-                      disabled={dispatchingBatch || campaignLoading || campaignNextBatch.length === 0}
-                      onClick={() => handleDispatchEmailBatch(true)}
-                      className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold rounded-xl text-xs transition border border-white/20 cursor-pointer disabled:opacity-50"
-                    >
-                      Simulate (Dry Run)
-                    </button>
-                    <button
-                      disabled={dispatchingBatch || campaignLoading || campaignNextBatch.length === 0}
-                      onClick={() => handleDispatchEmailBatch(false)}
-                      className="px-5 py-2.5 bg-white hover:bg-gray-100 text-black font-extrabold rounded-xl text-xs transition shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      {dispatchingBatch ? (
-                        <>
-                          <span className="w-3.5 h-3.5 border-2 border-black border-t-transparent rounded-full animate-spin"></span>
-                          <span>Dispatching...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Send size={13} />
-                          <span>Dispatch Next 15 Now</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {batchSuccessMessage && (
-                  <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold rounded-2xl flex items-center gap-2">
-                    <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                    <span>{batchSuccessMessage}</span>
-                  </div>
-                )}
-
-                {/* BATCH TABLE */}
-                <div className="bg-white border border-gray-200 rounded-3xl overflow-hidden shadow-2xs">
-                  <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-extrabold text-gray-900">
-                        Next {campaignNextBatch.length} Architecture Practices in Queue
-                      </h4>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        These studios have active jobs and will receive their custom invitation link.
-                      </p>
+              return (
+                <div className="space-y-6">
+                  {/* Editable Template */}
+                  <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-2xs space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-extrabold text-sm text-gray-900">Claim Studio Invitation Template</h3>
+                        <p className="text-[11px] text-gray-500">
+                          Placeholders: <code className="bg-gray-100 px-1 rounded">{"{{studio_name}}"}</code>{" "}
+                          <code className="bg-gray-100 px-1 rounded">{"{{jobs_count}}"}</code>{" "}
+                          <code className="bg-gray-100 px-1 rounded">{"{{claim_link}}"}</code>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={batchClaimSending || next10.length === 0}
+                        onClick={() => handleBatchClaimInvite(next10)}
+                        className="px-4 py-2 bg-black hover:bg-gray-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50"
+                      >
+                        {batchClaimSending ? "Sending..." : `Dispatch Next ${next10.length} Invitations`}
+                      </button>
                     </div>
-                    <button
-                      onClick={loadCampaignData}
-                      className="p-1.5 text-gray-400 hover:text-black hover:bg-gray-100 rounded-lg transition cursor-pointer"
-                      title="Refresh Batch"
-                    >
-                      <RefreshCw size={13} className={campaignLoading ? "animate-spin" : ""} />
-                    </button>
+                    <input
+                      type="text"
+                      value={claimSubjectTemplate}
+                      onChange={(e) => setClaimSubjectTemplate(e.target.value)}
+                      className="w-full px-3.5 py-2 border border-gray-200 rounded-xl text-xs font-semibold outline-none focus:border-black"
+                      placeholder="Email Subject"
+                    />
+                    <textarea
+                      rows={6}
+                      value={claimBodyTemplate}
+                      onChange={(e) => setClaimBodyTemplate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 border border-gray-200 rounded-xl text-xs leading-relaxed outline-none focus:border-black"
+                    />
                   </div>
 
-                  {campaignLoading ? (
-                    <div className="p-12 text-center text-xs text-gray-400">Loading batch details...</div>
-                  ) : campaignNextBatch.length === 0 ? (
-                    <div className="p-12 text-center text-xs text-gray-500">
-                      🎉 All eligible practices have already received outreach notifications! No pending studios in queue.
+                  {/* Filters */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="relative w-full sm:w-72">
+                      <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="text"
+                        value={claimSearch}
+                        onChange={(e) => setClaimSearch(e.target.value)}
+                        placeholder="Search studio, city, or email..."
+                        className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-xs outline-none focus:border-black"
+                      />
                     </div>
-                  ) : (
-                    <div className="divide-y divide-gray-100">
-                      {campaignNextBatch.map((item, idx) => (
-                        <div
-                          key={item.id || item.slug || `${item.firmName}-${idx}`}
-                          className="px-4 py-3.5 hover:bg-slate-50 transition flex items-center justify-between gap-3 text-xs"
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {(["all", "domain", "gmail"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setClaimEmailFilter(t)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                            claimEmailFilter === t ? "bg-black text-white border-black" : "bg-white text-gray-600 border-gray-200"
+                          }`}
                         >
-                          <div className="flex items-center gap-3 min-w-[220px] max-w-[260px] shrink-0">
-                            <span className="w-6 h-6 rounded-lg bg-gray-100 text-gray-600 font-bold flex items-center justify-center text-[11px] shrink-0">
-                              {idx + 1}
-                            </span>
-                            <div className="truncate">
-                              <span className="font-extrabold text-gray-900 block truncate">{item.firmName}</span>
-                              <span className="text-[11px] text-gray-400 font-mono block truncate">
-                                {item.targetEmail || item.email || "No email"}
-                              </span>
+                          {t === "all" ? "All Emails" : t === "domain" ? "Custom Domain" : "Gmail"}
+                        </button>
+                      ))}
+                      <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 ml-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={claimHideInvited}
+                          onChange={(e) => setClaimHideInvited(e.target.checked)}
+                          className="accent-black"
+                        />
+                        <span>Hide Already Invited</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  {/* Studios List */}
+                  <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                    {filteredClaimStudios.length === 0 ? (
+                      <div className="p-10 text-center text-xs text-gray-400">
+                        No unclaimed studios match your current filter.
+                      </div>
+                    ) : (
+                      filteredClaimStudios.slice(0, 50).map((st) => {
+                        const isInvited = invitedEmails.has(st.email.toLowerCase());
+                        return (
+                          <div key={st.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs hover:bg-slate-50">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-extrabold text-gray-900 truncate">{st.firm_name}</span>
+                                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[10px]">
+                                  {st.jobCount} Jobs
+                                </span>
+                                {isInvited && (
+                                  <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                                    Invited
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                                {st.email} • {[st.city, st.state].filter(Boolean).join(", ") || "India"}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <a
+                                href={st.claimUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 font-bold text-[11px] hover:bg-gray-100"
+                              >
+                                Preview
+                              </a>
+                              <button
+                                type="button"
+                                disabled={sendingClaimId === st.id}
+                                onClick={() => handleSendClaimInvite(st)}
+                                className="px-3.5 py-1.5 rounded-lg bg-black hover:bg-gray-800 text-white font-bold text-[11px] transition cursor-pointer disabled:opacity-50"
+                              >
+                                {sendingClaimId === st.id ? "Sending..." : isInvited ? "Resend" : "Send Invitation"}
+                              </button>
                             </div>
                           </div>
-
-                          <div className="flex-1 min-w-0 flex items-center gap-2">
-                            <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700">
-                              {item.jobCount} Active Job{item.jobCount !== 1 ? "s" : ""}
-                            </span>
-                            <span className="truncate text-gray-500 text-[11px]">
-                              {Array.isArray(item.jobs)
-                                ? item.jobs.map((j: any) => j.position || j).join(", ")
-                                : Array.isArray(item.positions)
-                                ? item.positions.join(", ")
-                                : "Active vacancies"}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            <a
-                              href={item.claimUrl || `/companies/${item.slug || ""}?claim=true`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-600 hover:text-black hover:underline"
-                            >
-                              <span>Preview Claim</span>
-                              <ExternalLink size={11} />
-                            </a>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
-
-            {/* TAB: CONTACT INQUIRIES */}
+              );
+            })()}
             {emailTab === "inbox" && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
