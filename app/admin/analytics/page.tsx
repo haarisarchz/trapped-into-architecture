@@ -1,5 +1,4 @@
 "use client";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { 
@@ -22,8 +21,6 @@ import {
   ChevronLeft,
   ChevronRight
 } from "lucide-react";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import QuizAnalyticsTab from "@/components/admin/QuizAnalyticsTab";
 import SiteInspectionTab from "@/components/admin/SiteInspectionTab";
 import { getClubbedPositionInfo } from "@/utils/positionNormalize";
@@ -595,14 +592,12 @@ export default function AnalyticsPage() {
 
   return (
     <main className="min-h-screen bg-gray-50 text-black font-sans">
-      <Navbar />
       <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         
         {/* STICKY HEADER & TIMELINE CONTROLS */}
         <div className="sticky top-0 z-40 bg-gray-50/95 backdrop-blur-md py-2.5 mb-4 sm:mb-5 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-gray-200/80 shadow-xs transition-all">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div className="flex items-center gap-3">
-              <AdminQuickMenu />
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900">Analytics</h1>
@@ -2837,7 +2832,6 @@ export default function AnalyticsPage() {
       
           
 </section>
-      <Footer />
     </main>
   );
 }

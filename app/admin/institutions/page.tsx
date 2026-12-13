@@ -2,9 +2,6 @@
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
 import {
   UploadCloud,
@@ -861,7 +858,6 @@ export default function AdminInstitutionsPage() {
 
   return (
     <div className="min-h-screen bg-[#fafafa] flex flex-col font-sans">
-      <Navbar />
 
       <main className="flex-1 pb-20">
         {/* HEADER / QUICK NAV */}
@@ -882,7 +878,6 @@ export default function AdminInstitutionsPage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <AdminQuickMenu />
             </div>
           </div>
 
@@ -2340,8 +2335,6 @@ export default function AdminInstitutionsPage() {
           background: #475569;
         }
       `}</style>
-
-      <Footer />
     </div>
   );
 }

@@ -1,9 +1,7 @@
 "use client";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
-import Navbar from "../../../components/Navbar";
 import { 
   Save, Lock, Unlock, Plus, Image as ImageIcon, Trash2, Edit2, Link as LinkIcon, 
   EyeOff, ChevronDown, ArrowLeftToLine, ArrowRightToLine, UploadCloud, Loader2,
@@ -1087,7 +1085,6 @@ export default function CatalogPage() {
 
   return (
     <>
-      <Navbar />
       <div className="min-h-screen bg-gray-50 flex flex-col pt-[80px]" onClick={() => setActiveColMenu(null)}>
         
         {/* HEADER TOOLBAR (Sticky at top, solid white) */}
@@ -1161,8 +1158,6 @@ export default function CatalogPage() {
               >
                 <Plus size={13} /> Add Building
               </button>
-
-              <AdminQuickMenu />
             </div>
           )}
         </div>

@@ -1,7 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Navbar from "@/components/Navbar";
 import QuizEditor from "@/components/admin/QuizEditor";
 import { supabase } from "@/lib/supabase";
 import { Loader2 } from "lucide-react";
@@ -47,7 +46,6 @@ export default function AdminNewQuizPage() {
 
   return (
     <>
-      <Navbar />
       <div className="min-h-screen bg-gray-50 pt-[80px] pb-16">
         <QuizEditor
           onBack={() => router.push("/admin/quizzes")}

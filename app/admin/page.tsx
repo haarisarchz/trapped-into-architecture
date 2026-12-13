@@ -1,672 +1,570 @@
 "use client";
 
+import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Plus, Minus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { RefreshCw, ExternalLink, PlusCircle } from "lucide-react";
 
-export default function AdminDashboard() {
+interface TopicMetric {
+  label: string;
+  value: string | number;
+  numClass: string;
+  sub: string;
+}
 
+interface TopicAction {
+  label: string;
+  href: string;
+  primary?: boolean;
+}
+
+interface TopicBand {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  badgeClass: string;
+  metrics: TopicMetric[];
+  actions: TopicAction[];
+}
+
+export default function AdminOverviewPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [userRole, setUserRole] = useState("");
-  const [isJobMenuOpen, setIsJobMenuOpen] = useState(true);
-  const [isDbMenuOpen, setIsDbMenuOpen] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const [jobs, setJobs] = useState<any[]>([]);
+  const [stats, setStats] = useState({
+    totalJobs: 0,
+    activeJobs: 0,
+    outdatedJobs: 0,
+    draftsCount: 0,
+    scheduledCount: 0,
+    totalInternships: 0,
+    activeInternships: 0,
+    outdatedInternships: 0,
+    expiredTotal: 0,
 
-    const [activeJobs, setActiveJobs] = useState(0);
-  const [activeInternships, setActiveInternships] = useState(0);
+    totalCompanies: 0,
+    pendingClaims: 0,
+    sentMails: 0,
+    sentWhatsapp: 0,
 
-  const [outdatedJobs, setOutdatedJobs] = useState(0);
-  const [outdatedInternships, setOutdatedInternships] = useState(0);
+    totalUsers: 0,
+    staffCount: 0,
+    verifiedUsers: 0,
+    pendingPhoneVerifications: 0,
 
-  const [expiredJobs, setExpiredJobs] = useState(0);
-  const [expiredInternships, setExpiredInternships] = useState(0);
+    unreadInquiries: 0,
+    totalInquiries: 0,
 
-  const [draftJobs, setDraftJobs] = useState(0);
-  const [scheduledJobs, setScheduledJobs] = useState(0);
+    catalogCount: 0,
+    quizzesCount: 0,
+    institutionsCount: 0,
+    subscribersCount: 0,
+  });
 
-  const [totalJobs, setTotalJobs] = useState(0);
-  const [totalInternships, setTotalInternships] = useState(0);
-  const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
+  const fetchOverviewCounts = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    try {
+      const now = new Date();
+      const thirtyDaysAgo = new Date(now);
+      thirtyDaysAgo.setDate(now.getDate() - 30);
+
+      const [
+        jobsRes,
+        companiesRes,
+        claimsRes,
+        mailsRes,
+        waRes,
+        profilesRes,
+        inquiriesUnreadRes,
+        inquiriesTotalRes,
+        catalogRes,
+        quizzesRes,
+        institutionsRes,
+        subsRes,
+      ] = await Promise.all([
+        supabase
+          .from("jobs")
+          .select("category, status, posted_date, application_deadline, scheduled_at"),
+        supabase.from("companies").select("id", { count: "exact", head: true }),
+        supabase
+          .from("company_claim_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "pending"),
+        supabase
+          .from("contact_inquiries")
+          .select("id", { count: "exact", head: true })
+          .ilike("subject", "%OUTREACH%"),
+        supabase
+          .from("contact_inquiries")
+          .select("id", { count: "exact", head: true })
+          .ilike("subject", "%WHATSAPP%"),
+        supabase.from("profiles").select("role, phone, phone_verified, is_verified"),
+        supabase
+          .from("contact_inquiries")
+          .select("id", { count: "exact", head: true })
+          .eq("is_read", false)
+          .not("subject", "ilike", "%OUTREACH%")
+          .not("subject", "ilike", "%WHATSAPP%")
+          .not("subject", "ilike", "%NEW_USER_REGISTERED%"),
+        supabase
+          .from("contact_inquiries")
+          .select("id", { count: "exact", head: true })
+          .not("subject", "ilike", "%OUTREACH%")
+          .not("subject", "ilike", "%WHATSAPP%")
+          .not("subject", "ilike", "%NEW_USER_REGISTERED%"),
+        supabase.from("architecture_catalog").select("id", { count: "exact", head: true }),
+        supabase.from("quizzes").select("id", { count: "exact", head: true }),
+        supabase.from("institutions").select("id", { count: "exact", head: true }),
+        supabase.from("job_alert_subscriptions").select("id", { count: "exact", head: true }),
+      ]);
+
+      let activeJobs = 0;
+      let outdatedJobs = 0;
+      let expiredJobs = 0;
+      let activeInternships = 0;
+      let outdatedInternships = 0;
+      let expiredInternships = 0;
+      let draftsCount = 0;
+      let scheduledCount = 0;
+
+      (jobsRes.data || []).forEach((job: any) => {
+        const status = (job.status || "").toLowerCase();
+        if (status === "draft") {
+          draftsCount++;
+          return;
+        }
+        if (status === "scheduled" || (job.scheduled_at && new Date(job.scheduled_at) > now)) {
+          scheduledCount++;
+          return;
+        }
+        if (status === "trash" || status === "deleted") return;
+
+        const isIntern = (job.category || "").toLowerCase().includes("intern");
+        const deadline = job.application_deadline ? new Date(job.application_deadline) : null;
+        const isExpired = deadline ? deadline < now : false;
+        const postedDate = job.posted_date ? new Date(job.posted_date) : null;
+        const isOutdated = !isExpired && postedDate ? postedDate < thirtyDaysAgo : false;
+
+        if (isExpired) {
+          if (isIntern) expiredInternships++;
+          else expiredJobs++;
+        } else if (isOutdated) {
+          if (isIntern) outdatedInternships++;
+          else outdatedJobs++;
+        } else {
+          if (isIntern) activeInternships++;
+          else activeJobs++;
+        }
+      });
+
+      const profiles = profilesRes.data || [];
+      const staffCount = profiles.filter((p: any) =>
+        ["superadmin", "admin", "ceo", "jobadmin"].includes(
+          (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
+        )
+      ).length;
+      const verifiedUsers = profiles.filter((p: any) => p.is_verified || p.phone_verified).length;
+      const pendingPhoneVerifications = profiles.filter(
+        (p: any) => p.phone && !p.phone_verified
+      ).length;
+
+      setStats({
+        totalJobs: activeJobs + outdatedJobs + expiredJobs + draftsCount + scheduledCount,
+        activeJobs,
+        outdatedJobs,
+        draftsCount,
+        scheduledCount,
+        totalInternships: activeInternships + outdatedInternships + expiredInternships,
+        activeInternships,
+        outdatedInternships,
+        expiredTotal: expiredJobs + expiredInternships,
+
+        totalCompanies: companiesRes.count || 0,
+        pendingClaims: claimsRes.count || 0,
+        sentMails: mailsRes.count || 0,
+        sentWhatsapp: waRes.count || 0,
+
+        totalUsers: profiles.length,
+        staffCount,
+        verifiedUsers,
+        pendingPhoneVerifications,
+
+        unreadInquiries: inquiriesUnreadRes.count || 0,
+        totalInquiries: inquiriesTotalRes.count || 0,
+
+        catalogCount: catalogRes.count || 0,
+        quizzesCount: quizzesRes.count || 0,
+        institutionsCount: institutionsRes.count || 0,
+        subscribersCount: subsRes.count || 0,
+      });
+    } catch (err) {
+      console.error("Failed to fetch admin overview counts:", err);
+    } finally {
+      if (isManual) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
+    const checkAccess = async () => {
+      const currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+      if (!currentUser) {
+        router.push("/");
+        return;
+      }
 
-  checkAccess();
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("username", currentUser.username)
+        .single();
 
-}, []);
+      const allowedRoles = ["superadmin", "admin", "ceo", "jobadmin"];
+      const normalizedRole = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
 
-const checkAccess = async () => {
+      if (error || !profile || !allowedRoles.includes(normalizedRole)) {
+        router.push("/");
+        return;
+      }
 
-  const currentUser =
-    JSON.parse(
-      localStorage.getItem("currentUser") || "null"
+      await fetchOverviewCounts();
+      setLoading(false);
+    };
+
+    checkAccess();
+  }, [router, fetchOverviewCounts]);
+
+  useEffect(() => {
+    const onFocus = () => fetchOverviewCounts(false);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [fetchOverviewCounts]);
+
+  if (loading) {
+    return (
+      <div className="p-8 flex items-center justify-center min-h-[60vh]">
+        <div className="text-sm font-bold text-slate-600">Loading Admin Overview...</div>
+      </div>
     );
-
-  if (!currentUser) {
-
-    router.push("/");
-    return;
-
   }
 
-  const { data: profile, error } =
-    await supabase
-      .from("profiles")
-      .select("role")
-      .eq("username", currentUser.username)
-      .single();
-
-  const allowedRoles = ["superadmin", "admin", "ceo", "jobadmin"];
-  const normalizedRole = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-  
-  if (error || !profile || !allowedRoles.includes(normalizedRole)) {
-    router.push("/");
-    return;
-  }
-  
-  // Actually set the userRole so the UI buttons render!
-  setUserRole(normalizedRole);
-
-  await fetchDashboardData();
-
-  setLoading(false);
-
-};
-
-  const fetchDashboardData = async () => {
-
-    const { data, error } = await supabase.from("jobs").select("*").order("posted_date", { ascending: false });
-if (!error) {
-  
-}
-
-    if (error) {
-
-      console.log(error);
-
-      return;
-
-    }
-
-    if (data) {
-
-    setJobs(data);
-
-// setTotalJobs set with drafts & scheduled below
-
-try {
-  const { count } = await supabase
-    .from("company_claim_requests")
-    .select("*", { count: "exact", head: true })
-    .eq("status", "pending");
-  if (typeof count === "number") setPendingClaimsCount(count);
-} catch (e) {
-  // table might be empty or migrating
-}
-
-const today = new Date().toISOString().split("T")[0];
-const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-
-const isIntern = (job: any) =>
-  job.employment_type === 'Internship' || (job.position && job.position.toLowerCase().includes('intern'));
-
-const published = data.filter((job) => job.status === "published");
-const drafts = data.filter((job) => job.status === "draft");
-const scheduled = data.filter((job) => job.status === "scheduled");
-
-// Active (<30 days & unexpired)
-const activeJobsList = published.filter(
-  (job) => !isIntern(job) && (!job.post_expiry_date || job.post_expiry_date >= today) && (!job.posted_date || new Date(job.posted_date) >= thirtyDaysAgo)
-);
-const activeInternsList = published.filter(
-  (job) => isIntern(job) && (!job.post_expiry_date || job.post_expiry_date >= today) && (!job.posted_date || new Date(job.posted_date) >= thirtyDaysAgo)
-);
-
-// Outdated (>30 days & unexpired)
-const outdatedJobsList = published.filter(
-  (job) => !isIntern(job) && (!job.post_expiry_date || job.post_expiry_date >= today) && job.posted_date && new Date(job.posted_date) < thirtyDaysAgo
-);
-const outdatedInternsList = published.filter(
-  (job) => isIntern(job) && (!job.post_expiry_date || job.post_expiry_date >= today) && job.posted_date && new Date(job.posted_date) < thirtyDaysAgo
-);
-
-// Expired (post_expiry_date < today)
-const expiredJobsList = published.filter(
-  (job) => !isIntern(job) && job.post_expiry_date && job.post_expiry_date < today
-);
-const expiredInternsList = published.filter(
-  (job) => isIntern(job) && job.post_expiry_date && job.post_expiry_date < today
-);
-
-const publishedJobsCount = published.filter((job) => !isIntern(job)).length;
-const publishedInternshipsCount = published.filter((job) => isIntern(job)).length;
-
-setActiveJobs(activeJobsList.length);
-setActiveInternships(activeInternsList.length);
-
-setOutdatedJobs(outdatedJobsList.length);
-setOutdatedInternships(outdatedInternsList.length);
-
-setExpiredJobs(expiredJobsList.length);
-setExpiredInternships(expiredInternsList.length);
-
-setDraftJobs(drafts.length);
-setScheduledJobs(scheduled.length);
-
-// Drafts and scheduled are added to Total Jobs, not to Internships
-setTotalJobs(publishedJobsCount + drafts.length + scheduled.length);
-setTotalInternships(publishedInternshipsCount);
-
-    }
-
-  };
-
-if (loading) {
+  const topics: TopicBand[] = [
+    {
+      id: "jobs",
+      title: "Jobs & Vacancies",
+      subtitle: "Architecture jobs, internships, drafts, scheduled & employer submissions",
+      badge: stats.draftsCount > 0 ? `${stats.draftsCount} Drafts Saved` : "All Clear",
+      badgeClass:
+        stats.draftsCount > 0
+          ? "bg-[#fef3c7] text-[#92400e] border border-[#fcd34d]"
+          : "bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1]",
+      metrics: [
+        {
+          label: "Total Jobs",
+          value: stats.totalJobs,
+          numClass: "text-[#0f172a]",
+          sub: `${stats.activeJobs} Active · ${stats.outdatedJobs} Outdated`,
+        },
+        {
+          label: "Internships",
+          value: stats.totalInternships,
+          numClass: "text-[#4338ca]",
+          sub: `${stats.activeInternships} Active · ${stats.outdatedInternships} Outdated`,
+        },
+        {
+          label: "Drafts / Sched",
+          value: `${stats.draftsCount} / ${stats.scheduledCount}`,
+          numClass: "text-[#b45309]",
+          sub: `${stats.expiredTotal} Expired`,
+        },
+      ],
+      actions: [
+        { label: "Manage Jobs", href: "/admin/jobs", primary: true },
+        { label: "+ Add New Job", href: "/admin/add-job" },
+        { label: "Submissions", href: "/admin/jobs?tab=submissions" },
+      ],
+    },
+    {
+      id: "companies",
+      title: "Companies & Studio Outreach",
+      subtitle: "Studio profiles, ownership claims, email & WhatsApp dispatches",
+      badge: stats.pendingClaims > 0 ? `${stats.pendingClaims} Pending Claims` : "Claims Clear",
+      badgeClass:
+        stats.pendingClaims > 0
+          ? "bg-[#fef3c7] text-[#92400e] border border-[#fcd34d]"
+          : "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
+      metrics: [
+        {
+          label: "Studios",
+          value: stats.totalCompanies,
+          numClass: "text-[#0f172a]",
+          sub: `${stats.pendingClaims} Claim Requests`,
+        },
+        {
+          label: "Mail Logs",
+          value: stats.sentMails,
+          numClass: "text-[#047857]",
+          sub: "Outreach & Alerts",
+        },
+        {
+          label: "WA Logs",
+          value: stats.sentWhatsapp,
+          numClass: "text-[#0369a1]",
+          sub: "Studio Dispatches",
+        },
+      ],
+      actions: [
+        { label: "Manage Companies", href: "/admin/companies", primary: true },
+        { label: "Dispatched Mails", href: "/admin/mails" },
+        { label: "Dispatched WhatsApp", href: "/admin/whatsapp" },
+      ],
+    },
+    {
+      id: "users",
+      title: "Users & Verifications",
+      subtitle: "Registered accounts, staff roles, email & WhatsApp phone verifications",
+      badge:
+        stats.pendingPhoneVerifications > 0
+          ? `${stats.pendingPhoneVerifications} Phone Pending`
+          : "All Verified",
+      badgeClass:
+        stats.pendingPhoneVerifications > 0
+          ? "bg-[#ffedd5] text-[#9a3412] border border-[#fdba74]"
+          : "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
+      metrics: [
+        {
+          label: "Total Users",
+          value: stats.totalUsers,
+          numClass: "text-[#0f172a]",
+          sub: `${stats.staffCount} Admins & Staff`,
+        },
+        {
+          label: "Verified",
+          value: stats.verifiedUsers,
+          numClass: "text-[#047857]",
+          sub: "Email / WhatsApp",
+        },
+        {
+          label: "Pending WA",
+          value: stats.pendingPhoneVerifications,
+          numClass: "text-[#b45309]",
+          sub: "Awaiting Verification",
+        },
+      ],
+      actions: [
+        { label: "Manage Users", href: "/admin/users", primary: true },
+        { label: "Levels & Verifications", href: "/admin/users?tab=verification" },
+      ],
+    },
+    {
+      id: "growth",
+      title: "Growth, SEO & Subscriptions",
+      subtitle: "City/State SEO landing pages, WhatsApp alert channels & traffic analytics",
+      badge: "Auto-SEO Active",
+      badgeClass: "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
+      metrics: [
+        {
+          label: "Subscribers",
+          value: stats.subscribersCount,
+          numClass: "text-[#047857]",
+          sub: "Job Alert Signups",
+        },
+        {
+          label: "SEO Pages",
+          value: "Auto",
+          numClass: "text-[#0f172a]",
+          sub: "5+ Jobs City/State Rule",
+        },
+        {
+          label: "Analytics",
+          value: "Live",
+          numClass: "text-[#4338ca]",
+          sub: "Traffic & Clicks",
+        },
+      ],
+      actions: [
+        { label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true },
+        { label: "Analytics", href: "/admin/analytics" },
+      ],
+    },
+    {
+      id: "ops",
+      title: "Team Ops, Feed & Contact",
+      subtitle: "Monthly admin payouts, news feed approvals & visitor contact inquiries",
+      badge:
+        stats.unreadInquiries > 0
+          ? `${stats.unreadInquiries} Unread Inquiries`
+          : "0 Unread Inquiries",
+      badgeClass:
+        stats.unreadInquiries > 0
+          ? "bg-[#fee2e2] text-[#991b1b] border border-[#fca5a5]"
+          : "bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1]",
+      metrics: [
+        {
+          label: "Payouts",
+          value: "Monthly",
+          numClass: "text-[#0f172a]",
+          sub: "Jobs + Job Forms",
+        },
+        {
+          label: "Unread",
+          value: stats.unreadInquiries,
+          numClass: stats.unreadInquiries > 0 ? "text-[#b91c1c]" : "text-[#0f172a]",
+          sub: `${stats.totalInquiries} Total Inquiries`,
+        },
+        {
+          label: "News Feed",
+          value: "Live",
+          numClass: "text-[#047857]",
+          sub: "Submissions & Approvals",
+        },
+      ],
+      actions: [
+        { label: "Admin Activity", href: "/admin/activity", primary: true },
+        { label: "News Feed", href: "/admin/news-feed" },
+        { label: "Contact Inbox", href: "/admin/contact" },
+      ],
+    },
+    {
+      id: "database",
+      title: "Database & Institutions",
+      subtitle: "Architecture catalog, practice quizzes, exam resources & COA colleges",
+      badge: "Directory Live",
+      badgeClass: "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
+      metrics: [
+        {
+          label: "Catalog",
+          value: stats.catalogCount,
+          numClass: "text-[#0f172a]",
+          sub: "Materials & Entries",
+        },
+        {
+          label: "Quizzes",
+          value: stats.quizzesCount,
+          numClass: "text-[#4338ca]",
+          sub: "Practice Assessments",
+        },
+        {
+          label: "COA Colleges",
+          value: stats.institutionsCount,
+          numClass: "text-[#047857]",
+          sub: "Institutions Listed",
+        },
+      ],
+      actions: [
+        { label: "Architecture Catalog", href: "/admin/catalog", primary: true },
+        { label: "Manage Quizzes", href: "/admin/quizzes" },
+        { label: "Exam Resources", href: "/admin/resources" },
+        { label: "Institutions", href: "/admin/institutions" },
+      ],
+    },
+  ];
 
   return (
-    <div className="min-h-screen flex items-center justify-center">
-      Loading...
-    </div>
-  );
-
-}
-  return (
-
-    <main className="min-h-screen bg-white text-black flex flex-col md:flex-row">
-
-      {/* SIDEBAR */}
-
-      <aside className="flex w-full md:w-64 lg:w-72 bg-black text-white md:sticky md:top-0 md:h-screen p-4 flex-col gap-3 shrink-0 overflow-hidden">
-
-        {/* WEBSITE NAME & TITLE (FIXED AT TOP) */}
-        <div className="shrink-0 mb-1">
-
-          <h1 className="text-xl font-bold tracking-tight text-white">
-            Trapped Into Architecture
-          </h1>
-
-          <p className="text-xs text-gray-400 mt-0.5 font-medium tracking-wide">
-            Admin Panel
+    <div className="p-5 md:p-8 max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#cbd5e1]">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#0f172a]">Admin Overview</h1>
+          <p className="text-sm text-[#475569] mt-1">
+            Platform-wide sections organized by topic. Buttons open each workspace in a new tab.
           </p>
-
         </div>
 
-        {/* SCROLLABLE MENU (Middle section that scrolls independently) */}
-        <div className="space-y-1.5 flex-1 overflow-y-auto min-h-0 pr-1.5 dark-admin-scrollbar">
-          
-          {/* ADMIN ACTIVITY */}
+        <div className="flex items-center gap-2.5">
           <button
-            onClick={() => router.push("/admin/activity")}
-            className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition text-white font-bold text-sm"
+            type="button"
+            onClick={() => fetchOverviewCounts(true)}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-[#0f172a] text-xs font-bold hover:border-[#0f172a] transition-colors cursor-pointer"
           >
-            Admin Activity
-          </button>
-
-          {/* JOBS DASHBOARD */}
-          <div>
-            <button
-              onClick={() => setIsJobMenuOpen(!isJobMenuOpen)}
-              className="w-full flex items-center justify-between px-3.5 py-2 bg-gray-900 rounded-xl text-white font-bold hover:bg-gray-800 transition text-sm"
-            >
-              <span>Job Dashboard</span>
-              {isJobMenuOpen ? <Minus size={15} /> : <Plus size={15} />}
-            </button>
-
-            {isJobMenuOpen && (
-              <div className="mt-1 space-y-0.5 pl-2.5 border-l border-gray-800 ml-2">
-                <button
-                  onClick={() => router.push("/admin")}
-                  className="w-full text-left px-3 py-1.5 rounded-lg bg-gray-800 transition text-[13px] font-medium text-white"
-                >
-                  Job Dashboard
-                </button>
-                <button
-                  onClick={() => router.push("/admin/jobs")}
-                  className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-gray-800 transition text-[13px] font-medium text-gray-200 hover:text-white"
-                >
-                  Manage Jobs
-                </button>
-                <button
-                  onClick={() => router.push("/admin/add-job")}
-                  className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-gray-800 transition text-[13px] font-medium text-gray-200 hover:text-white"
-                >
-                  Add New Job
-                </button>
-                <button
-                  onClick={() => router.push("/admin/companies")}
-                  className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-gray-800 transition text-[13px] font-medium text-gray-200 hover:text-white flex items-center justify-between"
-                >
-                  <span>Manage Companies</span>
-                  {pendingClaimsCount > 0 && (
-                    <span className="bg-gray-800 text-gray-300 border border-gray-700 text-[10px] font-semibold px-1.5 py-0.5 rounded-full leading-none">
-                      {pendingClaimsCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* DATABASE DASHBOARD */}
-          {(userRole === "ceo" || userRole === "superadmin") && (
-            <div>
-              <button
-                onClick={() => setIsDbMenuOpen(!isDbMenuOpen)}
-                className="w-full flex items-center justify-between px-3.5 py-2 bg-gray-900 rounded-xl text-white font-bold hover:bg-gray-800 transition text-sm"
-              >
-                <span>Database Dashboard</span>
-                {isDbMenuOpen ? <Minus size={15} /> : <Plus size={15} />}
-              </button>
-
-              {isDbMenuOpen && (
-                <div className="mt-1 space-y-0.5 pl-2.5 border-l border-gray-800 ml-2">
-                  <button
-                    onClick={() => router.push("/admin/catalog")}
-                    className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-gray-800 transition text-[13px] font-medium text-gray-200 hover:text-white"
-                  >
-                    Architecture Catalog
-                  </button>
-                  <button
-                    onClick={() => router.push("/admin/quizzes")}
-                    className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-gray-800 transition text-[13px] font-medium text-gray-200 hover:text-white"
-                  >
-                    Manage Quizzes
-                  </button>
-                  <button
-                    onClick={() => router.push("/admin/resources")}
-                    className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-gray-800 transition text-[13px] font-medium text-gray-200 hover:text-white"
-                  >
-                    Exam Resources
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* INSTITUTIONS (SUPERADMIN & CEO ONLY) */}
-          {(userRole === "ceo" || userRole === "superadmin") && (
-            <button
-              onClick={() => router.push("/admin/institutions")}
-              className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition font-bold text-sm text-white flex items-center justify-between"
-            >
-              <span>Institutions</span>
-              <span className="text-[10px] bg-white/10 text-gray-300 px-1.5 py-0.5 rounded-full font-semibold">COA</span>
-            </button>
-          )}
-
-          {/* STANDALONE MENUS */}
-          <div className="space-y-1.5 pt-1">
-            <button
-              onClick={() => router.push("/admin/news-feed")}
-              className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition font-bold text-sm text-white flex items-center justify-between"
-            >
-              <span>News Feed & Approvals</span>
-              <span className="text-[10px] bg-white/10 text-gray-300 px-1.5 py-0.5 rounded-full font-semibold">Feed</span>
-            </button>
-            <button
-              onClick={() => router.push("/admin/analytics")}
-              className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition font-bold text-sm text-white"
-            >
-              Analytics
-            </button>
-            {userRole === "ceo" && (
-              <>
-                <button
-                  onClick={() => router.push("/admin/users")}
-                  className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition font-bold text-sm text-white"
-                >
-                  Users
-                </button>
-                <button
-                  onClick={() => router.push("/admin/contact")}
-                  className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition font-bold text-sm text-white"
-                >
-                  Contact &amp; Suggestions
-                </button>
-                <button
-                  onClick={() => router.push("/admin/mails")}
-                  className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition font-bold text-sm text-white whitespace-nowrap"
-                >
-                  Mail &amp; WhatsApp Center
-                </button>
-              </>
-            )}
-            {(userRole === "ceo" || userRole === "superadmin") && (
-              <button
-                onClick={() => router.push("/admin/subscriptions")}
-                className="w-full text-left px-3.5 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 transition font-bold text-sm text-white flex items-center justify-between"
-              >
-                <span>Subscriptions</span>
-                <span className="text-[10px] bg-white/10 text-gray-300 px-1.5 py-0.5 rounded-full font-semibold">Alerts</span>
-              </button>
-            )}
-          </div>
-
-        </div>
-
-        {/* FIXED BOTTOM ACTION BUTTONS (Pinned at bottom, never scroll) */}
-        <div className="shrink-0 pt-3 border-t border-gray-900 space-y-2">
-
-          <button
-            onClick={() => window.open("/jobs", "_blank")}
-            className="w-full bg-white text-black py-2.5 px-3 rounded-xl font-bold text-sm hover:bg-gray-200 transition text-center shadow-xs flex items-center justify-center cursor-pointer"
-          >
-            Visit Jobs Page
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
           </button>
 
           <a
-            href="https://www.trappedintoarchitecture.com/" target="_blank" rel="noopener noreferrer"
-            className="w-full border border-gray-700 bg-gray-900/90 hover:bg-gray-800 transition text-center py-2.5 px-3 rounded-xl font-bold text-sm text-white flex items-center justify-center cursor-pointer"
+            href="/admin/add-job"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0f172a] text-[#f8fafc] text-xs font-bold hover:bg-[#1e293b] transition-colors"
           >
-            Visit Website
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>Add New Job</span>
+            <ExternalLink className="w-3 h-3 opacity-75" />
           </a>
-
         </div>
+      </div>
 
-      </aside>
-
-      {/* MAIN */}
-
-      <section className="flex-1 p-4 md:p-10">
-
-        {/* HEADER */}
-
-        <div className="flex items-center justify-between mb-10">
-
-          <div>
-
-            <h1 className="text-4xl font-bold">
-              Job Dashboard
-            </h1>
-
-            <p className="text-gray-800 md:text-gray-500 mt-2">
-              Welcome back
-            </p>
-
-          </div>
-
-          <button
-            onClick={() =>
-              router.push("/admin/add-job")
-            }
-            className="bg-black hover:bg-gray-900 text-white px-6 py-4 rounded-2xl font-semibold transition"
+      {/* Topic Jump Bar */}
+      <div className="flex flex-wrap gap-2 p-3 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs">
+        {topics.map((t, idx) => (
+          <a
+            key={t.id}
+            href={`#band-${t.id}`}
+            className="px-3 py-1.5 rounded-lg bg-[#eef2f6] border border-[#cbd5e1] text-[#0f172a] font-bold hover:border-[#0f172a] transition-colors"
           >
-            + Add New Job
-          </button>
-
-        </div>
-
-      {/* STATS */}
-<div className="space-y-4 mb-6">
-  {/* ARCHITECTURE JOBS SECTION */}
-  <div>
-    <div className="flex items-center justify-between mb-1.5 px-0.5">
-      <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full bg-black"></span>
-        Architecture Jobs
-      </h3>
-      <span className="text-[10px] text-gray-400 font-medium">Drafts &amp; Scheduled in Total</span>
-    </div>
-
-    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-      {/* ACTIVE JOBS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=active&type=job")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Active
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-green-600 leading-none">
-          {activeJobs}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">&lt; 30d</span>
+            0{idx + 1}. {t.title}
+          </a>
+        ))}
       </div>
 
-      {/* OUTDATED JOBS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=outdated&type=job")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Outdated
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-orange-500 leading-none">
-          {outdatedJobs}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">&gt; 30d</span>
-      </div>
+      {/* Horizontal Topic Bands (Option B) */}
+      <div className="space-y-4">
+        {topics.map((t, idx) => (
+          <section
+            key={t.id}
+            id={`band-${t.id}`}
+            className="p-5 rounded-2xl bg-[#f8fafc] border border-[#cbd5e1] grid grid-cols-1 lg:grid-cols-12 gap-5 items-center"
+          >
+            <div className="lg:col-span-4 space-y-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-extrabold text-[#64748b]">0{idx + 1}</span>
+                <h2 className="text-lg font-extrabold tracking-tight text-[#0f172a]">{t.title}</h2>
+              </div>
+              <p className="text-xs text-[#475569]">{t.subtitle}</p>
+              <div className="pt-1">
+                <span className={`inline-block text-xs font-bold px-2.5 py-1 rounded-full ${t.badgeClass}`}>
+                  {t.badge}
+                </span>
+              </div>
+            </div>
 
-      {/* EXPIRED JOBS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=expired&type=job")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Expired
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-red-600 leading-none">
-          {expiredJobs}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">Deadline</span>
-      </div>
+            <div className="lg:col-span-5 grid grid-cols-3 gap-3">
+              {t.metrics.map((m) => (
+                <div key={m.label} className="p-3 rounded-xl bg-[#eef2f6] border border-[#cbd5e1]">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#475569] truncate">
+                    {m.label}
+                  </div>
+                  <div className={`text-2xl font-extrabold tracking-tight tabular-nums mt-1 ${m.numClass}`}>
+                    {m.value}
+                  </div>
+                  <div className="text-[11px] text-[#475569] mt-0.5 truncate">{m.sub}</div>
+                </div>
+              ))}
+            </div>
 
-      {/* DRAFT JOBS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=draft")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Drafts
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-amber-500 leading-none">
-          {draftJobs}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">Saved</span>
-      </div>
-
-      {/* SCHEDULED JOBS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=scheduled")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Scheduled
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-blue-600 leading-none">
-          {scheduledJobs}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">Future</span>
-      </div>
-
-      {/* TOTAL JOBS */}
-      <div
-        onClick={() => router.push("/admin/jobs?type=job")}
-        className="bg-slate-900 text-white rounded-xl p-2.5 sm:p-3 border border-slate-900 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center"
-      >
-        <p className="text-gray-400 font-semibold text-[10px] uppercase tracking-wider leading-none">
-          Total Jobs
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-white leading-none">
-          {totalJobs}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">All+Drafts</span>
+            <div className="lg:col-span-3 flex flex-wrap lg:justify-end gap-2">
+              {t.actions.map((a) => (
+                <a
+                  key={a.label}
+                  href={a.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                    a.primary
+                      ? "bg-[#0f172a] text-[#f8fafc] hover:bg-[#1e293b]"
+                      : "bg-[#eef2f6] border border-[#cbd5e1] text-[#0f172a] hover:border-[#0f172a]"
+                  }`}
+                >
+                  <span>{a.label}</span>
+                  <ExternalLink className="w-3 h-3 opacity-70" />
+                </a>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     </div>
-  </div>
-
-  {/* INTERNSHIPS SECTION */}
-  <div>
-    <div className="flex items-center justify-between mb-1.5 px-0.5">
-      <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full bg-violet-600"></span>
-        Architecture Internships
-      </h3>
-      <span className="text-[10px] text-gray-400 font-medium">Without drafts/scheduled</span>
-    </div>
-
-    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-      {/* ACTIVE INTERNSHIPS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=active&type=internship")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Active
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-green-600 leading-none">
-          {activeInternships}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">&lt; 30d</span>
-      </div>
-
-      {/* OUTDATED INTERNSHIPS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=outdated&type=internship")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Outdated
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-orange-500 leading-none">
-          {outdatedInternships}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">&gt; 30d</span>
-      </div>
-
-      {/* EXPIRED INTERNSHIPS */}
-      <div
-        onClick={() => router.push("/admin/jobs?status=expired&type=internship")}
-        className="bg-white rounded-xl p-2.5 sm:p-3 border border-gray-100 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center group"
-      >
-        <p className="text-gray-500 font-semibold text-[10px] uppercase tracking-wider group-hover:text-black leading-none">
-          Expired
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-red-600 leading-none">
-          {expiredInternships}
-        </h2>
-        <span className="text-[9px] text-gray-400 mt-1 leading-none">Deadline</span>
-      </div>
-
-      {/* TOTAL INTERNSHIPS */}
-      <div
-        onClick={() => router.push("/admin/jobs?type=internship")}
-        className="bg-violet-950 text-white rounded-xl p-2.5 sm:p-3 border border-violet-950 shadow-xs cursor-pointer hover:shadow-md hover:-translate-y-0.5 transition duration-150 flex flex-col items-center justify-center text-center"
-      >
-        <p className="text-violet-300 font-semibold text-[10px] uppercase tracking-wider leading-none">
-          Total Interns
-        </p>
-        <h2 className="text-lg sm:text-2xl font-black mt-1 text-white leading-none">
-          {totalInternships}
-        </h2>
-        <span className="text-[9px] text-violet-300 mt-1 leading-none">Active+Out+Exp</span>
-      </div>
-    </div>
-  </div>
-</div>
-
-{/* RECENT JOBS */}
-
-<div className="bg-white rounded-2xl p-4 sm:p-6 shadow-xs border border-gray-100">
-
-  <div className="flex items-center justify-between mb-3">
-
-    <h2 className="text-2xl font-bold">
-      Recent Jobs
-    </h2>
-
-    <button
-      onClick={() =>
-        router.push("/admin/jobs")
-      }
-      className="text-black font-medium"
-    >
-      View all jobs →
-    </button>
-
-  </div>
-
-  {/* TABLE HEADER */}
-
-  <div className="hidden md:grid grid-cols-4 gap-4 border-b pb-4 mb-4 text-gray-800 md:text-gray-500 font-medium">
-
-    <div>Position</div>
-
-    <div>Location</div>
-
-    <div>Firm</div>
-
-    <div>Posted Date</div>
-
-  </div>
-
-  {/* JOB LIST */}
-
-  <div className="space-y-1">
-
-    {jobs
-      .slice(0, 5)
-      .map((job) => (
-
-        <div
-          key={job.id}
-          className="grid grid-cols-1 md:grid-cols-4 gap-4 border rounded-2xl px-4 py-2.5 items-center hover:bg-white transition"
-        >
-
-          {/* POSITION */}
-
-          <div>
-
-            <h3 className="font-semibold text-lg">
-              {job.position}
-            </h3>
-
-          </div>
-
-          {/* LOCATION */}
-
-          <div className="text-gray-600">
-
-            {job.city}
-
-          </div>
-
-          {/* FIRM */}
-
-          <div className="text-gray-600">
-
-            {job.firm_name}
-
-          </div>
-
-          {/* DATE */}
-
-          <div className="text-gray-800 md:text-gray-500 text-sm">
-
-            {job.posted_date}
-
-          </div>
-
-        </div>
-
-      ))}
-
-  </div>
-
-</div>
-```
-
-      </section>
-
-    </main>
-
   );
-
 }
-
-
-
-

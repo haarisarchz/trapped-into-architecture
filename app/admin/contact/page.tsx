@@ -1,9 +1,6 @@
 "use client";
 import Link from "next/link";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useState, useEffect, useMemo, useRef } from "react";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { 
@@ -884,14 +881,12 @@ export default function ContactSettingsPage() {
 
   return (
     <main className="min-h-screen bg-gray-50 flex flex-col text-black">
-      <Navbar />
 
       <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-8 md:py-10">
         
         {/* HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
-            <AdminQuickMenu />
             <div>
               <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">
                 Contact &amp; Messages
@@ -1692,8 +1687,6 @@ export default function ContactSettingsPage() {
           </div>
         </div>
       )}
-
-      <Footer />
     </main>
   );
 }

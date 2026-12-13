@@ -3,9 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { supabase } from "@/lib/supabase";
 import {
   Sparkles,
@@ -218,8 +215,6 @@ export default function AdminNewsFeedPage() {
   return (
     <main className="min-h-screen bg-gray-50 text-gray-900 flex flex-col justify-between">
       <div>
-        <Navbar />
-        <AdminQuickMenu />
 
         <div className="max-w-6xl mx-auto py-10 px-4 sm:px-6">
           {/* Top Bar */}
@@ -550,8 +545,6 @@ export default function AdminNewsFeedPage() {
           </div>
         </div>
       )}
-
-      <Footer />
     </main>
   );
 }

@@ -1,9 +1,5 @@
 "use client";
-
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import React, { Suspense, useEffect, useState, useMemo } from "react";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import PaginationControls from "@/components/PaginationControls";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -832,7 +828,6 @@ function AdminCompaniesContent() {
 
   return (
     <main className="min-h-screen bg-gray-50 text-black flex flex-col">
-      <Navbar />
 
       <section className="flex-1 w-full px-6 lg:px-12 py-10 max-w-[1400px] mx-auto">
         {/* HEADER */}
@@ -861,7 +856,6 @@ function AdminCompaniesContent() {
               <Building2 size={14} />
               <span>+ Add / Register Studio</span>
             </Link>
-            <AdminQuickMenu />
           </div>
         </div>
 
@@ -2001,8 +1995,6 @@ function AdminCompaniesContent() {
           );
         }}
       />
-
-      <Footer />
     </main>
   );
 }
