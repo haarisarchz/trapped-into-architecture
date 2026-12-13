@@ -252,9 +252,10 @@ const tabParam = searchParams.get("tab");
 
   useEffect(() => {
     const fetchJobStats = async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("jobs")
-        .select("category, status, posted_date, post_expiry_date");
+        .select("*");
+      if (error) console.error("fetchJobStats error:", error);
       if (!data) return;
 
       const todayStr = new Date().toISOString().split("T")[0];

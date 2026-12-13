@@ -938,13 +938,13 @@ export default function AdminUsersPage() {
       }
 
       const roleNorm = (profile.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (roleNorm !== "ceo") {
+      if (!["ceo", "superadmin"].includes(roleNorm)) {
         router.push("/admin");
         return;
       }
 
       setLoggedUser(profile);
-      setIsCEO(true);
+      setIsCEO(roleNorm === "ceo");
       fetchData();
     } catch (err) {
       console.error("checkAccess error:", err);

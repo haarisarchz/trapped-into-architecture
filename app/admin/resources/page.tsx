@@ -220,7 +220,7 @@ export default function AdminExamResourcesPage() {
         .single();
 
       const role = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (!["ceo", "superadmin", "admin"].includes(role)) {
+      if (!["ceo", "superadmin"].includes(role)) {
         router.push("/admin");
         return;
       }

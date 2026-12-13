@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import {
   LayoutDashboard,
@@ -27,26 +28,7 @@ import {
   ExternalLink,
   Menu,
   X,
-  LogOut,
-  User,
 } from "lucide-react";
-
-const getDisplayNameTierStyles = (tier: string) => {
-  switch (tier) {
-    case "diamond":
-      return "bg-gradient-to-r from-purple-700 via-fuchsia-600 to-indigo-700 text-white border border-purple-300 shadow-sm font-black";
-    case "platinum":
-      return "bg-gradient-to-r from-cyan-400 via-sky-300 to-teal-300 text-slate-950 border border-cyan-200 shadow-sm font-black";
-    case "gold":
-      return "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-amber-950 border border-amber-300 shadow-sm font-black";
-    case "silver":
-      return "bg-gradient-to-r from-slate-200 via-gray-100 to-slate-200 text-slate-950 border border-slate-300 shadow-sm font-black";
-    case "bronze":
-      return "bg-gradient-to-r from-[#935624] to-[#713D14] text-white border border-[#AD6E35] shadow-sm font-bold";
-    default:
-      return "border border-slate-600 bg-slate-800 text-slate-100 hover:bg-slate-700 font-semibold";
-  }
-};
 
 interface NavItem {
   label: string;
@@ -57,41 +39,29 @@ interface NavItem {
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  const [userTier, setUserTier] = useState<string>("bronze");
-  const userMenuRef = useRef<HTMLDivElement>(null);
+  const [userRoleNormalized, setUserRoleNormalized] = useState<string>("");
 
   const [jobsOpen, setJobsOpen] = useState(true);
   const [companiesOpen, setCompaniesOpen] = useState(true);
   const [dbOpen, setDbOpen] = useState(true);
 
   useEffect(() => {
-    const loadUser = async () => {
+    const loadRole = async () => {
       try {
-        const stored = localStorage.getItem("currentUser");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          setCurrentUser(parsed);
-          if (parsed?.tier) setUserTier(parsed.tier.toLowerCase());
-          if (parsed?.username) {
-            const { data } = await supabase
-              .from("profiles")
-              .select("display_name, username, role, tier")
-              .eq("username", parsed.username)
-              .maybeSingle();
-            if (data) {
-              setCurrentUser((prev: any) => ({
-                ...prev,
-                displayName: data.display_name || prev?.displayName,
-                username: data.username || prev?.username,
-                role: data.role || prev?.role,
-              }));
-              if (data.tier) setUserTier(data.tier.toLowerCase());
-            }
+        const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
+        if (stored?.role) {
+          setUserRoleNormalized(stored.role.toLowerCase().replace(/[\s_]+/g, ""));
+        }
+        if (stored?.username) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("role")
+            .eq("username", stored.username)
+            .maybeSingle();
+          if (data?.role) {
+            setUserRoleNormalized(data.role.toLowerCase().replace(/[\s_]+/g, ""));
           }
           return;
         }
@@ -101,40 +71,24 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         if (session?.user?.id) {
           const { data } = await supabase
             .from("profiles")
-            .select("display_name, username, role, tier")
+            .select("role")
             .eq("id", session.user.id)
             .maybeSingle();
-          if (data) {
-            setCurrentUser({
-              displayName: data.display_name,
-              username: data.username,
-              role: data.role,
-            });
-            if (data.tier) setUserTier(data.tier.toLowerCase());
+          if (data?.role) {
+            setUserRoleNormalized(data.role.toLowerCase().replace(/[\s_]+/g, ""));
           }
         }
       } catch (err) {
-        console.error("AdminShell user load error:", err);
+        console.error("AdminShell role load error:", err);
       }
     };
-    loadUser();
-  }, []);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-        setShowUserMenu(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    loadRole();
   }, []);
 
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  const userRoleNormalized = (currentUser?.role || "").toLowerCase().replace(/[\s_]+/g, "");
   const isCEO = userRoleNormalized === "ceo";
   const isSuperAdminOrCeo = ["superadmin", "ceo"].includes(userRoleNormalized);
   const isGeneralAdmin = ["superadmin", "ceo", "admin"].includes(userRoleNormalized);
@@ -183,7 +137,16 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#0b1120] text-slate-100">
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
+      <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+          Admin Panel
+        </span>
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+          {userRoleNormalized || "Staff"}
+        </span>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
         {/* Core */}
         <div className="space-y-1">
           {renderNavLink({ label: "Admin Overview", href: "/admin", icon: LayoutDashboard })}
@@ -197,7 +160,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             onClick={() => setJobsOpen(!jobsOpen)}
             className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
           >
-            <span>Jobs</span>
+            <span>Jobs &amp; Internships</span>
             {jobsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
           {jobsOpen && (
@@ -227,15 +190,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           )}
         </div>
 
-        {/* Database Section (Hidden for Job Admin) */}
-        {isGeneralAdmin && (
+        {/* Database & Education Section (CEO + Super Admin only) */}
+        {isSuperAdminOrCeo && (
           <div className="space-y-1">
             <button
               type="button"
               onClick={() => setDbOpen(!dbOpen)}
               className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
             >
-              <span>Database</span>
+              <span>Database &amp; Education</span>
               {dbOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
             {dbOpen && (
@@ -243,7 +206,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 {isCEO && renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
                 {isCEO && renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
                 {renderNavLink({ label: "Exam Resources", href: "/admin/resources", icon: BookOpen })}
-                {isSuperAdminOrCeo && renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
+                {renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
               </div>
             )}
           </div>
@@ -254,10 +217,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Community &amp; Growth
           </div>
-          {isCEO && renderNavLink({ label: "Users & Verifications", href: "/admin/users", icon: Users })}
+          {isSuperAdminOrCeo && renderNavLink({ label: "Users & Verifications", href: "/admin/users", icon: Users })}
           {isSuperAdminOrCeo && renderNavLink({ label: "Subscriptions & SEO", href: "/admin/subscriptions", icon: Bell })}
           {renderNavLink({ label: "News Feed & Approvals", href: "/admin/news-feed", icon: Newspaper })}
-          {isGeneralAdmin && renderNavLink({ label: "Contact & Suggestions", href: "/admin/contact", icon: MessageSquare })}
+          {isGeneralAdmin && renderNavLink({ label: "Contact & Messages", href: "/admin/contact", icon: MessageSquare })}
           {renderNavLink({ label: "Analytics", href: "/admin/analytics", icon: BarChart3 })}
         </div>
       </div>
@@ -266,155 +229,40 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   return (
     <div className="min-h-screen flex flex-col bg-[#eef2f6] text-slate-900">
-      {/* Slim Admin Top Bar with Logged-in User Profile */}
-      <header className="sticky top-0 z-40 h-14 bg-[#0b1120] text-slate-100 border-b border-slate-800 px-4 lg:px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => setMobileOpen(!mobileOpen)}
-            className="lg:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
-            aria-label="Toggle Admin Menu"
-          >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+      {/* Main Website Top Navbar (Home, Feed, Vacancies, Companies, Institutions, Quizzes, Bell, Profile) */}
+      <Navbar />
 
-          <Link href="/admin" className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/logo.png"
-              alt="Trapped Into Architecture"
-              className="w-7 h-7 rounded bg-slate-100 object-contain p-0.5 shrink-0"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = "none";
-              }}
-            />
-            <span className="font-extrabold tracking-tight text-sm sm:text-base text-slate-50 truncate">
-              Trapped Into Architecture
-            </span>
-          </Link>
-          <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[11px] font-bold text-emerald-400">
-            Admin Panel
-          </span>
-        </div>
-
-        {/* Right: Discreet Live Links + Logged-in User Profile Section */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
-          <a
-            href="/jobs"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
-          >
-            <span>Jobs Page</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-          <a
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
-          >
-            <span>Live Site</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-
-          {/* Logged-in User Profile Dropdown (matching main home page Navbar) */}
-          <div className="relative" ref={userMenuRef}>
-            <button
-              type="button"
-              onClick={() => setShowUserMenu(!showUserMenu)}
-              className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm transition flex items-center gap-1.5 cursor-pointer ${getDisplayNameTierStyles(
-                userTier
-              )}`}
-              aria-label="Open account menu"
-              title={`${userTier.toUpperCase()} Member`}
-            >
-              <User className="w-3.5 h-3.5 opacity-85" />
-              <span>{currentUser?.displayName || currentUser?.username || "Admin"}</span>
-              <ChevronDown className="w-3.5 h-3.5 opacity-80" />
-            </button>
-
-            {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-56 rounded-xl bg-[#f8fafc] text-slate-900 shadow-xl overflow-hidden z-50 border border-slate-300">
-                <div className="px-4 py-3 bg-slate-100 border-b border-slate-200">
-                  <div className="text-xs font-bold text-slate-900 truncate">
-                    {currentUser?.displayName || currentUser?.username || "Admin"}
-                  </div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
-                    {currentUser?.role || "Administrator"}
-                  </div>
-                </div>
-
-                {currentUser?.username && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      router.push(`/profile/${currentUser.username}?highlight=displayName`);
-                      setShowUserMenu(false);
-                    }}
-                    className="w-full text-left px-4 py-3 hover:bg-slate-100 text-slate-900 font-bold text-xs border-b border-slate-200 cursor-pointer"
-                  >
-                    My Profile
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    router.push("/admin/add-job");
-                    setShowUserMenu(false);
-                  }}
-                  className="w-full text-left px-4 py-3 hover:bg-slate-100 border-b border-slate-200 font-medium text-xs text-slate-800 cursor-pointer"
-                >
-                  + Add New Job
-                </button>
-
-                {isSuperAdminOrCeo && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      window.open("/post-a-job?preview=true", "_blank", "noopener,noreferrer");
-                      setShowUserMenu(false);
-                    }}
-                    className="w-full text-left px-4 py-3 hover:bg-slate-100 border-b border-slate-200 font-medium text-xs text-slate-800 cursor-pointer flex items-center justify-between"
-                  >
-                    <span>Post a Job (User View)</span>
-                    <ExternalLink className="w-3 h-3 text-slate-500" />
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    localStorage.removeItem("currentUser");
-                    window.location.href = "/";
-                  }}
-                  className="w-full text-left px-4 py-3 hover:bg-red-50 text-red-700 font-bold text-xs flex items-center gap-2 cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Logout</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
+      {/* Mobile Admin Menu Bar */}
+      <div className="lg:hidden bg-[#0b1120] text-slate-100 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setMobileOpen(true)}
+          className="inline-flex items-center gap-2 text-xs font-bold text-slate-100 hover:text-emerald-400 cursor-pointer"
+        >
+          <Menu className="w-4 h-4" />
+          <span>Admin Menu</span>
+        </button>
+        <Link href="/admin" className="text-xs font-semibold text-emerald-400">
+          Admin Overview
+        </Link>
+      </div>
 
       {/* Body: Permanent Independent-Scroll Sidebar + Right Content & Permanent Footer */}
       <div className="flex flex-1 min-h-0">
         {/* Desktop Permanent Sidebar */}
-        <aside className="hidden lg:block w-64 shrink-0 sticky top-14 h-[calc(100vh-3.5rem)] border-r border-slate-800 bg-[#0b1120]">
+        <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen border-r border-slate-800 bg-[#0b1120]">
           {sidebarContent}
         </aside>
 
         {/* Mobile Slide-Over Drawer */}
         {mobileOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div className="fixed inset-0 z-[150] lg:hidden flex">
             <div
               className="fixed inset-0 bg-slate-950/60"
               onClick={() => setMobileOpen(false)}
             />
             <aside className="relative w-72 max-w-[85vw] h-full bg-[#0b1120] border-r border-slate-800 z-10 flex flex-col">
-              <div className="h-14 px-4 flex items-center justify-between border-b border-slate-800">
+              <div className="h-12 px-4 flex items-center justify-between border-b border-slate-800">
                 <span className="font-extrabold text-sm text-slate-100">Admin Navigation</span>
                 <button
                   type="button"

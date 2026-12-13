@@ -1357,7 +1357,7 @@ useEffect(() => {
   return (
     <>
 
-  <nav className="bg-black text-white relative z-50">
+  <nav className="bg-black text-white relative z-[100]">
 
   {/* MOBILE HEADER - 2 LINES */}
   <div className="md:hidden flex flex-col w-full">
@@ -1395,7 +1395,7 @@ useEffect(() => {
               </button>
               
     {showUserMenu && (
-      <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white text-black shadow-lg overflow-hidden z-[100] border border-gray-100">
+      <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white text-black shadow-lg overflow-hidden z-[200] border border-gray-100">
         <button
           onClick={() => {
             router.push(`/profile/${currentUser.username}?highlight=displayName`);

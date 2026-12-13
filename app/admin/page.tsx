@@ -38,12 +38,15 @@ export default function AdminOverviewPage() {
     totalJobs: 0,
     activeJobs: 0,
     outdatedJobs: 0,
+    expiredJobs: 0,
     draftsCount: 0,
     scheduledCount: 0,
+    pendingSubmissions: 0,
+
     totalInternships: 0,
     activeInternships: 0,
     outdatedInternships: 0,
-    expiredTotal: 0,
+    expiredInternships: 0,
 
     totalCompanies: 0,
     pendingClaims: 0,
@@ -57,179 +60,191 @@ export default function AdminOverviewPage() {
 
     unreadInquiries: 0,
     totalInquiries: 0,
+    newsFeedCount: 0,
 
     catalogCount: 0,
     quizzesCount: 0,
     institutionsCount: 0,
+    resourcesCount: 0,
     subscribersCount: 0,
   });
 
-  const fetchOverviewCounts = useCallback(async (roleOverride?: string, isManual = false) => {
-    const activeRole = roleOverride || userRole;
-    if (!activeRole) return;
-    const isCEO = activeRole === "ceo";
-    const isCeoOrSuper = activeRole === "ceo" || activeRole === "superadmin";
-    const isGeneralAdmin = activeRole === "ceo" || activeRole === "superadmin" || activeRole === "admin";
+  const fetchOverviewCounts = useCallback(
+    async (roleOverride?: string, isManual = false) => {
+      const activeRole = roleOverride || userRole;
+      if (!activeRole) return;
+      const isCEO = activeRole === "ceo";
+      const isCeoOrSuper = activeRole === "ceo" || activeRole === "superadmin";
+      const isGeneralAdmin =
+        activeRole === "ceo" || activeRole === "superadmin" || activeRole === "admin";
 
-    if (isManual) setRefreshing(true);
-    try {
-      const now = new Date();
-      const thirtyDaysAgo = new Date(now);
-      thirtyDaysAgo.setDate(now.getDate() - 30);
+      if (isManual) setRefreshing(true);
+      try {
+        const todayStr = new Date().toISOString().split("T")[0];
+        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
-      const [
-        jobsRes,
-        companiesRes,
-        claimsRes,
-        mailsRes,
-        waRes,
-        profilesRes,
-        inquiriesUnreadRes,
-        inquiriesTotalRes,
-        catalogRes,
-        quizzesRes,
-        institutionsRes,
-        subsRes,
-      ] = await Promise.all([
-        supabase
-          .from("jobs")
-          .select("category, status, posted_date, application_deadline, scheduled_at"),
-        supabase.from("companies").select("id", { count: "exact", head: true }),
-        supabase
-          .from("company_claim_requests")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "pending"),
-        isGeneralAdmin
-          ? supabase
-              .from("contact_inquiries")
-              .select("id", { count: "exact", head: true })
-              .ilike("subject", "%OUTREACH%")
-          : Promise.resolve({ count: 0 }),
-        isGeneralAdmin
-          ? supabase
-              .from("contact_inquiries")
-              .select("id", { count: "exact", head: true })
-              .ilike("subject", "%WHATSAPP%")
-          : Promise.resolve({ count: 0 }),
-        isCEO
-          ? supabase.from("profiles").select("role, phone, phone_verified, is_verified")
-          : Promise.resolve({ data: [] as any[] }),
-        isGeneralAdmin
-          ? supabase
-              .from("contact_inquiries")
-              .select("id", { count: "exact", head: true })
-              .eq("is_read", false)
-              .not("subject", "ilike", "%OUTREACH%")
-              .not("subject", "ilike", "%WHATSAPP%")
-              .not("subject", "ilike", "%NEW_USER_REGISTERED%")
-          : Promise.resolve({ count: 0 }),
-        isGeneralAdmin
-          ? supabase
-              .from("contact_inquiries")
-              .select("id", { count: "exact", head: true })
-              .not("subject", "ilike", "%OUTREACH%")
-              .not("subject", "ilike", "%WHATSAPP%")
-              .not("subject", "ilike", "%NEW_USER_REGISTERED%")
-          : Promise.resolve({ count: 0 }),
-        isCEO
-          ? supabase.from("architecture_catalog").select("id", { count: "exact", head: true })
-          : Promise.resolve({ count: 0 }),
-        isCEO
-          ? supabase.from("quizzes").select("id", { count: "exact", head: true })
-          : Promise.resolve({ count: 0 }),
-        isCeoOrSuper
-          ? supabase.from("institutions").select("id", { count: "exact", head: true })
-          : Promise.resolve({ count: 0 }),
-        isCeoOrSuper
-          ? supabase.from("job_alert_subscriptions").select("id", { count: "exact", head: true })
-          : Promise.resolve({ count: 0 }),
-      ]);
+        const [
+          jobsRes,
+          companiesRes,
+          claimsRes,
+          inquiriesRes,
+          profilesRes,
+          newsFeedRes,
+          catalogRes,
+          quizzesRes,
+          institutionsRes,
+          resourcesRes,
+          subsRes,
+        ] = await Promise.all([
+          supabase.from("jobs").select("*"),
+          supabase.from("companies").select("id", { count: "exact", head: true }),
+          supabase
+            .from("company_claim_requests")
+            .select("id", { count: "exact", head: true })
+            .eq("status", "pending"),
+          isGeneralAdmin
+            ? supabase.from("contact_inquiries").select("id, subject, is_read")
+            : Promise.resolve({ data: [] as any[] }),
+          isCeoOrSuper
+            ? supabase.from("profiles").select("role, phone, phone_verified, verified")
+            : Promise.resolve({ data: [] as any[] }),
+          supabase.from("news_feed_posts").select("id", { count: "exact", head: true }),
+          isCEO
+            ? supabase.from("architecture_catalog").select("id", { count: "exact", head: true })
+            : Promise.resolve({ count: 0 }),
+          isCEO
+            ? supabase.from("quizzes").select("id", { count: "exact", head: true })
+            : Promise.resolve({ count: 0 }),
+          isCeoOrSuper
+            ? supabase.from("institutions").select("id", { count: "exact", head: true })
+            : Promise.resolve({ count: 0 }),
+          isCeoOrSuper
+            ? supabase.from("exam_resources").select("id", { count: "exact", head: true })
+            : Promise.resolve({ count: 0 }),
+          isCeoOrSuper
+            ? supabase.from("job_alert_subscriptions").select("id", { count: "exact", head: true })
+            : Promise.resolve({ count: 0 }),
+        ]);
 
-      let activeJobs = 0;
-      let outdatedJobs = 0;
-      let expiredJobs = 0;
-      let activeInternships = 0;
-      let outdatedInternships = 0;
-      let expiredInternships = 0;
-      let draftsCount = 0;
-      let scheduledCount = 0;
+        let activeJobs = 0;
+        let outdatedJobs = 0;
+        let expiredJobs = 0;
+        let activeInternships = 0;
+        let outdatedInternships = 0;
+        let expiredInternships = 0;
+        let draftsCount = 0;
+        let scheduledCount = 0;
+        let pendingSubmissions = 0;
 
-      (jobsRes.data || []).forEach((job: any) => {
-        const status = (job.status || "").toLowerCase();
-        if (status === "draft") {
-          draftsCount++;
-          return;
-        }
-        if (status === "scheduled" || (job.scheduled_at && new Date(job.scheduled_at) > now)) {
-          scheduledCount++;
-          return;
-        }
-        if (status === "trash" || status === "deleted") return;
+        (jobsRes.data || []).forEach((job: any) => {
+          const status = (job.status || "").toLowerCase();
+          if (status === "trash") return;
+          if (status === "pending_review") {
+            pendingSubmissions++;
+            return;
+          }
+          if (status === "draft") {
+            draftsCount++;
+            return;
+          }
+          if (status === "scheduled") {
+            scheduledCount++;
+            return;
+          }
+          if (status !== "published") return;
 
-        const isIntern = (job.category || "").toLowerCase().includes("intern");
-        const deadline = job.application_deadline ? new Date(job.application_deadline) : null;
-        const isExpired = deadline ? deadline < now : false;
-        const postedDate = job.posted_date ? new Date(job.posted_date) : null;
-        const isOutdated = !isExpired && postedDate ? postedDate < thirtyDaysAgo : false;
+          const isIntern = (job.category || "").toLowerCase().includes("intern");
+          const isExpired = Boolean(job.post_expiry_date && job.post_expiry_date < todayStr);
+          const isOutdated =
+            !isExpired && Boolean(job.posted_date && new Date(job.posted_date) < thirtyDaysAgo);
 
-        if (isExpired) {
-          if (isIntern) expiredInternships++;
-          else expiredJobs++;
-        } else if (isOutdated) {
-          if (isIntern) outdatedInternships++;
-          else outdatedJobs++;
-        } else {
-          if (isIntern) activeInternships++;
-          else activeJobs++;
-        }
-      });
+          if (isExpired) {
+            if (isIntern) expiredInternships++;
+            else expiredJobs++;
+          } else if (isOutdated) {
+            if (isIntern) outdatedInternships++;
+            else outdatedJobs++;
+          } else {
+            if (isIntern) activeInternships++;
+            else activeJobs++;
+          }
+        });
 
-      const profiles = profilesRes.data || [];
-      const staffCount = profiles.filter((p: any) =>
-        ["superadmin", "admin", "ceo", "jobadmin"].includes(
-          (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
-        )
-      ).length;
-      const verifiedUsers = profiles.filter((p: any) => p.is_verified || p.phone_verified).length;
-      const pendingPhoneVerifications = profiles.filter(
-        (p: any) => p.phone && !p.phone_verified
-      ).length;
+        let sentMails = 0;
+        let sentWhatsapp = 0;
+        let unreadInquiries = 0;
+        let totalInquiries = 0;
 
-      setStats({
-        totalJobs: activeJobs + outdatedJobs + expiredJobs + draftsCount + scheduledCount,
-        activeJobs,
-        outdatedJobs,
-        draftsCount,
-        scheduledCount,
-        totalInternships: activeInternships + outdatedInternships + expiredInternships,
-        activeInternships,
-        outdatedInternships,
-        expiredTotal: expiredJobs + expiredInternships,
+        (inquiriesRes.data || []).forEach((item: any) => {
+          const subj = (item.subject || "").toUpperCase();
+          if (subj.includes("WHATSAPP")) {
+            sentWhatsapp++;
+          } else if (
+            subj.includes("OUTREACH") ||
+            subj.includes("COMPANY_JOB_EMAIL") ||
+            subj.includes("VERIFICATION") ||
+            subj.includes("DIRECT")
+          ) {
+            sentMails++;
+          } else if (!subj.includes("NEW_USER_REGISTERED")) {
+            totalInquiries++;
+            if (!item.is_read) unreadInquiries++;
+          }
+        });
 
-        totalCompanies: companiesRes.count || 0,
-        pendingClaims: claimsRes.count || 0,
-        sentMails: mailsRes.count || 0,
-        sentWhatsapp: waRes.count || 0,
+        const profiles = profilesRes.data || [];
+        const staffCount = profiles.filter((p: any) =>
+          ["superadmin", "admin", "ceo", "jobadmin"].includes(
+            (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
+          )
+        ).length;
+        const verifiedUsers = profiles.filter((p: any) => p.verified || p.phone_verified).length;
+        const pendingPhoneVerifications = profiles.filter(
+          (p: any) => p.phone && !p.phone_verified
+        ).length;
 
-        totalUsers: profiles.length,
-        staffCount,
-        verifiedUsers,
-        pendingPhoneVerifications,
+        setStats({
+          totalJobs: activeJobs + outdatedJobs + expiredJobs + draftsCount + scheduledCount,
+          activeJobs,
+          outdatedJobs,
+          expiredJobs,
+          draftsCount,
+          scheduledCount,
+          pendingSubmissions,
 
-        unreadInquiries: inquiriesUnreadRes.count || 0,
-        totalInquiries: inquiriesTotalRes.count || 0,
+          totalInternships: activeInternships + outdatedInternships + expiredInternships,
+          activeInternships,
+          outdatedInternships,
+          expiredInternships,
 
-        catalogCount: catalogRes.count || 0,
-        quizzesCount: quizzesRes.count || 0,
-        institutionsCount: institutionsRes.count || 0,
-        subscribersCount: subsRes.count || 0,
-      });
-    } catch (err) {
-      console.error("Failed to fetch admin overview counts:", err);
-    } finally {
-      if (isManual) setRefreshing(false);
-    }
-  }, [userRole]);
+          totalCompanies: companiesRes.count || 0,
+          pendingClaims: claimsRes.count || 0,
+          sentMails,
+          sentWhatsapp,
+
+          totalUsers: profiles.length,
+          staffCount,
+          verifiedUsers,
+          pendingPhoneVerifications,
+
+          unreadInquiries,
+          totalInquiries,
+          newsFeedCount: newsFeedRes.count || 0,
+
+          catalogCount: catalogRes.count || 0,
+          quizzesCount: quizzesRes.count || 0,
+          institutionsCount: institutionsRes.count || 0,
+          resourcesCount: resourcesRes.count || 0,
+          subscribersCount: subsRes.count || 0,
+        });
+      } catch (err) {
+        console.error("Failed to fetch admin overview counts:", err);
+      } finally {
+        if (isManual) setRefreshing(false);
+      }
+    },
+    [userRole]
+  );
 
   useEffect(() => {
     const checkAccess = async () => {
@@ -279,42 +294,79 @@ export default function AdminOverviewPage() {
 
   const isCEO = userRole === "ceo";
   const isCeoOrSuper = userRole === "ceo" || userRole === "superadmin";
-  const isGeneralAdmin = userRole === "ceo" || userRole === "superadmin" || userRole === "admin";
+  const isGeneralAdmin =
+    userRole === "ceo" || userRole === "superadmin" || userRole === "admin";
 
   const topics: TopicBand[] = [
     {
       id: "jobs",
-      title: "Jobs & Vacancies",
-      subtitle: "Architecture jobs, internships, drafts, scheduled & employer submissions",
-      badge: stats.draftsCount > 0 ? `${stats.draftsCount} Drafts Saved` : "All Clear",
+      title: "Jobs",
+      subtitle: "Architecture jobs, drafts, scheduled posts & employer submissions",
+      badge:
+        stats.pendingSubmissions > 0
+          ? `${stats.pendingSubmissions} Submissions Pending`
+          : stats.draftsCount > 0
+          ? `${stats.draftsCount} Drafts Saved`
+          : "All Clear",
       badgeClass:
-        stats.draftsCount > 0
+        stats.pendingSubmissions > 0 || stats.draftsCount > 0
           ? "bg-[#fef3c7] text-[#92400e] border border-[#fcd34d]"
-          : "bg-[#e2e8f0] text-[#334155] border border-[#cbd5e1]",
+          : "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
       metrics: [
         {
           label: "Total Jobs",
           value: stats.totalJobs,
           numClass: "text-[#0f172a]",
-          sub: `${stats.activeJobs} Active · ${stats.outdatedJobs} Outdated`,
+          sub: `${stats.expiredJobs} Expired`,
         },
         {
-          label: "Internships",
-          value: stats.totalInternships,
-          numClass: "text-[#4338ca]",
-          sub: `${stats.activeInternships} Active · ${stats.outdatedInternships} Outdated`,
+          label: "Active / Out",
+          value: `${stats.activeJobs} / ${stats.outdatedJobs}`,
+          numClass: "text-[#047857]",
+          sub: "<30d / >30d",
         },
         {
           label: "Drafts / Sched",
           value: `${stats.draftsCount} / ${stats.scheduledCount}`,
           numClass: "text-[#b45309]",
-          sub: `${stats.expiredTotal} Expired`,
+          sub: `${stats.pendingSubmissions} Submissions`,
         },
       ],
       actions: [
         { label: "Manage Jobs", href: "/admin/jobs", primary: true },
         { label: "+ Add New Job", href: "/admin/add-job" },
         { label: "Submissions", href: "/admin/jobs?tab=submissions" },
+      ],
+    },
+    {
+      id: "internships",
+      title: "Internships",
+      subtitle: "Architecture internship openings across active, outdated & expired stages",
+      badge: `${stats.activeInternships} Active`,
+      badgeClass: "bg-[#e0e7ff] text-[#3730a3] border border-[#a5b4fc]",
+      metrics: [
+        {
+          label: "Total Interns",
+          value: stats.totalInternships,
+          numClass: "text-[#3730a3]",
+          sub: "All Published",
+        },
+        {
+          label: "Active",
+          value: stats.activeInternships,
+          numClass: "text-[#047857]",
+          sub: "< 30 days",
+        },
+        {
+          label: "Outdated / Exp",
+          value: `${stats.outdatedInternships} / ${stats.expiredInternships}`,
+          numClass: "text-[#b45309]",
+          sub: ">30d / Deadline",
+        },
+      ],
+      actions: [
+        { label: "Manage Internships", href: "/admin/jobs?type=internship", primary: true },
+        { label: "+ Add New Job", href: "/admin/add-job" },
       ],
     },
     {
@@ -362,7 +414,7 @@ export default function AdminOverviewPage() {
           : []),
       ],
     },
-    ...(isCEO
+    ...(isCeoOrSuper
       ? [
           {
             id: "users",
@@ -405,7 +457,7 @@ export default function AdminOverviewPage() {
       : []),
     {
       id: "growth",
-      title: isCeoOrSuper ? "Growth, SEO & Subscriptions" : "Analytics",
+      title: isCeoOrSuper ? "Subscriptions, SEO & Analytics" : "Analytics",
       subtitle: isCeoOrSuper
         ? "City/State SEO landing pages, WhatsApp alert channels & traffic analytics"
         : "Job board traffic, search queries & performance insights",
@@ -444,9 +496,9 @@ export default function AdminOverviewPage() {
     },
     {
       id: "ops",
-      title: isGeneralAdmin ? "Team Ops, Feed & Contact" : "Team Ops & News Feed",
+      title: isGeneralAdmin ? "Team Activity, News Feed & Contact" : "Team Activity & News Feed",
       subtitle: isGeneralAdmin
-        ? "Monthly admin payouts, news feed approvals & visitor contact inquiries"
+        ? "Monthly admin payouts, news feed posts & visitor contact inquiries"
         : "Your monthly activity, posted jobs & news feed approvals",
       badge: isGeneralAdmin
         ? stats.unreadInquiries > 0
@@ -464,6 +516,12 @@ export default function AdminOverviewPage() {
           numClass: "text-[#0f172a]",
           sub: "Jobs + Job Forms",
         },
+        {
+          label: "News Feed",
+          value: stats.newsFeedCount,
+          numClass: "text-[#047857]",
+          sub: "Total Feed Posts",
+        },
         ...(isGeneralAdmin
           ? [
               {
@@ -474,75 +532,62 @@ export default function AdminOverviewPage() {
               },
             ]
           : []),
-        {
-          label: "News Feed",
-          value: "Live",
-          numClass: "text-[#047857]",
-          sub: "Submissions & Approvals",
-        },
       ],
       actions: [
         { label: "Admin Activity", href: "/admin/activity", primary: true },
         { label: "News Feed", href: "/admin/news-feed" },
-        ...(isGeneralAdmin ? [{ label: "Contact Inbox", href: "/admin/contact" }] : []),
+        ...(isGeneralAdmin ? [{ label: "Contact & Messages", href: "/admin/contact" }] : []),
       ],
     },
-    ...(isGeneralAdmin
+    ...(isCeoOrSuper
       ? [
           {
             id: "database",
-            title: isCEO ? "Database & Institutions" : isCeoOrSuper ? "Resources & Institutions" : "Exam Resources",
+            title: "Quizzes, Institutions, Exam Resources & Catalog",
             subtitle: isCEO
-              ? "Architecture catalog, practice quizzes, exam resources & COA colleges"
-              : isCeoOrSuper
-              ? "Exam study resources & COA institutions directory"
-              : "Exam study resources & materials",
+              ? "Monitor quizzes, COA institutions, exam study resources & architecture catalog"
+              : "Monitor COA institutions & exam study resources",
             badge: "Directory Live",
             badgeClass: "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
             metrics: [
               ...(isCEO
                 ? [
                     {
+                      label: "Quizzes",
+                      value: stats.quizzesCount,
+                      numClass: "text-[#4338ca]",
+                      sub: "Practice Quizzes",
+                    },
+                    {
                       label: "Catalog",
                       value: stats.catalogCount,
                       numClass: "text-[#0f172a]",
                       sub: "Materials & Entries",
                     },
-                    {
-                      label: "Quizzes",
-                      value: stats.quizzesCount,
-                      numClass: "text-[#4338ca]",
-                      sub: "Practice Assessments",
-                    },
                   ]
                 : []),
-              ...(isCeoOrSuper
-                ? [
-                    {
-                      label: "COA Colleges",
-                      value: stats.institutionsCount,
-                      numClass: "text-[#047857]",
-                      sub: "Institutions Listed",
-                    },
-                  ]
-                : [
-                    {
-                      label: "Resources",
-                      value: "Live",
-                      numClass: "text-[#0f172a]",
-                      sub: "Study Materials",
-                    },
-                  ]),
+              {
+                label: "Institutions",
+                value: stats.institutionsCount,
+                numClass: "text-[#047857]",
+                sub: "COA Colleges",
+              },
+              {
+                label: "Resources",
+                value: stats.resourcesCount,
+                numClass: "text-[#0369a1]",
+                sub: "Exam Prep Guides",
+              },
             ],
             actions: [
               ...(isCEO
                 ? [
-                    { label: "Architecture Catalog", href: "/admin/catalog", primary: true },
-                    { label: "Manage Quizzes", href: "/admin/quizzes" },
+                    { label: "Manage Quizzes", href: "/admin/quizzes", primary: true },
+                    { label: "Architecture Catalog", href: "/admin/catalog" },
                   ]
                 : []),
-              { label: "Exam Resources", href: "/admin/resources", primary: !isCEO },
-              ...(isCeoOrSuper ? [{ label: "Institutions", href: "/admin/institutions" }] : []),
+              { label: "Institutions", href: "/admin/institutions", primary: !isCEO },
+              { label: "Exam Resources", href: "/admin/resources" },
             ],
           },
         ]
@@ -556,7 +601,7 @@ export default function AdminOverviewPage() {
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-[#0f172a]">Admin Overview</h1>
           <p className="text-sm text-[#475569] mt-1">
-            Platform-wide sections organized by topic. Buttons open each workspace in a new tab.
+            Monitor every accessible platform section in one place. Buttons open each workspace in a new tab.
           </p>
         </div>
 
@@ -618,7 +663,17 @@ export default function AdminOverviewPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-5 grid grid-cols-3 gap-3">
+            <div
+              className={`lg:col-span-5 grid gap-3 ${
+                t.metrics.length === 4
+                  ? "grid-cols-2 sm:grid-cols-4"
+                  : t.metrics.length === 2
+                  ? "grid-cols-2"
+                  : t.metrics.length === 1
+                  ? "grid-cols-1"
+                  : "grid-cols-3"
+              }`}
+            >
               {t.metrics.map((m) => (
                 <div key={m.label} className="p-3 rounded-xl bg-[#eef2f6] border border-[#cbd5e1]">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-[#475569] truncate">
