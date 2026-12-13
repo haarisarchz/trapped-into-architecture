@@ -9,6 +9,8 @@ import {
   getDailySeededLeaderboardEntries,
   getIstPeriodStartIso,
   getIstWeekRangeUtcIso,
+  getPeriodSeededLeaderboardEntries,
+  mergeRealWithSeededEntries,
 } from "@/lib/dailyQuiz";
 import { formatSalary } from "@/utils/formatJobDetails";
 import Link from "next/link";
@@ -203,11 +205,13 @@ export default function InteractiveHome({
               realRows = Array.from(pMap.values());
             }
           }
-          const existingNames = new Set(realRows.map((r) => (r.display_name || "").toLowerCase()));
-          const seeded = getDailySeededLeaderboardEntries(weekStr).filter(
-            (s) => !existingNames.has(s.display_name.toLowerCase())
-          );
-          const combined = [...realRows, ...seeded].sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
+          const combined = mergeRealWithSeededEntries(
+            realRows,
+            getDailySeededLeaderboardEntries(weekStr),
+            5
+          )
+            .sort((a, b) => (b.points || 0) - (a.points || 0))
+            .slice(0, 3);
           if (active) setHomeLbRows(combined);
         } else {
           const periodStartIso = getIstPeriodStartIso(homeLbTab);
@@ -230,7 +234,14 @@ export default function InteractiveHome({
               ex.points += s.points || 0;
             }
           }
-          const ranked = Array.from(pMap.values()).sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
+          const realRows = Array.from(pMap.values());
+          const ranked = mergeRealWithSeededEntries(
+            realRows,
+            getPeriodSeededLeaderboardEntries(homeLbTab, periodStartIso),
+            5
+          )
+            .sort((a, b) => (b.points || 0) - (a.points || 0))
+            .slice(0, 3);
           if (active) setHomeLbRows(ranked);
         }
       } catch {
