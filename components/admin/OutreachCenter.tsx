@@ -20,6 +20,7 @@ import {
   MessageSquare,
   MessageCircle,
   Check,
+  Copy,
   Phone,
 } from "lucide-react";
 import Link from "next/link";
@@ -151,6 +152,15 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const [waCurrentIndex, setWaCurrentIndex] = useState(0);
   const [waDispatchedIds, setWaDispatchedIds] = useState<string[]>([]);
   const [selectedWaDispatchedIds, setSelectedWaDispatchedIds] = useState<string[]>([]);
+  const [copiedTextId, setCopiedTextId] = useState<string | null>(null);
+
+  const handleCopyInviteText = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedTextId(id);
+      setTimeout(() => setCopiedTextId(null), 1800);
+    } catch {}
+  };
 
   // Initial Auth & Load
   useEffect(() => {
@@ -1405,7 +1415,16 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                             </div>
 
                             {/* ACTION */}
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyInviteText(studio.id, studio.whatsappMessage || studio.inviteText || "")}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                                title="Copy invitation text for Instagram DM"
+                              >
+                                {copiedTextId === studio.id ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                                <span>{copiedTextId === studio.id ? "Copied!" : "Copy Text"}</span>
+                              </button>
                               {!studio.isWhatsappConfirmed ? (
                                 <button
                                   type="button"
@@ -1592,6 +1611,15 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyInviteText(item.id, item.message || "")}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                              title="Copy invitation text for Instagram DM"
+                            >
+                              {copiedTextId === item.id ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
+                              <span>{copiedTextId === item.id ? "Copied!" : "Copy Text"}</span>
+                            </button>
                             <span className="text-[11px] text-gray-400 whitespace-nowrap hidden sm:inline">
                               {new Date(item.created_at).toLocaleDateString("en-GB", {
                                 day: "numeric",
