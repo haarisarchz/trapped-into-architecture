@@ -134,7 +134,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     "Your jobs are live on Trapped Into Architecture — Claim {{studio_name}}"
   );
   const [claimBodyTemplate, setClaimBodyTemplate] = useState(
-    `Hi {{studio_name}} team,\n\nYour {{jobs_count}} active openings are now live on Trapped Into Architecture (Ti2A) — India's architecture careers & studio directory.\n\nClaim your studio in 30 seconds (free) to edit your profile, manage openings, and keep your practice updated for architects & students across India:\n{{claim_link}}\n\nOnce claimed, we'll also activate a 7-day Featured spotlight on our Home Page for free.\n\nWarm regards,\nAdmin Team\nTrapped Into Architecture`
+    `Hi {{studio_name}} team,\n\nYour {{jobs_count}} active openings are now live on Trapped Into Architecture (Ti2A) — India's architecture careers & studio directory.\n\nClaim your studio in 30 seconds (free) to edit your profile, manage openings, and keep your practice updated for architects & students across India:\n{{claim_link}}\n\nWarm regards,\nAdmin Team\nTrapped Into Architecture`
   );
   const [sendingClaimId, setSendingClaimId] = useState<string | null>(null);
   const [batchClaimSending, setBatchClaimSending] = useState(false);
@@ -349,7 +349,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
               (j.firm_name || "").trim().toLowerCase() === (c.firm_name || "").trim().toLowerCase()
           ).length;
           const claimUrl = `https://www.trappedintoarchitecture.com/companies/${slug}?claim=true`;
-          const whatsappMessage = `Hi *${c.firm_name}* team 👋\n\nYour *${jobCount} active openings* are live on *Trapped Into Architecture (Ti2A)* — _India's architecture careers & studio directory_ 🏛️\n\n✨ *Claim your studio (free, 30 sec)* to manage your jobs & keep your profile updated across India:\n👉 ${claimUrl}\n\n🎁 _Bonus:_ Get a *7-day Featured spotlight* on our Home Page once claimed!\n\n— *Admin Team, Ti2A*`;
+          const whatsappMessage = `Hi *${c.firm_name}* team 👋\n\nYour *${jobCount} active openings* are live on *Trapped Into Architecture (Ti2A)* — _India's architecture careers & studio directory_ 🏛️\n\n✨ *Claim your studio (free, 30 sec)* to manage your jobs & keep your profile updated across India:\n👉 ${claimUrl}\n\n— *Admin Team, Ti2A*`;
 
           return {
             id: c.id,
