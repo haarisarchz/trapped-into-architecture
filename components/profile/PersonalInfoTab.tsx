@@ -346,12 +346,24 @@ export default function PersonalInfoTab({
     }
   };
 
-  const handleStartPhoneVerification = async () => {
-    const targetPhone = (formData.phone || user.phone || "").trim();
+  const [phoneVerifyTarget, setPhoneVerifyTarget] = useState<{ number: string; field: "phone" | "whatsapp_number" }>({ number: "", field: "phone" });
+
+  const handleStartPhoneVerification = async (overrideField?: "phone" | "whatsapp_number") => {
+    const useWhatsappField =
+      overrideField === "whatsapp_number" ||
+      (!overrideField && !user.whatsapp_same_as_phone && Boolean(formData.whatsapp_number || user.whatsapp_number));
+    const targetField: "phone" | "whatsapp_number" = useWhatsappField ? "whatsapp_number" : "phone";
+    const targetPhone = (
+      targetField === "whatsapp_number"
+        ? (formData.whatsapp_number || user.whatsapp_number || formData.phone || user.phone || "")
+        : (formData.phone || user.phone || "")
+    ).trim();
+
     if (!targetPhone) {
       alert("Please enter and save your contact phone/WhatsApp number in your profile first.");
       return;
     }
+    setPhoneVerifyTarget({ number: targetPhone, field: targetField });
     setWaMessageSent(false);
     setPhoneVerifyError("");
     setPhoneRequestSaved(false);
@@ -365,6 +377,7 @@ export default function PersonalInfoTab({
           action: "request",
           userId: user.id,
           phone: targetPhone,
+          field: targetField,
           fullName: user.full_name || user.username,
           username: user.username,
           email: user.email,
@@ -893,7 +906,7 @@ export default function PersonalInfoTab({
               <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md font-semibold border border-emerald-200">
                 <CheckCircle2 size={11} /> Phone Verified (+5% earned)
               </span>
-            ) : (
+            ) : (user.whatsapp_same_as_phone || !user.whatsapp_number) ? (
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
                   <AlertCircle size={11} /> Unverified (Verify for +5%)
@@ -901,14 +914,18 @@ export default function PersonalInfoTab({
                 {isOwner && user.phone && (
                   <button
                     type="button"
-                    onClick={handleStartPhoneVerification}
+                    onClick={() => handleStartPhoneVerification("phone")}
                     disabled={verifyingPhone}
                     className="text-xs text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer disabled:opacity-50"
                   >
-                    {verifyingPhone ? "Verifying..." : "Verify Phone (+5%)"}
+                    {verifyingPhone ? "Verifying..." : "Verify Phone & WhatsApp (+5%)"}
                   </button>
                 )}
               </div>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 bg-gray-50 px-2 py-0.5 rounded-md font-medium border border-gray-200">
+                Verified via WhatsApp Number →
+              </span>
             )}
           </div>
         </div>
@@ -960,6 +977,31 @@ export default function PersonalInfoTab({
             <Info size={12} className="text-gray-400 shrink-0" />
             <span>Privacy: You can manage the visibility of this information in Settings.</span>
           </p>
+          {!user.whatsapp_same_as_phone && user.whatsapp_number && (
+            <div className="flex items-center justify-between mt-2 px-1">
+              {user.phone_verified || user.is_phone_verified ? (
+                <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md font-semibold border border-emerald-200">
+                  <CheckCircle2 size={11} /> WhatsApp Verified (+5% earned)
+                </span>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
+                    <AlertCircle size={11} /> Unverified (Verify for +5%)
+                  </span>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => handleStartPhoneVerification("whatsapp_number")}
+                      disabled={verifyingPhone}
+                      className="text-xs text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer disabled:opacity-50"
+                    >
+                      {verifyingPhone ? "Verifying..." : "Verify WhatsApp (+5%)"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* SOCIAL & PORTFOLIO LINKS SECTION */}
@@ -1186,10 +1228,10 @@ export default function PersonalInfoTab({
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex items-center justify-between">
               <div>
                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                  Your Registered Number
+                  {phoneVerifyTarget.field === "whatsapp_number" ? "Your WhatsApp Number" : "Your Registered Number"}
                 </span>
                 <span className="text-sm font-extrabold text-gray-900 font-mono">
-                  {formData.phone || user.phone}
+                  {phoneVerifyTarget.number || formData.phone || user.phone}
                 </span>
               </div>
               <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
@@ -1200,30 +1242,57 @@ export default function PersonalInfoTab({
             <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3.5 text-xs text-emerald-950 space-y-1.5 leading-relaxed">
               <p className="font-bold text-emerald-900">How verification works:</p>
               <p>
-                1. Click below to send a verification request from your WhatsApp number (<strong>{formData.phone || user.phone}</strong>).
+                1. Click below to send a quick message from your WhatsApp number (<strong>{phoneVerifyTarget.number || formData.phone || user.phone}</strong>).
               </p>
               <p>
-                2. Admin will either mark your number verified immediately or send a <strong>1-click verification link</strong> directly to your WhatsApp.
+                2. Once received, our Admin team receives a notification, checks that the message came from your number, and sends your <strong>1-click verification link</strong> (or verifies it directly).
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                const targetPhone = (formData.phone || user.phone || "").trim();
-                const targetMsg = `Hi Ti2A! Please verify my WhatsApp number (${targetPhone}) for my profile (@${user.username || user.full_name || "candidate"}).`;
-                window.open(
-                  `https://wa.me/918608609661?text=${encodeURIComponent(targetMsg)}`,
-                  "_blank"
-                );
-                setWaMessageSent(true);
-              }}
-              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-            >
-              <MessageCircle size={16} />
-              <span>Send Verification Request on WhatsApp</span>
-              <ExternalLink size={13} />
-            </button>
+            {(() => {
+              const targetNum = phoneVerifyTarget.number || (formData.phone || user.phone || "").trim();
+              const targetMsg = `Hi Ti2A! Please verify my WhatsApp number (${targetNum}) for my profile (@${user.username || user.full_name || "candidate"}).`;
+              const encodedMsg = encodeURIComponent(targetMsg);
+              const isMobileDevice =
+                typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+              const primaryUrl = isMobileDevice
+                ? `https://wa.me/918608609661?text=${encodedMsg}`
+                : `https://web.whatsapp.com/send?phone=918608609661&text=${encodedMsg}`;
+              const appFallbackUrl = `https://wa.me/918608609661?text=${encodedMsg}`;
+
+              return (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      window.open(primaryUrl, "_blank");
+                      setWaMessageSent(true);
+                    }}
+                    className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  >
+                    <MessageCircle size={16} />
+                    <span>
+                      {isMobileDevice ? "Send Verification Request on WhatsApp" : "Send Verification Request on WhatsApp Web"}
+                    </span>
+                    <ExternalLink size={13} />
+                  </button>
+                  {!isMobileDevice && (
+                    <div className="text-center">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.open(appFallbackUrl, "_blank");
+                          setWaMessageSent(true);
+                        }}
+                        className="text-[11px] font-semibold text-gray-500 hover:text-gray-800 underline cursor-pointer"
+                      >
+                        Prefer WhatsApp Desktop App? Open App instead →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {waMessageSent && (
               <div className="p-3 bg-blue-50 border border-blue-200 text-blue-900 text-xs rounded-xl font-medium leading-relaxed">

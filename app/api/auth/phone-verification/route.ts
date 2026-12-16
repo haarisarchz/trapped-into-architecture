@@ -110,8 +110,9 @@ export async function POST(req: Request) {
     // 1. CREATE / REFRESH VERIFICATION REQUEST (NO TOKEN EXPOSED TO USER)
     // =========================================================================
     if (action === "request") {
-      const { userId, phone, fullName, username, email, isAdminRequest } = body;
+      const { userId, phone, field, fullName, username, email, isAdminRequest } = body;
       const cleanPhone = (phone || "").trim();
+      const targetField = field === "whatsapp_number" ? "whatsapp_number" : "phone";
 
       if (!userId || !cleanPhone) {
         return NextResponse.json({ error: "User ID and phone number are required." }, { status: 400 });
@@ -154,6 +155,7 @@ export async function POST(req: Request) {
             message: JSON.stringify({
               userId,
               phone: cleanPhone,
+              field: targetField,
               username: username || null,
               token,
               expiresAt,
@@ -161,6 +163,24 @@ export async function POST(req: Request) {
             is_read: false,
           },
         ]);
+
+        // Notify CEO via email alert when a user initiates verification
+        if (!isAdminRequest) {
+          try {
+            await notifyCeo({
+              type: "PHONE_VERIFICATION_REQUEST",
+              data: {
+                userId,
+                fullName: fullName || username || "Architect",
+                username,
+                email,
+                phone: cleanPhone,
+              },
+            });
+          } catch (notifyErr) {
+            console.warn("notifyCeo phone verification alert failed:", notifyErr);
+          }
+        }
       }
 
       return NextResponse.json({
@@ -262,15 +282,22 @@ export async function POST(req: Request) {
 
       const dbClient = getDbClientForRequest(req);
       const targetPhone = matchedPayload.phone || matchedRow.phone;
+      const targetField = matchedPayload.field === "whatsapp_number" ? "whatsapp_number" : "phone";
+
+      const updateFields: Record<string, any> = {
+        phone_verified: true,
+      };
+      if (targetField === "whatsapp_number") {
+        updateFields.whatsapp_number = targetPhone;
+      } else {
+        updateFields.phone = targetPhone;
+      }
 
       let { data: profile, error: updateErr } = await dbClient
         .from("profiles")
-        .update({
-          phone_verified: true,
-          phone: targetPhone,
-        })
+        .update(updateFields)
         .eq("id", matchedPayload.userId)
-        .select("id, full_name, username, email, phone, phone_verified")
+        .select("id, full_name, username, email, phone, whatsapp_number, phone_verified")
         .maybeSingle();
 
       // If direct RLS update yielded 0 rows (e.g. unauthenticated WhatsApp in-app browser without SERVICE_ROLE_KEY),

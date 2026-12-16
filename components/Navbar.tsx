@@ -556,8 +556,8 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
                   icon: "📱",
                   message: `Phone Verification Request: ${who} (${parsedPhone || "phone"}) requested WhatsApp/phone verification.`,
                   time: log.created_at,
-                  link: `/admin/mails?channel=whatsapp`,
-                  actionText: "Verify Phone →"
+                  link: `/admin/users`,
+                  actionText: "Verify / Send Link →"
                 });
               }
             } else if (subj === "NEW_STUDIO_REGISTERED") {
