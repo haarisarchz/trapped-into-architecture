@@ -1,9 +1,5 @@
 "use client";
-
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import React, { Suspense, useEffect, useState, useMemo } from "react";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import PaginationControls from "@/components/PaginationControls";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -89,6 +85,8 @@ function AdminCompaniesContent() {
   const [filterMode, setFilterMode] = useState<"all" | "missing-logo">(
     urlFilter === "missing-logo" ? "missing-logo" : "all"
   );
+  const [contactFilter, setContactFilter] = useState<string>(searchParams.get("contact") || "all");
+  const [showMobileCoverage, setShowMobileCoverage] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortField, setSortField] = useState<string>("created_at");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -103,6 +101,7 @@ function AdminCompaniesContent() {
   const [badgesPerPage, setBadgesPerPage] = useState(20);
 
   // Tab 3 (Claims) Pagination
+  const [claimsSubTab, setClaimsSubTab] = useState<"active" | "trash">("active");
   const [claimsPage, setClaimsPage] = useState(1);
   const [claimsPerPage, setClaimsPerPage] = useState(20);
 
@@ -683,9 +682,102 @@ function AdminCompaniesContent() {
     }).length;
   }, [companies, currentUser]);
 
+  const contactCoverage = useMemo(() => {
+    const active = companies.filter((c) => c.status !== "pending_verification" && c.status !== "trash");
+    let withEmail = 0;
+    let domainEmails = 0;
+    let gmailEmails = 0;
+    let withWhatsapp = 0;
+    let withWebsite = 0;
+    let withInstagram = 0;
+
+    let emailAndWa = 0;
+    let emailOnly = 0;
+    let waOnly = 0;
+    let webOrIgOnly = 0;
+    let noContact = 0;
+
+    active.forEach((c) => {
+      const emailStr = (c.email || "").trim().toLowerCase();
+      const hasEmail = Boolean(emailStr);
+      const isGmail = hasEmail && (emailStr.endsWith("@gmail.com") || emailStr.endsWith("@googlemail.com"));
+      const hasWa = Boolean((c.whatsapp || c.phone || "").replace(/\D/g, "").length >= 7);
+      const hasWeb = Boolean((c.website || "").trim());
+      const hasIg = Boolean((c.instagram || "").trim());
+
+      if (hasEmail) {
+        withEmail++;
+        if (isGmail) gmailEmails++;
+        else domainEmails++;
+      }
+      if (hasWa) withWhatsapp++;
+      if (hasWeb) withWebsite++;
+      if (hasIg) withInstagram++;
+
+      if (hasEmail && hasWa) emailAndWa++;
+      else if (hasEmail && !hasWa) emailOnly++;
+      else if (!hasEmail && hasWa) waOnly++;
+      else if (hasWeb || hasIg) webOrIgOnly++;
+      else noContact++;
+    });
+
+    return {
+      total: active.length,
+      withEmail,
+      domainEmails,
+      gmailEmails,
+      withWhatsapp,
+      withWebsite,
+      withInstagram,
+      emailAndWa,
+      emailOnly,
+      waOnly,
+      webOrIgOnly,
+      noContact,
+    };
+  }, [companies]);
+
   // Filtered for Tab 1 (All Companies)
   const filteredCompaniesTab1 = useMemo(() => {
     let list = [...companies].filter((c) => c.status !== "pending_verification" && c.status !== "trash");
+
+    if (contactFilter !== "all") {
+      list = list.filter((c) => {
+        const emailStr = (c.email || "").trim().toLowerCase();
+        const hasEmail = Boolean(emailStr);
+        const isGmail = hasEmail && (emailStr.endsWith("@gmail.com") || emailStr.endsWith("@googlemail.com"));
+        const hasWa = Boolean((c.whatsapp || c.phone || "").replace(/\D/g, "").length >= 7);
+        const hasWeb = Boolean((c.website || "").trim());
+        const hasIg = Boolean((c.instagram || "").trim());
+
+        switch (contactFilter) {
+          case "email":
+            return hasEmail;
+          case "domain_email":
+            return hasEmail && !isGmail;
+          case "gmail":
+            return isGmail;
+          case "whatsapp":
+            return hasWa;
+          case "website":
+            return hasWeb;
+          case "instagram":
+            return hasIg;
+          case "email_wa":
+            return hasEmail && hasWa;
+          case "email_only":
+            return hasEmail && !hasWa;
+          case "wa_only":
+            return !hasEmail && hasWa;
+          case "web_ig_only":
+            return !hasEmail && !hasWa && (hasWeb || hasIg);
+          case "no_contact":
+            return !hasEmail && !hasWa && !hasWeb && !hasIg;
+          default:
+            return true;
+        }
+      });
+    }
 
     if (filterMode === "missing-logo") {
       list = list.filter((c) => {
@@ -709,7 +801,7 @@ function AdminCompaniesContent() {
     }
 
     return list;
-  }, [companies, filterMode, searchQuery, currentUser]);
+  }, [companies, filterMode, contactFilter, searchQuery, currentUser]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -830,12 +922,11 @@ function AdminCompaniesContent() {
   };
 
   return (
-    <main className="min-h-screen bg-gray-50 text-black flex flex-col">
-      <Navbar />
+    <div className="text-black flex flex-col">
 
-      <section className="flex-1 w-full px-6 lg:px-12 py-10 max-w-[1400px] mx-auto">
+      <section className="flex-1 w-full px-6 lg:px-10 py-6 max-w-[1400px] mx-auto">
         {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
           <div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
               Manage Companies
@@ -844,10 +935,10 @@ function AdminCompaniesContent() {
               Oversee the architecture practice directory, assign studio levels, approve claim requests, and review new submissions.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 shrink-0">
             <button
               onClick={() => setIsMergeModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
               title="Merge duplicate studios into a single master profile"
             >
               <span>🔀 Merge Studios</span>
@@ -855,12 +946,11 @@ function AdminCompaniesContent() {
             <Link
               href="/companies/new"
               target="_blank"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs whitespace-nowrap"
             >
               <Building2 size={14} />
               <span>+ Add / Register Studio</span>
             </Link>
-            <AdminQuickMenu />
           </div>
         </div>
 
@@ -878,8 +968,122 @@ function AdminCompaniesContent() {
           </div>
         )}
 
+        {/* COMPANY CONTACT & OUTREACH COVERAGE */}
+        <div className="space-y-2.5 mb-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setShowMobileCoverage(!showMobileCoverage)}
+              className="md:hidden w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer"
+            >
+              <span>Contact Coverage · {contactCoverage.total} Studios</span>
+              <span>{showMobileCoverage ? "▲ Hide" : "▼ Show"}</span>
+            </button>
+
+            <div className="hidden md:flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-700">
+              <span className="w-2 h-2 rounded-full bg-slate-900" />
+              <span>Company Contact &amp; Outreach Coverage</span>
+            </div>
+            {contactFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setContactFilter("all");
+                  setCurrentPage(1);
+                }}
+                className="text-xs font-bold text-slate-700 hover:text-black underline cursor-pointer"
+              >
+                Clear Contact Filter ({filteredCompaniesTab1.length} shown)
+              </button>
+            )}
+          </div>
+
+          <div className={`grid-cols-1 xl:grid-cols-12 gap-3 ${showMobileCoverage ? "grid" : "hidden md:grid"}`}>
+            {/* Channels (6 compact cards) */}
+            <div className="xl:col-span-6 grid grid-cols-3 sm:grid-cols-6 gap-2">
+              {[
+                { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900" },
+                { key: "domain_email", label: "Domain", value: contactCoverage.domainEmails, sub: "Emails", color: "text-emerald-700" },
+                { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "Free mail", color: "text-amber-700" },
+                { key: "whatsapp", label: "WA/Phone", value: contactCoverage.withWhatsapp, sub: "Number", color: "text-sky-700" },
+                { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Site", color: "text-indigo-700" },
+                { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "Handle", color: "text-pink-700" },
+              ].map((item) => {
+                const active = contactFilter === item.key && item.key !== "all";
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      const next = contactFilter === item.key ? "all" : item.key;
+                      setContactFilter(next);
+                      if (activeMainTab !== "all") handleTabSwitch("all");
+                      setCurrentPage(1);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                    }`}
+                  >
+                    <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                      {item.label}
+                    </div>
+                    <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                      {item.value}
+                    </div>
+                    <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                      {item.sub}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Combinations (5 compact cards) */}
+            <div className="xl:col-span-6 grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {[
+                { key: "email_wa", label: "Email + WA", value: contactCoverage.emailAndWa, sub: "Both", color: "text-emerald-700" },
+                { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No WA", color: "text-slate-900" },
+                { key: "wa_only", label: "WA Only", value: contactCoverage.waOnly, sub: "No Email", color: "text-sky-700" },
+                { key: "web_ig_only", label: "Web / IG", value: contactCoverage.webOrIgOnly, sub: "No Direct", color: "text-amber-700" },
+                { key: "no_contact", label: "No Contact", value: contactCoverage.noContact, sub: "Missing", color: "text-red-600" },
+              ].map((item) => {
+                const active = contactFilter === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      const next = contactFilter === item.key ? "all" : item.key;
+                      setContactFilter(next);
+                      if (activeMainTab !== "all") handleTabSwitch("all");
+                      setCurrentPage(1);
+                    }}
+                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                      active
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+                    }`}
+                  >
+                    <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-600"}`}>
+                      {item.label}
+                    </div>
+                    <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                      {item.value}
+                    </div>
+                    <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                      {item.sub}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         {/* 4 MAIN TABS */}
-        <div className="flex items-center gap-2 border-b border-gray-200 mb-8 overflow-x-auto pb-px">
+        <div className="flex items-center gap-2 border-b border-gray-200 mb-5 overflow-x-auto pb-px">
           <button
             onClick={() => handleTabSwitch("all")}
             className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
@@ -947,7 +1151,7 @@ function AdminCompaniesContent() {
             }`}
           >
             <Trash2 size={16} />
-            <span>Recycle Bin ({trashCompanies.length + rejectedClaims.length})</span>
+            <span>Recycle Bin ({trashCompanies.length})</span>
           </button>
         </div>
 
@@ -1429,7 +1633,80 @@ function AdminCompaniesContent() {
               </button>
             </div>
 
-            {activeClaims.length === 0 ? (
+            <div className="flex items-center gap-2 mb-6">
+              <button
+                type="button"
+                onClick={() => setClaimsSubTab("active")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  claimsSubTab === "active"
+                    ? "bg-black text-white border-black"
+                    : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                Active Queue ({activeClaims.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setClaimsSubTab("trash")}
+                className={`px-4 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+                  claimsSubTab === "trash"
+                    ? "bg-red-600 text-white border-red-600"
+                    : "bg-white text-red-600 border-red-200 hover:bg-red-50"
+                }`}
+              >
+                <Trash2 size={13} />
+                <span>Recycle Bin ({rejectedClaims.length})</span>
+              </button>
+            </div>
+
+            {claimsSubTab === "trash" ? (
+              rejectedClaims.length === 0 ? (
+                <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
+                  <Trash2 size={40} className="text-gray-300 mx-auto mb-3" />
+                  <h3 className="text-lg font-bold text-gray-800 mb-1">Claims Recycle Bin is Empty</h3>
+                  <p className="text-xs sm:text-sm text-gray-500 max-w-md mx-auto">
+                    Rejected claim requests will appear here so you can restore or permanently delete them.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {rejectedClaims.map((claim: any) => (
+                    <div
+                      key={claim.id}
+                      className="bg-white rounded-3xl p-5 border border-red-200 bg-red-50/10 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-extrabold text-base text-gray-900">{claim.company_name}</h4>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-100 text-red-700">
+                            Rejected Claim
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Requester: <strong>{claim.requester_name || "Unknown"}</strong> • {claim.work_email || "--"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreClaim(claim.id)}
+                          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                        >
+                          Restore to Pending
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteClaim(claim)}
+                          className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                        >
+                          Delete Permanently
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
+            ) : activeClaims.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
                 <Clock size={40} className="text-gray-300 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-gray-800 mb-1">No Claim Requests in Queue</h3>
@@ -1744,58 +2021,16 @@ function AdminCompaniesContent() {
               </div>
             </div>
 
-            {trashCompanies.length === 0 && rejectedClaims.length === 0 ? (
+            {trashCompanies.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-gray-200">
                 <Trash2 size={40} className="text-gray-300 mx-auto mb-3" />
                 <h3 className="text-lg font-bold text-gray-800 mb-1">Recycle Bin is Empty</h3>
                 <p className="text-xs sm:text-sm text-gray-500 max-w-md mx-auto">
-                  No studios or rejected claims currently in trash.
+                  No studios currently in trash. When you delete a studio, it will appear here safely for 7 days.
                 </p>
               </div>
             ) : (
               <>
-                {rejectedClaims.length > 0 && (
-                  <div className="mb-8 space-y-3">
-                    <h3 className="text-sm font-extrabold text-gray-800 uppercase tracking-wider">
-                      Rejected Claim Requests ({rejectedClaims.length})
-                    </h3>
-                    {rejectedClaims.map((claim: any) => (
-                      <div
-                        key={claim.id}
-                        className="bg-white rounded-3xl p-5 border border-red-200 bg-red-50/10 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
-                      >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <h4 className="font-extrabold text-base text-gray-900">{claim.company_name}</h4>
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-red-100 text-red-700">
-                              Rejected Claim
-                            </span>
-                          </div>
-                          <p className="text-xs text-gray-500 mt-1">
-                            Requester: <strong>{claim.requester_name || "Unknown"}</strong> • {claim.work_email || "--"}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleRestoreClaim(claim.id)}
-                            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
-                          >
-                            Restore to Pending
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteClaim(claim)}
-                            className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                          >
-                            Delete Permanently
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
                 {trashCompanies.length > 0 && (
                   <>
                     <div className="space-y-4">
@@ -1969,9 +2204,7 @@ function AdminCompaniesContent() {
           );
         }}
       />
-
-      <Footer />
-    </main>
+    </div>
   );
 }
 

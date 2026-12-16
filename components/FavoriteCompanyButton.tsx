@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Heart } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { trackSiteEvent } from "@/utils/analytics";
 
 export default function FavoriteCompanyButton({
   companySlug,
@@ -103,6 +104,11 @@ export default function FavoriteCompanyButton({
         setFavoriteCount(prev => prev + 1);
         const { error } = await supabase.from("favorite_companies").insert({ user_id: userId, company_slug: companySlug });
         if (error) throw error;
+        trackSiteEvent("company_profile", "favorite", "studio_favorited", {
+          source: "favorite_company_button",
+          targetPath: `/companies/${companySlug}`,
+          meta: { companySlug },
+        });
       }
     } catch (err: any) {
       console.error("Error toggling favorite", err);

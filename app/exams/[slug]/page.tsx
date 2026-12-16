@@ -1,11 +1,13 @@
 ﻿"use client";
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
+import { getAnalyticsActor, sendExamAnalytics, trackSiteEvent } from "@/utils/analytics";
+import { generateTrackingToken } from "@/utils/quizAnalytics";
 import {
   ArrowLeft,
   ArrowRight,
@@ -254,6 +256,18 @@ export default function ExamSubPage() {
   >({});
   const [mockFlagged, setMockFlagged] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(90 * 60);
+  const mockAttemptTokenRef = useRef<string | null>(null);
+  const mockCompletedTrackedRef = useRef<boolean>(false);
+
+  const handleSelectExamTab = (tab: "overview" | "syllabus" | "examples" | "practice") => {
+    setActiveTab(tab);
+    if (exam) {
+      trackSiteEvent("exam_ui", "tab_switch", `tab_${tab}`, {
+        source: `exam_${exam.slug}`,
+        meta: { slug: exam.slug, tab },
+      });
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -271,6 +285,10 @@ export default function ExamSubPage() {
       }
 
       setExam(examData as ExamDetail);
+      trackSiteEvent("exam_ui", "view", "exam_detail_view", {
+        source: `exam_${examData.slug}`,
+        meta: { slug: examData.slug, title: examData.short_name || examData.title },
+      });
 
       const [sylRes, pyqRes, qRes] = await Promise.all([
         supabase
@@ -334,6 +352,12 @@ export default function ExamSubPage() {
       correct: prev.correct + (ok ? 1 : 0),
       attempted: prev.attempted + 1,
     }));
+    if (exam) {
+      trackSiteEvent("exam_ui", "click", "topic_answer_submit", {
+        source: `exam_${exam.slug}`,
+        meta: { slug: exam.slug, correct: ok, questionType: currentQuestion.question_type },
+      });
+    }
   };
 
   const startMockTest = useCallback(() => {
@@ -352,7 +376,31 @@ export default function ExamSubPage() {
     setSecondsLeft(90 * 60);
     setMockFinished(false);
     setMockStarted(true);
-  }, [objectiveQuestions]);
+
+    if (exam) {
+      const token = generateTrackingToken("exam");
+      mockAttemptTokenRef.current = token;
+      mockCompletedTrackedRef.current = false;
+      const actor = getAnalyticsActor();
+      sendExamAnalytics({
+        kind: "exam_start",
+        attemptToken: token,
+        examSlug: exam.slug,
+        examTitle: exam.title || exam.short_name,
+        userId: actor.userId,
+        guestSessionId: actor.guestSessionId,
+        playerType: actor.visitorType,
+        displayName: actor.displayName,
+        userRole: actor.userRole,
+        mode: "mock",
+        totalQuestions: combined.length,
+      });
+      trackSiteEvent("exam_ui", "click", "mock_test_start", {
+        source: `exam_${exam.slug}`,
+        meta: { slug: exam.slug, totalQuestions: combined.length },
+      });
+    }
+  }, [objectiveQuestions, exam]);
 
   useEffect(() => {
     if (!mockStarted || mockFinished) return;
@@ -392,6 +440,53 @@ export default function ExamSubPage() {
     }
     return { correct, attempted, total: mockQuestions.length };
   }, [mockQuestions, mockAnswers]);
+
+  // Persist timed mock completion into exam_attempts & site_events
+  useEffect(() => {
+    if (!mockFinished || !mockStarted || mockCompletedTrackedRef.current || !exam || !mockAttemptTokenRef.current) return;
+    mockCompletedTrackedRef.current = true;
+    const accuracy = mockSummary.attempted > 0 ? Math.round((mockSummary.correct / mockSummary.attempted) * 1000) / 10 : 0;
+    const timeTakenSeconds = Math.max(0, 90 * 60 - secondsLeft);
+    const actor = getAnalyticsActor();
+
+    sendExamAnalytics({
+      kind: "exam_complete",
+      attemptToken: mockAttemptTokenRef.current,
+      userId: actor.userId,
+      displayName: actor.displayName,
+      userRole: actor.userRole,
+      questionsAnswered: mockSummary.attempted,
+      totalQuestions: mockSummary.total,
+      correctCount: mockSummary.correct,
+      accuracy,
+      timeTakenSeconds,
+      timedOut: secondsLeft <= 1,
+    });
+    trackSiteEvent("exam_ui", "submit", "mock_test_finish", {
+      source: `exam_${exam.slug}`,
+      meta: { slug: exam.slug, score: mockSummary.correct, attempted: mockSummary.attempted, total: mockSummary.total, accuracy },
+    });
+  }, [mockFinished, mockStarted, exam, mockSummary, secondsLeft]);
+
+  // Persist abandonment if user leaves during an active mock test
+  useEffect(() => {
+    if (!mockStarted || mockFinished) return;
+    const handleUnload = () => {
+      if (mockCompletedTrackedRef.current || !mockAttemptTokenRef.current) return;
+      sendExamAnalytics(
+        {
+          kind: "exam_abandon",
+          attemptToken: mockAttemptTokenRef.current,
+          questionsAnswered: mockSummary.attempted,
+          correctCount: mockSummary.correct,
+          timeTakenSeconds: Math.max(0, 90 * 60 - secondsLeft),
+        },
+        true
+      );
+    };
+    window.addEventListener("beforeunload", handleUnload);
+    return () => window.removeEventListener("beforeunload", handleUnload);
+  }, [mockStarted, mockFinished, mockSummary, secondsLeft]);
 
   // Curated on-site sample examples across all question types (no external redirect needed)
   const sampleGallery = useMemo(() => {
@@ -493,7 +588,7 @@ export default function ExamSubPage() {
 
                 <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => setActiveTab("syllabus")}
+                    onClick={() => handleSelectExamTab("syllabus")}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold text-xs hover:border-black transition cursor-pointer"
                   >
                     <Layers size={14} />
@@ -502,7 +597,7 @@ export default function ExamSubPage() {
                   <button
                     onClick={() => {
                       setPracticeMode("topic");
-                      setActiveTab("practice");
+                      handleSelectExamTab("practice");
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer"
                   >
@@ -528,7 +623,7 @@ export default function ExamSubPage() {
                 return (
                   <button
                     key={t.id}
-                    onClick={() => setActiveTab(t.id as typeof activeTab)}
+                    onClick={() => handleSelectExamTab(t.id as typeof activeTab)}
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${
                       active ? "bg-black text-white" : "text-gray-600 hover:bg-gray-100"
                     }`}

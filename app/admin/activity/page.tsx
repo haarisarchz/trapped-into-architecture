@@ -1,8 +1,5 @@
 "use client";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useState, useEffect, useMemo } from "react";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/utils/formatDate";
@@ -594,8 +591,7 @@ export default function AdminActivityPage() {
   };
 
   return (
-    <main className="min-h-screen bg-gray-50 text-black flex flex-col">
-      <Navbar />
+    <div className="text-black flex flex-col">
       <section className="flex-1 w-full px-6 lg:px-12 py-10 max-w-[1400px] mx-auto">
         <div className="flex justify-between items-center mb-8">
           <div>
@@ -604,7 +600,6 @@ export default function AdminActivityPage() {
               {currentUser?.display_name || currentUser?.full_name || currentUser?.username}
             </p>
           </div>
-          <AdminQuickMenu />
         </div>
 
         {loading ? (
@@ -1099,9 +1094,7 @@ export default function AdminActivityPage() {
           </div>
         </div>
       )}
-
-      <Footer />
-    </main>
+    </div>
   );
 }
 

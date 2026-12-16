@@ -101,11 +101,27 @@ export async function GET(req: Request) {
       }
     }
 
+    // Auto-purge jobs in Recycle Bin (status = 'trash') older than 7 days
+    let purgedTrashCount = 0;
+    try {
+      const sevenDaysAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: purgedRows } = await supabaseAdmin
+        .from("jobs")
+        .delete()
+        .eq("status", "trash")
+        .lt("posted_date", sevenDaysAgoIso)
+        .select("id");
+      purgedTrashCount = purgedRows?.length || 0;
+    } catch (purgeErr) {
+      console.warn("Trash auto-purge warning:", purgeErr);
+    }
+
     return NextResponse.json({ 
       success: true, 
       message: `Successfully published ${updatedRows.length} job(s) across ${batchMap.size} distinct batch(es). Triggered ${triggeredBatchJobIds.length} social post(s).`,
       published_jobs: updatedRows.map(r => r.id),
-      triggered_batch_job_ids: triggeredBatchJobIds
+      triggered_batch_job_ids: triggeredBatchJobIds,
+      purged_trash_jobs: purgedTrashCount,
     });
   } catch (err: any) {
     console.error("Cron Error:", err);

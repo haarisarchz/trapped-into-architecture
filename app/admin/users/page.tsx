@@ -1,9 +1,6 @@
 "use client";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import PaginationControls from "@/components/PaginationControls";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -946,13 +943,13 @@ export default function AdminUsersPage() {
       }
 
       const roleNorm = (profile.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (roleNorm !== "ceo") {
+      if (!["ceo", "superadmin"].includes(roleNorm)) {
         router.push("/admin");
         return;
       }
 
       setLoggedUser(profile);
-      setIsCEO(true);
+      setIsCEO(roleNorm === "ceo");
       fetchData();
     } catch (err) {
       console.error("checkAccess error:", err);
@@ -1231,8 +1228,7 @@ export default function AdminUsersPage() {
   }, [users]);
 
   return (
-    <main className="min-h-screen bg-gray-50 text-black flex flex-col">
-      <Navbar />
+    <div className="text-black flex flex-col">
       <section className="flex-1 w-full px-4 sm:px-6 lg:px-10 py-10 max-w-[1700px] mx-auto">
         {/* Page Top Header */}
         <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
@@ -1247,7 +1243,6 @@ export default function AdminUsersPage() {
               Complete user registry with all Supabase profile details, contact information, credentials, and administrative permissions.
             </p>
           </div>
-          <AdminQuickMenu />
         </div>
 
         {/* Quick Stats Grid */}
@@ -2426,8 +2421,6 @@ export default function AdminUsersPage() {
           </div>
         </div>
       )}
-
-      <Footer />
-    </main>
+    </div>
   );
 }

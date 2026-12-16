@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { BetaAnalyticsDataClient } from "@google-analytics/data";
 import { createClient } from "@supabase/supabase-js";
 import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
+import { buildSiteInspectionAnalytics } from "@/lib/siteInspectionServer";
 
 export const dynamic = "force-dynamic";
 
@@ -533,7 +534,9 @@ export async function GET(request: Request) {
     let totalSubscribersCount = 0;
     let periodClaimsCount = 0;
     let periodUserJobsCount = 0;
+    let periodCompaniesCount = 0;
     let quizAnalytics: any = null;
+    let siteInspection: any = null;
     const jobInfoMap: Record<string, string> = {};
 
     if (supabaseUrl && supabaseAnonKey) {
@@ -1056,8 +1059,19 @@ export async function GET(request: Request) {
           const { count: ujCount } = await uJobsQuery;
           periodUserJobsCount = ujCount || 0;
 
-          // 5. Quiz & Player Analytics (Challenge + Practice starts, drops, completions & registration funnel)
+          // 5. Companies Registered in period
+          let compQuery = sb.from("companies").select("id, created_at", { count: "exact", head: true })
+            .not("created_by", "is", null);
+          if (sinceDate) compQuery = compQuery.gte("created_at", sinceDate);
+          if (untilDate) compQuery = compQuery.lte("created_at", untilDate);
+          const { count: compCount } = await compQuery;
+          periodCompaniesCount = compCount || 0;
+
+          // 6. Quiz & Player Analytics (Challenge + Practice starts, drops, completions & registration funnel)
           quizAnalytics = await buildQuizAnalytics(sb, sinceDate, untilDate);
+
+          // 7. Site Inspection & Exam Analytics (Navbar, Footer, Home CTAs, Portfolio Outbound, Register Practice, Institutions, NATA)
+          siteInspection = await buildSiteInspectionAnalytics(sb, sinceDate, untilDate, periodCompaniesCount);
         } catch (fErr) {
           console.warn("Funnel Supabase query error:", fErr);
         }
@@ -1183,8 +1197,14 @@ export async function GET(request: Request) {
       ? Math.max(0, Math.min(100, Math.round(((subscribeAlertClicks - completedSubscriptions) / subscribeAlertClicks) * 100)))
       : 0;
 
-    const claimStudioClicks = eventsMap["claim_studio_click"] || 0;
-    const claimStudioSubmits = periodClaimsCount > 0 ? periodClaimsCount : (eventsMap["claim_studio_submit"] || 0);
+    const claimStudioClicks = Math.max(
+      eventsMap["claim_studio_click"] || 0,
+      siteInspection?.claimStudioFunnel?.claimClicks || 0
+    );
+    const claimStudioVerified = (eventsMap["claim_studio_verified"] || 0) + (eventsMap["claim_studio_submit"] || 0);
+    const claimStudioSubmits = periodClaimsCount > 0
+      ? periodClaimsCount
+      : Math.max(claimStudioVerified, siteInspection?.claimStudioFunnel?.verifiedCount || 0);
     const claimDropOffRate = claimStudioClicks > 0
       ? Math.max(0, Math.min(100, Math.round(((claimStudioClicks - claimStudioSubmits) / claimStudioClicks) * 100)))
       : 0;
@@ -1235,7 +1255,7 @@ export async function GET(request: Request) {
     };
 
     const conversions = {
-      applyClicks: eventsMap["apply_click"] || 0,
+      applyClicks: (eventsMap["apply_click"] || 0) + (eventsMap["job_apply_click"] || 0),
       emailClicks: eventsMap["email_click"] || 0,
       contactClicks: eventsMap["contact_click"] || 0,
       shareClicks: finalShareCount,
@@ -1604,7 +1624,7 @@ export async function GET(request: Request) {
         }
         const ev = eventsSeriesMap[ymd];
         if (ev) {
-          apply += ev["apply_click"] || 0;
+          apply += (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
           email += ev["email_click"] || 0;
           contact += ev["contact_click"] || 0;
           shares += ev["share_click"] || 0;
@@ -1735,7 +1755,7 @@ export async function GET(request: Request) {
         const bounce = Math.round(Number(hourlyRow.bounceRate || 0) * 100);
 
         const ev = eventsSeriesMap[p.ymdH] || {};
-        const apply = ev["apply_click"] || 0;
+        const apply = (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
         const email = ev["email_click"] || 0;
         const contact = ev["contact_click"] || 0;
         const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
@@ -1887,7 +1907,7 @@ export async function GET(request: Request) {
         const hourlyRow = dateHourMap[p.ymdH] || {};
 
         const ev = eventsSeriesMap[p.ymdH] || {};
-        const apply = ev["apply_click"] || 0;
+        const apply = (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
         const email = ev["email_click"] || 0;
         const contact = ev["contact_click"] || 0;
         const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
@@ -2166,6 +2186,7 @@ export async function GET(request: Request) {
       cities: finalCities,
       devices: finalDevices,
       quizAnalytics,
+      siteInspection,
     });
 
   } catch (error: any) {

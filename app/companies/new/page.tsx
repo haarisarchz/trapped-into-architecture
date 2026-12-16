@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import ImageUploader from "@/components/ImageUploader";
 import { generateCompanySlug } from "@/utils/jobUrl";
 import { calculateProfileCompletion } from "@/utils/profileCompletion";
+import { trackSiteEvent } from "@/utils/analytics";
 import {
   Building2,
   MapPin,
@@ -116,6 +117,24 @@ export default function RegisterPracticePage() {
     checkUser();
   }, []);
 
+  useEffect(() => {
+    if (checkingScore) return;
+    trackSiteEvent("register_practice", "view", "page_view", {
+      source: "companies_new",
+      meta: { loggedIn: Boolean(currentUser), profileScore },
+    });
+    if (!currentUser) {
+      trackSiteEvent("register_practice", "gate_blocked", "unauth_blocked", {
+        source: "companies_new",
+      });
+    } else if (profileScore !== null && profileScore < 45) {
+      trackSiteEvent("register_practice", "gate_blocked", "silver_tier_blocked", {
+        source: "companies_new",
+        meta: { profileScore },
+      });
+    }
+  }, [checkingScore, currentUser, profileScore]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -150,9 +169,17 @@ export default function RegisterPracticePage() {
       if (duplicateFirm) {
         setExistingFirmMatch({ firm_name: duplicateFirm.firm_name, slug: duplicateFirm.slug });
         setErrorMsg(`"${duplicateFirm.firm_name}" is already listed in our directory. You can claim it directly instead of creating a duplicate.`);
+        trackSiteEvent("register_practice", "gate_blocked", "duplicate_firm_detected", {
+          source: "companies_new",
+          meta: { firmName: duplicateFirm.firm_name, slug: duplicateFirm.slug },
+        });
         setSaving(false);
         return;
       }
+      trackSiteEvent("register_practice", "submit", "form_submit", {
+        source: "companies_new",
+        meta: { firmName: firmName.trim(), organizationType, city: city.trim(), state: state.trim() },
+      });
 
       const baseSlug = generateCompanySlug(firmName.trim());
       let finalSlug = baseSlug;
@@ -219,6 +246,11 @@ export default function RegisterPracticePage() {
 
       setCreatedSlug(finalSlug);
       setSubmitted(true);
+      trackSiteEvent("register_practice", "submit", "practice_created", {
+        source: "companies_new",
+        targetPath: `/companies/${finalSlug}`,
+        meta: { firmName: payload.firm_name, city: payload.city, state: payload.state },
+      });
 
       // Asynchronously dispatch company welcome notification
       if (payload.email) {
@@ -398,6 +430,7 @@ export default function RegisterPracticePage() {
                 {existingFirmMatch && (
                   <Link
                     href={`/companies/${existingFirmMatch.slug}?claim=true`}
+                    onClick={() => trackSiteEvent("register_practice", "click", "duplicate_claim_redirect", { source: "companies_new", targetPath: `/companies/${existingFirmMatch.slug}?claim=true` })}
                     className="inline-flex items-center gap-1.5 px-4 py-2 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition"
                   >
                     <span>Claim {existingFirmMatch.firm_name}</span>

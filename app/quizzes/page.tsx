@@ -18,6 +18,8 @@ import {
   getIstPeriodStartIso,
   getIstWeekLabel,
   getIstWeekRangeUtcIso,
+  getPeriodSeededLeaderboardEntries,
+  mergeRealWithSeededEntries,
 } from "@/lib/dailyQuiz";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
@@ -263,14 +265,11 @@ export default function QuizzesHubPage() {
               playerMap.set(key, entry);
             }
           }
-          playerEntries = Array.from(playerMap.values());
-          if (playerEntries.length < 5) {
-            const existingNames = new Set(playerEntries.map((e) => (e.display_name || "").toLowerCase()));
-            const seeded = getDailySeededLeaderboardEntries(currentWeekStr).filter(
-              (s) => !existingNames.has(s.display_name.toLowerCase())
-            );
-            playerEntries = [...playerEntries, ...seeded.slice(0, 5 - playerEntries.length)];
-          }
+          playerEntries = mergeRealWithSeededEntries(
+            Array.from(playerMap.values()),
+            getDailySeededLeaderboardEntries(currentWeekStr),
+            5
+          );
         } else if (leaderboardQuizFilter !== "all") {
           // Specific quiz: Deduplicate by player so each user has strictly ONE entry (Personal Best)
           const playerMap = new Map<string, any>();
@@ -335,10 +334,16 @@ export default function QuizzesHubPage() {
             }
           }
 
-          playerEntries = Array.from(playerMap.values()).map(p => ({
+          const realOverall = Array.from(playerMap.values()).map(p => ({
             ...p,
             quizzes_count: p.quizzes_played.size
           }));
+          const periodKey = getIstPeriodStartIso(overallPeriod);
+          playerEntries = mergeRealWithSeededEntries(
+            realOverall,
+            getPeriodSeededLeaderboardEntries(overallPeriod, periodKey),
+            5
+          );
         }
 
         const ranked = playerEntries.map(entry => {

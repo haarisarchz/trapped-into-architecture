@@ -4,9 +4,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { supabase } from "@/lib/supabase";
 import { isCoreMetro, isCoreState } from "@/lib/channels";
 import { 
@@ -490,7 +487,7 @@ export default function SubscriptionsHubPage() {
 
   if (loadingAuth) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="flex items-center justify-center">
         <RefreshCw className="animate-spin text-gray-400" size={32} />
       </div>
     );
@@ -500,14 +497,12 @@ export default function SubscriptionsHubPage() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-800">
-      <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         
         {/* HEADER SECTION */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
           <div className="flex items-center gap-3">
-            <AdminQuickMenu />
             <div>
               <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/60 mb-1">
                 <Bell size={12} className="text-emerald-600" />
@@ -959,9 +954,7 @@ export default function SubscriptionsHubPage() {
           </div>
         )}
 
-      </main>
-
-      <Footer />
+      </div>
     </div>
   );
 }

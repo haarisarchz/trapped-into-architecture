@@ -30,7 +30,9 @@ import {
   getIstPeriodStartIso,
   getIstWeekLabel,
   getIstWeekRangeUtcIso,
+  getPeriodSeededLeaderboardEntries,
   getPreviousWeekStartIstStr,
+  mergeRealWithSeededEntries,
 } from "@/lib/dailyQuiz";
 import { 
   getQuestionsForGameDifficulty, 
@@ -795,12 +797,12 @@ export default function QuizPlayPage() {
           playerEntries = Array.from(playerMap.values());
 
           // Daily Quiz Leaderboard: ensure at least 5 usernames appear even before 5 real players finish today
-          if (isDailyQuiz && playerEntries.length < 5) {
-            const existingNames = new Set(playerEntries.map((e) => (e.display_name || "").toLowerCase()));
-            const seeded = getDailySeededLeaderboardEntries(activeDailyDate).filter(
-              (s) => !existingNames.has(s.display_name.toLowerCase())
+          if (isDailyQuiz) {
+            playerEntries = mergeRealWithSeededEntries(
+              playerEntries,
+              getDailySeededLeaderboardEntries(activeDailyDate),
+              5
             );
-            playerEntries = [...playerEntries, ...seeded.slice(0, 5 - playerEntries.length)];
           }
         } else {
           // "OVERALL QUIZZES": Aggregate cumulative points, total questions, and quizzes played across all categories
@@ -843,10 +845,16 @@ export default function QuizPlayPage() {
             }
           }
 
-          playerEntries = Array.from(playerMap.values()).map(p => ({
+          const realOverall = Array.from(playerMap.values()).map(p => ({
             ...p,
             quizzes_count: p.quizzes_played.size
           }));
+          const periodKey = getIstPeriodStartIso(overallPeriod);
+          playerEntries = mergeRealWithSeededEntries(
+            realOverall,
+            getPeriodSeededLeaderboardEntries(overallPeriod, periodKey),
+            5
+          );
         }
 
         const ranked = playerEntries.map(entry => {

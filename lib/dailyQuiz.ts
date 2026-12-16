@@ -265,3 +265,60 @@ export function getDailySeededLeaderboardEntries(dateStr: string) {
     };
   });
 }
+
+/**
+ * Generates 5 deterministic seeded leaderboard entries for overall period leaderboards
+ * (weekly / monthly / yearly) so standings never appear empty right after an IST period reset.
+ */
+export function getPeriodSeededLeaderboardEntries(
+  period: "weekly" | "monthly" | "yearly",
+  periodKey: string
+) {
+  const pickedNames = seededShuffle(DAILY_SEED_USERNAMES, `${period}:${periodKey}:lb-names`).slice(0, 5);
+  const rand = mulberry32(hashString(`${period}:${periodKey}:lb-scores`));
+  const multiplier = period === "yearly" ? 3 : period === "monthly" ? 2 : 1;
+  const baseCorrects = [18, 15, 13, 10, 8].map((n) => n * multiplier);
+  const totalQ = 20 * multiplier;
+
+  return pickedNames.map((name, i) => {
+    const score = baseCorrects[i];
+    const jitter = Math.floor(rand() * 3) * 120 - 120;
+    const points = Math.max(800, score * 260 + jitter);
+    const quizzesCount = Math.min(7, (period === "yearly" ? 4 : period === "monthly" ? 3 : 2) + (i < 2 ? 1 : 0));
+    const timeTaken = (220 + i * 40 + Math.floor(rand() * 30)) * multiplier;
+    return {
+      id: `${period}-seed-${periodKey}-${i}`,
+      display_name: name,
+      user_id: null,
+      guest_session_id: null,
+      points,
+      score,
+      total_questions: totalQ,
+      quizzes_count: quizzesCount,
+      difficulty: "medium",
+      time_taken_seconds: timeTaken,
+      is_seeded: true,
+    };
+  });
+}
+
+/**
+ * Keeps at least `targetPoolSize` entries by filling remaining slots with seeded entries.
+ * Each real entry replaces one seeded entry (1-for-1) until `targetPoolSize` real entries exist.
+ */
+export function mergeRealWithSeededEntries<
+  T extends { display_name?: string | null },
+  S extends { display_name?: string | null }
+>(realEntries: T[], seededEntries: S[], targetPoolSize = 5): Array<T | S> {
+  if (realEntries.length >= targetPoolSize) {
+    return realEntries;
+  }
+  const existingNames = new Set(
+    realEntries.map((e) => (e.display_name || "").toLowerCase())
+  );
+  const needed = targetPoolSize - realEntries.length;
+  const remainingSeeded = seededEntries
+    .filter((s) => !existingNames.has((s.display_name || "").toLowerCase()))
+    .slice(0, needed);
+  return [...realEntries, ...remainingSeeded];
+}

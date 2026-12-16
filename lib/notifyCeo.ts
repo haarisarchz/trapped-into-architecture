@@ -7,6 +7,7 @@ export type CeoNotificationType =
   | "USER_REGISTRATION"
   | "USER_VERIFIED"
   | "USER_PHONE_VERIFIED"
+  | "PHONE_VERIFICATION_REQUEST"
   | "STUDIO_CLAIM_REQUEST"
   | "NEW_STUDIO_REGISTERED";
 
@@ -137,6 +138,42 @@ export async function notifyCeo({ type, data }: NotifyCeoParams): Promise<{ succ
             </tr>
             <tr>
               <td style="font-weight: 700; color: #064e3b;">Verified At:</td>
+              <td>${nowIst}</td>
+            </tr>
+          </table>
+        </div>
+      `;
+      break;
+    }
+
+    case "PHONE_VERIFICATION_REQUEST": {
+      const name = data.fullName || data.username || "User";
+      const userPhone = data.phone || data.phoneNumber || "No phone";
+      const userEmail = data.email || "No email";
+
+      subjectLine = `[Ti2A Action] 📱 WhatsApp Verification Request: ${name} (${userPhone})`;
+      auditSubject = "PHONE_VERIFICATION_REQUEST_ALERT";
+      auditMessage = `${name} (${userPhone}) requested WhatsApp/phone verification.`;
+      actionBtnText = "Verify or Send Link in Admin";
+      actionBtnLink = `${siteUrl}/admin/users`;
+
+      bodyContentHtml = `
+        <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 18px; margin: 18px 0;">
+          <table width="100%" cellpadding="6" cellspacing="0" style="font-size: 14px; color: #92400e;">
+            <tr>
+              <td style="width: 140px; font-weight: 700;">User:</td>
+              <td><strong>${name}</strong> (@${data.username || "member"})</td>
+            </tr>
+            <tr>
+              <td style="font-weight: 700;">Number to Verify:</td>
+              <td><strong>${userPhone}</strong></td>
+            </tr>
+            <tr>
+              <td style="font-weight: 700;">Email:</td>
+              <td>${userEmail}</td>
+            </tr>
+            <tr>
+              <td style="font-weight: 700;">Requested At:</td>
               <td>${nowIst}</td>
             </tr>
           </table>

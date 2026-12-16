@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import NewsFeedCard, { FeedItem } from "./NewsFeedCard";
+import { trackSiteEvent } from "@/utils/analytics";
 import {
   Sparkles,
   Plus,
@@ -28,6 +29,10 @@ export default function NewsFeedClientView({
   initialAnnouncements,
 }: NewsFeedClientViewProps) {
   const [announcements, setAnnouncements] = useState<FeedItem[]>(initialAnnouncements);
+
+  useEffect(() => {
+    trackSiteEvent("community", "view", "news_feed_view", { source: "news_feed" });
+  }, []);
   const [isPrivilegedAdmin, setIsPrivilegedAdmin] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [editingPost, setEditingPost] = useState<FeedItem | null>(null);

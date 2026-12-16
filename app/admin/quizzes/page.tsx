@@ -1,10 +1,8 @@
 "use client";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import Navbar from "@/components/Navbar";
 import QuizEditor from "@/components/admin/QuizEditor";
 import { 
   Plus, Play, Edit2, Trash2, Eye, EyeOff, Loader2, Sparkles, 
@@ -201,7 +199,6 @@ export default function AdminQuizzesPage() {
   if (isCreatingNew || editingQuizId) {
     return (
       <>
-        <Navbar />
         <div className="min-h-screen bg-gray-50 pt-[80px]">
           <QuizEditor 
             quizId={editingQuizId || undefined} 
@@ -221,7 +218,6 @@ export default function AdminQuizzesPage() {
 
   return (
     <>
-      <Navbar />
       <div className="min-h-screen bg-gray-50 pt-[80px] pb-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           {/* Header Toolbar */}
@@ -246,7 +242,6 @@ export default function AdminQuizzesPage() {
                 >
                   <Plus size={16} /> Create New Quiz
                 </Link>
-                <AdminQuickMenu />
               </div>
             )}
           </div>

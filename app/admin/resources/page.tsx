@@ -3,8 +3,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import Navbar from "@/components/Navbar";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   BookOpen,
   CheckCircle2,
@@ -200,8 +198,16 @@ export default function AdminExamResourcesPage() {
     setSetupRequired(false);
     const list = (data || []) as ExamResource[];
     setExams(list);
-    if (list.length > 0 && !selectedExamId) {
-      setSelectedExamId(list[0].id);
+    if (list.length > 0) {
+      const examParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("exam") : null;
+      const matched = examParam
+        ? list.find((e) => e.slug === examParam || e.id === examParam)
+        : null;
+      if (matched) {
+        setSelectedExamId(matched.id);
+      } else if (!selectedExamId) {
+        setSelectedExamId(list[0].id);
+      }
     }
   }, [selectedExamId]);
 
@@ -222,7 +228,7 @@ export default function AdminExamResourcesPage() {
         .single();
 
       const role = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (!["ceo", "superadmin", "admin"].includes(role)) {
+      if (!["ceo", "superadmin"].includes(role)) {
         router.push("/admin");
         return;
       }
@@ -402,13 +408,11 @@ export default function AdminExamResourcesPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-16">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
-            <AdminQuickMenu />
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-black tracking-tight">Exam Resources Database</h1>

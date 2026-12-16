@@ -1,4 +1,5 @@
 // Shared Client Telemetry Helper for Quiz Attempts & Quiz-to-Registration Funnel
+import { getSessionAttribution } from "./analytics";
 
 export interface QuizRegContext {
   funnelToken: string;
@@ -20,7 +21,24 @@ export function generateTrackingToken(prefix = "trk"): string {
 export function sendQuizAnalytics(payload: Record<string, any>, useBeacon = false): void {
   if (typeof window === "undefined") return;
   try {
-    const json = JSON.stringify(payload);
+    let enriched = payload;
+    if (payload?.kind === "attempt_start") {
+      const attr = getSessionAttribution();
+      enriched = {
+        ...payload,
+        originChannel: payload.originChannel || attr.sessionEntryChannel,
+        referrerDomain: payload.referrerDomain || attr.referrerDomain,
+        sessionLandingPath: payload.sessionLandingPath || attr.sessionLandingPath,
+        previousPath: payload.previousPath || attr.previousPath,
+        entryTrigger: payload.entryTrigger || attr.entryTrigger,
+        deviceType: payload.deviceType || attr.deviceType,
+        browserName: payload.browserName || attr.browserName,
+        osName: payload.osName || attr.osName,
+        utmSource: payload.utmSource || attr.utmSource,
+        utmCampaign: payload.utmCampaign || attr.utmCampaign,
+      };
+    }
+    const json = JSON.stringify(enriched);
     if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
       const blob = new Blob([json], { type: "application/json" });
       navigator.sendBeacon("/api/analytics/quiz", blob);

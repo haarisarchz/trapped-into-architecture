@@ -16,6 +16,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
 import { getBadgeDetails, BadgeTier } from "@/utils/profileCompletion";
+import { trackSiteEvent } from "@/utils/analytics";
 
 const CATEGORIES = [
   { id: "all", label: "All Profiles" },
@@ -30,6 +31,10 @@ export default function ProfilesLeaderboardPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+
+  useEffect(() => {
+    trackSiteEvent("community", "view", "leaderboard_view", { source: "profiles_leaderboard" });
+  }, []);
 
   useEffect(() => {
     fetchLeaderboard();

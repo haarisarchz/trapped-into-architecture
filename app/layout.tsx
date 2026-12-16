@@ -4,6 +4,7 @@ import "./globals.css";
 import GuestEngagementSlider from "@/components/GuestEngagementSlider";
 import SmartApplyExpiryBanner from "@/components/SmartApplyExpiryBanner";
 import FloatingAdminChat from "@/components/chat/FloatingAdminChat";
+import GlobalAnalyticsTracker from "@/components/GlobalAnalyticsTracker";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -161,6 +162,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
         />
         {children}
+        <GlobalAnalyticsTracker />
         <GuestEngagementSlider />
         <SmartApplyExpiryBanner />
         <FloatingAdminChat />

@@ -55,34 +55,61 @@ export async function POST(request: Request) {
         gameMode,
         difficulty,
         totalQuestions,
+        originChannel,
+        referrerDomain,
+        sessionLandingPath,
+        previousPath,
+        entryTrigger,
+        deviceType,
+        browserName,
+        osName,
+        utmSource,
+        utmCampaign,
       } = body;
 
       if (!attemptToken || !quizSlug) {
         return NextResponse.json({ ok: false, error: "Missing attemptToken or quizSlug" }, { status: 400 });
       }
 
-      const { error } = await sb.from("quiz_attempts").upsert(
-        {
-          attempt_token: attemptToken,
-          quiz_id: quizId || null,
-          quiz_slug: quizSlug,
-          quiz_title: quizTitle || quizSlug,
-          user_id: userId || null,
-          guest_session_id: guestSessionId || null,
-          player_type: playerType === "registered" || userId ? "registered" : "guest",
-          display_name: displayName || null,
-          user_role: userRole || (userId ? "user" : "guest"),
-          game_mode: gameMode || "challenge",
-          difficulty: difficulty || "medium",
-          total_questions: Number(totalQuestions) || 20,
-          questions_answered: 0,
-          last_question_index: 1,
-          status: "started",
-          started_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "attempt_token" }
-      );
+      const basePayload: Record<string, any> = {
+        attempt_token: attemptToken,
+        quiz_id: quizId || null,
+        quiz_slug: quizSlug,
+        quiz_title: quizTitle || quizSlug,
+        user_id: userId || null,
+        guest_session_id: guestSessionId || null,
+        player_type: playerType === "registered" || userId ? "registered" : "guest",
+        display_name: displayName || null,
+        user_role: userRole || (userId ? "user" : "guest"),
+        game_mode: gameMode || "challenge",
+        difficulty: difficulty || "medium",
+        total_questions: Number(totalQuestions) || 20,
+        questions_answered: 0,
+        last_question_index: 1,
+        status: "started",
+        started_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+
+      const fullPayload = {
+        ...basePayload,
+        origin_channel: originChannel || null,
+        referrer_domain: referrerDomain || null,
+        session_landing_path: sessionLandingPath || null,
+        previous_path: previousPath || null,
+        entry_trigger: entryTrigger || null,
+        device_type: deviceType || null,
+        browser_name: browserName || null,
+        os_name: osName || null,
+        utm_source: utmSource || null,
+        utm_campaign: utmCampaign || null,
+      };
+
+      let { error } = await sb.from("quiz_attempts").upsert(fullPayload, { onConflict: "attempt_token" });
+      if (error && String(error.message || "").toLowerCase().includes("column")) {
+        const retry = await sb.from("quiz_attempts").upsert(basePayload, { onConflict: "attempt_token" });
+        error = retry.error;
+      }
 
       if (error) {
         return NextResponse.json({ ok: false, error: error.message }, { status: 200 });

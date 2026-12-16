@@ -4,7 +4,7 @@
 import JobCard from "@/components/Jobcard";
 import { EXPERIENCE_OPTIONS } from "@/app/constants/jobFilters";
 import { LayoutGrid, Rows3, List, MapPin, ArrowRight, Bell, Sparkles } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import Slider from "rc-slider";
 import "rc-slider/assets/index.css";
@@ -91,6 +91,34 @@ export default function LocationJobsView({
         return dateB !== dateA ? dateB - dateA : createdB - createdA;
       });
   }, [initialJobs, selectedPositions, selectedExperience, excludeExpired, searchQuery, sortBy]);
+
+  useEffect(() => {
+    const q = searchQuery.trim();
+    const pos = selectedPositions[0] || null;
+    if (!q && !pos) return;
+    const timer = setTimeout(() => {
+      try {
+        let uId = null;
+        try {
+          const stored = typeof window !== "undefined" ? JSON.parse(localStorage.getItem("currentUser") || "null") : null;
+          uId = stored?.id || null;
+        } catch {}
+        fetch("/api/analytics/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: q || null,
+            city: locationType === "city" ? locationName : null,
+            state: locationType === "state" ? locationName : null,
+            position: pos,
+            resultsCount: filteredJobs.length,
+            userId: uId,
+          }),
+        }).catch(() => {});
+      } catch {}
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [searchQuery, selectedPositions, filteredJobs.length, locationName, locationType]);
 
   // Filter Sidebar
   const renderFilters = (isMobile = false) => (

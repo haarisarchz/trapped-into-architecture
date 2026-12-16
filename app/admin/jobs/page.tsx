@@ -1,6 +1,5 @@
 "use client";
 import { createPortal } from "react-dom";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 
 import React, { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,8 +7,6 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/utils/formatDate";
 import { generateJobUrl } from "@/utils/jobUrl";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import PaginationControls from "@/components/PaginationControls";
 
 
@@ -213,8 +210,21 @@ const tabParam = searchParams.get("tab");
   );
   const [selectedFlyer, setSelectedFlyer] = useState<string | null>(null);
   const [reviewModalJob, setReviewModalJob] = useState<any | null>(null);
+  const [showMobileStats, setShowMobileStats] = useState(false);
 
-    const [jobs, setJobs] = useState<any[]>([]);
+  const [jobs, setJobs] = useState<any[]>([]);
+  const [jobStats, setJobStats] = useState({
+    activeJobs: 0,
+    outdatedJobs: 0,
+    expiredJobs: 0,
+    draftJobs: 0,
+    scheduledJobs: 0,
+    totalJobs: 0,
+    activeInternships: 0,
+    outdatedInternships: 0,
+    expiredInternships: 0,
+    totalInternships: 0,
+  });
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loggedProfile, setLoggedProfile] = useState<any>(null);
   const [jobToDelete, setJobToDelete] = useState<any>(null);
@@ -239,7 +249,74 @@ const tabParam = searchParams.get("tab");
 
   useEffect(() => {
     fetchJobs();
-  }, [statusFilter, typeFilter]); 
+  }, [statusFilter, typeFilter]);
+
+  useEffect(() => {
+    const fetchJobStats = async () => {
+      const { data, error } = await supabase
+        .from("jobs")
+        .select("*");
+      if (error) console.error("fetchJobStats error:", error);
+      if (!data) return;
+
+      const todayStr = new Date().toISOString().split("T")[0];
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+      let activeJobs = 0;
+      let outdatedJobs = 0;
+      let expiredJobs = 0;
+      let draftJobs = 0;
+      let scheduledJobs = 0;
+      let activeInternships = 0;
+      let outdatedInternships = 0;
+      let expiredInternships = 0;
+
+      data.forEach((job: any) => {
+        if (job.status === "trash" || job.status === "pending_review") return;
+        if (job.status === "draft") {
+          draftJobs++;
+          return;
+        }
+        if (job.status === "scheduled") {
+          scheduledJobs++;
+          return;
+        }
+        if (job.status !== "published") return;
+
+        const isIntern =
+          (job.employment_type || "").toLowerCase().includes("intern") ||
+          (job.position || "").toLowerCase().includes("intern") ||
+          (job.category || "").toLowerCase().includes("intern");
+        const isExpired = Boolean(job.post_expiry_date && job.post_expiry_date < todayStr);
+        const isOutdated = !isExpired && Boolean(job.posted_date && new Date(job.posted_date) < thirtyDaysAgo);
+
+        if (isExpired) {
+          if (isIntern) expiredInternships++;
+          else expiredJobs++;
+        } else if (isOutdated) {
+          if (isIntern) outdatedInternships++;
+          else outdatedJobs++;
+        } else {
+          if (isIntern) activeInternships++;
+          else activeJobs++;
+        }
+      });
+
+      setJobStats({
+        activeJobs,
+        outdatedJobs,
+        expiredJobs,
+        draftJobs,
+        scheduledJobs,
+        totalJobs: activeJobs + outdatedJobs + expiredJobs + draftJobs + scheduledJobs,
+        activeInternships,
+        outdatedInternships,
+        expiredInternships,
+        totalInternships: activeInternships + outdatedInternships + expiredInternships,
+      });
+    };
+    fetchJobStats();
+  }, [jobs.length]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -494,17 +571,15 @@ const fetchJobs = async () => {
   const currentJobs = sortedJobs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
 return (
-      <main className="min-h-screen bg-white text-black">
+      <div className="text-black">
 
-      <Navbar />
-
-      <section className="w-full px-6 lg:px-12 py-10">
+      <section className="w-full px-6 lg:px-10 py-6">
 
         {/* PAGE TITLE */}
 
-<div className="flex justify-between items-start mb-10">
+<div className="flex flex-col xl:flex-row justify-between items-stretch gap-6 mb-4">
 
-  <div>
+  <div className="flex-1 min-w-0">
 
     <h1 className="text-4xl font-bold">
       Manage Jobs
@@ -557,7 +632,7 @@ return (
 
     {/* FILTERS (Visible on Main Jobs tab) */}
 {activeMainTab === "main" && (
-<div className="mt-4 mb-8 space-y-3">
+<div className="mt-4 mb-1 space-y-2.5">
   {/* CATEGORY SWITCHER */}
   <div className="flex flex-wrap items-center gap-2">
     <span className="text-xs font-bold text-gray-500 uppercase tracking-wider mr-1">Category:</span>
@@ -570,6 +645,17 @@ return (
       }`}
     >
       All Categories
+    </button>
+    <button
+      onClick={() => router.push(statusFilter === "trash" ? "/admin/jobs" : "/admin/jobs?status=trash")}
+      className={`px-4 py-1.5 rounded-full text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+        statusFilter === "trash"
+          ? "bg-red-600 text-white border-red-600"
+          : "bg-white text-red-600 border-red-200 hover:bg-red-50"
+      }`}
+    >
+      <Trash2 size={13} />
+      <span>Recycle Bin</span>
     </button>
     <button
       onClick={() => router.push(getFilterUrl(undefined, "job"))}
@@ -681,12 +767,187 @@ return (
 
   </div>
 
-  <AdminQuickMenu />
+  {/* MOBILE STATS TOGGLE */}
+  <div className="w-full xl:hidden">
+    <button
+      type="button"
+      onClick={() => setShowMobileStats(!showMobileStats)}
+      className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer"
+    >
+      <span>Stats Summary · {jobStats.totalJobs} Jobs · {jobStats.totalInternships} Internships</span>
+      <span>{showMobileStats ? "▲ Hide" : "▼ Show"}</span>
+    </button>
+  </div>
+
+  {/* TOP-RIGHT CORNER: STACKED ARCHITECTURE JOBS & INTERNSHIPS */}
+  <div className={`w-full xl:w-[500px] shrink-0 flex-col justify-between gap-3 ${showMobileStats ? "flex" : "hidden xl:flex"}`}>
+    {/* ARCHITECTURE JOBS */}
+    <div className="bg-[#f8fafc] border border-slate-300 rounded-xl p-3.5 flex-1 flex flex-col justify-center">
+      <div className="flex items-center justify-between mb-2.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-800">
+          <span className="w-2 h-2 rounded-full bg-slate-900" />
+          <span>Architecture Jobs</span>
+        </div>
+        <span className="text-[11px] font-medium text-slate-500">Drafts &amp; Sched in Total</span>
+      </div>
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("active", "job"))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "active" && typeFilter === "job"
+              ? "bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Active</div>
+          <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{jobStats.activeJobs}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("outdated", "job"))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "outdated" && typeFilter === "job"
+              ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Out</div>
+          <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.outdatedJobs}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("expired", "job"))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "expired" && typeFilter === "job"
+              ? "bg-red-50 border-red-500 ring-1 ring-red-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Exp</div>
+          <div className="text-2xl font-extrabold text-red-600 tabular-nums mt-0.5">{jobStats.expiredJobs}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("draft", null))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "draft"
+              ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Draft</div>
+          <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.draftJobs}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("scheduled", null))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "scheduled"
+              ? "bg-blue-50 border-blue-500 ring-1 ring-blue-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Sched</div>
+          <div className="text-2xl font-extrabold text-blue-700 tabular-nums mt-0.5">{jobStats.scheduledJobs}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push("/admin/jobs?type=job")}
+          className="p-2.5 rounded-lg bg-[#0f172a] text-slate-100 text-left hover:bg-[#1e293b] transition cursor-pointer"
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-300">Total</div>
+          <div className="text-2xl font-extrabold text-white tabular-nums mt-0.5">{jobStats.totalJobs}</div>
+        </button>
+      </div>
+    </div>
+
+    {/* ARCHITECTURE INTERNSHIPS */}
+    <div className="bg-[#f8fafc] border border-slate-300 rounded-xl p-3.5 flex-1 flex flex-col justify-center">
+      <div className="flex items-center justify-between mb-2.5">
+        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-indigo-900">
+          <span className="w-2 h-2 rounded-full bg-indigo-700" />
+          <span>Architecture Internships</span>
+        </div>
+        <span className="text-[11px] font-medium text-slate-500">Published only</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("active", "internship"))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "active" && typeFilter === "internship"
+              ? "bg-emerald-50 border-emerald-500 ring-1 ring-emerald-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Active</div>
+          <div className="text-2xl font-extrabold text-emerald-700 tabular-nums mt-0.5">{jobStats.activeInternships}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("outdated", "internship"))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "outdated" && typeFilter === "internship"
+              ? "bg-amber-50 border-amber-500 ring-1 ring-amber-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Outdated</div>
+          <div className="text-2xl font-extrabold text-amber-600 tabular-nums mt-0.5">{jobStats.outdatedInternships}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push(getFilterUrl("expired", "internship"))}
+          className={`p-2.5 rounded-lg border text-left transition cursor-pointer ${
+            statusFilter === "expired" && typeFilter === "internship"
+              ? "bg-red-50 border-red-500 ring-1 ring-red-500"
+              : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
+          }`}
+        >
+          <div className="text-[11px] font-bold uppercase text-slate-600">Expired</div>
+          <div className="text-2xl font-extrabold text-red-600 tabular-nums mt-0.5">{jobStats.expiredInternships}</div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => router.push("/admin/jobs?type=internship")}
+          className="p-2.5 rounded-lg bg-indigo-950 text-indigo-50 text-left hover:bg-indigo-900 transition cursor-pointer"
+        >
+          <div className="text-[11px] font-bold uppercase text-indigo-200">Total</div>
+          <div className="text-2xl font-extrabold text-white tabular-nums mt-0.5">{jobStats.totalInternships}</div>
+        </button>
+      </div>
+    </div>
+  </div>
 
 </div>
+        {/* ACTIVE FILTER INDICATOR */}
+        {(statusFilter || typeFilter) && (
+          <div className="mb-3 px-4 py-2 rounded-xl bg-[#f8fafc] border border-slate-300 flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-700">
+              Filtered view: <strong>{typeFilter || "all types"}</strong> · <strong>{statusFilter || "all statuses"}</strong> ({jobs.length} shown)
+            </span>
+            <button
+              type="button"
+              onClick={() => router.push("/admin/jobs")}
+              className="font-bold text-slate-900 underline hover:text-black cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
+        )}
+
         {/* JOBS TABLE */}
 
-        <div className="bg-white rounded-3xl shadow-md border overflow-visible">
+        <div className="bg-[#f8fafc] rounded-3xl shadow-sm border border-slate-300 overflow-visible">
 
           <div className="overflow-x-auto md:overflow-visible">
 
@@ -869,6 +1130,15 @@ return (
                                 onFeature={canFeature ? () => setFeaturedTargetJob(job) : undefined}
                                 onApprove={isStaffAdmin && isPendingReview ? () => handleApproveJob(job) : undefined}
                                 onReject={isStaffAdmin && isPendingReview ? () => handleRejectJob(job) : undefined}
+                                onRestore={job.status === "trash" ? async () => {
+                                  const { error } = await supabase.from("jobs").update({ status: "published" }).eq("id", job.id);
+                                  if (!error) fetchJobs();
+                                } : undefined}
+                                onPermanentDelete={job.status === "trash" ? async () => {
+                                  if (!confirm(`Permanently delete "${job.position}"? This cannot be undone.`)) return;
+                                  const { error } = await supabase.from("jobs").delete().eq("id", job.id);
+                                  if (!error) fetchJobs();
+                                } : undefined}
                               />
                             </div>
                           );
@@ -911,9 +1181,6 @@ return (
             />
           )}
         </section>
-
-
-      <Footer />
 
     
       {jobToDelete && (
@@ -985,14 +1252,14 @@ return (
         }}
       />
 
-    </main>
+    </div>
 
   );
 
 }
 
 
-function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [], onFeature, onApprove, onReject }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[], onFeature?: () => void, onApprove?: () => void, onReject?: () => void }) {
+function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [], onFeature, onApprove, onReject, onRestore, onPermanentDelete }: { job: any, canEdit: boolean, deleteJob: any, loggedProfile: any, allJobs?: any[], onFeature?: () => void, onApprove?: () => void, onReject?: () => void, onRestore?: () => void, onPermanentDelete?: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -1200,7 +1467,23 @@ function AdminActionMenu({ job, canEdit, deleteJob, loggedProfile, allJobs = [],
             )}
           </div>
 
-          {canEdit && (
+          {onRestore && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onRestore(); setIsOpen(false); }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-emerald-50 text-emerald-700 transition flex items-center gap-3 font-semibold border-t border-gray-100 mt-1"
+            >
+              <RefreshCw size={16} className="text-emerald-600" /> Restore Job
+            </button>
+          )}
+
+          {onPermanentDelete ? (
+            <button
+              onClick={(e) => { e.stopPropagation(); onPermanentDelete(); setIsOpen(false); }}
+              className="w-full text-left px-4 py-2.5 text-sm hover:bg-red-50 text-red-600 transition flex items-center gap-3 font-medium border-t border-gray-100 mt-1"
+            >
+              <Trash2 size={16} className="text-red-500" /> Delete Permanently
+            </button>
+          ) : canEdit && (
             <button 
               onClick={(e) => { e.stopPropagation(); deleteJob(job); setIsOpen(false); }}
               className="w-full text-left px-4 py-2.5 text-sm hover:bg-red-50 text-red-600 transition flex items-center gap-3 font-medium border-t border-gray-100 mt-1"

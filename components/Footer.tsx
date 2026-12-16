@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { MessageCircle, Building2, Mail, Phone, MapPin, ArrowRight, ChevronDown } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { trackNavClick, trackOutboundClick, trackSiteEvent } from "@/utils/analytics";
 import {
   WhatsAppBrandIcon,
   FacebookBrandIcon,
@@ -68,6 +69,7 @@ export default function Footer() {
 
   const handleCreateProfile = (e: React.MouseEvent) => {
     e.preventDefault();
+    trackNavClick("Create Profile", "footer", "auth_register");
     if (isLoggedIn && username) {
       router.push(`/profile/${username}`);
     } else {
@@ -77,6 +79,7 @@ export default function Footer() {
 
   const handleManageProfile = (e: React.MouseEvent) => {
     e.preventDefault();
+    trackNavClick("Manage Profile", "footer", username ? `/profile/${username}` : "auth_login");
     if (isLoggedIn && username) {
       router.push(`/profile/${username}`);
     } else {
@@ -89,15 +92,15 @@ export default function Footer() {
 
   const handleJobAlerts = (e: React.MouseEvent) => {
     e.preventDefault();
-    if (primaryWhatsapp) {
-      window.open(primaryWhatsapp, "_blank");
-    } else {
-      window.open("https://chat.whatsapp.com/", "_blank");
-    }
+    const waUrl = primaryWhatsapp || "https://chat.whatsapp.com/";
+    trackNavClick("Get Job Alerts", "footer", waUrl);
+    trackOutboundClick("WhatsApp Job Alerts", waUrl, "footer_alerts");
+    window.open(waUrl, "_blank");
   };
 
   const handleCreateCompany = async (e: React.MouseEvent) => {
     e.preventDefault();
+    trackNavClick("Create Company Profile", "footer", "/companies/new");
     if (!isLoggedIn) {
       router.push("/companies/new");
       return;
@@ -127,6 +130,7 @@ export default function Footer() {
 
   const handleManageCompany = async (e: React.MouseEvent) => {
     e.preventDefault();
+    trackNavClick("Manage Company Profile", "footer");
     if (!isLoggedIn) {
       alert("Please log in to manage your studio profile.");
       window.dispatchEvent(new CustomEvent("openAuth", { detail: "login" }));
@@ -182,6 +186,7 @@ export default function Footer() {
                 href={ensureHttp(primaryWhatsapp)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackOutboundClick("WhatsApp Channel", ensureHttp(primaryWhatsapp), "footer")}
                 className="hover:opacity-80 transition hover:scale-110 transform"
                 title="WhatsApp Channel"
               >
@@ -193,6 +198,7 @@ export default function Footer() {
                 href={ensureHttp(settings.facebook)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackOutboundClick("Facebook", ensureHttp(settings.facebook), "footer")}
                 className="hover:opacity-80 transition hover:scale-110 transform"
                 title="Facebook"
               >
@@ -204,6 +210,7 @@ export default function Footer() {
                 href={ensureHttp(settings.twitter)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackOutboundClick("X / Twitter", ensureHttp(settings.twitter), "footer")}
                 className="hover:opacity-80 transition hover:scale-110 transform"
                 title="X / Twitter"
               >
@@ -215,6 +222,7 @@ export default function Footer() {
                 href={ensureHttp(settings.linkedin)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackOutboundClick("LinkedIn", ensureHttp(settings.linkedin), "footer")}
                 className="hover:opacity-80 transition hover:scale-110 transform"
                 title="LinkedIn"
               >
@@ -226,6 +234,7 @@ export default function Footer() {
                 href={ensureHttp(primaryTelegram)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackOutboundClick("Telegram Channel", ensureHttp(primaryTelegram), "footer")}
                 className="hover:opacity-80 transition hover:scale-110 transform"
                 title="Telegram"
               >
@@ -237,6 +246,7 @@ export default function Footer() {
                 href={ensureHttp(settings.instagram)}
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => trackOutboundClick("Instagram", ensureHttp(settings.instagram), "footer")}
                 className="hover:opacity-80 transition hover:scale-110 transform"
                 title="Instagram"
               >
@@ -270,32 +280,32 @@ export default function Footer() {
             }`}
           >
             <li>
-              <Link href="/" className="hover:text-white transition block">
+              <Link href="/" onClick={() => trackNavClick("Home", "footer", "/")} className="hover:text-white transition block">
                 Home
               </Link>
             </li>
             <li>
-              <Link href="/jobs" className="hover:text-white transition block">
+              <Link href="/jobs" onClick={() => trackNavClick("Browse Jobs", "footer", "/jobs")} className="hover:text-white transition block">
                 Browse Jobs
               </Link>
             </li>
             <li>
-              <Link href="/internships" className="hover:text-white transition block">
+              <Link href="/internships" onClick={() => trackNavClick("Browse Internships", "footer", "/internships")} className="hover:text-white transition block">
                 Browse Internships
               </Link>
             </li>
             <li>
-              <Link href="/quizzes" className="hover:text-white transition block">
+              <Link href="/quizzes" onClick={() => trackNavClick("Quizzes", "footer", "/quizzes")} className="hover:text-white transition block">
                 Quizzes
               </Link>
             </li>
             <li>
-              <Link href="/subscriptions" className="hover:text-white transition block">
+              <Link href="/subscriptions" onClick={() => trackNavClick("Subscriptions", "footer", "/subscriptions")} className="hover:text-white transition block">
                 Subscriptions &amp; Upgrades
               </Link>
             </li>
             <li>
-              <Link href="/badges-and-perks" className="hover:text-white transition block">
+              <Link href="/badges-and-perks" onClick={() => trackNavClick("Badges & Perks", "footer", "/badges-and-perks")} className="hover:text-white transition block">
                 Badges &amp; Features
               </Link>
             </li>
@@ -326,17 +336,17 @@ export default function Footer() {
             }`}
           >
             <li>
-              <Link href="/institutions" className="hover:text-white transition block">
+              <Link href="/institutions" onClick={() => trackNavClick("Architecture Institutions", "footer", "/institutions")} className="hover:text-white transition block">
                 Architecture Institutions
               </Link>
             </li>
             <li>
-              <Link href="/companies" className="hover:text-white transition block">
+              <Link href="/companies" onClick={() => trackNavClick("Companies", "footer", "/companies")} className="hover:text-white transition block">
                 Companies
               </Link>
             </li>
             <li>
-              <Link href="/leaderboard/profiles" className="hover:text-white transition block">
+              <Link href="/leaderboard/profiles" onClick={() => trackNavClick("Professionals Leaderboard", "footer", "/leaderboard/profiles")} className="hover:text-white transition block">
                 Professionals
               </Link>
             </li>
@@ -460,6 +470,7 @@ export default function Footer() {
                 <div className="flex items-center gap-1.5">
                   <a
                     href={`mailto:${settings?.email || "admin.ti2a@gmail.com"}`}
+                    onClick={() => trackSiteEvent("contact_service", "click", "direct_email", { source: "footer" })}
                     className="hover:text-white transition inline-flex items-center gap-1.5 min-w-0"
                     title="Send Email"
                   >
@@ -470,6 +481,7 @@ export default function Footer() {
                     href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(settings?.email || "admin.ti2a@gmail.com")}`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackSiteEvent("contact_service", "click", "direct_email", { source: "footer_gmail" })}
                     className="shrink-0 hover:scale-110 transition transform p-1 rounded bg-white/10 hover:bg-white/20"
                     title="Compose in Gmail"
                     aria-label="Compose in Gmail"
@@ -482,6 +494,7 @@ export default function Footer() {
                 <div className="flex items-center gap-2">
                   <a
                     href={settings?.phone ? `tel:${settings.phone}` : "tel:+918608609661"}
+                    onClick={() => trackSiteEvent("contact_service", "click", "direct_phone", { source: "footer" })}
                     className="hover:text-white transition inline-flex items-center gap-1.5 min-w-0"
                     title="Call Now"
                   >
@@ -492,6 +505,7 @@ export default function Footer() {
                     href={`https://wa.me/${(settings?.whatsapp || settings?.phone || "918608609661").replace(/\D/g, "")}`}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => trackSiteEvent("contact_service", "click", "direct_whatsapp", { source: "footer" })}
                     className="shrink-0 hover:scale-110 transition transform"
                     title="Message on WhatsApp"
                     aria-label="Message on WhatsApp"
@@ -511,6 +525,7 @@ export default function Footer() {
           <div className="flex items-start md:block lg:mt-4">
             <Link
               href="/contact"
+              onClick={() => trackNavClick("Contact Us / Inquiry", "footer", "/contact")}
               className="w-full md:w-auto inline-flex items-center justify-center md:justify-start gap-1.5 text-amber-400 hover:text-amber-300 font-semibold bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-2.5 sm:px-3 py-1.5 rounded-lg transition text-xs sm:text-sm whitespace-nowrap"
             >
               <span>Contact Us / Inquiry</span>
@@ -524,7 +539,7 @@ export default function Footer() {
       <div className="border-t border-gray-900 py-2.5 px-6 max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-gray-500 text-xs">
         <div>© {new Date().getFullYear()} Trapped Into Architecture. All rights reserved.</div>
         <div>
-          <Link href="/privacy-policy" className="hover:text-gray-300 transition underline underline-offset-4">
+          <Link href="/privacy-policy" onClick={() => trackNavClick("Privacy Policy", "footer", "/privacy-policy")} className="hover:text-gray-300 transition underline underline-offset-4">
             Privacy Policy
           </Link>
         </div>

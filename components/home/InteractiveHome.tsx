@@ -9,6 +9,8 @@ import {
   getDailySeededLeaderboardEntries,
   getIstPeriodStartIso,
   getIstWeekRangeUtcIso,
+  getPeriodSeededLeaderboardEntries,
+  mergeRealWithSeededEntries,
 } from "@/lib/dailyQuiz";
 import { formatSalary } from "@/utils/formatJobDetails";
 import Link from "next/link";
@@ -152,17 +154,14 @@ export default function InteractiveHome({
   // Famous Studios Tabs (default to most-jobs so notable active firms lead)
   const [companyTab, setCompanyTab] = useState<"most-jobs" | "latest">("most-jobs");
   const companySource = companyTab === "most-jobs" ? mostJobsCompanies : recentCompanies;
-  const hasLockedCompany = companySource.some((c: any) => isHomeLockedFeatured(c));
-  const displayCompanies = companySource.slice(0, hasLockedCompany ? 4 : 3);
+  const displayCompanies = companySource.slice(0, 3);
 
   // Diverse Homepage Jobs & Internships (distinct studios & distinct roles across both boxes)
-  const hasLockedJobs = recentJobs.some((j: any) => isHomeLockedFeatured(j));
-  const homepageJobs = pickDiverseHomepageJobs(recentJobs, hasLockedJobs ? 4 : 3);
+  const homepageJobs = pickDiverseHomepageJobs(recentJobs, 3);
   const homepageJobFirms = new Set(
     homepageJobs.map((j) => (j.firm_name || "").trim().toLowerCase()).filter(Boolean)
   );
-  const hasLockedInternships = recentInternships.some((j: any) => isHomeLockedFeatured(j));
-  const homepageInternships = pickDiverseHomepageJobs(recentInternships, hasLockedInternships ? 4 : 3, homepageJobFirms);
+  const homepageInternships = pickDiverseHomepageJobs(recentInternships, 3, homepageJobFirms);
 
   // Expandable Community Channels
   const [expandedSocial, setExpandedSocial] = useState<"whatsapp" | "telegram" | null>(null);
@@ -206,11 +205,13 @@ export default function InteractiveHome({
               realRows = Array.from(pMap.values());
             }
           }
-          const existingNames = new Set(realRows.map((r) => (r.display_name || "").toLowerCase()));
-          const seeded = getDailySeededLeaderboardEntries(weekStr).filter(
-            (s) => !existingNames.has(s.display_name.toLowerCase())
-          );
-          const combined = [...realRows, ...seeded].sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
+          const combined = mergeRealWithSeededEntries(
+            realRows,
+            getDailySeededLeaderboardEntries(weekStr),
+            5
+          )
+            .sort((a, b) => (b.points || 0) - (a.points || 0))
+            .slice(0, 3);
           if (active) setHomeLbRows(combined);
         } else {
           const periodStartIso = getIstPeriodStartIso(homeLbTab);
@@ -233,7 +234,14 @@ export default function InteractiveHome({
               ex.points += s.points || 0;
             }
           }
-          const ranked = Array.from(pMap.values()).sort((a, b) => (b.points || 0) - (a.points || 0)).slice(0, 3);
+          const realRows = Array.from(pMap.values());
+          const ranked = mergeRealWithSeededEntries(
+            realRows,
+            getPeriodSeededLeaderboardEntries(homeLbTab, periodStartIso),
+            5
+          )
+            .sort((a, b) => (b.points || 0) - (a.points || 0))
+            .slice(0, 3);
           if (active) setHomeLbRows(ranked);
         }
       } catch {
@@ -588,7 +596,7 @@ export default function InteractiveHome({
                 </div>
               </div>
 
-              <div className={`p-4 sm:p-5 grid grid-cols-1 gap-3 ${displayCompanies.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
+              <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {displayCompanies.map((comp: any, idx: number) => (
                   <Link
                     key={comp.slug || idx}
