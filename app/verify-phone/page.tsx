@@ -119,18 +119,11 @@ function VerifyPhoneContent() {
 
     setLoggedInUser(activeUser);
 
-    if (activeUser?.id && activeUser.id !== info.userId) {
-      setStatus("wrong_account");
-      setMessage(
-        `This verification link belongs to another account (${info.username || "another user"}). Please log in to the account that requested phone verification.`
-      );
-      return;
-    }
-
-    // Attempt true 1-click verification immediately (works with or without login when backend RPC / service_role is enabled)
+    // Attempt true 1-click verification immediately (works even if another account is open in another tab when backend service_role/RPC is enabled)
     try {
+      const isMatchingUser = Boolean(activeUser?.id && activeUser.id === info.userId);
       const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData?.session?.access_token;
+      const accessToken = isMatchingUser ? sessionData?.session?.access_token : undefined;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (accessToken) {
         headers["Authorization"] = `Bearer ${accessToken}`;
@@ -142,7 +135,7 @@ function VerifyPhoneContent() {
         body: JSON.stringify({
           action: "verify-token",
           token,
-          loggedInUserId: activeUser?.id || "",
+          loggedInUserId: isMatchingUser ? activeUser.id : "",
         }),
       });
       const data = await res.json();
@@ -150,16 +143,26 @@ function VerifyPhoneContent() {
       if (res.ok && data.success) {
         setStatus("success");
         setMessage(data.message || "Your WhatsApp / phone number has been verified!");
-        try {
-          const stored = localStorage.getItem("currentUser");
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            parsed.phone_verified = true;
-            parsed.is_phone_verified = true;
-            if (data.phone || info.phone) parsed.phone = data.phone || info.phone;
-            localStorage.setItem("currentUser", JSON.stringify(parsed));
-          }
-        } catch {}
+        if (isMatchingUser) {
+          try {
+            const stored = localStorage.getItem("currentUser");
+            if (stored) {
+              const parsed = JSON.parse(stored);
+              parsed.phone_verified = true;
+              parsed.is_phone_verified = true;
+              if (data.phone || info.phone) parsed.phone = data.phone || info.phone;
+              localStorage.setItem("currentUser", JSON.stringify(parsed));
+            }
+          } catch {}
+        }
+        return;
+      }
+
+      if (activeUser?.id && activeUser.id !== info.userId) {
+        setStatus("wrong_account");
+        setMessage(
+          `This verification link belongs to @${info.username || "another user"}, while this browser is currently logged in as @${activeUser.username || "another account"}. Please log in to @${info.username || "the requesting account"} or use an Incognito window.`
+        );
         return;
       }
 
@@ -177,11 +180,18 @@ function VerifyPhoneContent() {
       setStatus("error");
       setMessage(data.error || "Could not complete verification.");
     } catch {
+      if (activeUser?.id && activeUser.id !== info.userId) {
+        setStatus("wrong_account");
+        setMessage(
+          `This verification link belongs to @${info.username || "another user"}. Please log in to that account to complete verification.`
+        );
+        return;
+      }
       if (activeUser?.id) {
         await confirmVerificationForUser(activeUser, info);
       } else {
         setStatus("needs_login");
-        setMessage("Please log in once to automatically confirm and verify your WhatsApp number.");
+        setMessage("Please log in once to confirm and verify your phone number.");
       }
     }
   };
