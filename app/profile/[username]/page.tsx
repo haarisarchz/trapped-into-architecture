@@ -640,8 +640,8 @@ export default function ProfilePage() {
                 )}
               </div>
 
-              {/* RIGHT COLUMN (7 cols): Personal & Credentials + Automatic Mail Content */}
-              <div className="lg:col-span-7 space-y-6">
+              {/* RIGHT COLUMN ON DESKTOP (7 cols), FIRST ON MOBILE: Personal & Credentials + Automatic Mail Content */}
+              <div className="lg:col-span-7 space-y-6 order-1 lg:order-2">
                 <PersonalInfoTab
                   user={user}
                   isOwner={isOwner}
