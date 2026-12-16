@@ -484,6 +484,9 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             "NOTIFIED_COMPANY_JOB_POSTING",
             "COMPANY_JOB_EMAIL_SENT",
             "COMPANY_JOB_EMAIL_PENDING",
+            "COMPANY_JOB_EMAIL_FAILED",
+            "EMAIL_DELIVERY_FAILED",
+            "PASSWORD_RESET_ATTEMPT",
             "USER_VERIFICATION_SENT",
             "NEW_USER_REGISTERED",
             "USER_VERIFIED",
@@ -502,6 +505,11 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
           (contactMsgs || []).forEach((log: any) => {
             const subj = (log.subject || "").trim();
             const logTime = new Date(log.created_at);
+
+            // Skip all WhatsApp admin dispatch logs (e.g. WHATSAPP_STUDIO_INVITE_SENT)
+            if (subj.startsWith("WHATSAPP_")) {
+              return;
+            }
 
             if (subj.startsWith("[Direct Chat]")) {
               const sessionId = subj.replace("[Direct Chat]", "").trim() || log.id;
@@ -630,25 +638,30 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
                   actionText: "View Users →"
                 });
               }
-            } else if (subj === "COMPANY_JOB_EMAIL_PENDING" || subj === "COMPANY_JOB_EMAIL_SENT" || subj === "NOTIFIED_COMPANY_JOB_POSTING" || subj === "USER_VERIFICATION_SENT") {
-              // 1 week retention for dispatches as requested
+            } else if (
+              subj === "COMPANY_JOB_EMAIL_PENDING" ||
+              subj === "COMPANY_JOB_EMAIL_FAILED" ||
+              subj === "EMAIL_DELIVERY_FAILED" ||
+              subj === "PASSWORD_RESET_ATTEMPT"
+            ) {
+              // Only notify admins if an email failed or is stuck pending (skip successful sent mails)
               if (logTime >= new Date(oneWeekAgo)) {
-                // Deduplicate dispatches to the same studio / recipient within a 4-hour window
                 const dispatchRecipient = (log.email || log.name || log.message || "").toLowerCase().trim();
                 const dispatchHourBucket = Math.floor(new Date(log.created_at).getTime() / (4 * 60 * 60 * 1000));
                 const dispatchKey = `${subj}-${dispatchRecipient}-${dispatchHourBucket}`;
 
                 if (!seenDispatchKeys.has(dispatchKey)) {
                   seenDispatchKeys.add(dispatchKey);
+                  const isPending = subj === "COMPANY_JOB_EMAIL_PENDING";
                   notifs.push({
                     id: `dispatch-email-${log.id}`,
                     category: "dispatches",
-                    categoryLabel: subj === "USER_VERIFICATION_SENT" ? "Verification Mail" : "Dispatches",
-                    icon: subj === "COMPANY_JOB_EMAIL_PENDING" ? "⏳" : subj === "USER_VERIFICATION_SENT" ? "🔐" : "✉️",
+                    categoryLabel: isPending ? "Mail Pending" : "Mail Failed",
+                    icon: isPending ? "⏳" : "⚠️",
                     message: log.message,
                     time: log.created_at,
                     link: `/admin/mails`,
-                    actionText: "View Dispatches →"
+                    actionText: "Check Mails →"
                   });
                 }
               }

@@ -212,6 +212,15 @@ async function sendNotification({ jobId, testEmail }: { jobId: string | null; te
 
       if (sendResult.error) {
         console.warn("[Company Notification] Resend error:", sendResult.error.message);
+        try {
+          await supabase.from("contact_inquiries").insert([{
+            name: firmName,
+            email: recipientEmail,
+            subject: "COMPANY_JOB_EMAIL_FAILED",
+            message: `Failed to email "${firmName}" (${recipientEmail}) for "${positionTitle}": ${sendResult.error.message}`,
+            is_read: false,
+          }]);
+        } catch (e) {}
         return NextResponse.json({
           success: true,
           message: `Notification skipped: ${sendResult.error.message}`,
@@ -238,6 +247,15 @@ async function sendNotification({ jobId, testEmail }: { jobId: string | null; te
       });
     } catch (sendErr: any) {
       console.warn("[Company Notification] Resend send exception:", sendErr.message);
+      try {
+        await supabase.from("contact_inquiries").insert([{
+          name: firmName,
+          email: recipientEmail,
+          subject: "COMPANY_JOB_EMAIL_FAILED",
+          message: `Failed to email "${firmName}" (${recipientEmail}) for "${positionTitle}": ${sendErr.message}`,
+          is_read: false,
+        }]);
+      } catch (e) {}
       return NextResponse.json({
         success: true,
         message: `Email delivery failed: ${sendErr.message}`,
