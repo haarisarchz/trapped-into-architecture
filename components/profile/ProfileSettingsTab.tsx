@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Check, Monitor, Smartphone, Tablet, LogOut, Loader2 } from "lucide-react";
+import { Check, Monitor, Smartphone, Tablet, LogOut, Loader2, Globe, Share2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getDeviceMetadata } from "@/utils/deviceSession";
 
@@ -12,7 +12,50 @@ interface ProfileSettingsTabProps {
 
 export default function ProfileSettingsTab({
   user,
+  onUserUpdate,
 }: ProfileSettingsTabProps) {
+  const [displayProfilePublicly, setDisplayProfilePublicly] = useState<boolean>(
+    user?.display_profile_publicly !== false
+  );
+  const [allowPublicSharing, setAllowPublicSharing] = useState<boolean>(
+    user?.allow_public_sharing !== false
+  );
+  const [savingVisibility, setSavingVisibility] = useState<boolean>(false);
+
+  const handleToggleVisibility = async (
+    field: "display_profile_publicly" | "allow_public_sharing",
+    newValue: boolean
+  ) => {
+    if (field === "display_profile_publicly") setDisplayProfilePublicly(newValue);
+    if (field === "allow_public_sharing") setAllowPublicSharing(newValue);
+
+    setSavingVisibility(true);
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ [field]: newValue })
+        .eq("id", user.id);
+
+      if (error) throw error;
+
+      if (onUserUpdate) {
+        onUserUpdate({ ...user, [field]: newValue });
+      }
+      try {
+        const stored = localStorage.getItem("currentUser");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed.id === user.id) {
+            localStorage.setItem("currentUser", JSON.stringify({ ...parsed, [field]: newValue }));
+          }
+        }
+      } catch {}
+    } catch (e: any) {
+      console.error("Error updating visibility:", e);
+    } finally {
+      setSavingVisibility(false);
+    }
+  };
   // Logged-In Devices State
   const [sessions, setSessions] = useState<any[]>([]);
   const [loadingSessions, setLoadingSessions] = useState<boolean>(true);
@@ -108,14 +151,76 @@ export default function ProfileSettingsTab({
   };
 
   return (
-    <div className="max-w-2xl bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-gray-100">
-        <div>
+    <div className="max-w-2xl space-y-6">
+      {/* DIRECTORY & VISIBILITY */}
+      <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
+        <div className="mb-4 pb-3 border-b border-gray-100">
           <h2 className="text-xl font-bold text-gray-900">Settings</h2>
           <p className="text-xs text-gray-500 mt-1">
-            Logged-in devices &amp; active sessions for your account
+            Directory listing, profile sharing &amp; active sessions
           </p>
         </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-gray-700 shrink-0">
+                <Globe size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-gray-900">Display publicly in Professionals Directory</p>
+                <p className="text-xs text-gray-500">Allow your profile to appear on the TI2A Professionals page</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={savingVisibility}
+              onClick={() => handleToggleVisibility("display_profile_publicly", !displayProfilePublicly)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer shrink-0 ${
+                displayProfilePublicly
+                  ? "bg-black text-white border-black"
+                  : "bg-white text-gray-600 border-gray-300"
+              }`}
+            >
+              {displayProfilePublicly ? "Enabled" : "Disabled"}
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-gray-700 shrink-0">
+                <Share2 size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-gray-900">Allow Public Profile Sharing</p>
+                <p className="text-xs text-gray-500">Let others share your public profile link</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={savingVisibility}
+              onClick={() => handleToggleVisibility("allow_public_sharing", !allowPublicSharing)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer shrink-0 ${
+                allowPublicSharing
+                  ? "bg-black text-white border-black"
+                  : "bg-white text-gray-600 border-gray-300"
+              }`}
+            >
+              {allowPublicSharing ? "Enabled" : "Disabled"}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* LOGGED-IN DEVICES & ACTIVE SESSIONS */}
+      <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-gray-100">
+          <div>
+            <h3 className="text-lg font-bold text-gray-900">Logged-in Devices</h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Active sessions for your account
+            </p>
+          </div>
 
         {sessions.length > 1 && (
           <button
@@ -219,6 +324,7 @@ export default function ProfileSettingsTab({
           })}
         </div>
       )}
+      </div>
     </div>
   );
 }
