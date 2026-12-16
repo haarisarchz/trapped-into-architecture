@@ -520,6 +520,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             "NEW_USER_REGISTERED",
             "USER_VERIFIED",
             "USER_PHONE_VERIFIED",
+            "USER_TIER_UPGRADED",
             "PHONE_VERIFICATION_REQUEST",
             "STUDIO_CLAIM_REQUEST",
             "NEW_STUDIO_REGISTERED",
@@ -665,6 +666,19 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
                   time: log.created_at,
                   link: `/admin/users`,
                   actionText: "View Users →"
+                });
+              }
+            } else if (subj === "USER_TIER_UPGRADED") {
+              if (logTime >= new Date(twoWeeksAgo)) {
+                notifs.push({
+                  id: `growth-tier-${log.id}`,
+                  category: "growth",
+                  categoryLabel: "Tier Upgrade",
+                  icon: "🏆",
+                  message: log.message,
+                  time: log.created_at,
+                  link: `/admin/users?tab=levels`,
+                  actionText: "View User Levels →"
                 });
               }
             } else if (

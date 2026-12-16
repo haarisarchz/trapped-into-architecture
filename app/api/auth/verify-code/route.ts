@@ -3,6 +3,7 @@ import { supabase } from "@/lib/supabase";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { Resend } from "resend";
 import { notifyCeo } from "@/lib/notifyCeo";
+import { syncUserTier } from "@/lib/syncUserTier";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -115,6 +116,8 @@ export async function POST(req: Request) {
         { status: 500 }
       );
     }
+
+    syncUserTier(profile.id).catch(() => {});
 
     const recipientName = profile.full_name || profile.username || "Architect";
     const userTargetEmail = profile.email || cleanEmail;

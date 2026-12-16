@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { notifyCeo } from "@/lib/notifyCeo";
+import { syncUserTier } from "@/lib/syncUserTier";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.trappedintoarchitecture.com";
 const REQ_SUBJECT = "PHONE_VERIFICATION_REQUEST";
@@ -359,6 +360,8 @@ export async function POST(req: Request) {
         },
       }).catch(() => {});
 
+      syncUserTier(matchedPayload.userId).catch(() => {});
+
       return NextResponse.json({
         success: true,
         userId: matchedPayload.userId,
@@ -439,6 +442,8 @@ export async function POST(req: Request) {
           phone: profile?.phone || phone || "",
         },
       }).catch(() => {});
+
+      syncUserTier(userId).catch(() => {});
 
       return NextResponse.json({
         success: true,

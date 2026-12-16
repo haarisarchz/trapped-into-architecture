@@ -331,8 +331,8 @@ function UserDetailModal({
               <div>
                 <span className="text-xs text-gray-500 block">User Level</span>
                 {(() => {
-                  const comp = calculateProfileCompletion(user);
-                  const tier = (user.badge_tier || comp.badgeTier || "bronze").toLowerCase();
+                  const comp = user._liveComp || calculateProfileCompletion(user, user._educations || [], user._experiences || []);
+                  const tier = (comp.badgeTier || user.badge_tier || "bronze").toLowerCase();
                   const badge = getBadgeDetails(tier as any, Boolean(user.is_vip));
                   return (
                     <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border mt-1 ${badge.bg} ${badge.color} ${badge.border}`}>
@@ -645,21 +645,26 @@ export default function AdminUsersPage() {
   const [levelsPage, setLevelsPage] = useState(1);
   const [levelsPerPage, setLevelsPerPage] = useState(25);
 
-  // Toggle user verified status (syncs both verified & email_verified)
+  // Mark user email verified (one-way lock: verified emails cannot be unverified)
   const handleToggleUserVerified = async (userId: string, currentVal: boolean) => {
-    const newVal = !currentVal;
+    if (currentVal) return;
     try {
       const { error } = await supabase
         .from("profiles")
-        .update({ verified: newVal, email_verified: newVal })
+        .update({ verified: true, email_verified: true })
         .eq("id", userId);
 
       if (error) throw error;
 
       setUsers((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, verified: newVal, email_verified: newVal } : u))
+        prev.map((u) => (u.id === userId ? { ...u, verified: true, email_verified: true } : u))
       );
-      setSaveMsg(newVal ? "User email marked as Verified." : "User email verification revoked.");
+      fetch("/api/profile/sync-tier", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      }).catch(() => {});
+      setSaveMsg("User email marked as Verified.");
       setTimeout(() => setSaveMsg(""), 4000);
     } catch (err: any) {
       alert("Failed to update verification: " + err.message);
@@ -794,8 +799,8 @@ export default function AdminUsersPage() {
   // Specific Stats for Tab 2
   const diamondCount = useMemo(() => {
     return users.filter((u) => {
-      const comp = calculateProfileCompletion(u);
-      return (u.badge_tier || comp.badgeTier) === "diamond";
+      const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+      return (comp.badgeTier || u.badge_tier) === "diamond";
     }).length;
   }, [users]);
 
@@ -821,8 +826,8 @@ export default function AdminUsersPage() {
 
     if (levelsTierFilter !== "all") {
       result = result.filter((u) => {
-        const comp = calculateProfileCompletion(u);
-        const tier = (u.badge_tier || comp.badgeTier || "bronze").toLowerCase();
+        const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+        const tier = (comp.badgeTier || u.badge_tier || "bronze").toLowerCase();
         return tier === levelsTierFilter;
       });
     }
@@ -954,11 +959,13 @@ export default function AdminUsersPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [profilesRes, pendingPhoneRes] = await Promise.all([
+    const [profilesRes, eduRes, expRes, pendingPhoneRes] = await Promise.all([
       supabase
         .from("profiles")
         .select("*")
         .order("created_at", { ascending: false }),
+      supabase.from("candidate_education").select("*"),
+      supabase.from("candidate_experience").select("*"),
       fetch("/api/auth/phone-verification")
         .then((r) => r.json())
         .catch(() => ({ pending: [] })),
@@ -967,7 +974,44 @@ export default function AdminUsersPage() {
     if (profilesRes.error) {
       console.error("Error fetching profiles:", profilesRes.error);
     }
-    if (profilesRes.data) setUsers(profilesRes.data);
+
+    const eduMap = new Map<string, any[]>();
+    (eduRes.data || []).forEach((e: any) => {
+      if (!e.user_id) return;
+      if (!eduMap.has(e.user_id)) eduMap.set(e.user_id, []);
+      eduMap.get(e.user_id)!.push(e);
+    });
+
+    const expMap = new Map<string, any[]>();
+    (expRes.data || []).forEach((e: any) => {
+      if (!e.user_id) return;
+      if (!expMap.has(e.user_id)) expMap.set(e.user_id, []);
+      expMap.get(e.user_id)!.push(e);
+    });
+
+    if (profilesRes.data) {
+      const enriched = profilesRes.data.map((u: any) => {
+        const edus = eduMap.get(u.id) || [];
+        const exps = expMap.get(u.id) || [];
+        const comp = calculateProfileCompletion(u, edus, exps);
+        const dbTier = (u.badge_tier || "bronze").toLowerCase();
+        if (dbTier !== comp.badgeTier) {
+          fetch("/api/profile/sync-tier", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId: u.id }),
+          }).catch(() => {});
+        }
+        return {
+          ...u,
+          badge_tier: comp.badgeTier,
+          _educations: edus,
+          _experiences: exps,
+          _liveComp: comp,
+        };
+      });
+      setUsers(enriched);
+    }
     setPendingPhoneVerifications(pendingPhoneRes.pending || []);
     setLoading(false);
   };
@@ -1081,8 +1125,8 @@ export default function AdminUsersPage() {
     // User Level filter
     if (levelFilter !== "all") {
       result = result.filter((u) => {
-        const comp = calculateProfileCompletion(u);
-        const tier = (u.badge_tier || comp.badgeTier || "bronze").toLowerCase();
+        const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+        const tier = (comp.badgeTier || u.badge_tier || "bronze").toLowerCase();
         return tier === levelFilter;
       });
     }
@@ -1849,7 +1893,7 @@ export default function AdminUsersPage() {
                         <th className="px-4 py-3.5 min-w-[220px]">Member</th>
                         <th className="px-4 py-3.5 min-w-[190px]">User Level</th>
                         <th className="px-4 py-3.5 min-w-[140px] text-center">Email Verified</th>
-                        <th className="px-4 py-3.5 min-w-[160px]">Phone Number</th>
+                        <th className="px-4 py-3.5 min-w-[140px] text-center">Phone Verified</th>
                         <th className="px-4 py-3.5 min-w-[160px]">COA Registration</th>
                         <th className="px-4 py-3.5 min-w-[140px] text-center">VIP Status</th>
                         <th className="px-4 py-3.5 text-right sticky right-0 bg-gray-50/95 min-w-[110px]">Actions</th>
@@ -1858,10 +1902,12 @@ export default function AdminUsersPage() {
                     <tbody className="divide-y divide-gray-100 text-xs">
                       {currentLevelsUsers.map((u, i) => {
                         const globalIndex = (levelsPage - 1) * levelsPerPage + i + 1;
-                        const comp = calculateProfileCompletion(u);
-                        const tier = (u.badge_tier || comp.badgeTier || "bronze").toLowerCase();
+                        const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+                        const tier = (comp.badgeTier || u.badge_tier || "bronze").toLowerCase();
                         const badge = getBadgeDetails(tier as any, Boolean(u.is_vip));
                         const isDiamond = tier === "diamond";
+                        const isEmailVerif = Boolean(u.verified || u.email_verified);
+                        const isPhoneVerif = Boolean(u.phone_verified);
 
                         return (
                           <tr key={u.id} className="hover:bg-gray-50/80 transition group">
@@ -1902,28 +1948,42 @@ export default function AdminUsersPage() {
                               </span>
                             </td>
 
-                            {/* Email Verified Toggle */}
+                            {/* Email Verified (locked once verified, shows email on hover) */}
                             <td className="px-4 py-3.5 text-center">
-                              <button
-                                onClick={() => handleToggleUserVerified(u.id, Boolean(u.verified))}
-                                className={`px-2.5 py-1 rounded-full text-xs font-bold transition cursor-pointer border ${
-                                  u.verified
-                                    ? "bg-emerald-100 text-emerald-800 border-emerald-300"
-                                    : "bg-gray-100 text-gray-400 border-gray-200 hover:bg-gray-200"
-                                }`}
-                                title="Click to toggle email verified status"
-                              >
-                                {u.verified ? "✓ Verified" : "Unverified"}
-                              </button>
+                              {isEmailVerif ? (
+                                <span
+                                  className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default"
+                                  title={u.email || "Email verified"}
+                                >
+                                  ✓ Verified
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => handleToggleUserVerified(u.id, false)}
+                                  className="px-2.5 py-1 rounded-full text-xs font-bold transition cursor-pointer border bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200"
+                                  title={u.email ? `${u.email} — Click to mark verified` : "Click to mark verified"}
+                                >
+                                  Unverified
+                                </button>
+                              )}
                             </td>
 
-                            {/* Phone number */}
-                            <td className="px-4 py-3.5 text-gray-700">
-                              {u.phone ? (
-                                <div className="flex items-center gap-1.5 font-mono">
-                                  <span>{u.phone}</span>
-                                  <span className="text-emerald-600 text-[10px] font-bold">✓</span>
-                                </div>
+                            {/* Phone Verified (tick status only, phone shown on hover) */}
+                            <td className="px-4 py-3.5 text-center">
+                              {isPhoneVerif ? (
+                                <span
+                                  className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 cursor-default"
+                                  title={u.phone ? `Phone verified: ${u.phone}` : "Phone verified"}
+                                >
+                                  ✓ Verified
+                                </span>
+                              ) : u.phone ? (
+                                <span
+                                  className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-400 border border-gray-200 cursor-default"
+                                  title={`Unverified phone: ${u.phone}`}
+                                >
+                                  Unverified
+                                </span>
                               ) : (
                                 <span className="text-gray-300 italic">Not added</span>
                               )}
@@ -2326,18 +2386,25 @@ export default function AdminUsersPage() {
                               </button>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleUserVerified(u.id, isEmailVerified)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 font-bold rounded-lg transition cursor-pointer ${
-                                isEmailVerified
-                                  ? "bg-gray-100 hover:bg-gray-200 text-gray-700"
-                                  : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
-                              }`}
-                            >
-                              <Check size={12} />
-                              <span>{isEmailVerified ? "Revoke Verified" : "Mark Email Verified"}</span>
-                            </button>
+                            {isEmailVerified ? (
+                              <span
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-bold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
+                                title={u.email || "Email verified"}
+                              >
+                                <Check size={12} />
+                                <span>Email Verified</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleUserVerified(u.id, false)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 font-bold rounded-lg transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs"
+                                title={u.email ? `${u.email} — Click to mark verified` : "Click to mark verified"}
+                              >
+                                <Check size={12} />
+                                <span>Mark Email Verified</span>
+                              </button>
+                            )}
                           </div>
                         </div>
                       );

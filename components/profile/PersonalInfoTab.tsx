@@ -501,6 +501,13 @@ export default function PersonalInfoTab({
           localStorage.removeItem(`ti2a_profile_draft_${user.id}`);
           setHasDraftAvailable(false);
         } catch (e) {}
+
+        // Auto-sync badge_tier & notify CEO on tier upgrade
+        fetch("/api/profile/sync-tier", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: user.id }),
+        }).catch(() => {});
       }
 
       onUserUpdate(updatedUser);
