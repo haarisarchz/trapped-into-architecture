@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { LinkedInBrandIcon, InstagramBrandIcon } from "@/components/icons/BrandIcons";
 import MultiChipSelector, { ChipOption } from "./MultiChipSelector";
+import InlinePrivacyToggle from "./InlinePrivacyToggle";
 
 interface PersonalInfoTabProps {
   user: any;
@@ -407,6 +408,11 @@ export default function PersonalInfoTab({
     });
   };
 
+  const handlePrivacyToggle = (field: string, newValue: boolean) => {
+    setFormData((prev: any) => ({ ...prev, [field]: newValue }));
+    onUserUpdate({ ...user, [field]: newValue });
+  };
+
   const handleSave = async () => {
     if (isUploadingDoc) {
       alert("A document is currently uploading. Please wait for the upload to complete before saving your profile.");
@@ -509,7 +515,7 @@ export default function PersonalInfoTab({
   };
 
   return (
-    <div className="border rounded-3xl p-6 md:p-8 bg-gray-50">
+    <div className="border border-gray-200 rounded-2xl p-6 bg-white shadow-xs">
       {/* UNSAVED DRAFT ALERT BANNER */}
       {hasDraftAvailable && isOwner && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
@@ -783,10 +789,13 @@ export default function PersonalInfoTab({
             <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
               Date of Birth
             </label>
-            {user.hide_dob && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
-                <EyeOff size={11} /> Secret
-              </span>
+            {isOwner && (
+              <InlinePrivacyToggle
+                userId={user.id}
+                field="hide_dob"
+                isHidden={Boolean(user.hide_dob)}
+                onToggle={handlePrivacyToggle}
+              />
             )}
           </div>
           {isEditing ? (
@@ -797,18 +806,14 @@ export default function PersonalInfoTab({
               className="w-full border border-gray-300 rounded-xl px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-black text-sm"
             />
           ) : (!isOwner && user.hide_dob) ? (
-            <p className="text-sm font-medium text-gray-400 bg-white p-3.5 rounded-xl border border-gray-100 italic">
+            <p className="text-sm font-medium text-gray-400 bg-gray-50 p-3.5 rounded-xl border border-gray-200 italic">
               Hidden by user
             </p>
           ) : (
-            <p className="text-base font-semibold text-gray-900 bg-white p-3.5 rounded-xl border border-gray-100">
+            <p className="text-base font-semibold text-gray-900 bg-gray-50 p-3.5 rounded-xl border border-gray-200">
               {user.dob || "Not added"}
             </p>
           )}
-          <p className="text-[11px] text-gray-500 mt-1.5 flex items-center gap-1">
-            <Info size={12} className="text-gray-400 shrink-0" />
-            <span>Privacy: You can manage the visibility of this information in Settings.</span>
-          </p>
         </div>
 
         {/* EMAIL */}
@@ -817,10 +822,13 @@ export default function PersonalInfoTab({
             <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
               Email Address
             </label>
-            {user.hide_email && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
-                <EyeOff size={11} /> Secret
-              </span>
+            {isOwner && (
+              <InlinePrivacyToggle
+                userId={user.id}
+                field="hide_email"
+                isHidden={Boolean(user.hide_email)}
+                onToggle={handlePrivacyToggle}
+              />
             )}
           </div>
           {isEditing ? (
@@ -831,18 +839,14 @@ export default function PersonalInfoTab({
               className="w-full border border-gray-300 rounded-xl px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-black text-sm"
             />
           ) : (!isOwner && user.hide_email) ? (
-            <p className="text-sm font-medium text-gray-400 bg-white p-3.5 rounded-xl border border-gray-100 italic">
+            <p className="text-sm font-medium text-gray-400 bg-gray-50 p-3.5 rounded-xl border border-gray-200 italic">
               Hidden by user
             </p>
           ) : (
-            <p className="text-base font-semibold text-gray-900 bg-white p-3.5 rounded-xl border border-gray-100">
+            <p className="text-base font-semibold text-gray-900 bg-gray-50 p-3.5 rounded-xl border border-gray-200">
               {user.email || "Not added"}
             </p>
           )}
-          <p className="text-[11px] text-gray-500 mt-1.5 flex items-center gap-1">
-            <Info size={12} className="text-gray-400 shrink-0" />
-            <span>Privacy: You can manage the visibility of this information in Settings.</span>
-          </p>
           <div className="flex items-center justify-between mt-2 px-1">
             {user.email_verified || user.is_email_verified ? (
               <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md font-semibold border border-emerald-200">
@@ -874,10 +878,13 @@ export default function PersonalInfoTab({
             <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
               Phone Number
             </label>
-            {user.hide_phone && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
-                <EyeOff size={11} /> Secret
-              </span>
+            {isOwner && (
+              <InlinePrivacyToggle
+                userId={user.id}
+                field="hide_phone"
+                isHidden={Boolean(user.hide_phone)}
+                onToggle={handlePrivacyToggle}
+              />
             )}
           </div>
           {isEditing ? (
@@ -889,18 +896,14 @@ export default function PersonalInfoTab({
               className="w-full border border-gray-300 rounded-xl px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-black text-sm"
             />
           ) : (!isOwner && user.hide_phone) ? (
-            <p className="text-sm font-medium text-gray-400 bg-white p-3.5 rounded-xl border border-gray-100 italic">
+            <p className="text-sm font-medium text-gray-400 bg-gray-50 p-3.5 rounded-xl border border-gray-200 italic">
               Hidden by user
             </p>
           ) : (
-            <p className="text-base font-semibold text-gray-900 bg-white p-3.5 rounded-xl border border-gray-100">
+            <p className="text-base font-semibold text-gray-900 bg-gray-50 p-3.5 rounded-xl border border-gray-200">
               {user.phone || "Not added"}
             </p>
           )}
-          <p className="text-[11px] text-gray-500 mt-1.5 flex items-center gap-1">
-            <Info size={12} className="text-gray-400 shrink-0" />
-            <span>Privacy: You can manage the visibility of this information in Settings.</span>
-          </p>
           <div className="flex items-center justify-between mt-2 px-1">
             {user.phone_verified || user.is_phone_verified ? (
               <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md font-semibold border border-emerald-200">
@@ -936,10 +939,13 @@ export default function PersonalInfoTab({
             <label className="text-xs font-bold uppercase tracking-wider text-gray-500">
               WhatsApp Number
             </label>
-            {user.hide_whatsapp && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
-                <EyeOff size={11} /> Secret
-              </span>
+            {isOwner && (
+              <InlinePrivacyToggle
+                userId={user.id}
+                field="hide_whatsapp"
+                isHidden={Boolean(user.hide_whatsapp)}
+                onToggle={handlePrivacyToggle}
+              />
             )}
           </div>
           {isEditing ? (
@@ -963,20 +969,16 @@ export default function PersonalInfoTab({
               </label>
             </div>
           ) : (!isOwner && user.hide_whatsapp) ? (
-            <p className="text-sm font-medium text-gray-400 bg-white p-3.5 rounded-xl border border-gray-100 italic">
+            <p className="text-sm font-medium text-gray-400 bg-gray-50 p-3.5 rounded-xl border border-gray-200 italic">
               Hidden by user
             </p>
           ) : (
-            <p className="text-base font-semibold text-gray-900 bg-white p-3.5 rounded-xl border border-gray-100">
+            <p className="text-base font-semibold text-gray-900 bg-gray-50 p-3.5 rounded-xl border border-gray-200">
               {user.whatsapp_same_as_phone
                 ? `${user.phone || "Not added"} (Same as phone)`
                 : user.whatsapp_number || "Not added"}
             </p>
           )}
-          <p className="text-[11px] text-gray-500 mt-1.5 flex items-center gap-1">
-            <Info size={12} className="text-gray-400 shrink-0" />
-            <span>Privacy: You can manage the visibility of this information in Settings.</span>
-          </p>
           {!user.whatsapp_same_as_phone && user.whatsapp_number && (
             <div className="flex items-center justify-between mt-2 px-1">
               {user.phone_verified || user.is_phone_verified ? (
@@ -1128,10 +1130,13 @@ export default function PersonalInfoTab({
                     text="Your CA/YYYY/XXXXX registration number issued by COA India. Validates your official registration as an architect."
                   />
                 </label>
-                {user.hide_coa && (
-                  <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded font-semibold border border-amber-200">
-                    <EyeOff size={11} /> Secret
-                  </span>
+                {isOwner && (
+                  <InlinePrivacyToggle
+                    userId={user.id}
+                    field="hide_coa"
+                    isHidden={Boolean(user.hide_coa)}
+                    onToggle={handlePrivacyToggle}
+                  />
                 )}
               </div>
               {isEditing ? (
@@ -1171,10 +1176,6 @@ export default function PersonalInfoTab({
               )}
             </div>
           </div>
-          <p className="text-[11px] text-gray-500 mt-3 flex items-center gap-1">
-            <Info size={12} className="text-gray-400 shrink-0" />
-            <span>Privacy: You can manage the visibility of this information in Settings.</span>
-          </p>
         </div>
 
         {/* BIO / ABOUT */}

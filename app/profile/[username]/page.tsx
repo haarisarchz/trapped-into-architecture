@@ -568,91 +568,80 @@ export default function ProfilePage() {
                 </span>
               )}
             </button>
-
-            {/* TAB 4: Settings & Privacy (Visible to Profile Owner) */}
-            {isOwner && (
-              <button
-                onClick={() => handleTabChange("settings")}
-                className={`flex items-center gap-2 px-6 py-3 rounded-xl font-semibold transition text-sm cursor-pointer ${
-                  activeTab === "settings"
-                    ? "bg-black text-white shadow-sm"
-                    : "text-gray-600 hover:text-black hover:bg-gray-100"
-                }`}
-              >
-                <SettingsIcon size={16} />
-                <span>Settings</span>
-              </button>
-            )}
           </div>
 
-          {/* TAB 1 CONTENT: PROFILE DETAILS */}
+          {/* TAB 1 CONTENT: PROFILE DETAILS (2-Column Monochrome Layout) */}
           {activeTab === "details" && (
-            <div className="space-y-6">
-              <PersonalInfoTab
-                user={user}
-                isOwner={isOwner}
-                onUserUpdate={handleUserUpdate}
-                isUploadingDoc={isUploadingDoc}
-              />
-
-              {/* TI2A SMART APPLY DOCUMENTS (Resume & Portfolio) */}
-              <SmartApplyDocumentsCard
-                user={user}
-                isOwner={isOwner}
-                onUserUpdate={handleUserUpdate}
-                onUploadStateChange={setIsUploadingDoc}
-              />
-
-              {/* TI2A SMART APPLY AUTOMATIC MAIL CONTENT EDITOR (Owner only) */}
-              {isOwner && (
-                <AutomaticMailContentEditor
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* LEFT COLUMN (5 cols): Smart Apply, Work Experience, Education */}
+              <div className="lg:col-span-5 space-y-6">
+                <SmartApplyDocumentsCard
                   user={user}
                   isOwner={isOwner}
                   onUserUpdate={handleUserUpdate}
-                />
-              )}
-
-              {/* Work Experience with cumulative duration & roles (or Private Notice) */}
-              {(!isOwner && user.hide_experience) ? (
-                <div className="border rounded-3xl p-6 md:p-8 bg-gray-50 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900">Work Experience</h3>
-                    <p className="text-xs text-gray-500 mt-1">Kept private by user</p>
-                  </div>
-                  <span className="text-xs font-bold text-gray-500 bg-white border border-gray-200 px-3 py-1.5 rounded-xl shadow-xs">
-                    Private
-                  </span>
-                </div>
-              ) : (
-                <ExperienceSection
-                  userId={user.id}
-                  isOwner={isOwner}
-                  experiences={experiences}
-                  onExperiencesChange={setExperiences}
                   onUploadStateChange={setIsUploadingDoc}
-                  badgeTier={completion.badgeTier}
                 />
-              )}
 
-              {/* Education Details with separate university & college (or Private Notice) */}
-              {(!isOwner && user.hide_education) ? (
-                <div className="border rounded-3xl p-6 md:p-8 bg-gray-50 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-xl font-bold text-gray-900">Education Details</h3>
-                    <p className="text-xs text-gray-500 mt-1">Kept private by user</p>
+                {/* Work Experience with cumulative duration & roles (or Private Notice) */}
+                {(!isOwner && user.hide_experience) ? (
+                  <div className="border border-gray-200 rounded-2xl p-6 bg-white shadow-xs flex items-center justify-between">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Work Experience</h3>
+                      <p className="text-xs text-gray-500 mt-1">Kept private by user</p>
+                    </div>
+                    <span className="text-xs font-bold text-white bg-black px-3 py-1.5 rounded-xl">
+                      Private
+                    </span>
                   </div>
-                  <span className="text-xs font-bold text-gray-500 bg-white border border-gray-200 px-3 py-1.5 rounded-xl shadow-xs">
-                    Private
-                  </span>
-                </div>
-              ) : (
-                <EducationSection
-                  userId={user.id}
+                ) : (
+                  <ExperienceSection
+                    userId={user.id}
+                    isOwner={isOwner}
+                    experiences={experiences}
+                    onExperiencesChange={setExperiences}
+                    onUploadStateChange={setIsUploadingDoc}
+                    badgeTier={completion.badgeTier}
+                  />
+                )}
+
+                {/* Education Details with separate university & college (or Private Notice) */}
+                {(!isOwner && user.hide_education) ? (
+                  <div className="border border-gray-200 rounded-2xl p-6 bg-white shadow-xs flex items-center justify-between">
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Education Details</h3>
+                      <p className="text-xs text-gray-500 mt-1">Kept private by user</p>
+                    </div>
+                    <span className="text-xs font-bold text-white bg-black px-3 py-1.5 rounded-xl">
+                      Private
+                    </span>
+                  </div>
+                ) : (
+                  <EducationSection
+                    userId={user.id}
+                    isOwner={isOwner}
+                    educations={educations}
+                    onEducationsChange={setEducations}
+                  />
+                )}
+              </div>
+
+              {/* RIGHT COLUMN (7 cols): Personal & Credentials + Automatic Mail Content */}
+              <div className="lg:col-span-7 space-y-6">
+                <PersonalInfoTab
+                  user={user}
                   isOwner={isOwner}
-                  educations={educations}
-                  onEducationsChange={setEducations}
+                  onUserUpdate={handleUserUpdate}
+                  isUploadingDoc={isUploadingDoc}
                 />
-              )}
+
+                {isOwner && (
+                  <AutomaticMailContentEditor
+                    user={user}
+                    isOwner={isOwner}
+                    onUserUpdate={handleUserUpdate}
+                  />
+                )}
+              </div>
             </div>
           )}
 
