@@ -90,32 +90,37 @@ export function isExcludedAdminVisitor(): boolean {
 export function classifyPageArea(pathname: string): string {
   const p = (pathname || "/").split("?")[0].toLowerCase();
   if (p === "/" || p === "") return "Homepage";
+  if (p.startsWith("/internships")) return "Internships";
+  if (p.startsWith("/jobs") || p.startsWith("/j/")) return "Jobs";
+  if (p.startsWith("/companies")) return "Companies";
+  if (p.startsWith("/institutions") || p.startsWith("/compare-institutions")) return "Institutions";
+  if (p.startsWith("/exams") || p.startsWith("/practice-exams")) return "Exam Resources";
   if (p.startsWith("/quizzes")) return "Quizzes";
-  if (p.startsWith("/exams") || p.startsWith("/practice-exams")) return "NATA & Exams";
-  if (p.startsWith("/jobs") || p.startsWith("/internships") || p.startsWith("/j/")) return "Jobs & Internships";
-  if (p.startsWith("/companies") || p.startsWith("/post-job") || p.startsWith("/post-a-job")) {
-    return "Companies & Hiring";
-  }
-  if (p.startsWith("/institutions") || p.startsWith("/compare-institutions")) return "Institutions & Colleges";
-  if (p.startsWith("/resources/landmarks") || p.startsWith("/landmarks")) return "Landmarks Directory";
-  if (p.startsWith("/news-feed") || p.startsWith("/leaderboard") || p.startsWith("/badges-and-perks")) {
-    return "Community & Feed";
-  }
-  if (p.startsWith("/contact") || p.startsWith("/subscriptions") || p.startsWith("/unsubscribe")) {
-    return "Services & Alerts";
-  }
-  if (p.startsWith("/profile")) return "User Profiles";
   if (
+    p.startsWith("/post-job") ||
+    p.startsWith("/post-a-job") ||
+    p.startsWith("/contact") ||
+    p.startsWith("/subscriptions") ||
+    p.startsWith("/unsubscribe") ||
+    p.startsWith("/verify-") ||
+    p.startsWith("/reset-password")
+  ) {
+    return "Buttons & Inquiries";
+  }
+  if (
+    p.startsWith("/resources") ||
+    p.startsWith("/landmarks") ||
+    p.startsWith("/news-feed") ||
+    p.startsWith("/leaderboard") ||
+    p.startsWith("/badges-and-perks") ||
     p.startsWith("/about") ||
     p.startsWith("/career-advice") ||
     p.startsWith("/resume-tips") ||
     p.startsWith("/individuals") ||
-    p.startsWith("/privacy-policy")
+    p.startsWith("/privacy-policy") ||
+    p.startsWith("/profile")
   ) {
-    return "About & Guides";
-  }
-  if (p.startsWith("/verify-") || p.startsWith("/reset-password") || p.startsWith("/unavailable")) {
-    return "Auth & Account";
+    return "Resources & Community";
   }
   return "Other Pages";
 }

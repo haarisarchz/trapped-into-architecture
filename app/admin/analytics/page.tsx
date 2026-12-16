@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { 
   Sparkles, 
@@ -22,8 +22,40 @@ import {
   ChevronRight
 } from "lucide-react";
 import QuizAnalyticsTab from "@/components/admin/QuizAnalyticsTab";
-import SiteInspectionTab from "@/components/admin/SiteInspectionTab";
+import SectionAnalyticsShell, {
+  TrendBadge,
+  calcPeriodDelta,
+} from "@/components/admin/SectionAnalyticsShell";
+import ButtonsAndInquiriesTab from "@/components/admin/ButtonsAndInquiriesTab";
+import {
+  InternshipsSectionTab,
+  CompaniesSectionTab,
+  InstitutionsSectionTab,
+  ExamResourcesSectionTab,
+  ResourcesCommunitySectionTab,
+} from "@/components/admin/DomainSectionTabs";
 import { getClubbedPositionInfo } from "@/utils/positionNormalize";
+
+const getPeriodLabel = (d: string) =>
+  d === "1h"
+    ? "the last hour"
+    : d === "1"
+    ? "the last 24 hours"
+    : d === "3"
+    ? "the last 3 days"
+    : d === "7"
+    ? "the last 7 days"
+    : d === "30"
+    ? "the last 30 days"
+    : d === "90"
+    ? "the last 90 days"
+    : d === "365"
+    ? "the last year"
+    : d === "this_month"
+    ? "this month"
+    : d === "last_month"
+    ? "last month"
+    : "this period";
 
 const formatDuration = (seconds: any) => {
   const s = Number(seconds);
@@ -405,16 +437,63 @@ export default function AnalyticsPage() {
     "applyClicks" | "emailClicks" | "contactClicks" | "shareClicks" | "saveClicks"
   >("applyClicks");
   const [isCeoOrSuper, setIsCeoOrSuper] = useState(false);
-  type MainAnalyticsTab = "overview" | "jobs" | "growth" | "inspection" | "quizzes";
-  const MAIN_TAB_ORDER: MainAnalyticsTab[] = ["overview", "jobs", "growth", "inspection", "quizzes"];
+  const [expandedSourceChannel, setExpandedSourceChannel] = useState<string | null>(null);
+  type MainAnalyticsTab =
+    | "overview"
+    | "jobs"
+    | "internships"
+    | "companies"
+    | "institutions"
+    | "exams"
+    | "quizzes"
+    | "resources"
+    | "buttons"
+    | "growth";
+  const MAIN_TAB_ORDER: MainAnalyticsTab[] = [
+    "overview",
+    "jobs",
+    "internships",
+    "companies",
+    "institutions",
+    "exams",
+    "quizzes",
+    "resources",
+    "buttons",
+    "growth",
+  ];
 
   const [activeMainTab, setActiveMainTab] = useState<MainAnalyticsTab>(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab");
-      if (t === "jobs" || t === "growth" || t === "inspection" || t === "quizzes") return t;
+      if (
+        t === "jobs" ||
+        t === "internships" ||
+        t === "companies" ||
+        t === "institutions" ||
+        t === "exams" ||
+        t === "quizzes" ||
+        t === "resources" ||
+        t === "buttons" ||
+        t === "growth"
+      ) {
+        return t;
+      }
+      if (t === "inspection") return "buttons";
     }
     return "overview";
   });
+
+  const AREA_TO_TAB_MAP: Record<string, MainAnalyticsTab> = {
+    Homepage: "overview",
+    Jobs: "jobs",
+    Internships: "internships",
+    Companies: "companies",
+    Institutions: "institutions",
+    "Exam Resources": "exams",
+    Quizzes: "quizzes",
+    "Resources & Community": "resources",
+    "Buttons & Inquiries": "buttons",
+  };
 
   const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const touchStartRef = useRef<{ x: number; y: number; time: number; skip: boolean } | null>(null);
@@ -591,11 +670,11 @@ export default function AnalyticsPage() {
   }, [days]);
 
   return (
-    <div className="text-black font-sans">
+    <div className="bg-[#e5e9f0] min-h-screen text-gray-950 font-sans">
       <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
         
         {/* STICKY HEADER & TIMELINE CONTROLS */}
-        <div className="sticky top-0 z-40 bg-gray-50/95 backdrop-blur-md py-2.5 mb-4 sm:mb-5 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-gray-200/80 shadow-xs transition-all">
+        <div className="sticky top-0 z-40 bg-white/95 backdrop-blur-md py-2.5 mb-4 sm:mb-5 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 border-b border-gray-300 shadow-xs transition-all">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div className="flex items-center gap-3">
               <div>
@@ -642,49 +721,42 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          {/* 5 CATEGORY VIEW TABS (OVERVIEW, TRAFFIC & SEO + JOBS & HIRING + GROWTH & FUNNELS + SECTIONS, NAV & PREP + QUIZZES & PLAYERS) */}
-          <div className="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t border-gray-200/70">
-            <div className="flex items-center gap-2 overflow-x-auto max-w-full [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+          {/* 10 DIRECT TOP-LEVEL TABS (WRAP CLEANLY ON DESKTOP/TABLET; SCROLL + SWIPE ON MOBILE) */}
+          <div className="flex items-start justify-between gap-2 mt-2.5 pt-2.5 border-t border-gray-200">
+            <div className="flex items-center sm:flex-wrap gap-1.5 overflow-x-auto sm:overflow-visible max-w-full flex-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {[
-                { id: "overview" as const, icon: "📊", label: "Overview, Traffic & SEO" },
-                { id: "jobs" as const, icon: "💼", label: "Jobs & Hiring" },
-                { id: "growth" as const, icon: "🚀", label: "Growth & Funnels" },
-                { id: "inspection" as const, icon: "🧭", label: "Sections, Nav & Prep" },
-                { id: "quizzes" as const, icon: "🧩", label: "Quizzes & Players" },
+                { id: "overview" as const, icon: "📊", label: "Overview" },
+                { id: "jobs" as const, icon: "💼", label: "Jobs" },
+                { id: "internships" as const, icon: "🎓", label: "Internships" },
+                { id: "companies" as const, icon: "🏢", label: "Companies" },
+                { id: "institutions" as const, icon: "🏛️", label: "Institutions" },
+                { id: "exams" as const, icon: "📝", label: "Exam Resources" },
+                { id: "quizzes" as const, icon: "🧩", label: "Quizzes" },
+                { id: "resources" as const, icon: "📚", label: "Resources & Community" },
+                { id: "buttons" as const, icon: "🖱️", label: "Buttons & Inquiries" },
+                { id: "growth" as const, icon: "🚀", label: "Growth & SEO" },
               ].map((t) => (
                 <button
                   key={t.id}
                   ref={(el) => { tabBtnRefs.current[t.id] = el; }}
                   type="button"
                   onClick={() => handleSwitchMainTab(t.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  className={`px-3 py-1.5 rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                     activeMainTab === t.id
-                      ? "bg-black text-white shadow-xs"
-                      : "bg-white text-gray-600 border border-gray-200 hover:text-black hover:bg-gray-100"
+                      ? "bg-white text-gray-950 font-semibold border border-gray-900 border-b-[3px] shadow-xs"
+                      : "bg-gray-100 text-gray-700 font-medium border border-gray-300 hover:text-black hover:bg-gray-200/70"
                   }`}
                 >
                   <span>{t.icon}</span>
                   <span>{t.label}</span>
-                  {t.id === "inspection" && data?.siteInspection?.summary && (
-                    <span
-                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                        activeMainTab === "inspection"
-                          ? "bg-white/20 text-white"
-                          : "bg-blue-100 text-blue-800"
-                      }`}
-                    >
-                      {data.siteInspection.summary.totalTrackedEvents || 0} tracked
+                  {t.id === "buttons" && data?.siteInspection?.summary && (
+                    <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-gray-200/80 text-gray-800">
+                      {data.siteInspection.summary.totalTrackedEvents || 0}
                     </span>
                   )}
                   {t.id === "quizzes" && data?.quizAnalytics?.summary && (
-                    <span
-                      className={`text-[10px] font-mono px-1.5 py-0.2 rounded-full ${
-                        activeMainTab === "quizzes"
-                          ? "bg-white/20 text-white"
-                          : "bg-rose-100 text-rose-800"
-                      }`}
-                    >
-                      {data.quizAnalytics.summary.totalTried || 0} tried · {data.quizAnalytics.summary.totalCompleted || 0} done
+                    <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-rose-100 text-rose-800">
+                      {data.quizAnalytics.summary.totalTried || 0}
                     </span>
                   )}
                 </button>
@@ -692,7 +764,7 @@ export default function AnalyticsPage() {
             </div>
 
             {/* DESKTOP / LAPTOP ARROW NAVIGATION CONTROLS */}
-            <div className="hidden sm:flex items-center gap-1 bg-white px-1.5 py-1 rounded-xl border border-gray-200 shadow-2xs shrink-0">
+            <div className="hidden sm:flex items-center gap-1 bg-gray-100 px-1.5 py-1 rounded-xl border border-gray-300 shrink-0">
               <button
                 type="button"
                 onClick={() => stepMainTab(-1)}
@@ -786,12 +858,44 @@ export default function AnalyticsPage() {
             </div>
 
             {activeMainTab === "quizzes" ? (
-              <QuizAnalyticsTab
-                quizAnalytics={data.quizAnalytics}
-                gaQuizEvents={data.conversions?.funnels?.quizzes}
+              <SectionAnalyticsShell
+                emoji="🧩"
+                title="Quizzes & Players"
+                subtitle="Traffic sources, browsers, gameplay drop-off, per-quiz scores & registration OTP funnel"
+                areaName="Quizzes"
+                siteInspection={data.siteInspection}
+                gaSectionStats={{
+                  views: (data.pages || [])
+                    .filter((p: any) => String(p.path || "").startsWith("/quizzes"))
+                    .reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
+                }}
+                onBackToOverview={() => handleSwitchMainTab("overview")}
+              >
+                <QuizAnalyticsTab
+                  quizAnalytics={data.quizAnalytics}
+                  gaQuizEvents={data.conversions?.funnels?.quizzes}
+                />
+              </SectionAnalyticsShell>
+            ) : activeMainTab === "internships" ? (
+              <InternshipsSectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+            ) : activeMainTab === "companies" ? (
+              <CompaniesSectionTab
+                data={data}
+                daysLabel={getPeriodLabel(days)}
+                onBackToOverview={() => handleSwitchMainTab("overview")}
               />
-            ) : activeMainTab === "inspection" ? (
-              <SiteInspectionTab siteInspection={data.siteInspection} />
+            ) : activeMainTab === "institutions" ? (
+              <InstitutionsSectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+            ) : activeMainTab === "exams" ? (
+              <ExamResourcesSectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+            ) : activeMainTab === "resources" ? (
+              <ResourcesCommunitySectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+            ) : activeMainTab === "buttons" ? (
+              <ButtonsAndInquiriesTab
+                siteInspection={data.siteInspection}
+                conversions={data.conversions}
+                onBackToOverview={() => handleSwitchMainTab("overview")}
+              />
             ) : (
             <>
             {activeMainTab === "overview" && (
@@ -835,7 +939,10 @@ export default function AnalyticsPage() {
                       </h3>
                       <span className="w-2 h-2 rounded-full bg-blue-600"></span>
                     </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.activeUsers}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.activeUsers}</p>
+                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "activeUsers")} />
+                    </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="activeUsers" colorClass="bg-blue-600" />
                 </div>
@@ -845,18 +952,21 @@ export default function AnalyticsPage() {
                   type="button"
                   onClick={() => handleSwitchMainTab("jobs")}
                   title="Open Jobs & Hiring"
-                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
+                  className="text-left bg-white p-4 sm:p-5 rounded-2xl border border-gray-300 hover:border-gray-900 shadow-xs flex flex-col justify-between transition hover:shadow-sm cursor-pointer"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Job Actions</h3>
-                      <span className="w-2 h-2 rounded-full bg-emerald-600"></span>
+                      <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wider">⚡ Job Actions</h3>
+                      <span className="text-xs text-gray-700 font-semibold">&rarr;</span>
                     </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">
-                      {(data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0)}
-                    </p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">
+                        {(data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0)}
+                      </p>
+                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "totalActions")} />
+                    </div>
                   </div>
-                  <p className="text-[11px] text-gray-400 mt-2 truncate">
+                  <p className="text-xs text-gray-500 mt-2 truncate">
                     {data.conversions?.shareClicks || 0} shares · {data.conversions?.saveClicks || 0} saves →
                   </p>
                 </button>
@@ -942,7 +1052,10 @@ export default function AnalyticsPage() {
                       </h3>
                       <span className="w-2 h-2 rounded-full bg-indigo-600"></span>
                     </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.sessions}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.sessions}</p>
+                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "sessions")} />
+                    </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="sessions" colorClass="bg-indigo-600" />
                 </div>
@@ -953,7 +1066,7 @@ export default function AnalyticsPage() {
                   className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
                     selectedOverviewMetric === "pageViews"
                       ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
+                      : "border-gray-300 hover:border-gray-400"
                   }`}
                 >
                   <div>
@@ -964,7 +1077,10 @@ export default function AnalyticsPage() {
                       </h3>
                       <span className="w-2 h-2 rounded-full bg-purple-600"></span>
                     </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.pageViews}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.pageViews}</p>
+                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "pageViews")} />
+                    </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="pageViews" colorClass="bg-purple-600" />
                 </div>
@@ -975,7 +1091,7 @@ export default function AnalyticsPage() {
                   className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
                     selectedOverviewMetric === "avgSessionDuration"
                       ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
+                      : "border-gray-300 hover:border-gray-400"
                   }`}
                 >
                   <div>
@@ -986,7 +1102,10 @@ export default function AnalyticsPage() {
                       </h3>
                       <span className="w-2 h-2 rounded-full bg-amber-500"></span>
                     </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{formatDuration(data.overview.avgSessionDuration)}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{formatDuration(data.overview.avgSessionDuration)}</p>
+                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "avgSessionDuration")} />
+                    </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="avgSessionDuration" colorClass="bg-amber-500" />
                 </div>
@@ -997,7 +1116,7 @@ export default function AnalyticsPage() {
                   className={`cursor-pointer bg-white p-4 sm:p-5 rounded-2xl border transition-all hover:shadow-sm flex flex-col justify-between ${
                     selectedOverviewMetric === "bounceRate"
                       ? "border-black ring-2 ring-black/10 shadow-xs"
-                      : "border-gray-200 hover:border-gray-300"
+                      : "border-gray-300 hover:border-gray-400"
                   }`}
                 >
                   <div>
@@ -1008,7 +1127,10 @@ export default function AnalyticsPage() {
                       </h3>
                       <span className="w-2 h-2 rounded-full bg-rose-500"></span>
                     </div>
-                    <p className="text-2xl sm:text-3xl font-extrabold text-gray-900">{data.overview.bounceRate || "0%"}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.bounceRate || "0%"}</p>
+                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "bounceRate", true)} />
+                    </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="bounceRate" colorClass="bg-rose-500" />
                 </div>
@@ -1178,6 +1300,302 @@ export default function AnalyticsPage() {
 
                 </div>
               )}
+
+              {/* ROW 3: MAIN TRAFFIC SOURCES ("FROM WHERE") + CLICKABLE SECTIONS DRAWER */}
+              {(() => {
+                const si = data.siteInspection || {};
+                const ts = si.trafficSummary || {};
+                const channelRows: any[] = si.channelToAreaBreakdown || [];
+                const areaRows: any[] = si.areaAttribution || [];
+                const overallBrowsers: any[] = si.overallBrowsers || [];
+                const cs = si.contactServices || {};
+                const regPct =
+                  ts.totalPageVisits > 0
+                    ? Math.round((ts.registeredVisits / ts.totalPageVisits) * 100)
+                    : 0;
+
+                return (
+                  <>
+                    {/* EXECUTIVE ATTRIBUTION SUMMARY STRIP */}
+                    <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+                      <div className="bg-[#14171d] px-4 py-3 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-sm sm:text-base font-semibold text-gray-100">
+                            🌐 Traffic Sources &amp; Sections Summary
+                          </h2>
+                          <p className="text-xs text-gray-300 mt-0.5">
+                            Click <strong>Sections &darr;</strong> on any source or <strong>Open Tab &rarr;</strong> on any section
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2 text-xs text-gray-200 font-mono">
+                          <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15">
+                            👤 {regPct}% Registered · {100 - regPct}% Guest
+                          </span>
+                          <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15">
+                            📱 {ts.mobilePct || 0}% Mobile
+                          </span>
+                        </div>
+                      </div>
+
+                      {channelRows.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-gray-500">
+                          Universal page-by-page origin tracking is active — channel attribution populates as new public visits arrive.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-gray-100 border-b border-gray-300 text-gray-700 font-semibold">
+                              <tr>
+                                <th className="py-2.5 px-4">Traffic Source ("From Where")</th>
+                                <th className="py-2.5 px-3 text-right">Tracked Visits</th>
+                                <th className="py-2.5 px-3">Top Destinations Fed</th>
+                                <th className="py-2.5 px-4 text-right">Inspect Sections</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                              {channelRows.map((ch: any) => {
+                                const isOpen = expandedSourceChannel === ch.channel;
+                                const topAreaObj = ch.areas?.[0];
+                                const topAreaTab: MainAnalyticsTab =
+                                  (topAreaObj && AREA_TO_TAB_MAP[topAreaObj.area]) || "overview";
+
+                                return (
+                                  <React.Fragment key={ch.channel}>
+                                    <tr className="hover:bg-gray-50">
+                                      <td className="py-3 px-4 font-semibold text-gray-900">{ch.channel}</td>
+                                      <td className="py-3 px-3 text-right font-mono font-semibold text-gray-900">
+                                        {ch.totalVisits.toLocaleString()}
+                                      </td>
+                                      <td className="py-3 px-3 text-gray-600">
+                                        {(ch.areas || [])
+                                          .slice(0, 3)
+                                          .map((a: any) => `${a.area} (${a.count})`)
+                                          .join(" · ") || "—"}
+                                      </td>
+                                      <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setExpandedSourceChannel(isOpen ? null : ch.channel)
+                                          }
+                                          className="px-2.5 py-1 rounded-lg bg-white border border-gray-300 hover:border-gray-900 text-xs font-medium text-gray-800 cursor-pointer"
+                                        >
+                                          {isOpen ? "Hide ↑" : "Sections ↓"}
+                                        </button>
+                                        {topAreaTab !== "overview" && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleSwitchMainTab(topAreaTab)}
+                                            className="px-2.5 py-1 rounded-lg bg-gray-900 text-white hover:bg-black text-xs font-medium cursor-pointer"
+                                          >
+                                            Top Tab &rarr;
+                                          </button>
+                                        )}
+                                      </td>
+                                    </tr>
+                                    {isOpen && (
+                                      <tr className="bg-gray-100/80 border-b border-gray-300">
+                                        <td colSpan={4} className="px-4 py-3">
+                                          <p className="text-xs font-semibold text-gray-800 mb-2">
+                                            Sections receiving visits from {ch.channel} (click any to open its Tab):
+                                          </p>
+                                          <div className="flex flex-wrap gap-2">
+                                            {(ch.areas || []).map((a: any) => {
+                                              const targetTab = AREA_TO_TAB_MAP[a.area] || "overview";
+                                              return (
+                                                <button
+                                                  key={a.area}
+                                                  type="button"
+                                                  onClick={() => handleSwitchMainTab(targetTab)}
+                                                  className="px-3 py-1.5 rounded-lg bg-white border border-gray-400 hover:border-black text-xs font-medium text-gray-900 cursor-pointer"
+                                                >
+                                                  {a.area} · <span className="font-mono font-semibold">{a.count}</span> &rarr;
+                                                </button>
+                                              );
+                                            })}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </React.Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* ROW 4: EVERY WEBSITE SECTION COMPARED SIDE-BY-SIDE WITH DIRECT -> TAB JUMP */}
+                    <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+                      <div className="bg-gray-100 px-4 py-3 border-b border-gray-300 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-sm sm:text-base font-semibold text-gray-900">
+                            🧭 Every Website Section Compared
+                          </h2>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            Views, unique visitors, top source, primary browser &amp; mobile % side by side — click <strong>Open Tab &rarr;</strong>
+                          </p>
+                        </div>
+                        <span className="text-xs font-mono text-gray-600">{areaRows.length} active sections</span>
+                      </div>
+
+                      {areaRows.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-gray-500">
+                          Section attribution appears automatically as visitors open Jobs, Internships, Companies, Institutions, Exams &amp; Quizzes.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-gray-100 border-b border-gray-300 text-gray-700 font-semibold">
+                              <tr>
+                                <th className="py-2.5 px-4">Website Section</th>
+                                <th className="py-2.5 px-3 text-right">Tracked Views</th>
+                                <th className="py-2.5 px-3 text-right">Visitors</th>
+                                <th className="py-2.5 px-3 text-right">Reg / Guest</th>
+                                <th className="py-2.5 px-3">Top Source</th>
+                                <th className="py-2.5 px-3">Primary Browser</th>
+                                <th className="py-2.5 px-3 text-right">Mobile</th>
+                                <th className="py-2.5 px-4 text-right">Open Tab</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-200">
+                              {areaRows.map((a: any) => {
+                                const targetTab = AREA_TO_TAB_MAP[a.area];
+                                return (
+                                  <tr key={a.area} className="hover:bg-gray-50">
+                                    <td className="py-3 px-4 font-semibold text-gray-900">{a.area}</td>
+                                    <td className="py-3 px-3 text-right font-mono font-semibold text-gray-900">
+                                      {(a.totalVisits || 0).toLocaleString()}
+                                    </td>
+                                    <td className="py-3 px-3 text-right font-mono text-gray-700">
+                                      {(a.uniqueVisitors || 0).toLocaleString()}
+                                    </td>
+                                    <td className="py-3 px-3 text-right font-mono text-gray-700">
+                                      {a.registeredVisits || 0} / {a.guestVisits || 0}
+                                    </td>
+                                    <td className="py-3 px-3 text-gray-800">{a.topSource || "—"}</td>
+                                    <td className="py-3 px-3">
+                                      <span className="inline-block px-2 py-0.5 rounded bg-gray-100 border border-gray-300 text-gray-800 font-medium">
+                                        {a.topBrowser || "—"}
+                                      </span>
+                                    </td>
+                                    <td className="py-3 px-3 text-right font-mono text-gray-800">{a.mobilePct || 0}%</td>
+                                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                                      {targetTab && targetTab !== "overview" ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => handleSwitchMainTab(targetTab)}
+                                          className="px-2.5 py-1 rounded-lg bg-white border border-gray-400 hover:border-black text-xs font-medium text-gray-900 cursor-pointer"
+                                        >
+                                          Open Tab &rarr;
+                                        </button>
+                                      ) : (
+                                        <span className="text-xs text-gray-400">Overview</span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* ROW 5: QUICK BRIDGES — IN-APP BROWSERS, BUTTONS SUMMARY & SEO SNAPSHOT */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                      <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+                        <div className="bg-gray-100 px-4 py-3 border-b border-gray-300">
+                          <h3 className="text-sm font-semibold text-gray-900">📱 Tracked Browsers (incl. In-App)</h3>
+                        </div>
+                        <div className="p-4 space-y-2 text-xs">
+                          {overallBrowsers.length === 0 ? (
+                            <p className="text-gray-500 py-3">In-app &amp; web browser split populates on new visits.</p>
+                          ) : (
+                            overallBrowsers.slice(0, 6).map((b: any) => (
+                              <div key={b.label} className="flex justify-between items-center bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                                <span className="font-medium text-gray-900">{b.label}</span>
+                                <span className="font-mono font-semibold text-gray-800">{b.count.toLocaleString()}</span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden flex flex-col justify-between">
+                        <div>
+                          <div className="bg-gray-100 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
+                            <h3 className="text-sm font-semibold text-gray-900">🖱️ Buttons &amp; Inquiries</h3>
+                            <button
+                              type="button"
+                              onClick={() => handleSwitchMainTab("buttons")}
+                              className="text-xs font-semibold text-gray-900 hover:underline cursor-pointer"
+                            >
+                              Open Tab &rarr;
+                            </button>
+                          </div>
+                          <div className="p-4 space-y-2 text-xs">
+                            <div className="flex justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                              <span>📌 Post a Job Actions</span>
+                              <span className="font-mono font-semibold">{data.conversions?.funnels?.postJob?.published || 0} published</span>
+                            </div>
+                            <div className="flex justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                              <span>🔔 Job Alerts Subscribed</span>
+                              <span className="font-mono font-semibold">{data.conversions?.funnels?.subscriptions?.completedSubscriptions || 0}</span>
+                            </div>
+                            <div className="flex justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                              <span>🧭 Navbar + Footer Clicks</span>
+                              <span className="font-mono font-semibold">{(si.summary?.navClicks || 0) + (si.summary?.footerClicks || 0)}</span>
+                            </div>
+                            <div className="flex justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                              <span>📞 Direct Email / Call / WA</span>
+                              <span className="font-mono font-semibold">
+                                {(cs.directMailClicks || 0) + (cs.directPhoneClicks || 0) + (cs.directWhatsAppClicks || 0)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden flex flex-col justify-between">
+                        <div>
+                          <div className="bg-gray-100 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
+                            <h3 className="text-sm font-semibold text-gray-900">🔎 Google Search Summary</h3>
+                            <button
+                              type="button"
+                              onClick={() => handleSwitchMainTab("growth")}
+                              className="text-xs font-semibold text-gray-900 hover:underline cursor-pointer"
+                            >
+                              Full SEO &rarr;
+                            </button>
+                          </div>
+                          <div className="p-4 space-y-2 text-xs">
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="bg-gray-50 border border-gray-200 rounded-lg p-2.5">
+                                <p className="text-gray-500">Google Clicks</p>
+                                <p className="text-lg font-semibold font-mono text-gray-900">{gscData?.totals?.clicks?.toLocaleString() || 0}</p>
+                              </div>
+                              <div className="bg-gray-50 border border-gray-200 rounded-lg p-2.5">
+                                <p className="text-gray-500">Impressions</p>
+                                <p className="text-lg font-semibold font-mono text-gray-900">{gscData?.totals?.impressions?.toLocaleString() || 0}</p>
+                              </div>
+                            </div>
+                            <div className="flex justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                              <span>Average CTR · Position</span>
+                              <span className="font-mono font-semibold">{gscData?.totals?.ctr || "0%"} · #{gscData?.totals?.position || 0}</span>
+                            </div>
+                            <div className="flex justify-between bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                              <span>NATA Exam Prep Activity</span>
+                              <span className="font-mono font-semibold">{si.summary?.examActivityCount || 0}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
             )}
 
@@ -1465,7 +1883,19 @@ export default function AnalyticsPage() {
             )}
 
             {activeMainTab === "jobs" && (
-            <>
+            <SectionAnalyticsShell
+              emoji="💼"
+              title="Jobs Analytics"
+              subtitle="Full-time jobs traffic, sources, browsers, hiring actions, search demand & missing jobs"
+              areaName="Jobs"
+              siteInspection={data.siteInspection}
+              gaSectionStats={{
+                views: (data.pages || [])
+                  .filter((p: any) => String(p.path || "").startsWith("/jobs") || String(p.path || "").startsWith("/j/"))
+                  .reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
+              }}
+              onBackToOverview={() => handleSwitchMainTab("overview")}
+            >
             {/* CANDIDATE JOB ACTIONS & ENGAGED LISTINGS */}
             <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4 sm:space-y-5">
               <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 pb-3.5 border-b border-gray-100">
@@ -1774,10 +2204,10 @@ export default function AnalyticsPage() {
 
               </div>
             </div>
-            </>
+            </SectionAnalyticsShell>
             )}
 
-            {activeMainTab === "overview" && (
+            {activeMainTab === "growth" && (
             /* GOOGLE SEARCH CONSOLE (SEO KEYWORDS & SEARCH RANKINGS) */
             gscData && gscData.connected ? (
               <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
