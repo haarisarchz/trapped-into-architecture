@@ -10,6 +10,7 @@ import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
 import { trackEvent, trackNavClick, trackSiteEvent } from "@/utils/analytics";
 import { trackQuizRegStep, clearQuizRegContext } from "@/utils/quizAnalytics";
+import { getDeviceMetadata } from "@/utils/deviceSession";
 
 export default function Navbar() {
   const router = useRouter();
@@ -140,6 +141,34 @@ export default function Navbar() {
       const unreadIds = JSON.parse(localStorage.getItem("unreadNotifIds") || "[]");
       if (Array.isArray(unreadIds)) setUnreadNotifIds(unreadIds);
     } catch (e) {}
+
+    // Enforce per-device session tracking & remote logout
+    const verifyDeviceSession = async () => {
+      try {
+        const storedUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+        if (!storedUser?.id) return;
+        const meta = getDeviceMetadata();
+        const res = await fetch("/api/auth/sessions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "heartbeat",
+            userId: storedUser.id,
+            ...meta,
+          }),
+        });
+        const data = await res.json();
+        if (data?.revoked) {
+          localStorage.removeItem("currentUser");
+          setCurrentUser(null);
+          try {
+            await supabase.auth.signOut({ scope: "local" });
+          } catch {}
+          window.location.href = "/";
+        }
+      } catch {}
+    };
+    verifyDeviceSession();
   }, []);
 
 // Helper to group multiple positions posted in the same job form into a single notification
@@ -2244,6 +2273,20 @@ if (data.user) {
 
   localStorage.setItem("currentUser", JSON.stringify(sessionObj));
   setCurrentUser(sessionObj);
+
+  // Register this browser/device in user_sessions
+  try {
+    const meta = getDeviceMetadata();
+    fetch("/api/auth/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "login",
+        userId: data.user.id,
+        ...meta,
+      }),
+    }).catch(() => {});
+  } catch {}
 
   // Global Score Recovery: Claim any pending guest quiz attempt in localStorage
   try {
