@@ -291,17 +291,24 @@ export default function ProfileHero({
   const avatarSrc = user.profileImage || user.avatar_url;
 
   return (
-    <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-6 md:p-8 mb-6">
-      <div className="flex flex-col md:flex-row gap-6 md:gap-8 items-start justify-between">
+    <div
+      className="bg-black text-white rounded-3xl shadow-lg border border-gray-800 p-6 md:p-8 mb-6 relative overflow-hidden"
+      style={{
+        backgroundImage:
+          "linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px)",
+        backgroundSize: "28px 28px",
+      }}
+    >
+      <div className="flex flex-col md:flex-row gap-6 md:gap-8 items-start justify-between relative z-10">
         {/* Left: Avatar & Main Info */}
         <div className="flex flex-col sm:flex-row gap-6 items-start">
           {/* Avatar with optional VIP ring */}
           <div className="relative group shrink-0">
             <div
-              className={`w-28 h-28 md:w-36 md:h-36 rounded-full overflow-hidden border-4 bg-gray-50 flex items-center justify-center shadow-inner ${
+              className={`w-28 h-28 md:w-32 md:h-32 rounded-2xl overflow-hidden border-2 bg-gray-900 flex items-center justify-center shadow-xl ${
                 isVip
-                  ? "border-amber-400 ring-4 ring-amber-200"
-                  : "border-gray-200"
+                  ? "border-amber-400 ring-4 ring-amber-400/20"
+                  : "border-white/20"
               }`}
             >
               {avatarSrc ? (
@@ -317,10 +324,10 @@ export default function ProfileHero({
 
             {isOwner && (
               <label
-                className="absolute bottom-1 right-1 bg-black hover:bg-gray-800 text-white p-2.5 rounded-full cursor-pointer shadow-md transition transform hover:scale-105"
+                className="absolute -bottom-2 -right-2 bg-white hover:bg-gray-200 text-black p-2 rounded-xl cursor-pointer shadow-md transition transform hover:scale-105 border border-gray-200"
                 title="Change Profile Photo"
               >
-                <Camera size={16} />
+                <Camera size={15} />
                 <input
                   type="file"
                   accept="image/*"
@@ -332,7 +339,7 @@ export default function ProfileHero({
             )}
 
             {uploadingImage && (
-              <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center text-white text-xs font-semibold">
+              <div className="absolute inset-0 bg-black/60 rounded-2xl flex items-center justify-center text-white text-xs font-semibold">
                 Uploading...
               </div>
             )}
@@ -340,42 +347,42 @@ export default function ProfileHero({
 
           {/* User Details */}
           <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900">
+            <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
+              <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white">
                 {user.fullName || user.displayName || user.username}
               </h1>
 
               {/* COA Verified Badge */}
               {user.coa_number && user.coa_is_active && (
                 <span
-                  className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold px-2.5 py-0.5 rounded-full"
+                  className="inline-flex items-center gap-1 bg-white/10 text-white border border-white/20 text-xs font-semibold px-2.5 py-0.5 rounded-full"
                   title={`Registered COA: ${user.coa_number}`}
                 >
-                  <ShieldCheck size={13} className="text-blue-600" />
+                  <ShieldCheck size={13} className="text-emerald-400" />
                   COA Verified
                 </span>
               )}
 
               {/* VIP Status */}
               {isVip && (
-                <span className="inline-flex items-center gap-1 bg-amber-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">
+                <span className="inline-flex items-center gap-1 bg-amber-400 text-black text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">
                   <Sparkles size={12} />
                   VIP Member
                 </span>
               )}
             </div>
 
-            <p className="text-gray-500 text-sm font-medium mb-3">
+            <p className="text-gray-400 text-sm font-medium mb-3">
               @{user.username}
             </p>
 
             {/* LinkedIn-style Tagline */}
             {user.tagline ? (
-              <p className="text-base text-gray-700 font-medium mb-4 max-w-2xl leading-relaxed">
+              <p className="text-sm md:text-base text-gray-200 font-medium mb-4 max-w-2xl leading-relaxed">
                 {user.tagline}
               </p>
             ) : isOwner ? (
-              <p className="text-sm italic text-gray-400 mb-4">
+              <p className="text-sm italic text-gray-500 mb-4">
                 Add a headline / tagline to stand out on the platform
               </p>
             ) : null}
