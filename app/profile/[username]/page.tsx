@@ -465,8 +465,8 @@ export default function ProfilePage() {
     <main className="min-h-screen bg-gray-100 text-black flex flex-col">
       <Navbar />
 
-      <section className="flex-1 py-10 px-4 md:px-6">
-        <div className="max-w-5xl mx-auto space-y-6">
+      <section className="flex-1 py-6 md:py-8 px-4 md:px-8">
+        <div className="max-w-7xl mx-auto space-y-6">
           {/* PROFILE HERO HEADER */}
           <ProfileHero
             user={user}
@@ -568,13 +568,28 @@ export default function ProfilePage() {
                 </span>
               )}
             </button>
+
+            {/* TAB: Settings (Owner Only) */}
+            {isOwner && (
+              <button
+                onClick={() => handleTabChange("settings")}
+                className={`flex items-center gap-2 px-6 py-3 rounded-xl font-semibold transition text-sm cursor-pointer ${
+                  activeTab === "settings"
+                    ? "bg-black text-white shadow-sm"
+                    : "text-gray-600 hover:text-black hover:bg-gray-100"
+                }`}
+              >
+                <SettingsIcon size={16} />
+                <span>Settings</span>
+              </button>
+            )}
           </div>
 
           {/* TAB 1 CONTENT: PROFILE DETAILS (2-Column Monochrome Layout) */}
           {activeTab === "details" && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* LEFT COLUMN (5 cols): Smart Apply, Work Experience, Education */}
-              <div className="lg:col-span-5 space-y-6">
+              {/* LEFT COLUMN ON DESKTOP (5 cols), SECOND ON MOBILE: Smart Apply, Work Experience, Education */}
+              <div className="lg:col-span-5 space-y-6 order-2 lg:order-1">
                 <SmartApplyDocumentsCard
                   user={user}
                   isOwner={isOwner}
@@ -625,8 +640,8 @@ export default function ProfilePage() {
                 )}
               </div>
 
-              {/* RIGHT COLUMN (7 cols): Personal & Credentials + Automatic Mail Content */}
-              <div className="lg:col-span-7 space-y-6">
+              {/* RIGHT COLUMN ON DESKTOP (7 cols), FIRST ON MOBILE: Personal & Credentials + Automatic Mail Content */}
+              <div className="lg:col-span-7 space-y-6 order-1 lg:order-2">
                 <PersonalInfoTab
                   user={user}
                   isOwner={isOwner}
