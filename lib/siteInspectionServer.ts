@@ -48,10 +48,26 @@ export async function buildSiteInspectionAnalytics(
   const examAttemptsReady = !isMissingTableError(examErr);
   const examRows = examAttemptsReady && Array.isArray(examData) ? examData : [];
 
-  // Enrich registered names/emails on exam attempts if available
+  // 3. Fetch universal page_visits (Who + Where From + How + Why + Which Area)
+  let pvQuery = sb
+    .from("page_visits")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(5000);
+  if (sinceDate) pvQuery = pvQuery.gte("created_at", sinceDate);
+  if (untilDate) pvQuery = pvQuery.lte("created_at", untilDate);
+
+  const { data: pvData, error: pvErr } = await pvQuery;
+  const pageVisitsReady = !isMissingTableError(pvErr);
+  const pvRows = pageVisitsReady && Array.isArray(pvData) ? pvData : [];
+
+  // Enrich registered names/emails on exam attempts & page_visits if available
   const userIds = new Set<string>();
   examRows.forEach((r: any) => {
     if (r.user_id) userIds.add(r.user_id);
+  });
+  pvRows.forEach((p: any) => {
+    if (p.user_id) userIds.add(p.user_id);
   });
   const profileMap = new Map<string, any>();
   if (userIds.size > 0) {
@@ -289,6 +305,11 @@ export async function buildSiteInspectionAnalytics(
       accuracy: Number(row.accuracy || 0),
       timeTakenSeconds: Number(row.time_taken_seconds || 0),
       timedOut: Boolean(row.timed_out),
+      originChannel: row.origin_channel || "Direct / Typed URL",
+      deviceType: row.device_type || "Unknown Device",
+      browserName: row.browser_name || null,
+      entryTrigger: row.entry_trigger || null,
+      previousPath: row.previous_path || null,
       timestamp: row.completed_at || row.started_at,
     };
   });
@@ -300,6 +321,191 @@ export async function buildSiteInspectionAnalytics(
     examCompleted.length > 0
       ? Math.round((examCompleted.reduce((sum, a) => sum + a.accuracy, 0) / examCompleted.length) * 10) / 10
       : 0;
+
+  const examOriginMap = new Map<string, { channel: string; tried: number; completed: number }>();
+  normalizedExamAttempts.forEach((a) => {
+    const ch = a.originChannel || "Direct / Typed URL";
+    const cur = examOriginMap.get(ch) || { channel: ch, tried: 0, completed: 0 };
+    cur.tried += 1;
+    if (a.status === "completed") cur.completed += 1;
+    examOriginMap.set(ch, cur);
+  });
+  const examByOriginChannel = Array.from(examOriginMap.values()).sort((a, b) => b.tried - a.tried);
+
+  // Aggregate page_visits into Area Attribution + Channel-to-Area Matrix + Live Visitor Journeys
+  const areaMap = new Map<
+    string,
+    {
+      area: string;
+      totalVisits: number;
+      visitorSet: Set<string>;
+      registeredVisits: number;
+      guestVisits: number;
+      mobileVisits: number;
+      desktopVisits: number;
+      originMap: Map<string, number>;
+      triggerMap: Map<string, number>;
+      deviceMap: Map<string, number>;
+      pageMap: Map<string, number>;
+    }
+  >();
+
+  const channelAreaMap = new Map<
+    string,
+    {
+      channel: string;
+      totalVisits: number;
+      areaCounts: Map<string, number>;
+    }
+  >();
+
+  const uniqueVisitorSet = new Set<string>();
+  let pvRegisteredVisits = 0;
+  let pvGuestVisits = 0;
+  let pvMobileVisits = 0;
+  let pvDesktopVisits = 0;
+
+  pvRows.forEach((pv: any) => {
+    const area = pv.page_area || "Other Pages";
+    const effChannel = pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL";
+    const vKey = pv.user_id ? `u:${pv.user_id}` : `g:${pv.visitor_id || pv.session_id}`;
+    uniqueVisitorSet.add(vKey);
+
+    const isReg = pv.visitor_type === "registered" || Boolean(pv.user_id);
+    if (isReg) pvRegisteredVisits += 1;
+    else pvGuestVisits += 1;
+
+    const dev = pv.device_type || "Mobile Phone";
+    const isMob = dev.toLowerCase().includes("mobile") || dev.toLowerCase().includes("tablet");
+    if (isMob) pvMobileVisits += 1;
+    else pvDesktopVisits += 1;
+
+    if (!areaMap.has(area)) {
+      areaMap.set(area, {
+        area,
+        totalVisits: 0,
+        visitorSet: new Set<string>(),
+        registeredVisits: 0,
+        guestVisits: 0,
+        mobileVisits: 0,
+        desktopVisits: 0,
+        originMap: new Map<string, number>(),
+        triggerMap: new Map<string, number>(),
+        deviceMap: new Map<string, number>(),
+        pageMap: new Map<string, number>(),
+      });
+    }
+    const aObj = areaMap.get(area)!;
+    aObj.totalVisits += 1;
+    aObj.visitorSet.add(vKey);
+    if (isReg) aObj.registeredVisits += 1;
+    else aObj.guestVisits += 1;
+    if (isMob) aObj.mobileVisits += 1;
+    else aObj.desktopVisits += 1;
+
+    aObj.originMap.set(effChannel, (aObj.originMap.get(effChannel) || 0) + 1);
+    const trigLabel =
+      pv.entry_trigger ||
+      (pv.previous_path ? `Navigated from ${pv.previous_path}` : effChannel);
+    aObj.triggerMap.set(trigLabel, (aObj.triggerMap.get(trigLabel) || 0) + 1);
+    const devLabel = pv.browser_name ? `${dev} (${pv.browser_name})` : dev;
+    aObj.deviceMap.set(devLabel, (aObj.deviceMap.get(devLabel) || 0) + 1);
+    aObj.pageMap.set(pv.page_path || "/", (aObj.pageMap.get(pv.page_path || "/") || 0) + 1);
+
+    // Channel -> Area matrix
+    if (!channelAreaMap.has(effChannel)) {
+      channelAreaMap.set(effChannel, {
+        channel: effChannel,
+        totalVisits: 0,
+        areaCounts: new Map<string, number>(),
+      });
+    }
+    const cObj = channelAreaMap.get(effChannel)!;
+    cObj.totalVisits += 1;
+    cObj.areaCounts.set(area, (cObj.areaCounts.get(area) || 0) + 1);
+  });
+
+  const toTopList = (m: Map<string, number>, limit = 8) =>
+    Array.from(m.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, limit);
+
+  const areaAttribution = Array.from(areaMap.values())
+    .map((a) => ({
+      area: a.area,
+      totalVisits: a.totalVisits,
+      uniqueVisitors: a.visitorSet.size,
+      registeredVisits: a.registeredVisits,
+      guestVisits: a.guestVisits,
+      mobilePct: a.totalVisits > 0 ? Math.round((a.mobileVisits / a.totalVisits) * 100) : 0,
+      topOrigins: toTopList(a.originMap, 6),
+      topTriggers: toTopList(a.triggerMap, 6),
+      topDevices: toTopList(a.deviceMap, 6),
+      topPages: toTopList(a.pageMap, 8),
+    }))
+    .sort((a, b) => b.totalVisits - a.totalVisits);
+
+  const channelToAreaBreakdown = Array.from(channelAreaMap.values())
+    .map((c) => ({
+      channel: c.channel,
+      totalVisits: c.totalVisits,
+      areas: Array.from(c.areaCounts.entries())
+        .map(([area, count]) => ({ area, count }))
+        .sort((a, b) => b.count - a.count)
+        .slice(0, 6),
+    }))
+    .sort((a, b) => b.totalVisits - a.totalVisits);
+
+  const recentVisitorJourneys = pvRows.slice(0, 80).map((pv: any) => {
+    const prof = pv.user_id ? profileMap.get(pv.user_id) : null;
+    const isReg = pv.visitor_type === "registered" || Boolean(pv.user_id);
+    const who =
+      prof?.display_name ||
+      prof?.full_name ||
+      prof?.username ||
+      pv.visitor_name ||
+      (isReg ? "Registered Member" : `Guest Visitor`);
+    return {
+      id: String(pv.id),
+      who,
+      visitorType: isReg ? ("registered" as const) : ("guest" as const),
+      visitorProfession: prof?.profession || pv.user_profession || (isReg ? "Registered User" : "Unregistered Visitor"),
+      area: pv.page_area || "Other Pages",
+      pagePath: pv.page_path || "/",
+      originChannel: pv.origin_channel || "Direct / Typed URL",
+      sessionEntryChannel: pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL",
+      sessionLandingPath: pv.session_landing_path || pv.page_path || "/",
+      previousPath: pv.previous_path || null,
+      entryTrigger: pv.entry_trigger || null,
+      referrerDomain: pv.referrer_domain || null,
+      utmSource: pv.utm_source || null,
+      utmCampaign: pv.utm_campaign || null,
+      deviceType: pv.device_type || "Mobile Phone",
+      browserName: pv.browser_name || "Browser",
+      osName: pv.os_name || "",
+      isEntryPage: Boolean(pv.is_entry_page),
+      timestamp: pv.created_at,
+    };
+  });
+
+  const topChannelEntry = channelToAreaBreakdown[0];
+  const topAreaEntry = areaAttribution[0];
+
+  const trafficSummary = {
+    pageVisitsReady,
+    totalPageVisits: pvRows.length,
+    uniqueVisitors: uniqueVisitorSet.size,
+    registeredVisits: pvRegisteredVisits,
+    guestVisits: pvGuestVisits,
+    mobileVisits: pvMobileVisits,
+    desktopVisits: pvDesktopVisits,
+    mobilePct: pvRows.length > 0 ? Math.round((pvMobileVisits / pvRows.length) * 100) : 0,
+    topChannel: topChannelEntry ? topChannelEntry.channel : "None yet",
+    topChannelCount: topChannelEntry ? topChannelEntry.totalVisits : 0,
+    topArea: topAreaEntry ? topAreaEntry.area : "None yet",
+    topAreaCount: topAreaEntry ? topAreaEntry.totalVisits : 0,
+  };
 
   const byExamMap = new Map<string, { slug: string; title: string; tried: number; completed: number; abandoned: number; avgAccuracy: number; accSum: number }>();
   normalizedExamAttempts.forEach((a) => {
@@ -328,7 +534,12 @@ export async function buildSiteInspectionAnalytics(
     schemaReady: {
       siteEventsReady,
       examAttemptsReady,
+      pageVisitsReady,
     },
+    trafficSummary,
+    areaAttribution,
+    channelToAreaBreakdown,
+    recentVisitorJourneys,
     summary: {
       totalTrackedEvents: events.length,
       navClicks,
@@ -378,6 +589,7 @@ export async function buildSiteInspectionAnalytics(
       uiStats: examUi,
       tabBreakdown: sortedEntries(examTabMap, 10),
       byExam,
+      byOriginChannel: examByOriginChannel,
       recentAttempts: normalizedExamAttempts.slice(0, 30),
     },
   };

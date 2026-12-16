@@ -140,6 +140,8 @@ export default function QuizAnalyticsTab({
 
   const gameplayDropoff = quizAnalytics?.gameplayDropoff || { steps: [], stoppedAtBuckets: [] };
   const byQuiz: any[] = quizAnalytics?.byQuiz || [];
+  const byOriginChannel: any[] = quizAnalytics?.byOriginChannel || [];
+  const byDevice: any[] = quizAnalytics?.byDevice || [];
   const recentAttempts: any[] = quizAnalytics?.recentAttempts || [];
   const regFunnel = quizAnalytics?.registrationFunnel || {
     totalEntered: 0,
@@ -499,6 +501,77 @@ export default function QuizAnalyticsTab({
         </div>
       </div>
 
+      {/* 3B. WHERE QUIZ PLAYERS CAME FROM & HOW THEY PLAYED */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs">
+          <h3 className="text-sm font-bold text-gray-900">Where Quiz Players Came From</h3>
+          <p className="text-[11px] text-gray-500 mb-3">
+            Which app, search engine, or link brought people into a quiz — and whether they finished.
+          </p>
+          {byOriginChannel.length === 0 ? (
+            <p className="text-xs text-gray-400 italic py-4 text-center">
+              Origin tracking will populate automatically for new quiz sessions after the SQL migration runs.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {byOriginChannel.map((row: any) => {
+                const compPct = row.tried > 0 ? Math.round((row.completed / row.tried) * 100) : 0;
+                return (
+                  <div key={row.channel} className="p-2.5 rounded-xl bg-gray-50 border border-gray-100">
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-bold text-gray-800">{row.channel}</span>
+                      <span className="font-semibold text-gray-600 tabular-nums">
+                        {row.tried} tried · <span className="text-emerald-700">{row.completed} finished ({compPct}%)</span>
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-gray-500">
+                      <span>{row.registered} registered · {row.guest} guest</span>
+                      <div className="w-28 bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                        <div className="bg-emerald-500 h-1.5 rounded-full" style={{ width: `${compPct}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs">
+          <h3 className="text-sm font-bold text-gray-900">How They Played (Device Split)</h3>
+          <p className="text-[11px] text-gray-500 mb-3">
+            Breakdown of Mobile vs. Laptop/Desktop vs. Tablet across recorded quiz starts.
+          </p>
+          {byDevice.length === 0 ? (
+            <p className="text-xs text-gray-400 italic py-4 text-center">
+              Device split appears once new quiz attempts include device data.
+            </p>
+          ) : (
+            (() => {
+              const totalDevices = byDevice.reduce((acc: number, d: any) => acc + (d.count || 0), 0);
+              return (
+                <div className="space-y-2.5">
+                  {byDevice.map((d: any) => {
+                    const pct = totalDevices > 0 ? Math.round((d.count / totalDevices) * 100) : 0;
+                    return (
+                      <div key={d.device}>
+                        <div className="flex justify-between text-xs mb-1">
+                          <span className="font-bold text-gray-800">{d.device}</span>
+                          <span className="font-semibold text-gray-600 tabular-nums">{d.count} ({pct}%)</span>
+                        </div>
+                        <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                          <div className="bg-blue-500 h-2 rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()
+          )}
+        </div>
+      </div>
+
       {/* 4. QUIZ-TO-REGISTRATION FUNNEL & DROP-OFF DIAGNOSTICS */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-xs space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
@@ -727,6 +800,7 @@ export default function QuizAnalyticsTab({
                 <th className="py-2.5 px-2">Account Status</th>
                 <th className="py-2.5 px-2">Quiz Game</th>
                 <th className="py-2.5 px-2">Mode / Diff</th>
+                <th className="py-2.5 px-2">From Where · Device</th>
                 <th className="py-2.5 px-2">Status / Where Stopped</th>
                 <th className="py-2.5 px-2 text-right">Score &amp; Accuracy</th>
                 <th className="py-2.5 px-2 text-right">Points</th>
@@ -737,7 +811,7 @@ export default function QuizAnalyticsTab({
             <tbody className="divide-y divide-gray-100">
               {filteredAttempts.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-gray-400 italic">
+                  <td colSpan={10} className="py-10 text-center text-gray-400 italic">
                     No quiz attempts match this filter &amp; timeline.
                   </td>
                 </tr>
@@ -777,6 +851,19 @@ export default function QuizAnalyticsTab({
                       </td>
                       <td className="py-3 px-2 capitalize text-gray-600">
                         <span className="font-semibold">{a.gameMode}</span> · {a.difficulty}
+                      </td>
+                      <td className="py-3 px-2 text-[11px] text-gray-600">
+                        <div className="font-semibold text-gray-800">
+                          {a.originChannel || <span className="text-gray-400 font-normal">Legacy / Unknown</span>}
+                        </div>
+                        <div className="text-[10px] text-gray-500">
+                          {a.deviceType ? `${a.deviceType}${a.browserName ? ` · ${a.browserName}` : ""}` : "—"}
+                        </div>
+                        {a.entryTrigger && (
+                          <div className="text-[10px] text-blue-600 truncate max-w-[160px]" title={a.entryTrigger}>
+                            Via: {a.entryTrigger}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-2">
                         {a.status === "completed" ? (

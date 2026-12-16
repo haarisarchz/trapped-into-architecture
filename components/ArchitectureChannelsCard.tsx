@@ -1,6 +1,7 @@
 "use client";
 
 import { MessageCircle, Send, ExternalLink, ChevronRight, Bell } from "lucide-react";
+import { trackOutboundClick } from "@/utils/analytics";
 
 export default function ArchitectureChannelsCard() {
   return (
@@ -27,6 +28,7 @@ export default function ArchitectureChannelsCard() {
           href="https://chat.whatsapp.com/"
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => trackOutboundClick("WhatsApp Architecture Channel", "https://chat.whatsapp.com/", "channels_card")}
           className="group flex items-center justify-between p-3 rounded-xl bg-emerald-50/60 hover:bg-emerald-100/70 border border-emerald-200/80 transition"
         >
           <div className="flex items-center gap-3">
@@ -50,6 +52,7 @@ export default function ArchitectureChannelsCard() {
           href="https://t.me/ArchitectJobsTi2A"
           target="_blank"
           rel="noopener noreferrer"
+          onClick={() => trackOutboundClick("Telegram Main Hub", "https://t.me/ArchitectJobsTi2A", "channels_card")}
           className="group flex items-center justify-between p-3 rounded-xl bg-blue-50/60 hover:bg-blue-100/70 border border-blue-200/80 transition"
         >
           <div className="flex items-center gap-3">

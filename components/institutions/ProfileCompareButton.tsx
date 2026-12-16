@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Check, Plus } from "lucide-react";
 import { useInstitutionCompare } from "@/lib/hooks/useInstitutionCompare";
+import { trackSiteEvent } from "@/utils/analytics";
 
 interface ProfileCompareButtonProps {
   institution: any;
@@ -11,6 +12,15 @@ interface ProfileCompareButtonProps {
 export default function ProfileCompareButton({ institution }: ProfileCompareButtonProps) {
   const { toggleCollege, isSelected, isFull } = useInstitutionCompare();
 
+  useEffect(() => {
+    if (institution?.id) {
+      trackSiteEvent("institutions", "view", "college_detail_view", {
+        source: "institution_profile",
+        meta: { id: institution.id, name: institution.institution_name, coa_code: institution.coa_code },
+      });
+    }
+  }, [institution?.id]);
+
   if (!institution?.id) return null;
 
   const selected = isSelected(institution.id);
@@ -18,7 +28,15 @@ export default function ProfileCompareButton({ institution }: ProfileCompareButt
   return (
     <button
       type="button"
-      onClick={() => toggleCollege(institution)}
+      onClick={() => {
+        if (!selected) {
+          trackSiteEvent("institutions", "compare_add", "compare_add", {
+            source: "institution_profile",
+            meta: { id: institution.id, name: institution.institution_name },
+          });
+        }
+        toggleCollege(institution);
+      }}
       disabled={!selected && isFull}
       className={`w-full mt-3 py-2.5 px-3.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-2xs ${
         selected

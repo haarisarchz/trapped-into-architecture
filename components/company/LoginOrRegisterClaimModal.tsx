@@ -2,6 +2,7 @@
 
 import React, { useEffect } from "react";
 import { X, LogIn, UserPlus, Building2, ShieldCheck, ArrowRight } from "lucide-react";
+import { trackSiteEvent } from "@/utils/analytics";
 
 interface LoginOrRegisterClaimModalProps {
   isOpen: boolean;
@@ -17,22 +18,34 @@ export default function LoginOrRegisterClaimModal({
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = "hidden";
+      trackSiteEvent("claim_studio", "view", "logged_out_prompt_shown", {
+        source: "claim_auth_modal",
+        meta: { companyName },
+      });
     } else {
       document.body.style.overflow = "unset";
     }
     return () => {
       document.body.style.overflow = "unset";
     };
-  }, [isOpen]);
+  }, [isOpen, companyName]);
 
   if (!isOpen) return null;
 
   const handleOpenLogin = () => {
+    trackSiteEvent("claim_studio", "click", "logged_out_login_click", {
+      source: "claim_auth_modal",
+      meta: { companyName },
+    });
     onClose();
     window.dispatchEvent(new CustomEvent("openAuth", { detail: "login" }));
   };
 
   const handleOpenRegister = () => {
+    trackSiteEvent("claim_studio", "click", "logged_out_register_click", {
+      source: "claim_auth_modal",
+      meta: { companyName },
+    });
     onClose();
     window.dispatchEvent(new CustomEvent("openAuth", { detail: "register" }));
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   MousePointerClick,
   Compass,
@@ -16,7 +16,16 @@ import {
   Smartphone,
   Clock,
   Award,
+  Globe,
+  Navigation,
+  Copy,
+  Check,
+  Filter,
+  ArrowRight,
+  Users,
 } from "lucide-react";
+
+const UNIVERSAL_MIGRATION_HINT = `supabase/migrations/20261216_create_universal_attribution.sql`;
 
 const formatTime = (sec: number) => {
   const s = Number(sec || 0);
@@ -26,11 +35,27 @@ const formatTime = (sec: number) => {
   return m > 0 ? `${m}m ${rem}s` : `${rem}s`;
 };
 
+const formatDateTimeIST = (iso: string) => {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  } catch {
+    return iso;
+  }
+};
+
 function StatBarList({
   items,
   labelKey = "label",
   countKey = "total",
-  emptyText = "No tracked clicks recorded in this period yet.",
+  emptyText = "No tracked activity recorded in this period yet.",
   barColor = "bg-gray-900",
   renderSub,
 }: {
@@ -43,10 +68,10 @@ function StatBarList({
 }) {
   if (!items || items.length === 0) {
     return (
-      <div className="py-8 text-center bg-gray-50/70 rounded-xl border border-dashed border-gray-200">
+      <div className="py-7 text-center bg-gray-50/70 rounded-xl border border-dashed border-gray-200 px-4">
         <p className="text-xs font-semibold text-gray-500">{emptyText}</p>
         <p className="text-[11px] text-gray-400 mt-1">
-          Clicks and actions appear here live as users browse the website.
+          Data fills automatically as visitors browse pages and click buttons.
         </p>
       </div>
     );
@@ -55,7 +80,7 @@ function StatBarList({
   const maxVal = Math.max(...items.map((i) => Number(i[countKey]) || 0), 1);
 
   return (
-    <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+    <div className="space-y-2.5 max-h-[280px] overflow-y-auto pr-1">
       {items.map((item, idx) => {
         const count = Number(item[countKey]) || 0;
         const pct = Math.max(4, Math.round((count / maxVal) * 100));
@@ -81,10 +106,24 @@ function StatBarList({
 }
 
 export default function SiteInspectionTab({ siteInspection }: { siteInspection: any }) {
+  const [selectedArea, setSelectedArea] = useState<string>("all");
+  const [journeyAreaFilter, setJourneyAreaFilter] = useState<string>("all");
+  const [journeyVisitorFilter, setJourneyVisitorFilter] = useState<"all" | "registered" | "guest">("all");
+  const [journeyDeviceFilter, setJourneyDeviceFilter] = useState<"all" | "mobile" | "desktop">("all");
   const [navFilter, setNavFilter] = useState<"all" | "desktop" | "mobile">("all");
   const [examFilter, setExamFilter] = useState<"all" | "completed" | "abandoned">("all");
+  const [copiedPath, setCopiedPath] = useState(false);
 
-  const schemaReady = siteInspection?.schemaReady || { siteEventsReady: false, examAttemptsReady: false };
+  const schemaReady = siteInspection?.schemaReady || {
+    siteEventsReady: false,
+    examAttemptsReady: false,
+    pageVisitsReady: false,
+  };
+  const trafficSummary = siteInspection?.trafficSummary || {};
+  const areaAttribution = siteInspection?.areaAttribution || [];
+  const channelToAreaBreakdown = siteInspection?.channelToAreaBreakdown || [];
+  const recentVisitorJourneys = siteInspection?.recentVisitorJourneys || [];
+
   const summary = siteInspection?.summary || {};
   const navbarBreakdown = siteInspection?.navbarBreakdown || [];
   const footerBreakdown = siteInspection?.footerBreakdown || [];
@@ -105,8 +144,29 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
     uiStats: {},
     tabBreakdown: [],
     byExam: [],
+    byOriginChannel: [],
     recentAttempts: [],
   };
+
+  const activeAreaDetail = useMemo(() => {
+    if (areaAttribution.length === 0) return null;
+    if (selectedArea === "all") return areaAttribution[0];
+    return areaAttribution.find((a: any) => a.area === selectedArea) || areaAttribution[0];
+  }, [areaAttribution, selectedArea]);
+
+  const filteredJourneys = useMemo(() => {
+    return recentVisitorJourneys.filter((j: any) => {
+      if (journeyAreaFilter !== "all" && j.area !== journeyAreaFilter) return false;
+      if (journeyVisitorFilter !== "all" && j.visitorType !== journeyVisitorFilter) return false;
+      if (journeyDeviceFilter === "mobile" && !String(j.deviceType || "").toLowerCase().includes("mobile") && !String(j.deviceType || "").toLowerCase().includes("tablet")) {
+        return false;
+      }
+      if (journeyDeviceFilter === "desktop" && (String(j.deviceType || "").toLowerCase().includes("mobile") || String(j.deviceType || "").toLowerCase().includes("tablet"))) {
+        return false;
+      }
+      return true;
+    });
+  }, [recentVisitorJourneys, journeyAreaFilter, journeyVisitorFilter, journeyDeviceFilter]);
 
   const filteredNav = navbarBreakdown
     .map((n: any) => ({
@@ -122,54 +182,87 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
     return true;
   });
 
+  const missingAnyTable =
+    !schemaReady.pageVisitsReady || !schemaReady.siteEventsReady || !schemaReady.examAttemptsReady;
+
   return (
-    <div className="space-y-4 sm:space-y-5">
+    <div className="space-y-5">
       {/* SCHEMA NOTICE IF SQL NOT YET EXECUTED */}
-      {(!schemaReady.siteEventsReady || !schemaReady.examAttemptsReady) && (
+      {missingAnyTable && (
         <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div>
               <h3 className="text-sm font-bold text-amber-950">
-                Database Migration Required for Instant Site Events &amp; NATA Mock Logs
+                One-Time Database Setup Needed for Page-by-Page Attribution &amp; NATA Tracking
               </h3>
-              <p className="text-xs text-amber-900/90 mt-1">
-                Run{" "}
+              <p className="text-xs text-amber-900/90 mt-1 leading-relaxed">
+                Run the SQL file{" "}
                 <code className="bg-amber-100 px-1.5 py-0.5 rounded font-mono text-[11px]">
-                  supabase/migrations/20261210_create_site_and_exam_analytics.sql
+                  {UNIVERSAL_MIGRATION_HINT}
                 </code>{" "}
-                in your Supabase SQL Editor so <code className="font-mono">site_events</code> and{" "}
-                <code className="font-mono">exam_attempts</code> start recording every button, section, and mock test.
+                in your Supabase SQL Editor. Once run, every page visit across Quizzes, NATA, Jobs, Institutions, Landmarks &amp; Homepage will automatically show Who visited, From Where, How (Mobile/Laptop), and Why.
               </p>
             </div>
           </div>
-          <span className="text-[11px] font-bold bg-amber-200 text-amber-950 px-3 py-1 rounded-full w-fit shrink-0">
-            SQL Pending
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(UNIVERSAL_MIGRATION_HINT);
+              setCopiedPath(true);
+              setTimeout(() => setCopiedPath(false), 2000);
+            }}
+            className="px-3.5 py-2 bg-amber-900 hover:bg-black text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer transition w-fit"
+          >
+            {copiedPath ? <Check size={14} /> : <Copy size={14} />}
+            <span>{copiedPath ? "Path Copied" : "Copy File Path"}</span>
+          </button>
         </div>
       )}
 
-      {/* 1. HEADLINE 6-KPI STRIP */}
+      {/* 1. PLAIN-ENGLISH EXECUTIVE SUMMARY STRIP */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Tracked Actions</span>
-            <MousePointerClick className="w-4 h-4 text-gray-900" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Tracked Visits</span>
+            <Users className="w-4 h-4 text-gray-900" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-gray-900">{summary.totalTrackedEvents || 0}</p>
-          <p className="text-[11px] text-gray-500 mt-1">Buttons, CTAs &amp; tabs</p>
+          <p className="text-2xl sm:text-3xl font-black text-gray-900">{trafficSummary.totalPageVisits || 0}</p>
+          <p className="text-[11px] text-gray-500 mt-1">
+            {trafficSummary.registeredVisits || 0} registered · {trafficSummary.guestVisits || 0} guest
+          </p>
+        </div>
+
+        <div className="bg-blue-50/60 p-4 rounded-2xl border border-blue-200/80 shadow-xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-blue-900">Top Traffic Source</span>
+            <Globe className="w-4 h-4 text-blue-700" />
+          </div>
+          <p className="text-base sm:text-lg font-black text-blue-950 truncate mt-1" title={trafficSummary.topChannel}>
+            {trafficSummary.topChannel || "—"}
+          </p>
+          <p className="text-[11px] text-blue-700 mt-1">{trafficSummary.topChannelCount || 0} visits brought</p>
+        </div>
+
+        <div className="bg-emerald-50/60 p-4 rounded-2xl border border-emerald-200/80 shadow-xs">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-900">Top Area</span>
+            <Navigation className="w-4 h-4 text-emerald-700" />
+          </div>
+          <p className="text-base sm:text-lg font-black text-emerald-950 truncate mt-1" title={trafficSummary.topArea}>
+            {trafficSummary.topArea || "—"}
+          </p>
+          <p className="text-[11px] text-emerald-700 mt-1">{trafficSummary.topAreaCount || 0} visits opened</p>
         </div>
 
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">Navbar &amp; Footer</span>
-            <Compass className="w-4 h-4 text-blue-600" />
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">How People Visit</span>
+            <Smartphone className="w-4 h-4 text-purple-600" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-gray-900">
-            {(summary.navClicks || 0) + (summary.footerClicks || 0)}
-          </p>
+          <p className="text-2xl sm:text-3xl font-black text-gray-900">{trafficSummary.mobilePct || 0}%</p>
           <p className="text-[11px] text-gray-500 mt-1">
-            {summary.navClicks || 0} nav · {summary.footerClicks || 0} footer
+            Mobile ({trafficSummary.mobileVisits || 0}) · Laptop ({trafficSummary.desktopVisits || 0})
           </p>
         </div>
 
@@ -184,28 +277,6 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
           </p>
         </div>
 
-        <div className="bg-purple-50/50 p-4 rounded-2xl border border-purple-200/80 shadow-xs">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-purple-900">Register Practice</span>
-            <Building2 className="w-4 h-4 text-purple-700" />
-          </div>
-          <p className="text-2xl sm:text-3xl font-black text-purple-950">{summary.registerPracticeViews || 0}</p>
-          <p className="text-[11px] text-purple-700 mt-1">
-            {siteInspection?.registerPracticeFunnel?.createdCount || 0} practices created
-          </p>
-        </div>
-
-        <div className="bg-emerald-50/50 p-4 rounded-2xl border border-emerald-200/80 shadow-xs">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-900">Institutions</span>
-            <GraduationCap className="w-4 h-4 text-emerald-700" />
-          </div>
-          <p className="text-2xl sm:text-3xl font-black text-emerald-950">{summary.institutionsActions || 0}</p>
-          <p className="text-[11px] text-emerald-700 mt-1">
-            {institutions.compareAdds || 0} compare adds · {institutions.comparePageViews || 0} comparisons
-          </p>
-        </div>
-
         <div className="bg-amber-50/60 p-4 rounded-2xl border border-amber-200/80 shadow-xs">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">NATA &amp; Exams</span>
@@ -213,20 +284,329 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
           </div>
           <p className="text-2xl sm:text-3xl font-black text-amber-950">{summary.examActivityCount || 0}</p>
           <p className="text-[11px] text-amber-700 mt-1">
-            {examAnalytics.totalTried || 0} mocks tried · {examAnalytics.totalCompleted || 0} done
+            {examAnalytics.totalTried || 0} mocks · {examAnalytics.totalCompleted || 0} completed
           </p>
         </div>
       </div>
 
-      {/* 2. NAVBAR & FOOTER CLICK ATTRIBUTION */}
+      {/* 2. WHAT BRINGS TRAFFIC TO WHICH AREA (PLAIN-ENGLISH SOURCE-TO-AREA FLOW & AREA INSPECTOR) */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900 flex items-center gap-2">
+              <span>🚦 What Brings Traffic to Which Area (From Where · How · Why)</span>
+            </h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              See which channel (Google, WhatsApp, Instagram, Direct) sends visitors to each section of your site, and why they clicked
+            </p>
+          </div>
+          <span className="text-[11px] font-bold bg-gray-100 text-gray-700 px-3 py-1 rounded-full w-fit">
+            {areaAttribution.length} Active Site Areas
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* LEFT 5 COLS: CHANNELS -> AREAS MATRIX */}
+          <div className="lg:col-span-5 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              1. Traffic Sources &amp; Where They Land
+            </h3>
+            {channelToAreaBreakdown.length === 0 ? (
+              <div className="py-8 text-center bg-gray-50/70 rounded-xl border border-dashed border-gray-200 px-4">
+                <p className="text-xs font-semibold text-gray-500">No visitor journeys recorded in this period yet.</p>
+                <p className="text-[11px] text-gray-400 mt-1">
+                  Shows exact flows like &ldquo;Google Search → Institutions (60%), NATA (40%)&rdquo;.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                {channelToAreaBreakdown.map((ch: any) => (
+                  <div key={ch.channel} className="p-3 rounded-xl bg-gray-50/80 border border-gray-200/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-gray-900">{ch.channel}</span>
+                      <span className="text-[11px] font-mono font-bold bg-white border border-gray-200 px-2 py-0.5 rounded text-gray-800">
+                        {ch.totalVisits} visits
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(ch.areas || []).map((ar: any) => {
+                        const share = ch.totalVisits > 0 ? Math.round((ar.count / ch.totalVisits) * 100) : 0;
+                        return (
+                          <button
+                            key={ar.area}
+                            type="button"
+                            onClick={() => setSelectedArea(ar.area)}
+                            className="text-[10px] font-semibold bg-white hover:bg-black hover:text-white border border-gray-200 px-2 py-1 rounded-lg transition cursor-pointer flex items-center gap-1"
+                          >
+                            <span>{ar.area}</span>
+                            <span className="font-mono opacity-75">
+                              {ar.count} ({share}%)
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT 7 COLS: INTERACTIVE AREA DEEP DIVE */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                2. Pick Any Website Area to Inspect Inside
+              </h3>
+            </div>
+
+            {areaAttribution.length === 0 ? (
+              <div className="py-10 text-center bg-gray-50/70 rounded-xl border border-dashed border-gray-200 px-4">
+                <p className="text-xs font-semibold text-gray-500">Area breakdown will appear after first tracked page visit.</p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-1.5">
+                  {areaAttribution.map((a: any) => {
+                    const active = activeAreaDetail?.area === a.area;
+                    return (
+                      <button
+                        key={a.area}
+                        type="button"
+                        onClick={() => setSelectedArea(a.area)}
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                          active
+                            ? "bg-black text-white shadow-2xs"
+                            : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                        }`}
+                      >
+                        <span>{a.area}</span>
+                        <span className={`text-[10px] font-mono ${active ? "text-gray-300" : "text-gray-500"}`}>
+                          {a.totalVisits}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeAreaDetail && (
+                  <div className="p-4 rounded-2xl bg-gray-50/70 border border-gray-200 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-gray-200/70">
+                      <div>
+                        <h4 className="text-sm font-black text-gray-900">{activeAreaDetail.area}</h4>
+                        <p className="text-[11px] text-gray-500">
+                          {activeAreaDetail.totalVisits} visits · {activeAreaDetail.uniqueVisitors} unique visitors ·{" "}
+                          <strong>{activeAreaDetail.mobilePct}%</strong> on mobile
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">
+                          {activeAreaDetail.registeredVisits} Registered
+                        </span>
+                        <span className="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full font-bold">
+                          {activeAreaDetail.guestVisits} Guest
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="bg-white p-3 rounded-xl border border-gray-200/80 space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase text-blue-700">From Where (Origin Channel)</p>
+                        {(activeAreaDetail.topOrigins || []).map((o: any, idx: number) => (
+                          <div key={idx} className="flex justify-between">
+                            <span className="font-semibold text-gray-800 truncate">{o.label}</span>
+                            <span className="font-mono font-bold text-gray-700">{o.count}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="bg-white p-3 rounded-xl border border-gray-200/80 space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase text-emerald-700">Why / What Triggered It</p>
+                        {(activeAreaDetail.topTriggers || []).map((t: any, idx: number) => (
+                          <div key={idx} className="flex justify-between gap-2">
+                            <span className="font-semibold text-gray-800 truncate" title={t.label}>
+                              {t.label}
+                            </span>
+                            <span className="font-mono font-bold text-gray-700 shrink-0">{t.count}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="bg-white p-3 rounded-xl border border-gray-200/80 space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase text-purple-700">How (Device &amp; Browser)</p>
+                        {(activeAreaDetail.topDevices || []).map((d: any, idx: number) => (
+                          <div key={idx} className="flex justify-between gap-2">
+                            <span className="font-semibold text-gray-800 truncate">{d.label}</span>
+                            <span className="font-mono font-bold text-gray-700 shrink-0">{d.count}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="bg-white p-3 rounded-xl border border-gray-200/80 space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase text-gray-600">Pages Opened Here</p>
+                        {(activeAreaDetail.topPages || []).map((pg: any, idx: number) => (
+                          <div key={idx} className="flex justify-between gap-2">
+                            <span className="font-mono text-[11px] text-gray-800 truncate" title={pg.label}>
+                              {pg.label}
+                            </span>
+                            <span className="font-mono font-bold text-gray-700 shrink-0">{pg.count}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. WHO VISITED, FROM WHERE, HOW & WHY — LIVE PLAIN-ENGLISH VISITOR JOURNEYS */}
+      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-gray-900">
+              🕵️ Who Visited Each Page, From Where &amp; How ({filteredJourneys.length})
+            </h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Readable journey log showing each visitor, exact page, where they came from, trigger button/campaign, and device
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex items-center gap-1 bg-gray-100 px-2 py-1 rounded-xl">
+              <Filter size={12} className="text-gray-500" />
+              <select
+                value={journeyAreaFilter}
+                onChange={(e) => setJourneyAreaFilter(e.target.value)}
+                className="bg-transparent font-bold text-gray-800 focus:outline-none cursor-pointer"
+              >
+                <option value="all">All Site Areas</option>
+                {areaAttribution.map((a: any) => (
+                  <option key={a.area} value={a.area}>
+                    {a.area}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex bg-gray-100 p-0.5 rounded-xl font-semibold">
+              {(["all", "registered", "guest"] as const).map((vf) => (
+                <button
+                  key={vf}
+                  type="button"
+                  onClick={() => setJourneyVisitorFilter(vf)}
+                  className={`px-2.5 py-1 rounded-lg capitalize cursor-pointer ${
+                    journeyVisitorFilter === vf ? "bg-white text-black shadow-2xs" : "text-gray-500"
+                  }`}
+                >
+                  {vf === "all" ? "All Visitors" : vf}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex bg-gray-100 p-0.5 rounded-xl font-semibold">
+              {(["all", "mobile", "desktop"] as const).map((df) => (
+                <button
+                  key={df}
+                  type="button"
+                  onClick={() => setJourneyDeviceFilter(df)}
+                  className={`px-2.5 py-1 rounded-lg capitalize cursor-pointer ${
+                    journeyDeviceFilter === df ? "bg-white text-black shadow-2xs" : "text-gray-500"
+                  }`}
+                >
+                  {df === "all" ? "All Devices" : df}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {filteredJourneys.length === 0 ? (
+          <div className="py-8 text-center bg-gray-50/70 rounded-xl border border-dashed border-gray-200">
+            <p className="text-xs font-semibold text-gray-500">No tracked visitor journeys match these filters yet.</p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-96 overflow-y-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-gray-100 text-[11px] font-bold text-gray-500 uppercase">
+                  <th className="py-2 pr-3">Who Visited</th>
+                  <th className="py-2 pr-3">Area &amp; Page</th>
+                  <th className="py-2 pr-3">From Where</th>
+                  <th className="py-2 pr-3">Why / Trigger</th>
+                  <th className="py-2 pr-3">How (Device)</th>
+                  <th className="py-2 text-right">When (IST)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filteredJourneys.map((j: any) => (
+                  <tr key={j.id} className="hover:bg-gray-50/70">
+                    <td className="py-2.5 pr-3">
+                      <span className="font-bold text-gray-900 block">{j.who}</span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                          j.visitorType === "registered"
+                            ? "bg-indigo-50 text-indigo-800"
+                            : "bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {j.visitorProfession}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="font-bold text-gray-900 block">{j.area}</span>
+                      <span className="font-mono text-[10px] text-gray-500 block truncate max-w-[200px]" title={j.pagePath}>
+                        {j.pagePath}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="font-bold text-blue-800 block">{j.sessionEntryChannel}</span>
+                      {j.previousPath ? (
+                        <span className="text-[10px] text-gray-500 flex items-center gap-1">
+                          <span>via {j.previousPath}</span>
+                          <ArrowRight size={9} />
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-emerald-700 font-semibold">First Entry Page</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 max-w-[210px]">
+                      <span className="text-gray-800 font-medium block truncate" title={j.entryTrigger || ""}>
+                        {j.entryTrigger || "Direct visit"}
+                      </span>
+                      {j.referrerDomain && (
+                        <span className="text-[10px] text-gray-400 truncate block">{j.referrerDomain}</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="font-semibold text-gray-800 block">{j.deviceType}</span>
+                      <span className="text-[10px] text-gray-500">
+                        {j.browserName}
+                        {j.osName ? ` · ${j.osName}` : ""}
+                      </span>
+                    </td>
+                    <td className="py-2.5 text-right font-mono text-[11px] text-gray-500 whitespace-nowrap">
+                      {formatDateTimeIST(j.timestamp)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* 4. NAVBAR & FOOTER CLICK ATTRIBUTION */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-4 border-b border-gray-100">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-gray-900 flex items-center gap-2">
-                <span>🧭 Navbar Button &amp; Link Clicks</span>
+                <span>🧭 Top Navigation Bar Clicks</span>
               </h2>
-              <p className="text-xs text-gray-500 mt-0.5">Desktop vs. mobile taps across every Navbar item</p>
+              <p className="text-xs text-gray-500 mt-0.5">Shows whether users tap menu links on Desktop or Mobile</p>
             </div>
             <div className="flex bg-gray-100 p-1 rounded-xl text-xs font-semibold shrink-0">
               {(["all", "desktop", "mobile"] as const).map((mode) => (
@@ -248,7 +628,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
             items={filteredNav}
             countKey="displayCount"
             barColor="bg-blue-600"
-            emptyText="No Navbar clicks recorded in this period yet."
+            emptyText="No top-menu clicks recorded in this period yet."
             renderSub={(item) => (
               <span className="text-[10px] text-gray-400 flex items-center gap-2">
                 <span className="inline-flex items-center gap-0.5">
@@ -265,8 +645,8 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
           <div className="pb-3 mb-4 border-b border-gray-100 flex items-center justify-between">
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-gray-900">🦶 Footer &amp; Bottom Link Clicks</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Quick Links, Directories, Recruiters &amp; Social links in Footer</p>
+              <h2 className="text-base sm:text-lg font-bold text-gray-900">🦶 Bottom Footer Link Clicks</h2>
+              <p className="text-xs text-gray-500 mt-0.5">Quick Links, Directories, Recruiters &amp; Contact links in Footer</p>
             </div>
             <span className="text-xs font-mono font-bold bg-gray-100 text-gray-700 px-2.5 py-1 rounded-lg">
               {summary.footerClicks || 0} clicks
@@ -276,7 +656,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
           <StatBarList
             items={footerBreakdown}
             barColor="bg-gray-800"
-            emptyText="No Footer clicks recorded in this period yet."
+            emptyText="No footer clicks recorded in this period yet."
             renderSub={(item) =>
               item.targetPath ? (
                 <span className="text-[10px] text-gray-400 font-mono truncate block">{item.targetPath}</span>
@@ -286,18 +666,18 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
         </div>
       </div>
 
-      {/* 3. HOMEPAGE CTAs & OUTBOUND / PORTFOLIO LINKS */}
+      {/* 5. HOMEPAGE SECTIONS & OUTBOUND / PORTFOLIO LINKS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
           <div className="pb-3 mb-4 border-b border-gray-100 flex items-center justify-between">
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-gray-900">🏠 Homepage Sections &amp; Buttons</h2>
+              <h2 className="text-base sm:text-lg font-bold text-gray-900">🏠 Homepage Buttons &amp; Cards Clicked</h2>
               <p className="text-xs text-gray-500 mt-0.5">
-                Hero chips, Claim Studio, Register Practice, Post a Job, Portfolio, NATA, Quizzes &amp; Services
+                Hero chips, Claim Studio, Register Practice, Post a Job, Portfolio, NATA Guide, Quizzes &amp; Services
               </p>
             </div>
             <span className="text-xs font-mono font-bold bg-emerald-50 text-emerald-800 px-2.5 py-1 rounded-lg">
-              {summary.homeCtaClicks || 0} CTAs
+              {summary.homeCtaClicks || 0} clicks
             </span>
           </div>
 
@@ -307,7 +687,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
             emptyText="No Homepage CTA clicks recorded in this period yet."
             renderSub={(item) => (
               <span className="text-[10px] text-gray-400 truncate block">
-                Section: <span className="font-semibold text-gray-600">{item.section}</span>
+                Section: <span className="font-semibold text-gray-600">{item.section.replace(/_/g, " ")}</span>
                 {item.targetPath ? ` → ${item.targetPath}` : ""}
               </span>
             )}
@@ -317,9 +697,9 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm">
           <div className="pb-3 mb-4 border-b border-gray-100 flex items-center justify-between">
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-gray-900">↗ Outbound Links &amp; Portfolio Builder</h2>
+              <h2 className="text-base sm:text-lg font-bold text-gray-900">↗ External Links &amp; Portfolio Builder</h2>
               <p className="text-xs text-gray-500 mt-0.5">
-                External clicks to thecosmofolio.com, WhatsApp channels, Telegram, Socials &amp; Studio websites
+                Visitors leaving to thecosmofolio.com, WhatsApp channels, Telegram, Socials &amp; Studio websites
               </p>
             </div>
             <span className="text-xs font-mono font-bold bg-indigo-50 text-indigo-800 px-2.5 py-1 rounded-lg">
@@ -330,10 +710,10 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
           <StatBarList
             items={outboundBreakdown}
             barColor="bg-indigo-600"
-            emptyText="No external / Portfolio Builder clicks recorded yet."
+            emptyText="No external or Portfolio Builder clicks recorded yet."
             renderSub={(item) => (
               <span className="text-[10px] text-gray-400 truncate block">
-                From <span className="font-semibold text-gray-600">{item.source}</span>
+                From <span className="font-semibold text-gray-600">{item.source.replace(/_/g, " ")}</span>
                 {item.targetPath ? ` · ${item.targetPath}` : ""}
               </span>
             )}
@@ -341,7 +721,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
         </div>
       </div>
 
-      {/* 4. NATA & EXAM PREP TRACKER (MIRRORS QUIZ ANALYTICS) */}
+      {/* 6. NATA & EXAM PREP TRACKER (NOW WITH SOURCE & DEVICE ATTRIBUTION) */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-gray-100">
           <div>
@@ -349,7 +729,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
               <span>📐 NATA &amp; Entrance Exam Prep Analytics</span>
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Tracks exam page opens, tab engagement, topic practice answers, timed mock attempts, completions &amp; scores
+              Tracks who visited NATA &amp; exams, where they came from, which device they used, practice answers &amp; mock test scores
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs">
@@ -393,6 +773,17 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
           </div>
         </div>
 
+        {(examAnalytics.byOriginChannel || []).length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+            <span className="font-bold text-gray-500">Mock Players Came From:</span>
+            {examAnalytics.byOriginChannel.map((oc: any) => (
+              <span key={oc.channel} className="bg-blue-50 text-blue-900 border border-blue-200 px-2.5 py-0.5 rounded-full font-semibold">
+                {oc.channel}: {oc.tried} ({oc.completed} done)
+              </span>
+            ))}
+          </div>
+        )}
+
         {/* Exam Attempts Table */}
         <div className="pt-2 border-t border-gray-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
@@ -421,7 +812,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
                 No timed exam mock test attempts recorded in this period yet.
               </p>
               <p className="text-[11px] text-gray-400 mt-1">
-                Ready for NATA &amp; upcoming exams — starts, completions, scores &amp; abandonments appear automatically.
+                Ready for NATA &amp; upcoming exams — starts, completions, scores, origin channel &amp; device appear automatically.
               </p>
             </div>
           ) : (
@@ -431,6 +822,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
                   <tr className="border-b border-gray-100 text-[11px] font-bold text-gray-500 uppercase">
                     <th className="py-2 pr-3">Candidate</th>
                     <th className="py-2 pr-3">Exam</th>
+                    <th className="py-2 pr-3">From Where · Device</th>
                     <th className="py-2 pr-3">Status</th>
                     <th className="py-2 pr-3 text-right">Score</th>
                     <th className="py-2 pr-3 text-right">Accuracy</th>
@@ -453,6 +845,10 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
                         </span>
                       </td>
                       <td className="py-2.5 pr-3 font-semibold text-gray-800">{a.examTitle}</td>
+                      <td className="py-2.5 pr-3 text-[11px]">
+                        <span className="font-semibold text-blue-800 block">{a.originChannel || "Direct"}</span>
+                        <span className="text-[10px] text-gray-500">{a.deviceType || "Unknown"}</span>
+                      </td>
                       <td className="py-2.5 pr-3">
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -479,7 +875,7 @@ export default function SiteInspectionTab({ siteInspection }: { siteInspection: 
         </div>
       </div>
 
-      {/* 5. INSTITUTIONS, LANDMARKS & COMMUNITY ACTIVITY */}
+      {/* 7. INSTITUTIONS, LANDMARKS & COMMUNITY ACTIVITY */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-gray-200 shadow-sm space-y-3">
           <div className="flex items-center justify-between pb-2.5 border-b border-gray-100">

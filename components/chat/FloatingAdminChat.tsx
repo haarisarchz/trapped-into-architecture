@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { trackSiteEvent } from "@/utils/analytics";
 import { 
   MessageCircle, 
   X, 
@@ -195,6 +196,7 @@ export default function FloatingAdminChat() {
   useEffect(() => {
     if (isOpen) {
       window.dispatchEvent(new CustomEvent("ti2a_chat_opened"));
+      trackSiteEvent("chat", "view", "chat_opened", { source: "floating_chat" });
     }
   }, [isOpen]);
 
@@ -310,6 +312,7 @@ export default function FloatingAdminChat() {
         })
       });
       lastMessageCountRef.current += 1;
+      trackSiteEvent("chat", "submit", "chat_message_sent", { source: "floating_chat" });
     } catch (err) {
       console.warn("Error sending chat message:", err);
     } finally {
@@ -338,6 +341,7 @@ export default function FloatingAdminChat() {
       });
 
       setHasProvidedContact(true);
+      trackSiteEvent("chat", "submit", "chat_contact_saved", { source: "floating_chat" });
     } catch (err) {
       console.warn("Error updating visitor contact:", err);
     } finally {

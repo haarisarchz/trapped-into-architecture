@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
 import { Phone, Mail, MapPin, MessageCircle, ExternalLink } from "lucide-react";
+import { trackSiteEvent, trackOutboundClick } from "@/utils/analytics";
 import { 
   FacebookBrandIcon, 
   LinkedInBrandIcon, 
@@ -66,12 +67,20 @@ function ContactFormInner({ settings }: { settings: any }) {
       subject: resolvedSubject || prev.subject,
       message: messageParam ? messageParam.slice(0, 1000) : prev.message,
     }));
+
+    if (sParam) {
+      trackSiteEvent("contact_service", "view", sParam, {
+        source: "contact_page_query",
+        meta: { service: sParam },
+      });
+    }
   }, [searchParams]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStatus("submitting");
     setErrorMessage("");
+    const activeService = searchParams?.get("service") || "general";
     
     try {
       const res = await fetch("/api/contact", {
@@ -83,6 +92,10 @@ function ContactFormInner({ settings }: { settings: any }) {
       if (!res.ok) {
         throw new Error(data.error || "Failed to send message. Please try again.");
       }
+      trackSiteEvent("contact_service", "submit", activeService, {
+        source: "contact_form",
+        meta: { service: activeService, subject: formData.subject },
+      });
       setStatus("success");
       setFormData({ name: "", email: "", phone: "", subject: "", message: "" });
     } catch (err: any) {
@@ -276,7 +289,7 @@ function ContactContent() {
                     </div>
                     <div className="text-xs">
                       <div className="font-semibold text-gray-900">Email</div>
-                      <a href={`mailto:${settings.email}`} className="text-gray-600 hover:text-black font-medium">{settings.email}</a>
+                      <a href={`mailto:${settings.email}`} onClick={() => trackSiteEvent("contact_service", "click", "direct_email", { source: "contact_page" })} className="text-gray-600 hover:text-black font-medium">{settings.email}</a>
                     </div>
                   </div>
                 )}
@@ -288,7 +301,7 @@ function ContactContent() {
                     </div>
                     <div className="text-xs">
                       <div className="font-semibold text-gray-900">Phone</div>
-                      <a href={`tel:${settings.phone}`} className="text-gray-600 hover:text-black font-medium">{settings.phone}</a>
+                      <a href={`tel:${settings.phone}`} onClick={() => trackSiteEvent("contact_service", "click", "direct_phone", { source: "contact_page" })} className="text-gray-600 hover:text-black font-medium">{settings.phone}</a>
                     </div>
                   </div>
                 )}
@@ -304,6 +317,10 @@ function ContactContent() {
                         href={`https://wa.me/${settings.whatsapp.replace(/\D/g, '')}`} 
                         target="_blank" 
                         rel="noreferrer" 
+                        onClick={() => {
+                          trackSiteEvent("contact_service", "click", "direct_whatsapp", { source: "contact_page" });
+                          trackOutboundClick("WhatsApp Direct", `https://wa.me/${settings.whatsapp.replace(/\D/g, '')}`, "contact_page");
+                        }}
                         className="text-gray-600 hover:text-emerald-600 font-medium"
                       >
                         Message us

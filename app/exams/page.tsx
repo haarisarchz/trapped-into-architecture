@@ -5,6 +5,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
+import { trackSiteEvent } from "@/utils/analytics";
 import {
   ArrowRight,
   Award,
@@ -203,6 +204,7 @@ export default function ExamsPage() {
   const [filter, setFilter] = useState<"all" | "entrance" | "green">("all");
 
   useEffect(() => {
+    trackSiteEvent("exam_ui", "view", "exams_hub_view", { source: "exams_hub" });
     const load = async () => {
       const params = new URLSearchParams(window.location.search);
       const preview = params.get("preview") === "1";

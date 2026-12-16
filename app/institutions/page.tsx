@@ -11,6 +11,7 @@ import FloatingCompareBar from "@/components/institutions/FloatingCompareBar";
 import { useInstitutionCompare } from "@/lib/hooks/useInstitutionCompare";
 import PaginationControls from "@/components/PaginationControls";
 import dynamic from "next/dynamic";
+import { trackSiteEvent } from "@/utils/analytics";
 import {
   Search,
   MapPin,
@@ -270,6 +271,7 @@ function InstitutionsContent() {
 
   // Fetch Data on mount
   useEffect(() => {
+    trackSiteEvent("institutions", "view", "directory_view", { source: "institutions_directory" });
     fetchInstitutionsData();
   }, []);
 
@@ -793,6 +795,7 @@ function InstitutionsContent() {
                       setSelectedState(e.target.value);
                       setSelectedCity("");
                       setCurrentPage(1);
+                      trackSiteEvent("institutions", "filter", `state:${e.target.value}`, { source: "institutions_directory" });
                     }}
                     className="bg-transparent text-gray-900 text-xs sm:text-sm font-semibold focus:outline-none cursor-pointer max-w-[145px] truncate"
                   >
@@ -912,8 +915,10 @@ function InstitutionsContent() {
                   {/* NIRF Chip */}
                   <button
                     onClick={() => {
-                      setFilterNirf(!filterNirf);
+                      const next = !filterNirf;
+                      setFilterNirf(next);
                       setCurrentPage(1);
+                      if (next) trackSiteEvent("institutions", "filter", "nirf_ranked", { source: "institutions_directory" });
                     }}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition border ${
                       filterNirf
@@ -928,8 +933,10 @@ function InstitutionsContent() {
                   {/* Multi-Year Sanction */}
                   <button
                     onClick={() => {
-                      setFilterMultiYear(!filterMultiYear);
+                      const next = !filterMultiYear;
+                      setFilterMultiYear(next);
                       setCurrentPage(1);
+                      if (next) trackSiteEvent("institutions", "filter", "multi_year_sanction", { source: "institutions_directory" });
                     }}
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition border ${
                       filterMultiYear
@@ -979,7 +986,7 @@ function InstitutionsContent() {
                   </span>
                   <div className="flex items-center p-0.5 bg-gray-100 rounded-lg border border-gray-200">
                     <button
-                      onClick={() => setViewMode("split")}
+                      onClick={() => { setViewMode("split"); trackSiteEvent("institutions", "click", "map_view_toggle", { source: "institutions_directory", meta: { mode: "split" } }); }}
                       className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold transition ${
                         viewMode === "split"
                           ? "bg-black text-white shadow-2xs font-extrabold"
@@ -991,7 +998,7 @@ function InstitutionsContent() {
                       <span>Split Explorer</span>
                     </button>
                     <button
-                      onClick={() => setViewMode("grid")}
+                      onClick={() => { setViewMode("grid"); trackSiteEvent("institutions", "click", "map_view_toggle", { source: "institutions_directory", meta: { mode: "grid" } }); }}
                       className={`flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-bold transition ${
                         viewMode === "grid"
                           ? "bg-black text-white shadow-2xs font-extrabold"

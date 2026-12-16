@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
+import { trackSiteEvent } from "@/utils/analytics";
 import {
   useInstitutionCompare,
   ComparedCollege,
@@ -107,6 +108,7 @@ function CompareInstitutionsContent() {
 
   // Load home location from sessionStorage on mount
   useEffect(() => {
+    trackSiteEvent("institutions", "view", "compare_page_view", { source: "compare_institutions" });
     try {
       const stored = sessionStorage.getItem("ti2a_home_location");
       if (stored) {

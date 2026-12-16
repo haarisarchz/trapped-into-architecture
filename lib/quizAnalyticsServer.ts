@@ -24,6 +24,11 @@ export interface QuizAttemptNormalized {
   timedOut: boolean;
   timestamp: string;
   sourceTable: "attempts" | "historical_scores";
+  originChannel?: string | null;
+  deviceType?: string | null;
+  browserName?: string | null;
+  entryTrigger?: string | null;
+  previousPath?: string | null;
 }
 
 const REG_STEP_ORDER: Record<string, number> = {
@@ -188,6 +193,11 @@ export async function buildQuizAnalytics(
       timedOut: Boolean(a.timed_out),
       timestamp: a.completed_at || a.started_at || new Date().toISOString(),
       sourceTable: "attempts",
+      originChannel: a.origin_channel || null,
+      deviceType: a.device_type || null,
+      browserName: a.browser_name || null,
+      entryTrigger: a.entry_trigger || null,
+      previousPath: a.previous_path || null,
     });
   });
 
@@ -539,6 +549,27 @@ export async function buildQuizAnalytics(
     recentJourneys,
   };
 
+  const originMap = new Map<string, { channel: string; tried: number; completed: number; registered: number; guest: number }>();
+  const deviceMap = new Map<string, { device: string; count: number }>();
+
+  normalizedAttempts.forEach((a) => {
+    const ch = a.originChannel || "Direct / Not Tracked";
+    const cur = originMap.get(ch) || { channel: ch, tried: 0, completed: 0, registered: 0, guest: 0 };
+    cur.tried += 1;
+    if (a.status === "completed") cur.completed += 1;
+    if (a.playerType === "registered") cur.registered += 1;
+    else cur.guest += 1;
+    originMap.set(ch, cur);
+
+    const dev = a.deviceType || "Unknown Device";
+    const dCur = deviceMap.get(dev) || { device: dev, count: 0 };
+    dCur.count += 1;
+    deviceMap.set(dev, dCur);
+  });
+
+  const byOriginChannel = Array.from(originMap.values()).sort((a, b) => b.tried - a.tried);
+  const byDevice = Array.from(deviceMap.values()).sort((a, b) => b.count - a.count);
+
   return {
     tablesReady: {
       quizAttempts: quizAttemptsReady,
@@ -563,6 +594,8 @@ export async function buildQuizAnalytics(
     },
     gameplayDropoff,
     byQuiz,
+    byOriginChannel,
+    byDevice,
     recentAttempts: normalizedAttempts.slice(0, 150),
     registrationFunnel,
   };

@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { X, ArrowRight, Layers, Sparkles, Plus } from "lucide-react";
 import { useInstitutionCompare, ComparedCollege } from "@/lib/hooks/useInstitutionCompare";
+import { trackSiteEvent } from "@/utils/analytics";
 
 interface FloatingCompareBarProps {
   onAddMoreClick?: () => void;
@@ -106,6 +107,7 @@ export default function FloatingCompareBar({ onAddMoreClick }: FloatingCompareBa
 
             <Link
               href="/compare-institutions"
+              onClick={() => trackSiteEvent("institutions", "click", "compare_modal_open", { source: "floating_compare_bar", targetPath: "/compare-institutions", meta: { count } })}
               className="bg-white text-black hover:bg-gray-100 font-extrabold text-xs px-4 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-md shrink-0 active:scale-95"
             >
               <span>Compare ({count})</span>

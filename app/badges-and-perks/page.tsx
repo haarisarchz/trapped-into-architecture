@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Link from "next/link";
+import { trackSiteEvent } from "@/utils/analytics";
 import {
   Award,
   ShieldCheck,
@@ -33,6 +34,10 @@ type ActiveTab = "members" | "studios" | "badges";
 
 export default function BadgesAndPerksPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("members");
+
+  useEffect(() => {
+    trackSiteEvent("community", "view", "badges_perks_view", { source: "badges_and_perks" });
+  }, []);
 
   return (
     <main className="min-h-screen bg-[#F7F5F0] text-gray-900 flex flex-col">
