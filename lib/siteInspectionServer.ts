@@ -372,6 +372,10 @@ export async function buildSiteInspectionAnalytics(
 
   const overallBrowserMap = new Map<string, number>();
   const overallDeviceMap = new Map<string, number>();
+  const jobPageRawMap = new Map<
+    string,
+    { visits: number; originMap: Map<string, number>; browserMap: Map<string, number> }
+  >();
   const uniqueVisitorSet = new Set<string>();
   let pvRegisteredVisits = 0;
   let pvGuestVisits = 0;
@@ -432,6 +436,28 @@ export async function buildSiteInspectionAnalytics(
     aObj.browserMap.set(browser, (aObj.browserMap.get(browser) || 0) + 1);
     aObj.deviceOnlyMap.set(dev, (aObj.deviceOnlyMap.get(dev) || 0) + 1);
     aObj.pageMap.set(pv.page_path || "/", (aObj.pageMap.get(pv.page_path || "/") || 0) + 1);
+
+    // Track per-job-post attribution for /jobs/[id] and /j/[id]
+    const cleanP = String(pv.page_path || "").split("?")[0].replace(/\/+$/, "");
+    let jobIdMatch = "";
+    if (cleanP.startsWith("/jobs/") && !cleanP.startsWith("/jobs/city/") && !cleanP.startsWith("/jobs/state/")) {
+      jobIdMatch = cleanP.slice(6).split("/")[0];
+    } else if (cleanP.startsWith("/j/")) {
+      jobIdMatch = cleanP.slice(3).split("/")[0];
+    }
+    if (jobIdMatch) {
+      if (!jobPageRawMap.has(jobIdMatch)) {
+        jobPageRawMap.set(jobIdMatch, {
+          visits: 0,
+          originMap: new Map<string, number>(),
+          browserMap: new Map<string, number>(),
+        });
+      }
+      const jp = jobPageRawMap.get(jobIdMatch)!;
+      jp.visits += 1;
+      jp.originMap.set(effChannel, (jp.originMap.get(effChannel) || 0) + 1);
+      jp.browserMap.set(browser, (jp.browserMap.get(browser) || 0) + 1);
+    }
 
     // Channel -> Area matrix
     if (!channelAreaMap.has(effChannel)) {
@@ -559,6 +585,15 @@ export async function buildSiteInspectionAnalytics(
     }))
     .sort((a, b) => b.tried - a.tried);
 
+  const jobVisitStats: Record<string, { visits: number; topSource: string; topBrowser: string }> = {};
+  jobPageRawMap.forEach((v, id) => {
+    jobVisitStats[id] = {
+      visits: v.visits,
+      topSource: toTopList(v.originMap, 1)[0]?.label || "—",
+      topBrowser: toTopList(v.browserMap, 1)[0]?.label || "—",
+    };
+  });
+
   return {
     schemaReady: {
       siteEventsReady,
@@ -569,6 +604,7 @@ export async function buildSiteInspectionAnalytics(
     areaAttribution,
     overallBrowsers: toTopList(overallBrowserMap, 10),
     overallDevices: toTopList(overallDeviceMap, 4),
+    jobVisitStats,
     channelToAreaBreakdown,
     recentVisitorJourneys,
     summary: {

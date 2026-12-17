@@ -504,6 +504,37 @@ export async function GET(request: Request) {
       return [{ rows: [] }];
     });
 
+    // 9D-2. Individual Job Post Views Breakdown (for dedicated Jobs tab search & ranking; does NOT affect Overview)
+    const jobDetailPagesReq = runWithTimeFilter({
+      property,
+      dateRanges,
+      dimensions: [{ name: "pagePath" }],
+      dimensionFilter: {
+        orGroup: {
+          expressions: [
+            {
+              filter: {
+                fieldName: "pagePath",
+                stringFilter: { matchType: "BEGINS_WITH", value: "/jobs/" },
+              },
+            },
+            {
+              filter: {
+                fieldName: "pagePath",
+                stringFilter: { matchType: "BEGINS_WITH", value: "/j/" },
+              },
+            },
+          ],
+        },
+      },
+      metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
+      orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+      limit: 2000,
+    }).catch(err => {
+      console.warn("GA jobDetailPages error:", err.message);
+      return [{ rows: [] }];
+    });
+
     // 10. Supabase Real-Time Engagement (Shares & Saves strictly within the selected time window)
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://bcifyymjfktabtsmocnc.supabase.co";
     const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjaWZ5eW1qZmt0YWJ0c21vY25jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMzU2MDYsImV4cCI6MjA5NDcxMTYwNn0.FNk_rSL4FDQL0puOyc_0-xGXgEmqieZ-cmc6yYLNa2Y";
@@ -537,6 +568,8 @@ export async function GET(request: Request) {
     let periodCompaniesCount = 0;
     let quizAnalytics: any = null;
     let siteInspection: any = null;
+    let fullJobsCatalog: any[] = [];
+    let periodJobActivitySummary: Record<string, { shares: number; saves: number }> = {};
     const jobInfoMap: Record<string, string> = {};
 
     if (supabaseUrl && supabaseAnonKey) {
@@ -696,6 +729,19 @@ export async function GET(request: Request) {
           .select("id, position, firm_name, city, state, experience, employment_type, share_count, save_count, posted_date")
           .eq("status", "published")
           .order("share_count", { ascending: false });
+
+        // Fetch complete jobs catalog (including closed/archived historical jobs) for individual job view search
+        const { data: allCatalogJobs } = await sb
+          .from("jobs")
+          .select("id, position, firm_name, city, state, experience, employment_type, status, share_count, save_count, posted_date, created_at")
+          .order("posted_date", { ascending: false })
+          .limit(5000);
+        if (allCatalogJobs) {
+          fullJobsCatalog = allCatalogJobs;
+        }
+        Object.entries(jobActivityMap).forEach(([jid, act]) => {
+          periodJobActivitySummary[jid] = { shares: act.shares, saves: act.saves };
+        });
 
         if (allJobsErr) {
           console.error("allJobsStats query error:", allJobsErr);
@@ -1104,6 +1150,7 @@ export async function GET(request: Request) {
       hourlyRes,
       dayOfWeekRes,
       jobViewsRes,
+      jobDetailPagesRes,
       dailyRes,
       eventsSeriesRes,
     ] = await Promise.all([
@@ -1129,6 +1176,7 @@ export async function GET(request: Request) {
       hourlyReq,
       dayOfWeekReq,
       jobViewsReq,
+      jobDetailPagesReq,
       dailyReq,
       eventsSeriesReq,
     ]);
@@ -2144,6 +2192,102 @@ export async function GET(request: Request) {
       jobToApplyRate: step2JobViews > 0 ? `${((step4Applied / step2JobViews) * 100).toFixed(1)}%` : "0%",
     };
 
+    // Build searchable Individual Job Posts Views & Engagement dataset (used strictly in Jobs tab)
+    const gaJobViewsMap = new Map<string, { views: number; users: number }>();
+    const rawJobDetailRows = parseRows(jobDetailPagesRes, ["path"], ["views", "users"]);
+    rawJobDetailRows.forEach((row: any) => {
+      const cleanPath = String(row.path || "").split("?")[0].replace(/\/+$/, "");
+      if (
+        !cleanPath ||
+        cleanPath === "/jobs" ||
+        cleanPath === "/j" ||
+        cleanPath.startsWith("/jobs/city/") ||
+        cleanPath.startsWith("/jobs/state/")
+      ) {
+        return;
+      }
+      let jobId = "";
+      if (cleanPath.startsWith("/jobs/")) jobId = cleanPath.slice(6).split("/")[0].trim();
+      else if (cleanPath.startsWith("/j/")) jobId = cleanPath.slice(3).split("/")[0].trim();
+      if (!jobId) return;
+
+      const cur = gaJobViewsMap.get(jobId) || { views: 0, users: 0 };
+      cur.views += Number(row.views || 0);
+      cur.users += Number(row.users || 0);
+      gaJobViewsMap.set(jobId, cur);
+    });
+
+    const jobVisitStatsMap: Record<string, { visits: number; topSource: string; topBrowser: string }> =
+      siteInspection?.jobVisitStats || {};
+    const seenJobIds = new Set<string>();
+    const jobPostsAnalytics: any[] = [];
+
+    fullJobsCatalog.forEach((j: any) => {
+      const id = String(j.id);
+      seenJobIds.add(id);
+      const ga = gaJobViewsMap.get(id) || { views: 0, users: 0 };
+      const tracked = jobVisitStatsMap[id] || { visits: 0, topSource: "—", topBrowser: "—" };
+      const act = periodJobActivitySummary[id] || { shares: 0, saves: 0 };
+      const mergedViews = Math.max(ga.views, tracked.visits);
+      jobPostsAnalytics.push({
+        id,
+        position: j.position || "Architecture Position",
+        firm_name: j.firm_name || "Architecture Firm",
+        city: j.city || "",
+        state: j.state || "",
+        location: [j.city, j.state].filter(Boolean).join(", ") || "India",
+        employment_type: j.employment_type || "Full-time",
+        experience: j.experience || "",
+        status: j.status || "published",
+        posted_date: j.posted_date || j.created_at || null,
+        views: mergedViews,
+        gaViews: ga.views,
+        uniqueViewers: Math.max(ga.users, tracked.visits > 0 ? 1 : 0),
+        trackedVisits: tracked.visits,
+        topSource: tracked.topSource || "—",
+        topBrowser: tracked.topBrowser || "—",
+        periodShares: act.shares,
+        periodSaves: act.saves,
+        totalShares: Number(j.share_count || 0),
+        totalSaves: Number(j.save_count || 0),
+      });
+    });
+
+    // Also include any historical GA4 /jobs/[id] posts that may no longer exist in Supabase jobs table
+    gaJobViewsMap.forEach((ga, id) => {
+      if (seenJobIds.has(id) || ga.views <= 0) return;
+      const tracked = jobVisitStatsMap[id] || { visits: 0, topSource: "—", topBrowser: "—" };
+      jobPostsAnalytics.push({
+        id,
+        position: `Historical Job Post (${id.slice(0, 8)})`,
+        firm_name: "Archived / Removed Listing",
+        city: "",
+        state: "",
+        location: "—",
+        employment_type: "—",
+        experience: "",
+        status: "archived",
+        posted_date: null,
+        views: Math.max(ga.views, tracked.visits),
+        gaViews: ga.views,
+        uniqueViewers: ga.users,
+        trackedVisits: tracked.visits,
+        topSource: tracked.topSource || "—",
+        topBrowser: tracked.topBrowser || "—",
+        periodShares: 0,
+        periodSaves: 0,
+        totalShares: 0,
+        totalSaves: 0,
+      });
+    });
+
+    jobPostsAnalytics.sort(
+      (a, b) =>
+        b.views - a.views ||
+        b.totalShares - a.totalShares ||
+        b.totalSaves - a.totalSaves
+    );
+
     return NextResponse.json({
       overview: {
         realtimeUsers,
@@ -2185,6 +2329,7 @@ export async function GET(request: Request) {
       },
       cities: finalCities,
       devices: finalDevices,
+      jobPostsAnalytics,
       quizAnalytics,
       siteInspection,
     });

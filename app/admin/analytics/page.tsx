@@ -27,6 +27,7 @@ import SectionAnalyticsShell, {
   calcPeriodDelta,
 } from "@/components/admin/SectionAnalyticsShell";
 import ButtonsAndInquiriesTab from "@/components/admin/ButtonsAndInquiriesTab";
+import JobsPostsPerformanceCard from "@/components/admin/JobsPostsPerformanceCard";
 import {
   InternshipsSectionTab,
   CompaniesSectionTab,
@@ -2204,6 +2205,11 @@ export default function AnalyticsPage() {
 
               </div>
             </div>
+
+            <JobsPostsPerformanceCard
+              jobPostsAnalytics={data.jobPostsAnalytics || []}
+              daysLabel={getPeriodLabel(days)}
+            />
             </SectionAnalyticsShell>
             )}
 
