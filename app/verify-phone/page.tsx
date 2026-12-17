@@ -6,6 +6,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
+import { trackEvent } from "@/utils/analytics";
 import { CheckCircle2, AlertCircle, Loader2, ShieldCheck, ArrowRight, Lock, Phone } from "lucide-react";
 
 function VerifyPhoneContent() {
@@ -48,6 +49,7 @@ function VerifyPhoneContent() {
       const data = await res.json();
 
       if (res.ok && data.success) {
+        trackEvent("user_phone_verified", { phone: data.phone || info.phone });
         setStatus("success");
         setMessage(data.message || "Your WhatsApp / phone number has been verified!");
         try {
@@ -142,6 +144,7 @@ function VerifyPhoneContent() {
       const data = await res.json();
 
       if (res.ok && data.success) {
+        trackEvent("user_phone_verified", { phone: data.phone || info.phone });
         setStatus("success");
         setMessage(data.message || "Your WhatsApp / phone number has been verified!");
         if (isMatchingUser) {

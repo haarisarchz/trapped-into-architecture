@@ -508,10 +508,16 @@ export default function PersonalInfoTab({
         } catch (e) {}
 
         // Auto-sync badge_tier & notify CEO on tier upgrade
-        fetch("/api/profile/sync-tier", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: user.id }),
+        supabase.auth.getSession().then(({ data: s }) => {
+          const token = s?.session?.access_token;
+          fetch("/api/profile/sync-tier", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ userId: user.id }),
+          }).catch(() => {});
         }).catch(() => {});
       }
 

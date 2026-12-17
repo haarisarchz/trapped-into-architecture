@@ -964,8 +964,8 @@ export default function AdminUsersPage() {
         .from("profiles")
         .select("*")
         .order("created_at", { ascending: false }),
-      supabase.from("candidate_education").select("*"),
-      supabase.from("candidate_experience").select("*"),
+      supabase.from("profile_educations").select("*"),
+      supabase.from("profile_experiences").select("*"),
       fetch("/api/auth/phone-verification")
         .then((r) => r.json())
         .catch(() => ({ pending: [] })),

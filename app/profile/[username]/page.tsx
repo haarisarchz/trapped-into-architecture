@@ -156,7 +156,7 @@ export default function ProfilePage() {
           badge_tier: profile.badge_tier || "bronze",
           is_vip: profile.is_vip || false,
           likes_count: profile.likes_count || 0,
-          email_verified: Boolean(profile.email_verified || profile.is_email_verified),
+          email_verified: Boolean(profile.verified || profile.email_verified || profile.is_email_verified),
           phone_verified: Boolean(profile.phone_verified || profile.is_phone_verified),
           // TI2A Smart Apply fields
           resume_url: profile.resume_url || "",
@@ -480,7 +480,13 @@ export default function ProfilePage() {
           />
 
           {/* PROFILE COMPLETION METER (Visible to Profile Owner) */}
-          {isOwner && <CompletionMeter completion={completion} />}
+          {isOwner && (
+            <CompletionMeter
+              completion={completion}
+              emailVerified={Boolean(user.email_verified || user.verified)}
+              phoneVerified={Boolean(user.phone_verified)}
+            />
+          )}
 
           {/* FOUR MAIN TABS: Profile Details, Saved Jobs, Favourite Companies, Settings */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-2 flex gap-2 flex-wrap">
@@ -591,7 +597,7 @@ export default function ProfilePage() {
               {/* LEFT COLUMN ON DESKTOP (5 cols), SECOND ON MOBILE: Smart Apply, Work Experience, Education */}
               <div className="lg:col-span-5 space-y-6 order-2 lg:order-1">
                 <SmartApplyDocumentsCard
-                  user={user}
+                  user={{ ...user, badge_tier: completion.badgeTier }}
                   isOwner={isOwner}
                   onUserUpdate={handleUserUpdate}
                   onUploadStateChange={setIsUploadingDoc}
@@ -651,7 +657,7 @@ export default function ProfilePage() {
 
                 {isOwner && (
                   <AutomaticMailContentEditor
-                    user={user}
+                    user={{ ...user, badge_tier: completion.badgeTier }}
                     isOwner={isOwner}
                     onUserUpdate={handleUserUpdate}
                   />

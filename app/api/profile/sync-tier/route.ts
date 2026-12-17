@@ -7,7 +7,9 @@ export async function POST(req: Request) {
     if (!userId || typeof userId !== "string") {
       return NextResponse.json({ error: "userId is required." }, { status: 400 });
     }
-    const result = await syncUserTier(userId);
+    const authHeader = req.headers.get("authorization") || "";
+    const accessToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+    const result = await syncUserTier(userId, accessToken);
     return NextResponse.json({ success: true, result });
   } catch (err: any) {
     console.error("POST /api/profile/sync-tier error:", err);
