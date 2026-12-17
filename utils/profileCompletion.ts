@@ -202,15 +202,18 @@ export function calculateProfileCompletion(
   const percentage = Math.min(100, Math.max(0, score));
 
   // Determine Badge Tier
+  // Users MUST verify BOTH email and phone number to unlock Silver or higher tiers.
   let badgeTier: BadgeTier = "bronze";
-  if (percentage >= 91) {
-    badgeTier = "diamond";
-  } else if (percentage >= 81) {
-    badgeTier = "platinum";
-  } else if (percentage >= 66) {
-    badgeTier = "gold";
-  } else if (percentage >= 45) {
-    badgeTier = "silver";
+  if (isEmailVerified && isPhoneVerified) {
+    if (percentage >= 91) {
+      badgeTier = "diamond";
+    } else if (percentage >= 81) {
+      badgeTier = "platinum";
+    } else if (percentage >= 66) {
+      badgeTier = "gold";
+    } else if (percentage >= 45) {
+      badgeTier = "silver";
+    }
   }
 
   const isVip = Boolean(user?.is_vip);
