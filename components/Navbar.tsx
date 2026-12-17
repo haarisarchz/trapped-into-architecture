@@ -555,6 +555,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             "USER_PHONE_VERIFIED",
             "USER_TIER_UPGRADED",
             "USER_NOTIF_STATE",
+            "ADMIN_PANEL_SEEN",
             "PHONE_VERIFICATION_REQUEST",
             "PHONE_VERIFICATION_REQUEST_ALERT",
             "STUDIO_CLAIM_REQUEST",
@@ -573,7 +574,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             const logTime = new Date(log.created_at);
 
             // Skip WhatsApp dispatches & internal notification state rows
-            if (subj.startsWith("WHATSAPP_") || subj === "USER_NOTIF_STATE") {
+            if (subj.startsWith("WHATSAPP_") || subj === "USER_NOTIF_STATE" || subj === "ADMIN_PANEL_SEEN") {
               return;
             }
 
@@ -992,7 +993,12 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     const now = new Date();
     setLastRead(now);
     localStorage.setItem("notifLastRead", now.toISOString());
-    const allIds = notifications.map((n) => n.id);
+    const allIds = Array.from(
+      new Set([
+        ...notifications.map((n) => n.id),
+        ...groupedAllNotifs.map((n) => n.id),
+      ])
+    );
     setReadNotifIds(allIds);
     setUnreadNotifIds([]);
     localStorage.setItem("readNotifIds", JSON.stringify(allIds));
@@ -1046,7 +1052,253 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     return new Date(n.time) > lastRead;
   };
 
-  const unreadNotifs = notifications.filter(isNotifUnread);
+  const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(userRoleNormalized);
+
+  const groupedAllNotifs = useMemo(() => {
+    if (!isCeoOrSuper) return notifications;
+
+    type GroupBucket = {
+      key: string;
+      category: string;
+      categoryLabel: string;
+      icon: string;
+      items: any[];
+      latestTime: string;
+      link: string;
+      actionText: string;
+      singular: string;
+      plural: string;
+    };
+
+    const buckets = new Map<string, GroupBucket>();
+    const standalone: any[] = [];
+
+    const addToBucket = (
+      key: string,
+      meta: Omit<GroupBucket, "key" | "items" | "latestTime">,
+      item: any
+    ) => {
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.items.push(item);
+        if (new Date(item.time) > new Date(existing.latestTime)) {
+          existing.latestTime = item.time;
+        }
+      } else {
+        buckets.set(key, {
+          key,
+          ...meta,
+          items: [item],
+          latestTime: item.time,
+        });
+      }
+    };
+
+    notifications.forEach((n) => {
+      const id = String(n.id || "");
+      if (id.startsWith("claim-")) {
+        addToBucket(
+          "approvals-claims",
+          {
+            category: "approvals",
+            categoryLabel: "Needs Approval",
+            icon: "🏛️",
+            link: "/admin/companies?tab=claims",
+            actionText: "Review Claims →",
+            singular: "Studio Claim Request awaiting approval",
+            plural: "Studio Claim Requests awaiting approval",
+          },
+          n
+        );
+      } else if (id.startsWith("pending-job-")) {
+        addToBucket(
+          "approvals-jobs",
+          {
+            category: "approvals",
+            categoryLabel: "Needs Approval",
+            icon: "📝",
+            link: "/admin/jobs",
+            actionText: "Review Jobs →",
+            singular: "Job Submission awaiting approval",
+            plural: "Job Submissions awaiting approval",
+          },
+          n
+        );
+      } else if (id.startsWith("phone-req-")) {
+        addToBucket(
+          "approvals-phone",
+          {
+            category: "approvals",
+            categoryLabel: "Needs Approval",
+            icon: "📱",
+            link: "/admin/mails?channel=whatsapp",
+            actionText: "Verify Phones →",
+            singular: "Phone Verification Request awaiting approval",
+            plural: "Phone Verification Requests awaiting approval",
+          },
+          n
+        );
+      } else if (id.startsWith("direct-chat-") || id.startsWith("chat-")) {
+        addToBucket(
+          "replies-chat",
+          {
+            category: "replies",
+            categoryLabel: "Messages",
+            icon: "⚡",
+            link: "/admin/contact?tab=chat",
+            actionText: "Open Live Chats →",
+            singular: "Live Visitor Chat waiting for reply",
+            plural: "Live Visitor Chats waiting for reply",
+          },
+          n
+        );
+      } else if (id.startsWith("inquiry-")) {
+        addToBucket(
+          "replies-inbox",
+          {
+            category: "replies",
+            categoryLabel: "Messages",
+            icon: "💬",
+            link: "/admin/contact?tab=inbox",
+            actionText: "Open Inbox →",
+            singular: "Contact Inquiry / Suggestion",
+            plural: "Contact Inquiries / Suggestions",
+          },
+          n
+        );
+      } else if (id.startsWith("growth-reg-")) {
+        addToBucket(
+          "growth-reg",
+          {
+            category: "growth",
+            categoryLabel: "New Users",
+            icon: "👤",
+            link: "/admin/users",
+            actionText: "View Users →",
+            singular: "new user registered",
+            plural: "new users registered",
+          },
+          n
+        );
+      } else if (id.startsWith("growth-verif-") || id.startsWith("growth-phone-")) {
+        addToBucket(
+          "growth-verif",
+          {
+            category: "growth",
+            categoryLabel: "Verifications",
+            icon: "✅",
+            link: "/admin/users?tab=levels",
+            actionText: "View Verifications →",
+            singular: "user verified (Email / Phone)",
+            plural: "users verified (Email / Phone)",
+          },
+          n
+        );
+      } else if (id.startsWith("growth-tier-")) {
+        addToBucket(
+          "growth-tier",
+          {
+            category: "growth",
+            categoryLabel: "Tier Upgrades",
+            icon: "🏆",
+            link: "/admin/users?tab=levels",
+            actionText: "View User Levels →",
+            singular: "member upgraded tier",
+            plural: "members upgraded tier",
+          },
+          n
+        );
+      } else if (id.startsWith("studio-reg-")) {
+        addToBucket(
+          "growth-studio",
+          {
+            category: "growth",
+            categoryLabel: "Studios",
+            icon: "🏢",
+            link: "/admin/companies?tab=submissions",
+            actionText: "View Studios →",
+            singular: "new studio registered",
+            plural: "new studios registered",
+          },
+          n
+        );
+      } else if (id.startsWith("growth-sub-")) {
+        addToBucket(
+          "growth-sub",
+          {
+            category: "growth",
+            categoryLabel: "Subscribers",
+            icon: "📬",
+            link: "/admin/subscriptions",
+            actionText: "View Subscribers →",
+            singular: "new subscriber",
+            plural: "new subscribers",
+          },
+          n
+        );
+      } else if (id.startsWith("pub-job-")) {
+        addToBucket(
+          "dispatches-jobs",
+          {
+            category: "dispatches",
+            categoryLabel: "Jobs Published",
+            icon: "🚀",
+            link: "/jobs",
+            actionText: "View Jobs →",
+            singular: "job post published this week",
+            plural: "job posts published this week",
+          },
+          n
+        );
+      } else if (id.startsWith("dispatch-email-")) {
+        addToBucket(
+          "dispatches-failed",
+          {
+            category: "dispatches",
+            categoryLabel: "Mail Alerts",
+            icon: "⚠️",
+            link: "/admin/mails",
+            actionText: "Check Mails →",
+            singular: "mail failed / pending alert",
+            plural: "mail failed / pending alerts",
+          },
+          n
+        );
+      } else {
+        standalone.push(n);
+      }
+    });
+
+    const grouped = Array.from(buckets.values()).map((b) => {
+      const count = b.items.length;
+      if (count === 1) {
+        return {
+          ...b.items[0],
+          id: `grp-${b.key}-${b.items[0].id}`,
+        };
+      }
+      const latestPreview = b.items[0]?.message || "";
+      const shortPreview =
+        latestPreview.length > 75 ? latestPreview.slice(0, 75) + "..." : latestPreview;
+      return {
+        id: `grp-${b.key}-${count}-${b.latestTime}`,
+        category: b.category,
+        categoryLabel: b.categoryLabel,
+        icon: b.icon,
+        message: `${count} ${b.plural} — Latest: ${shortPreview}`,
+        time: b.latestTime,
+        link: b.link,
+        actionText: b.actionText,
+      };
+    });
+
+    return [...grouped, ...standalone].sort(
+      (a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()
+    );
+  }, [notifications, isCeoOrSuper]);
+
+  const activeListForUnread = isCeoOrSuper ? groupedAllNotifs : notifications;
+  const unreadNotifs = activeListForUnread.filter(isNotifUnread);
   const hasUnread = unreadNotifs.length > 0;
   const unreadCount = unreadNotifs.length;
 
@@ -1055,16 +1307,20 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
   const growthCount = notifications.filter((n) => n.category === "growth").length;
   const dispatchCount = notifications.filter((n) => n.category === "dispatches").length;
 
-  const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(userRoleNormalized);
   const displayedNotifs =
-    isCeoOrSuper && notifActiveTab !== "all"
+    isCeoOrSuper && notifActiveTab === "all"
+      ? groupedAllNotifs
+      : isCeoOrSuper && notifActiveTab !== "all"
       ? notifications.filter((n) => n.category === notifActiveTab)
       : notifications;
 
   const modalFilteredNotifs = useMemo(() => {
-    let list = isCeoOrSuper && notifActiveTab !== "all"
-      ? notifications.filter((n) => n.category === notifActiveTab)
-      : notifications;
+    let list =
+      isCeoOrSuper && notifActiveTab === "all"
+        ? groupedAllNotifs
+        : isCeoOrSuper && notifActiveTab !== "all"
+        ? notifications.filter((n) => n.category === notifActiveTab)
+        : notifications;
 
     if (notifModalSearch.trim()) {
       const q = notifModalSearch.toLowerCase().trim();
@@ -1075,7 +1331,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
       );
     }
     return list;
-  }, [notifications, notifActiveTab, isCeoOrSuper, notifModalSearch]);
+  }, [notifications, groupedAllNotifs, notifActiveTab, isCeoOrSuper, notifModalSearch]);
 
   const timeAgo = (dateStr: string) => {
     if (!dateStr) return '';
@@ -1124,7 +1380,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
                 : "text-gray-600 hover:text-black hover:bg-gray-200/60"
             }`}
           >
-            All ({notifications.length})
+            All ({isCeoOrSuper ? groupedAllNotifs.length : notifications.length})
           </button>
           <button
             type="button"
@@ -3607,7 +3863,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
                       notifActiveTab === "all" ? "bg-black text-white shadow-xs" : "bg-white text-gray-600 border border-gray-200 hover:text-black"
                     }`}
                   >
-                    All ({notifications.length})
+                    All ({isCeoOrSuper ? groupedAllNotifs.length : notifications.length})
                   </button>
                   <button
                     type="button"
