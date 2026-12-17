@@ -994,14 +994,6 @@ export default function AdminUsersPage() {
         const edus = eduMap.get(u.id) || [];
         const exps = expMap.get(u.id) || [];
         const comp = calculateProfileCompletion(u, edus, exps);
-        const dbTier = (u.badge_tier || "bronze").toLowerCase();
-        if (dbTier !== comp.badgeTier) {
-          fetch("/api/profile/sync-tier", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ userId: u.id }),
-          }).catch(() => {});
-        }
         return {
           ...u,
           badge_tier: comp.badgeTier,

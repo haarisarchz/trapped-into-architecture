@@ -22,26 +22,41 @@ export async function syncUserTier(userId: string) {
   const newTier = comp.badgeTier;
 
   if (oldTier !== newTier) {
-    await supabaseAdmin
+    const { data: updatedProf } = await supabaseAdmin
       .from("profiles")
       .update({ badge_tier: newTier })
-      .eq("id", userId);
+      .eq("id", userId)
+      .select("id, badge_tier")
+      .maybeSingle();
 
     if (getTierRank(newTier) > getTierRank(oldTier)) {
-      try {
-        await notifyCeo({
-          type: "USER_TIER_UPGRADED",
-          data: {
-            userId,
-            fullName: profile.full_name || profile.display_name || profile.username,
-            username: profile.username,
-            oldTier,
-            newTier,
-            percentage: comp.percentage,
-          },
-        });
-      } catch (e) {
-        console.warn("Tier upgrade notification error (non-fatal):", e);
+      // Prevent duplicate USER_TIER_UPGRADED notifications for the same user & tier
+      const handleToken = profile.username ? `@${profile.username}` : (profile.full_name || "");
+      const { data: existingNotifs } = await supabaseAdmin
+        .from("contact_inquiries")
+        .select("id, message")
+        .eq("subject", "USER_TIER_UPGRADED")
+        .ilike("message", `%${handleToken}%to ${newTier.toUpperCase()}%`)
+        .limit(1);
+
+      const alreadyNotified = Boolean(existingNotifs && existingNotifs.length > 0);
+
+      if (!alreadyNotified && (updatedProf?.badge_tier === newTier || !process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+        try {
+          await notifyCeo({
+            type: "USER_TIER_UPGRADED",
+            data: {
+              userId,
+              fullName: profile.full_name || profile.display_name || profile.username,
+              username: profile.username,
+              oldTier,
+              newTier,
+              percentage: comp.percentage,
+            },
+          });
+        } catch (e) {
+          console.warn("Tier upgrade notification error (non-fatal):", e);
+        }
       }
     }
   }
