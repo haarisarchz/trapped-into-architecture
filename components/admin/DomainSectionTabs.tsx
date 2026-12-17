@@ -2,16 +2,20 @@
 
 import React, { useMemo, useState } from "react";
 import { CheckCircle2, Clock } from "lucide-react";
-import SectionAnalyticsShell, { formatTimeSec } from "./SectionAnalyticsShell";
+import SectionAnalyticsShell, { SectionPagesBreakdownCard, formatTimeSec } from "./SectionAnalyticsShell";
+import JobsPostsPerformanceCard from "./JobsPostsPerformanceCard";
 
 export function InternshipsSectionTab({
   data,
+  daysLabel = "Selected Period",
   onBackToOverview,
 }: {
   data: any;
+  daysLabel?: string;
   onBackToOverview: () => void;
 }) {
   const siteInspection = data?.siteInspection || {};
+  const internshipPosts = data?.internshipPostsAnalytics || [];
   const internshipKeywords = useMemo(() => {
     const kws: any[] = data?.searches?.topKeywords || [];
     return kws.filter((k) => String(k.keyword || "").toLowerCase().includes("intern"));
@@ -22,14 +26,20 @@ export function InternshipsSectionTab({
     return pages.find((p) => String(p.path || "").split("?")[0] === "/internships");
   }, [data?.pages]);
 
+  const totalInternSectionViews = useMemo(() => {
+    const dirViews = Number(gaInternPage?.views || 0);
+    const postViews = internshipPosts.reduce((s: number, j: any) => s + Number(j.gaViews || j.views || 0), 0);
+    return dirViews + postViews;
+  }, [gaInternPage, internshipPosts]);
+
   return (
     <SectionAnalyticsShell
       emoji="🎓"
       title="Internships Analytics"
-      subtitle="Architecture student & trainee internship traffic, sources, browsers and search terms"
+      subtitle="Architecture student & trainee internship traffic, individual internship views, sources & browsers"
       areaName="Internships"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: Number(gaInternPage?.views || 0) }}
+      gaSectionStats={{ views: totalInternSectionViews }}
       onBackToOverview={onBackToOverview}
     >
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
@@ -61,6 +71,15 @@ export function InternshipsSectionTab({
           )}
         </div>
       </div>
+
+      <JobsPostsPerformanceCard
+        jobPostsAnalytics={internshipPosts}
+        daysLabel={daysLabel}
+        emoji="🎓"
+        title="All Individual Internship Posts — Search & View Counts"
+        itemLabel="internships"
+        searchPlaceholder="Search internship title, studio/firm, city, or ID..."
+      />
     </SectionAnalyticsShell>
   );
 }
@@ -85,11 +104,18 @@ export function CompaniesSectionTab({
     firmMode === "trending" ? data?.topFirms || [] : data?.overallTopFirms || data?.topFirms || [];
 
   const gaCompanyViews = useMemo(() => {
+    const companyList: any[] = data?.companyPostsAnalytics || [];
+    if (companyList.length > 0) {
+      const dirViews = (data?.pages || [])
+        .filter((p: any) => String(p.path || "").split("?")[0] === "/companies")
+        .reduce((sum: number, p: any) => sum + (Number(p.views) || 0), 0);
+      return dirViews + companyList.reduce((sum, c) => sum + (Number(c.views) || 0), 0);
+    }
     const pages: any[] = data?.pages || [];
     return pages
       .filter((p) => String(p.path || "").startsWith("/companies"))
       .reduce((sum, p) => sum + (Number(p.views) || 0), 0);
-  }, [data?.pages]);
+  }, [data?.pages, data?.companyPostsAnalytics]);
 
   return (
     <SectionAnalyticsShell
@@ -240,25 +266,42 @@ export function CompaniesSectionTab({
           )}
         </div>
       </div>
+
+      <SectionPagesBreakdownCard
+        rows={data?.companyPostsAnalytics || []}
+        emoji="🏢"
+        title="All Individual Companies & Studios — Search & View Counts"
+        subtitle={`Individual firm profiles visited — total views, unique people, last visited, source & browser in ${daysLabel}`}
+        entityLabel="studios"
+        searchPlaceholder="Search studio/firm name, city, or URL..."
+        daysLabel={daysLabel}
+        emptyText="No individual company profile visits recorded in this period yet."
+      />
     </SectionAnalyticsShell>
   );
 }
 
 export function InstitutionsSectionTab({
   data,
+  daysLabel = "Selected Period",
   onBackToOverview,
 }: {
   data: any;
+  daysLabel?: string;
   onBackToOverview: () => void;
 }) {
   const siteInspection = data?.siteInspection || {};
   const institutions = siteInspection.institutionsStats || {};
+  const institutionPages = data?.institutionPagesAnalytics || [];
   const gaViews = useMemo(() => {
+    if (institutionPages.length > 0) {
+      return institutionPages.reduce((sum: number, p: any) => sum + (Number(p.views) || 0), 0);
+    }
     const pages: any[] = data?.pages || [];
     return pages
       .filter((p) => String(p.path || "").includes("institution"))
       .reduce((sum, p) => sum + (Number(p.views) || 0), 0);
-  }, [data?.pages]);
+  }, [data?.pages, institutionPages]);
 
   return (
     <SectionAnalyticsShell
@@ -311,19 +354,33 @@ export function InstitutionsSectionTab({
           )}
         </div>
       </div>
+
+      <SectionPagesBreakdownCard
+        rows={institutionPages}
+        emoji="🏛️"
+        title="Individual Institutions & Compare Pages — View Counts"
+        subtitle={`College detail pages, directory & compare-institutions views in ${daysLabel}`}
+        entityLabel="institution pages"
+        searchPlaceholder="Search architecture college, city, or URL..."
+        daysLabel={daysLabel}
+        emptyText="No individual institution page visits recorded in this period yet."
+      />
     </SectionAnalyticsShell>
   );
 }
 
 export function ExamResourcesSectionTab({
   data,
+  daysLabel = "Selected Period",
   onBackToOverview,
 }: {
   data: any;
+  daysLabel?: string;
   onBackToOverview: () => void;
 }) {
   const [examFilter, setExamFilter] = useState<"all" | "completed" | "abandoned">("all");
   const siteInspection = data?.siteInspection || {};
+  const examPages = data?.examPagesAnalytics || [];
   const examAnalytics = siteInspection.examAnalytics || {
     totalTried: 0,
     totalCompleted: 0,
@@ -344,11 +401,14 @@ export function ExamResourcesSectionTab({
   }, [examAnalytics.recentAttempts, examFilter]);
 
   const gaExamViews = useMemo(() => {
+    if (examPages.length > 0) {
+      return examPages.reduce((sum: number, p: any) => sum + (Number(p.views) || 0), 0);
+    }
     const pages: any[] = data?.pages || [];
     return pages
       .filter((p) => String(p.path || "").startsWith("/exams") || String(p.path || "").startsWith("/practice-exams"))
       .reduce((sum, p) => sum + (Number(p.views) || 0), 0);
-  }, [data?.pages]);
+  }, [data?.pages, examPages]);
 
   return (
     <SectionAnalyticsShell
@@ -485,23 +545,40 @@ export function ExamResourcesSectionTab({
           </div>
         </div>
       </div>
+
+      <SectionPagesBreakdownCard
+        rows={examPages}
+        emoji="📝"
+        title="Individual Exam Prep & Practice Pages — View Counts"
+        subtitle={`All /exams and /practice-exams sub-pages visited in ${daysLabel}`}
+        entityLabel="exam pages"
+        searchPlaceholder="Search NATA, mock test, or exam page URL..."
+        daysLabel={daysLabel}
+        emptyText="No individual exam page visits recorded in this period yet."
+      />
     </SectionAnalyticsShell>
   );
 }
 
 export function ResourcesCommunitySectionTab({
   data,
+  daysLabel = "Selected Period",
   onBackToOverview,
 }: {
   data: any;
+  daysLabel?: string;
   onBackToOverview: () => void;
 }) {
   const siteInspection = data?.siteInspection || {};
   const landmarks = siteInspection.landmarksStats || {};
   const community = siteInspection.chatAndCommunity || {};
   const summary = siteInspection.summary || {};
+  const resourcesPages = data?.resourcesPagesAnalytics || [];
 
   const gaViews = useMemo(() => {
+    if (resourcesPages.length > 0) {
+      return resourcesPages.reduce((sum: number, p: any) => sum + (Number(p.views) || 0), 0);
+    }
     const pages: any[] = data?.pages || [];
     return pages
       .filter((p) => {
@@ -519,7 +596,7 @@ export function ResourcesCommunitySectionTab({
         );
       })
       .reduce((sum, p) => sum + (Number(p.views) || 0), 0);
-  }, [data?.pages]);
+  }, [data?.pages, resourcesPages]);
 
   return (
     <SectionAnalyticsShell
@@ -570,6 +647,17 @@ export function ResourcesCommunitySectionTab({
           </div>
         </div>
       </div>
+
+      <SectionPagesBreakdownCard
+        rows={resourcesPages}
+        emoji="📚"
+        title="Individual Guides, Landmarks, News & Profile Pages — View Counts"
+        subtitle={`Individual sub-pages across /resources, /landmarks, /news-feed, /career-advice, /resume-tips, /leaderboard & /profile in ${daysLabel}`}
+        entityLabel="resource pages"
+        searchPlaceholder="Search landmark, guide, profile, or URL..."
+        daysLabel={daysLabel}
+        emptyText="No individual resources or community sub-page visits recorded in this period yet."
+      />
     </SectionAnalyticsShell>
   );
 }

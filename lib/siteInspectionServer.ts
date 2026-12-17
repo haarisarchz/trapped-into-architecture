@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { classifyPageArea } from "@/utils/analytics";
+import { decodeUuid } from "@/utils/jobUrl";
 
 function isMissingTableError(error: any): boolean {
   if (!error) return false;
@@ -372,9 +373,13 @@ export async function buildSiteInspectionAnalytics(
 
   const overallBrowserMap = new Map<string, number>();
   const overallDeviceMap = new Map<string, number>();
+  const pageRawMap = new Map<
+    string,
+    { visits: number; lastVisited: string | null; originMap: Map<string, number>; browserMap: Map<string, number> }
+  >();
   const jobPageRawMap = new Map<
     string,
-    { visits: number; originMap: Map<string, number>; browserMap: Map<string, number> }
+    { visits: number; lastVisited: string | null; originMap: Map<string, number>; browserMap: Map<string, number> }
   >();
   const uniqueVisitorSet = new Set<string>();
   let pvRegisteredVisits = 0;
@@ -437,24 +442,47 @@ export async function buildSiteInspectionAnalytics(
     aObj.deviceOnlyMap.set(dev, (aObj.deviceOnlyMap.get(dev) || 0) + 1);
     aObj.pageMap.set(pv.page_path || "/", (aObj.pageMap.get(pv.page_path || "/") || 0) + 1);
 
-    // Track per-job-post attribution for /jobs/[id] and /j/[id]
-    const cleanP = String(pv.page_path || "").split("?")[0].replace(/\/+$/, "");
+    // Normalize clean path for page-by-page attribution across all sections
+    const cleanP = (String(pv.page_path || "/").split("?")[0].replace(/\/+$/, "") || "/").toLowerCase();
+    const rawCleanP = String(pv.page_path || "/").split("?")[0].replace(/\/+$/, "") || "/";
+    if (!pageRawMap.has(cleanP)) {
+      pageRawMap.set(cleanP, {
+        visits: 0,
+        lastVisited: pv.created_at || null,
+        originMap: new Map<string, number>(),
+        browserMap: new Map<string, number>(),
+      });
+    }
+    const pRaw = pageRawMap.get(cleanP)!;
+    pRaw.visits += 1;
+    if (pv.created_at && (!pRaw.lastVisited || new Date(pv.created_at) > new Date(pRaw.lastVisited))) {
+      pRaw.lastVisited = pv.created_at;
+    }
+    pRaw.originMap.set(effChannel, (pRaw.originMap.get(effChannel) || 0) + 1);
+    pRaw.browserMap.set(browser, (pRaw.browserMap.get(browser) || 0) + 1);
+
+    // Track per-job-post attribution for /jobs/[id] (Base62 or UUID) and /j/[id]
     let jobIdMatch = "";
-    if (cleanP.startsWith("/jobs/") && !cleanP.startsWith("/jobs/city/") && !cleanP.startsWith("/jobs/state/")) {
-      jobIdMatch = cleanP.slice(6).split("/")[0];
-    } else if (cleanP.startsWith("/j/")) {
-      jobIdMatch = cleanP.slice(3).split("/")[0];
+    if (rawCleanP.startsWith("/jobs/") && !cleanP.startsWith("/jobs/city/") && !cleanP.startsWith("/jobs/state/")) {
+      const seg = rawCleanP.slice(6).split("/")[0];
+      jobIdMatch = decodeUuid(seg) || seg;
+    } else if (rawCleanP.startsWith("/j/")) {
+      jobIdMatch = rawCleanP.slice(3).split("/")[0];
     }
     if (jobIdMatch) {
       if (!jobPageRawMap.has(jobIdMatch)) {
         jobPageRawMap.set(jobIdMatch, {
           visits: 0,
+          lastVisited: pv.created_at || null,
           originMap: new Map<string, number>(),
           browserMap: new Map<string, number>(),
         });
       }
       const jp = jobPageRawMap.get(jobIdMatch)!;
       jp.visits += 1;
+      if (pv.created_at && (!jp.lastVisited || new Date(pv.created_at) > new Date(jp.lastVisited))) {
+        jp.lastVisited = pv.created_at;
+      }
       jp.originMap.set(effChannel, (jp.originMap.get(effChannel) || 0) + 1);
       jp.browserMap.set(browser, (jp.browserMap.get(browser) || 0) + 1);
     }
@@ -585,10 +613,27 @@ export async function buildSiteInspectionAnalytics(
     }))
     .sort((a, b) => b.tried - a.tried);
 
-  const jobVisitStats: Record<string, { visits: number; topSource: string; topBrowser: string }> = {};
+  const pageVisitStatsByPath: Record<
+    string,
+    { visits: number; lastVisited: string | null; topSource: string; topBrowser: string }
+  > = {};
+  pageRawMap.forEach((v, pathKey) => {
+    pageVisitStatsByPath[pathKey] = {
+      visits: v.visits,
+      lastVisited: v.lastVisited,
+      topSource: toTopList(v.originMap, 1)[0]?.label || "—",
+      topBrowser: toTopList(v.browserMap, 1)[0]?.label || "—",
+    };
+  });
+
+  const jobVisitStats: Record<
+    string,
+    { visits: number; lastVisited: string | null; topSource: string; topBrowser: string }
+  > = {};
   jobPageRawMap.forEach((v, id) => {
     jobVisitStats[id] = {
       visits: v.visits,
+      lastVisited: v.lastVisited,
       topSource: toTopList(v.originMap, 1)[0]?.label || "—",
       topBrowser: toTopList(v.browserMap, 1)[0]?.label || "—",
     };
@@ -604,6 +649,7 @@ export async function buildSiteInspectionAnalytics(
     areaAttribution,
     overallBrowsers: toTopList(overallBrowserMap, 10),
     overallDevices: toTopList(overallDeviceMap, 4),
+    pageVisitStatsByPath,
     jobVisitStats,
     channelToAreaBreakdown,
     recentVisitorJourneys,

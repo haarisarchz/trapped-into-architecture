@@ -750,16 +750,6 @@ export default function AnalyticsPage() {
                 >
                   <span>{t.icon}</span>
                   <span>{t.label}</span>
-                  {t.id === "buttons" && data?.siteInspection?.summary && (
-                    <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-gray-200/80 text-gray-800">
-                      {data.siteInspection.summary.totalTrackedEvents || 0}
-                    </span>
-                  )}
-                  {t.id === "quizzes" && data?.quizAnalytics?.summary && (
-                    <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-rose-100 text-rose-800">
-                      {data.quizAnalytics.summary.totalTried || 0}
-                    </span>
-                  )}
                 </button>
               ))}
             </div>
@@ -878,7 +868,11 @@ export default function AnalyticsPage() {
                 />
               </SectionAnalyticsShell>
             ) : activeMainTab === "internships" ? (
-              <InternshipsSectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+              <InternshipsSectionTab
+                data={data}
+                daysLabel={getPeriodLabel(days)}
+                onBackToOverview={() => handleSwitchMainTab("overview")}
+              />
             ) : activeMainTab === "companies" ? (
               <CompaniesSectionTab
                 data={data}
@@ -886,15 +880,28 @@ export default function AnalyticsPage() {
                 onBackToOverview={() => handleSwitchMainTab("overview")}
               />
             ) : activeMainTab === "institutions" ? (
-              <InstitutionsSectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+              <InstitutionsSectionTab
+                data={data}
+                daysLabel={getPeriodLabel(days)}
+                onBackToOverview={() => handleSwitchMainTab("overview")}
+              />
             ) : activeMainTab === "exams" ? (
-              <ExamResourcesSectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+              <ExamResourcesSectionTab
+                data={data}
+                daysLabel={getPeriodLabel(days)}
+                onBackToOverview={() => handleSwitchMainTab("overview")}
+              />
             ) : activeMainTab === "resources" ? (
-              <ResourcesCommunitySectionTab data={data} onBackToOverview={() => handleSwitchMainTab("overview")} />
+              <ResourcesCommunitySectionTab
+                data={data}
+                daysLabel={getPeriodLabel(days)}
+                onBackToOverview={() => handleSwitchMainTab("overview")}
+              />
             ) : activeMainTab === "buttons" ? (
               <ButtonsAndInquiriesTab
                 siteInspection={data.siteInspection}
                 conversions={data.conversions}
+                verificationStats={data.verificationStats}
                 onBackToOverview={() => handleSwitchMainTab("overview")}
               />
             ) : (
@@ -942,7 +949,7 @@ export default function AnalyticsPage() {
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.activeUsers}</p>
-                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "activeUsers")} />
+                      <TrendBadge delta={calcPeriodDelta(days === "lifetime" ? undefined : data.chartSeries?.comparison, "activeUsers")} />
                     </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="activeUsers" colorClass="bg-blue-600" />
@@ -964,7 +971,7 @@ export default function AnalyticsPage() {
                       <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">
                         {(data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0)}
                       </p>
-                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "totalActions")} />
+                      <TrendBadge delta={calcPeriodDelta(days === "lifetime" ? undefined : data.chartSeries?.comparison, "totalActions")} />
                     </div>
                   </div>
                   <p className="text-xs text-gray-500 mt-2 truncate">
@@ -1055,7 +1062,7 @@ export default function AnalyticsPage() {
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.sessions}</p>
-                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "sessions")} />
+                      <TrendBadge delta={calcPeriodDelta(days === "lifetime" ? undefined : data.chartSeries?.comparison, "sessions")} />
                     </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="sessions" colorClass="bg-indigo-600" />
@@ -1080,7 +1087,7 @@ export default function AnalyticsPage() {
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.pageViews}</p>
-                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "pageViews")} />
+                      <TrendBadge delta={calcPeriodDelta(days === "lifetime" ? undefined : data.chartSeries?.comparison, "pageViews")} />
                     </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="pageViews" colorClass="bg-purple-600" />
@@ -1105,7 +1112,7 @@ export default function AnalyticsPage() {
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{formatDuration(data.overview.avgSessionDuration)}</p>
-                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "avgSessionDuration")} />
+                      <TrendBadge delta={calcPeriodDelta(days === "lifetime" ? undefined : data.chartSeries?.comparison, "avgSessionDuration")} />
                     </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="avgSessionDuration" colorClass="bg-amber-500" />
@@ -1130,7 +1137,7 @@ export default function AnalyticsPage() {
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">{data.overview.bounceRate || "0%"}</p>
-                      <TrendBadge delta={calcPeriodDelta(data.chartSeries?.comparison, "bounceRate", true)} />
+                      <TrendBadge delta={calcPeriodDelta(days === "lifetime" ? undefined : data.chartSeries?.comparison, "bounceRate", true)} />
                     </div>
                   </div>
                   <MiniSparkBars items={data.chartSeries?.items} dataKey="bounceRate" colorClass="bg-rose-500" />

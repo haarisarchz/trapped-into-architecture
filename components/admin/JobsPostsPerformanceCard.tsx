@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { Search, ArrowUpDown, ExternalLink, Eye } from "lucide-react";
 
 const formatPostedDate = (iso: string | null) => {
-  if (!iso) return "—";
+  if (!iso) return "";
   try {
     return new Date(iso).toLocaleDateString("en-IN", {
       timeZone: "Asia/Kolkata",
@@ -13,16 +13,26 @@ const formatPostedDate = (iso: string | null) => {
       year: "numeric",
     });
   } catch {
-    return "—";
+    return "";
   }
 };
 
 export default function JobsPostsPerformanceCard({
   jobPostsAnalytics,
   daysLabel,
+  emoji = "💼",
+  title = "All Individual Job Posts — Search & View Counts",
+  subtitle,
+  itemLabel = "jobs",
+  searchPlaceholder = "Search job title, studio/firm, city, or ID...",
 }: {
   jobPostsAnalytics: any[];
   daysLabel: string;
+  emoji?: string;
+  title?: string;
+  subtitle?: string;
+  itemLabel?: string;
+  searchPlaceholder?: string;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "viewed" | "published" | "archived">("all");
@@ -67,6 +77,11 @@ export default function JobsPostsPerformanceCard({
   }, [list, searchQuery, filterMode, sortBy]);
 
   const visibleRows = filteredAndSorted.slice(0, visibleLimit);
+  const showLocationCol = visibleRows.some(
+    (r: any) =>
+      (r.location && r.location !== "—") ||
+      (r.employment_type && r.employment_type !== "—")
+  );
 
   return (
     <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
@@ -74,18 +89,19 @@ export default function JobsPostsPerformanceCard({
       <div className="bg-[#14171d] px-4 sm:px-5 py-3.5 border-b border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h3 className="text-base font-semibold text-gray-100 flex items-center gap-2">
-            <span>🔎 All Individual Job Posts — Search &amp; View Counts</span>
+            <span>{emoji} {title}</span>
           </h3>
           <p className="text-xs text-gray-300 mt-0.5">
-            Search any job post from the beginning of the website to check individual views, viewers, shares &amp; saves in {daysLabel}
+            {subtitle ||
+              `Search any ${itemLabel === "jobs" ? "job post" : "internship"} to see total views, unique people who opened it, shares & saves in ${daysLabel}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
           <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-gray-100">
-            💼 {summary.totalJobs} total jobs
+            {emoji} {summary.totalJobs} total {itemLabel}
           </span>
           <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-gray-100">
-            👁️ {summary.viewedCount} viewed ({summary.totalViews.toLocaleString()} views)
+            👁️ {summary.viewedCount} opened in {daysLabel} ({summary.totalViews.toLocaleString()} views)
           </span>
         </div>
       </div>
@@ -101,7 +117,7 @@ export default function JobsPostsPerformanceCard({
               setSearchQuery(e.target.value);
               setVisibleLimit(25);
             }}
-            placeholder="Search job title, company/studio, city, or job ID..."
+            placeholder={searchPlaceholder}
             className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-gray-300 rounded-xl text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
           />
         </div>
@@ -109,8 +125,8 @@ export default function JobsPostsPerformanceCard({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <div className="flex bg-white border border-gray-300 p-0.5 rounded-xl">
             {[
-              { id: "all", label: "All Jobs" },
-              { id: "viewed", label: "Viewed (>0)" },
+              { id: "all", label: `All ${itemLabel === "jobs" ? "Jobs" : "Internships"}` },
+              { id: "viewed", label: "Opened (>0)" },
               { id: "published", label: "Published" },
               { id: "archived", label: "Closed / Archived" },
             ].map((f) => (
@@ -138,7 +154,7 @@ export default function JobsPostsPerformanceCard({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
               className="bg-transparent text-xs font-medium text-gray-800 focus:outline-none cursor-pointer"
-              aria-label="Sort jobs by"
+              aria-label={`Sort ${itemLabel} by`}
             >
               <option value="views">Most Viewed</option>
               <option value="shares">Most Shared</option>
@@ -155,29 +171,36 @@ export default function JobsPostsPerformanceCard({
           <thead className="sticky top-0 z-10 bg-gray-100 border-b border-gray-300 text-gray-700 font-semibold">
             <tr>
               <th className="py-2.5 px-3 w-10">#</th>
-              <th className="py-2.5 px-3">Job Title &amp; Studio / Firm</th>
-              <th className="py-2.5 px-3">Location · Type</th>
-              <th className="py-2.5 px-3 text-right">Views</th>
-              <th className="py-2.5 px-3 text-right">Viewers</th>
+              <th className="py-2.5 px-3">Title &amp; Studio / Firm</th>
+              {showLocationCol && <th className="py-2.5 px-3">City / Type</th>}
+              <th className="py-2.5 px-3 text-right" title="Total times this post was opened">
+                Total Views
+              </th>
+              <th className="py-2.5 px-3 text-right" title="Unique people who opened this post">
+                Unique People
+              </th>
               <th className="py-2.5 px-3 text-right">Shares · Saves</th>
               <th className="py-2.5 px-3">Top Source · Browser</th>
-              <th className="py-2.5 px-3 text-right">Posted</th>
+              <th className="py-2.5 px-3 text-right">Posted Date</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-200">
             {visibleRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-10 text-center text-gray-500">
-                  No job posts match &ldquo;{searchQuery || filterMode}&rdquo; in {daysLabel}.
+                <td colSpan={showLocationCol ? 8 : 7} className="py-10 text-center text-gray-500">
+                  No {itemLabel} match &ldquo;{searchQuery || filterMode}&rdquo; in {daysLabel}.
                 </td>
               </tr>
             ) : (
               visibleRows.map((job: any, idx: number) => {
                 const isPublished = job.status === "published";
+                const loc = job.location && job.location !== "—" ? job.location : "";
+                const empType = job.employment_type && job.employment_type !== "—" ? job.employment_type : "";
+                const postedStr = formatPostedDate(job.posted_date);
                 return (
                   <tr key={job.id} className="hover:bg-gray-50">
                     <td className="py-2.5 px-3 font-mono text-gray-400">{idx + 1}</td>
-                    <td className="py-2.5 px-3 max-w-[280px]">
+                    <td className="py-2.5 px-3 max-w-[290px]">
                       <div className="flex items-center gap-1.5">
                         <a
                           href={`/jobs/${job.id}`}
@@ -203,12 +226,16 @@ export default function JobsPostsPerformanceCard({
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-gray-700">
-                      <span className="block truncate max-w-[160px]" title={job.location}>
-                        📍 {job.location}
-                      </span>
-                      <span className="text-[11px] text-gray-500">{job.employment_type || "Full-time"}</span>
-                    </td>
+                    {showLocationCol && (
+                      <td className="py-2.5 px-3 text-gray-700">
+                        {loc ? (
+                          <span className="block truncate max-w-[160px]" title={loc}>
+                            📍 {loc}
+                          </span>
+                        ) : null}
+                        {empType ? <span className="text-[11px] text-gray-500">{empType}</span> : null}
+                      </td>
+                    )}
                     <td className="py-2.5 px-3 text-right font-mono">
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-semibold ${
@@ -238,12 +265,14 @@ export default function JobsPostsPerformanceCard({
                           <span className="font-medium text-gray-900 block">{job.topSource}</span>
                           <span className="text-gray-500">{job.topBrowser}</span>
                         </>
+                      ) : Number(job.views || 0) > 0 ? (
+                        <span className="text-gray-400">GA4 Traffic</span>
                       ) : (
-                        <span className="text-gray-400">GA4 Historical</span>
+                        <span className="text-gray-300">No opens yet</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-gray-500 whitespace-nowrap">
-                      {formatPostedDate(job.posted_date)}
+                      {postedStr || <span className="text-gray-400">Removed</span>}
                     </td>
                   </tr>
                 );
@@ -257,7 +286,7 @@ export default function JobsPostsPerformanceCard({
       {filteredAndSorted.length > 0 && (
         <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
           <span>
-            Showing <strong>{visibleRows.length}</strong> of <strong>{filteredAndSorted.length}</strong> matching job posts
+            Showing <strong>{visibleRows.length}</strong> of <strong>{filteredAndSorted.length}</strong> matching {itemLabel}
           </span>
           <div className="flex items-center gap-2">
             {visibleLimit < filteredAndSorted.length && (

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ArrowLeft, Monitor, Smartphone, Users, Globe, Eye } from "lucide-react";
+import { ArrowLeft, Monitor, Smartphone, Users, Globe, Eye, Search, ExternalLink } from "lucide-react";
 
 export const formatTimeSec = (sec: number) => {
   const s = Number(sec || 0);
@@ -444,6 +444,217 @@ export default function SectionAnalyticsShell({
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+export function SectionPagesBreakdownCard({
+  rows,
+  emoji = "🔎",
+  title,
+  subtitle,
+  entityLabel = "pages",
+  searchPlaceholder = "Search name, city, or URL...",
+  daysLabel,
+  emptyText = "No individual page visits recorded in this period yet.",
+}: {
+  rows: any[];
+  emoji?: string;
+  title: string;
+  subtitle?: string;
+  entityLabel?: string;
+  searchPlaceholder?: string;
+  daysLabel?: string;
+  emptyText?: string;
+}) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [onlyViewed, setOnlyViewed] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(25);
+
+  const list = Array.isArray(rows) ? rows : [];
+  const viewedCount = useMemo(() => list.filter((r) => Number(r.views || 0) > 0).length, [list]);
+  const totalViews = useMemo(() => list.reduce((sum, r) => sum + Number(r.views || 0), 0), [list]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return list.filter((r) => {
+      if (onlyViewed && Number(r.views || 0) <= 0) return false;
+      if (q) {
+        const hay = `${r.title || r.name || ""} ${r.subtitle || r.location || ""} ${r.path || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [list, searchQuery, onlyViewed]);
+
+  const visibleRows = filtered.slice(0, visibleLimit);
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+      <div className="bg-[#14171d] px-4 sm:px-5 py-3.5 border-b border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold text-gray-100 flex items-center gap-2">
+            <span>
+              {emoji} {title}
+            </span>
+          </h3>
+          {subtitle && <p className="text-xs text-gray-300 mt-0.5">{subtitle}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-gray-100">
+            {list.length} {entityLabel}
+          </span>
+          <span className="px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-gray-100">
+            👁️ {viewedCount} visited ({totalViews.toLocaleString()} views)
+          </span>
+        </div>
+      </div>
+
+      <div className="p-4 bg-gray-50 border-b border-gray-200 flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setVisibleLimit(25);
+            }}
+            placeholder={searchPlaceholder}
+            className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-gray-300 rounded-xl text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-gray-900"
+          />
+        </div>
+        <div className="flex bg-white border border-gray-300 p-0.5 rounded-xl text-xs self-start">
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyViewed(false);
+              setVisibleLimit(25);
+            }}
+            className={`px-2.5 py-1 rounded-lg cursor-pointer ${!onlyViewed ? "bg-gray-900 text-white font-medium" : "text-gray-600 hover:text-black"}`}
+          >
+            All ({list.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOnlyViewed(true);
+              setVisibleLimit(25);
+            }}
+            className={`px-2.5 py-1 rounded-lg cursor-pointer ${onlyViewed ? "bg-gray-900 text-white font-medium" : "text-gray-600 hover:text-black"}`}
+          >
+            Visited in {daysLabel || "Period"} ({viewedCount})
+          </button>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="sticky top-0 z-10 bg-gray-100 border-b border-gray-300 text-gray-700 font-semibold">
+            <tr>
+              <th className="py-2.5 px-3 w-10">#</th>
+              <th className="py-2.5 px-3">Name / Page</th>
+              <th className="py-2.5 px-3 text-right">Total Views</th>
+              <th className="py-2.5 px-3 text-right">Unique People</th>
+              <th className="py-2.5 px-3">Top Source · Browser</th>
+              <th className="py-2.5 px-3 text-right">Last Visited (IST)</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-200">
+            {visibleRows.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="py-10 text-center text-gray-500">
+                  {emptyText}
+                </td>
+              </tr>
+            ) : (
+              visibleRows.map((row: any, idx: number) => {
+                const label = row.name || row.title || row.path;
+                const sub = row.location || row.subtitle || row.path;
+                return (
+                  <tr key={row.id || row.path || idx} className="hover:bg-gray-50">
+                    <td className="py-2.5 px-3 font-mono text-gray-400">{idx + 1}</td>
+                    <td className="py-2.5 px-3 max-w-[320px]">
+                      <a
+                        href={row.path || "#"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-gray-900 hover:underline inline-flex items-center gap-1 max-w-full"
+                        title={label}
+                      >
+                        <span className="truncate">{label}</span>
+                        <ExternalLink className="w-3 h-3 text-gray-400 shrink-0" />
+                      </a>
+                      <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-gray-500">
+                        {sub && sub !== label && <span className="truncate">{sub}</span>}
+                        {row.isClaimed && (
+                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                            Claimed
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-semibold ${
+                          Number(row.views || 0) > 0
+                            ? "bg-gray-900 text-white"
+                            : "bg-gray-100 text-gray-500 border border-gray-200"
+                        }`}
+                      >
+                        <Eye className="w-3 h-3" />
+                        {Number(row.views || 0).toLocaleString()}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-gray-700">
+                      {Number(row.uniqueViewers || 0).toLocaleString()}
+                    </td>
+                    <td className="py-2.5 px-3 text-[11px] text-gray-600">
+                      {Number(row.trackedVisits || 0) > 0 ? (
+                        <>
+                          <span className="font-medium text-gray-900 block">{row.topSource}</span>
+                          <span className="text-gray-500">{row.topBrowser}</span>
+                        </>
+                      ) : Number(row.views || 0) > 0 ? (
+                        <span className="text-gray-400">GA4 Traffic</span>
+                      ) : (
+                        <span className="text-gray-300">No opens yet</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono text-gray-500 whitespace-nowrap">
+                      {row.lastVisited ? formatDateTimeIST(row.lastVisited) : <span className="text-gray-300">—</span>}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {filtered.length > 0 && visibleLimit < filtered.length && (
+        <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-between text-xs text-gray-600">
+          <span>
+            Showing <strong>{visibleRows.length}</strong> of <strong>{filtered.length}</strong>
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((prev) => prev + 25)}
+              className="px-3 py-1.5 rounded-lg bg-white border border-gray-300 hover:border-gray-900 font-medium text-gray-900 cursor-pointer"
+            >
+              Show 25 More
+            </button>
+            <button
+              type="button"
+              onClick={() => setVisibleLimit(filtered.length)}
+              className="px-3 py-1.5 rounded-lg bg-gray-900 text-white hover:bg-black font-medium cursor-pointer"
+            >
+              Show All ({filtered.length})
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
