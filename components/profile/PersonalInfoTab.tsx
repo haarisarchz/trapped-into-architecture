@@ -87,7 +87,7 @@ export const PROFESSION_OPTIONS: ChipOption[] = [
   { value: "Dean / Director / HOD", label: "Dean / Director / HOD", desc: "Head of architecture department or school" },
   { value: "Visiting Faculty", label: "Visiting Faculty / Juror", desc: "Visiting design instructor / external juror" },
   { value: "Principal Architect", label: "Principal Architect / Partner", desc: "Founder, partner or head of architecture firm" },
-  { value: "Practising Architect", label: "Practising Architect", desc: "Licensed architect actively executing projects" },
+  { value: "Practising Architect", label: "Practising Architect", desc: "Practicing / Licensed architect actively executing projects" },
   { value: "Project Architect", label: "Project Architect / Senior Architect", desc: "Leading project delivery, client & site coordination" },
   { value: "Junior Architect", label: "Junior Architect", desc: "Entry-level architect, drafting & design development" },
   { value: "Landscape Architect", label: "Landscape Architect", desc: "Specialist in outdoor public & private landscapes" },

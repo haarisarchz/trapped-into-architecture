@@ -91,7 +91,7 @@ export default function MultiChipSelector({
     );
     if (alreadySelected) return false;
     if (!query.trim()) return true;
-    const q = query.toLowerCase();
+    const q = query.trim().toLowerCase();
     return (
       opt.label.toLowerCase().includes(q) ||
       opt.value.toLowerCase().includes(q) ||
