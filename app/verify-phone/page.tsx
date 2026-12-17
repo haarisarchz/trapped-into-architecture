@@ -23,6 +23,7 @@ function VerifyPhoneContent() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState("");
+  const [retryTrigger, setRetryTrigger] = useState(0);
 
   const confirmVerificationForUser = async (activeUser: any, info: { userId: string; phone: string; username?: string }) => {
     setConfirming(true);
@@ -203,7 +204,9 @@ function VerifyPhoneContent() {
       return;
     }
 
-    const inspect = async () => {
+    const inspect = async (attempt = 1) => {
+      setStatus("loading");
+      setMessage("Checking verification link...");
       try {
         const res = await fetch("/api/auth/phone-verification", {
           method: "POST",
@@ -229,13 +232,17 @@ function VerifyPhoneContent() {
 
         await evaluateAuthAndToken(info);
       } catch {
+        if (attempt < 2) {
+          setTimeout(() => inspect(attempt + 1), 1000);
+          return;
+        }
         setStatus("error");
-        setMessage("Network error while checking your verification link. Please try again.");
+        setMessage("Network error while checking your verification link. Please tap Retry below.");
       }
     };
 
     inspect();
-  }, [token]);
+  }, [token, retryTrigger]);
 
   const handleQuickLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -400,9 +407,16 @@ function VerifyPhoneContent() {
               </div>
               <h1 className="text-xl font-extrabold text-gray-900">Different Account Logged In</h1>
               <p className="text-sm text-gray-600 leading-relaxed">{message}</p>
+              <button
+                type="button"
+                onClick={() => setRetryTrigger((c) => c + 1)}
+                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white font-bold text-sm rounded-2xl transition cursor-pointer"
+              >
+                Retry Verification
+              </button>
               <Link
                 href="/profile"
-                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white font-bold text-sm rounded-2xl transition flex items-center justify-center gap-2"
+                className="w-full py-3 px-5 bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold text-sm rounded-2xl transition flex items-center justify-center gap-2"
               >
                 <span>Go to Profile</span>
                 <ArrowRight size={16} />
@@ -426,9 +440,16 @@ function VerifyPhoneContent() {
                 </p>
               )}
               <p className="text-sm text-gray-600 leading-relaxed">{message}</p>
+              <button
+                type="button"
+                onClick={() => setRetryTrigger((c) => c + 1)}
+                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white font-bold text-sm rounded-2xl transition cursor-pointer"
+              >
+                Retry Verification
+              </button>
               <Link
                 href="/profile"
-                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white font-bold text-sm rounded-2xl transition flex items-center justify-center gap-2"
+                className="w-full py-3 px-5 bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold text-sm rounded-2xl transition flex items-center justify-center gap-2"
               >
                 <span>Go to My Profile</span>
                 <ArrowRight size={16} />
@@ -443,9 +464,16 @@ function VerifyPhoneContent() {
               </div>
               <h1 className="text-xl font-extrabold text-gray-900">Verification Failed</h1>
               <p className="text-sm text-gray-600 leading-relaxed">{message}</p>
+              <button
+                type="button"
+                onClick={() => setRetryTrigger((c) => c + 1)}
+                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white font-bold text-sm rounded-2xl transition cursor-pointer"
+              >
+                Retry Verification
+              </button>
               <Link
                 href="/profile"
-                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white font-bold text-sm rounded-2xl transition flex items-center justify-center gap-2"
+                className="w-full py-3 px-5 bg-gray-100 hover:bg-gray-200 text-gray-900 font-bold text-sm rounded-2xl transition flex items-center justify-center gap-2"
               >
                 <span>Back to Profile</span>
                 <ArrowRight size={16} />

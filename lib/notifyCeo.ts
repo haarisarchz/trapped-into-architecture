@@ -7,6 +7,7 @@ export type CeoNotificationType =
   | "USER_REGISTRATION"
   | "USER_VERIFIED"
   | "USER_PHONE_VERIFIED"
+  | "USER_TIER_UPGRADED"
   | "PHONE_VERIFICATION_REQUEST"
   | "STUDIO_CLAIM_REQUEST"
   | "NEW_STUDIO_REGISTERED";
@@ -20,6 +21,9 @@ interface NotifyCeoParams {
     phone?: string;
     profession?: string;
     userId?: string;
+    oldTier?: string;
+    newTier?: string;
+    percentage?: number;
     // Studio / Claim fields
     studioName?: string;
     studioSlug?: string;
@@ -138,6 +142,40 @@ export async function notifyCeo({ type, data }: NotifyCeoParams): Promise<{ succ
             </tr>
             <tr>
               <td style="font-weight: 700; color: #064e3b;">Verified At:</td>
+              <td>${nowIst}</td>
+            </tr>
+          </table>
+        </div>
+      `;
+      break;
+    }
+
+    case "USER_TIER_UPGRADED": {
+      const name = data.fullName || data.username || "User";
+      const username = data.username ? `@${data.username}` : "";
+      const oldTier = (data.oldTier || "bronze").toUpperCase();
+      const newTier = (data.newTier || "silver").toUpperCase();
+      const pct = typeof data.percentage === "number" ? ` (${data.percentage}%)` : "";
+
+      subjectLine = `[Ti2A Alert] 🏆 Member Tier Upgraded: ${name} → ${newTier}`;
+      auditSubject = "USER_TIER_UPGRADED";
+      auditMessage = `Member tier upgraded: ${name} ${username} moved from ${oldTier} to ${newTier}${pct}!`;
+      actionBtnText = "View User Levels";
+      actionBtnLink = `${siteUrl}/admin/users?tab=levels`;
+
+      bodyContentHtml = `
+        <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 14px; padding: 18px; margin: 18px 0;">
+          <table width="100%" cellpadding="6" cellspacing="0" style="font-size: 14px; color: #065f46;">
+            <tr>
+              <td style="width: 140px; font-weight: 700; color: #064e3b;">Member:</td>
+              <td><strong>${name}</strong> ${username}</td>
+            </tr>
+            <tr>
+              <td style="font-weight: 700; color: #064e3b;">Tier Upgrade:</td>
+              <td>${oldTier} → <strong>${newTier}</strong>${pct}</td>
+            </tr>
+            <tr>
+              <td style="font-weight: 700; color: #064e3b;">Upgraded At:</td>
               <td>${nowIst}</td>
             </tr>
           </table>

@@ -66,6 +66,10 @@ export default function RegisterPracticePage() {
   const [website, setWebsite] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [personalPhone, setPersonalPhone] = useState("");
+  const [sameAsPersonalPhone, setSameAsPersonalPhone] = useState(false);
+  const [waSameAsStudioPhone, setWaSameAsStudioPhone] = useState(true);
   const [instagram, setInstagram] = useState("");
   const [linkedin, setLinkedin] = useState("");
 
@@ -90,6 +94,7 @@ export default function RegisterPracticePage() {
             .maybeSingle();
 
           if (prof) {
+            if (prof.phone) setPersonalPhone(prof.phone);
             const { data: edus } = await supabase.from("profile_educations").select("*").eq("user_id", prof.id);
             const { data: exps } = await supabase.from("profile_experiences").select("*").eq("user_id", prof.id);
             const normalizedProf = { ...prof, fullName: prof.fullName || prof.full_name };
@@ -215,6 +220,7 @@ export default function RegisterPracticePage() {
         website: website.trim() || null,
         email: email.trim() || null,
         phone: phone.trim() || null,
+        whatsapp: (waSameAsStudioPhone ? phone : whatsapp).trim() || null,
         instagram: instagram.trim() || null,
         linkedin: linkedin.trim() || null,
         created_by: authorId,
@@ -682,15 +688,68 @@ export default function RegisterPracticePage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                        Studio Phone / WhatsApp Number
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                          Studio Phone Number
+                        </label>
+                        {personalPhone && (
+                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-gray-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={sameAsPersonalPhone}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setSameAsPersonalPhone(checked);
+                                if (checked) {
+                                  setPhone(personalPhone);
+                                }
+                              }}
+                              className="accent-black rounded cursor-pointer"
+                            />
+                            <span>Same as personal number</span>
+                          </label>
+                        )}
+                      </div>
                       <input
                         type="text"
                         value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
+                        onChange={(e) => {
+                          setPhone(e.target.value);
+                          if (sameAsPersonalPhone && e.target.value !== personalPhone) {
+                            setSameAsPersonalPhone(false);
+                          }
+                        }}
                         placeholder="e.g. +91 98765 43210"
                         className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                          Studio WhatsApp Number
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-gray-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={waSameAsStudioPhone}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setWaSameAsStudioPhone(checked);
+                              if (checked) setWhatsapp(phone);
+                            }}
+                            className="accent-black rounded cursor-pointer"
+                          />
+                          <span>Same as Studio Phone</span>
+                        </label>
+                      </div>
+                      <input
+                        type="text"
+                        value={waSameAsStudioPhone ? phone : whatsapp}
+                        disabled={waSameAsStudioPhone}
+                        onChange={(e) => setWhatsapp(e.target.value)}
+                        placeholder="e.g. +91 98765 43210"
+                        className="w-full px-4 py-3 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black disabled:bg-gray-50 disabled:text-gray-500"
                       />
                     </div>
 

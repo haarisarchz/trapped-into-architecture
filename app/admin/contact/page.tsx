@@ -839,6 +839,12 @@ export default function ContactSettingsPage() {
       subj.startsWith("COMPANY_") ||
       subj.startsWith("NOTIFIED_") ||
       subj.startsWith("NEW_") ||
+      subj.startsWith("PHONE_VERIFICATION_") ||
+      subj.startsWith("SUBSCRIBE_") ||
+      subj.startsWith("UNSUBSCRIBE_") ||
+      subj === "STUDIO_CLAIM_REQUEST" ||
+      subj === "PASSWORD_RESET_ATTEMPT" ||
+      subj === "EMAIL_DELIVERY_FAILED" ||
       subj.startsWith("[Live on Ti2A]") ||
       subj.startsWith("[Ti2A Alert]") ||
       msg.includes("verification code") ||

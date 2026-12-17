@@ -45,6 +45,21 @@ export interface ExperienceEntry {
  * High trust fields (Phone, WhatsApp, COA, Social) carry strong weights.
  * Secret/hidden fields still count toward completion!
  */
+export function getTierRank(tier?: string | null): number {
+  switch ((tier || "bronze").toLowerCase()) {
+    case "diamond":
+      return 5;
+    case "platinum":
+      return 4;
+    case "gold":
+      return 3;
+    case "silver":
+      return 2;
+    default:
+      return 1;
+  }
+}
+
 export function calculateProfileCompletion(
   user: any,
   educations: EducationEntry[] = [],
@@ -55,7 +70,8 @@ export function calculateProfileCompletion(
 
   // 1. Basic Identity & Registration (20% total)
   // 1.1 Full Name & Username (5%) - Required at registration
-  if (user?.fullName && user?.username) {
+  const resolvedFullName = user?.fullName || user?.full_name || user?.display_name;
+  if (resolvedFullName && user?.username) {
     score += 5;
   } else {
     missing.push({ label: "Full Name & Username", points: 5 });
@@ -102,6 +118,7 @@ export function calculateProfileCompletion(
 
   // 2.3 Email Verification (8%) - Verification Requirement
   const isEmailVerified = Boolean(
+    user?.verified ||
     user?.email_verified ||
     user?.is_email_verified ||
     user?.email_confirmed_at
@@ -185,15 +202,18 @@ export function calculateProfileCompletion(
   const percentage = Math.min(100, Math.max(0, score));
 
   // Determine Badge Tier
+  // Users MUST verify BOTH email and phone number to unlock Silver or higher tiers.
   let badgeTier: BadgeTier = "bronze";
-  if (percentage >= 91) {
-    badgeTier = "diamond";
-  } else if (percentage >= 81) {
-    badgeTier = "platinum";
-  } else if (percentage >= 66) {
-    badgeTier = "gold";
-  } else if (percentage >= 45) {
-    badgeTier = "silver";
+  if (isEmailVerified && isPhoneVerified) {
+    if (percentage >= 91) {
+      badgeTier = "diamond";
+    } else if (percentage >= 81) {
+      badgeTier = "platinum";
+    } else if (percentage >= 66) {
+      badgeTier = "gold";
+    } else if (percentage >= 45) {
+      badgeTier = "silver";
+    }
   }
 
   const isVip = Boolean(user?.is_vip);

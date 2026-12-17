@@ -1,9 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { classifyPageArea } from "@/utils/analytics";
 
 function isMissingTableError(error: any): boolean {
   if (!error) return false;
   const msg = String(error.message || "").toLowerCase();
   return error.code === "42P01" || msg.includes("does not exist") || msg.includes("could not find the table");
+}
+
+function normalizePageArea(pagePath?: string | null, storedArea?: string | null): string {
+  if (pagePath) {
+    const derived = classifyPageArea(pagePath);
+    if (derived !== "Other Pages") return derived;
+  }
+  return storedArea || "Other Pages";
 }
 
 function sortedEntries<T extends { total: number }>(map: Map<string, T>, limit = 25): T[] {
@@ -332,7 +341,7 @@ export async function buildSiteInspectionAnalytics(
   });
   const examByOriginChannel = Array.from(examOriginMap.values()).sort((a, b) => b.tried - a.tried);
 
-  // Aggregate page_visits into Area Attribution + Channel-to-Area Matrix + Live Visitor Journeys
+  // Aggregate page_visits into Area Attribution + Channel-to-Area Matrix + Browsers + Live Visitor Journeys
   const areaMap = new Map<
     string,
     {
@@ -346,6 +355,8 @@ export async function buildSiteInspectionAnalytics(
       originMap: Map<string, number>;
       triggerMap: Map<string, number>;
       deviceMap: Map<string, number>;
+      browserMap: Map<string, number>;
+      deviceOnlyMap: Map<string, number>;
       pageMap: Map<string, number>;
     }
   >();
@@ -359,6 +370,8 @@ export async function buildSiteInspectionAnalytics(
     }
   >();
 
+  const overallBrowserMap = new Map<string, number>();
+  const overallDeviceMap = new Map<string, number>();
   const uniqueVisitorSet = new Set<string>();
   let pvRegisteredVisits = 0;
   let pvGuestVisits = 0;
@@ -366,7 +379,7 @@ export async function buildSiteInspectionAnalytics(
   let pvDesktopVisits = 0;
 
   pvRows.forEach((pv: any) => {
-    const area = pv.page_area || "Other Pages";
+    const area = normalizePageArea(pv.page_path, pv.page_area);
     const effChannel = pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL";
     const vKey = pv.user_id ? `u:${pv.user_id}` : `g:${pv.visitor_id || pv.session_id}`;
     uniqueVisitorSet.add(vKey);
@@ -376,9 +389,13 @@ export async function buildSiteInspectionAnalytics(
     else pvGuestVisits += 1;
 
     const dev = pv.device_type || "Mobile Phone";
+    const browser = pv.browser_name || "Browser";
     const isMob = dev.toLowerCase().includes("mobile") || dev.toLowerCase().includes("tablet");
     if (isMob) pvMobileVisits += 1;
     else pvDesktopVisits += 1;
+
+    overallBrowserMap.set(browser, (overallBrowserMap.get(browser) || 0) + 1);
+    overallDeviceMap.set(dev, (overallDeviceMap.get(dev) || 0) + 1);
 
     if (!areaMap.has(area)) {
       areaMap.set(area, {
@@ -392,6 +409,8 @@ export async function buildSiteInspectionAnalytics(
         originMap: new Map<string, number>(),
         triggerMap: new Map<string, number>(),
         deviceMap: new Map<string, number>(),
+        browserMap: new Map<string, number>(),
+        deviceOnlyMap: new Map<string, number>(),
         pageMap: new Map<string, number>(),
       });
     }
@@ -410,6 +429,8 @@ export async function buildSiteInspectionAnalytics(
     aObj.triggerMap.set(trigLabel, (aObj.triggerMap.get(trigLabel) || 0) + 1);
     const devLabel = pv.browser_name ? `${dev} (${pv.browser_name})` : dev;
     aObj.deviceMap.set(devLabel, (aObj.deviceMap.get(devLabel) || 0) + 1);
+    aObj.browserMap.set(browser, (aObj.browserMap.get(browser) || 0) + 1);
+    aObj.deviceOnlyMap.set(dev, (aObj.deviceOnlyMap.get(dev) || 0) + 1);
     aObj.pageMap.set(pv.page_path || "/", (aObj.pageMap.get(pv.page_path || "/") || 0) + 1);
 
     // Channel -> Area matrix
@@ -432,18 +453,26 @@ export async function buildSiteInspectionAnalytics(
       .slice(0, limit);
 
   const areaAttribution = Array.from(areaMap.values())
-    .map((a) => ({
-      area: a.area,
-      totalVisits: a.totalVisits,
-      uniqueVisitors: a.visitorSet.size,
-      registeredVisits: a.registeredVisits,
-      guestVisits: a.guestVisits,
-      mobilePct: a.totalVisits > 0 ? Math.round((a.mobileVisits / a.totalVisits) * 100) : 0,
-      topOrigins: toTopList(a.originMap, 6),
-      topTriggers: toTopList(a.triggerMap, 6),
-      topDevices: toTopList(a.deviceMap, 6),
-      topPages: toTopList(a.pageMap, 8),
-    }))
+    .map((a) => {
+      const topOrigins = toTopList(a.originMap, 6);
+      const topBrowsers = toTopList(a.browserMap, 8);
+      return {
+        area: a.area,
+        totalVisits: a.totalVisits,
+        uniqueVisitors: a.visitorSet.size,
+        registeredVisits: a.registeredVisits,
+        guestVisits: a.guestVisits,
+        mobilePct: a.totalVisits > 0 ? Math.round((a.mobileVisits / a.totalVisits) * 100) : 0,
+        topSource: topOrigins[0]?.label || "—",
+        topBrowser: topBrowsers[0]?.label || "—",
+        topOrigins,
+        topTriggers: toTopList(a.triggerMap, 6),
+        topDevices: toTopList(a.deviceMap, 6),
+        topBrowsers,
+        deviceBreakdown: toTopList(a.deviceOnlyMap, 4),
+        topPages: toTopList(a.pageMap, 12),
+      };
+    })
     .sort((a, b) => b.totalVisits - a.totalVisits);
 
   const channelToAreaBreakdown = Array.from(channelAreaMap.values())
@@ -453,11 +482,11 @@ export async function buildSiteInspectionAnalytics(
       areas: Array.from(c.areaCounts.entries())
         .map(([area, count]) => ({ area, count }))
         .sort((a, b) => b.count - a.count)
-        .slice(0, 6),
+        .slice(0, 8),
     }))
     .sort((a, b) => b.totalVisits - a.totalVisits);
 
-  const recentVisitorJourneys = pvRows.slice(0, 80).map((pv: any) => {
+  const recentVisitorJourneys = pvRows.slice(0, 200).map((pv: any) => {
     const prof = pv.user_id ? profileMap.get(pv.user_id) : null;
     const isReg = pv.visitor_type === "registered" || Boolean(pv.user_id);
     const who =
@@ -471,7 +500,7 @@ export async function buildSiteInspectionAnalytics(
       who,
       visitorType: isReg ? ("registered" as const) : ("guest" as const),
       visitorProfession: prof?.profession || pv.user_profession || (isReg ? "Registered User" : "Unregistered Visitor"),
-      area: pv.page_area || "Other Pages",
+      area: normalizePageArea(pv.page_path, pv.page_area),
       pagePath: pv.page_path || "/",
       originChannel: pv.origin_channel || "Direct / Typed URL",
       sessionEntryChannel: pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL",
@@ -538,6 +567,8 @@ export async function buildSiteInspectionAnalytics(
     },
     trafficSummary,
     areaAttribution,
+    overallBrowsers: toTopList(overallBrowserMap, 10),
+    overallDevices: toTopList(overallDeviceMap, 4),
     channelToAreaBreakdown,
     recentVisitorJourneys,
     summary: {

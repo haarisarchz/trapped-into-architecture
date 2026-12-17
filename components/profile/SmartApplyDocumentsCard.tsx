@@ -14,6 +14,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { safeUpdateCurrentUser } from "@/utils/currentUserStorage";
 import { BadgeTier } from "@/utils/profileCompletion";
 import {
   getSmartApplyDocStatus,
@@ -226,12 +227,8 @@ export default function SmartApplyDocumentsCard({
       const updated = { ...user, ...payload };
       onUserUpdate(updated);
 
-      // sync localStorage
-      const stored = localStorage.getItem("currentUser");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        localStorage.setItem("currentUser", JSON.stringify({ ...parsed, ...payload }));
-      }
+      // sync localStorage safely without bloating quota
+      safeUpdateCurrentUser({ id: user.id, username: user.username });
 
       // Show Upload Success Dialog
       setSuccessDialog({
@@ -310,11 +307,7 @@ export default function SmartApplyDocumentsCard({
       const updated = { ...user, ...payload };
       onUserUpdate(updated);
 
-      const stored = localStorage.getItem("currentUser");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        localStorage.setItem("currentUser", JSON.stringify({ ...parsed, ...payload }));
-      }
+      safeUpdateCurrentUser({ id: user.id, username: user.username });
 
       // Show Upload Success Dialog
       setSuccessDialog({

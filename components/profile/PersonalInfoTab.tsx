@@ -24,6 +24,7 @@ import {
 import { LinkedInBrandIcon, InstagramBrandIcon } from "@/components/icons/BrandIcons";
 import MultiChipSelector, { ChipOption } from "./MultiChipSelector";
 import InlinePrivacyToggle from "./InlinePrivacyToggle";
+import { safeUpdateCurrentUser } from "@/utils/currentUserStorage";
 
 interface PersonalInfoTabProps {
   user: any;
@@ -87,7 +88,7 @@ export const PROFESSION_OPTIONS: ChipOption[] = [
   { value: "Dean / Director / HOD", label: "Dean / Director / HOD", desc: "Head of architecture department or school" },
   { value: "Visiting Faculty", label: "Visiting Faculty / Juror", desc: "Visiting design instructor / external juror" },
   { value: "Principal Architect", label: "Principal Architect / Partner", desc: "Founder, partner or head of architecture firm" },
-  { value: "Practising Architect", label: "Practising Architect", desc: "Licensed architect actively executing projects" },
+  { value: "Practising Architect", label: "Practising Architect", desc: "Practicing / Licensed architect actively executing projects" },
   { value: "Project Architect", label: "Project Architect / Senior Architect", desc: "Leading project delivery, client & site coordination" },
   { value: "Junior Architect", label: "Junior Architect", desc: "Entry-level architect, drafting & design development" },
   { value: "Landscape Architect", label: "Landscape Architect", desc: "Specialist in outdoor public & private landscapes" },
@@ -487,13 +488,17 @@ export default function PersonalInfoTab({
         ...payload,
       };
 
-      const stored = localStorage.getItem("currentUser");
-      if (stored) {
-        const current = JSON.parse(stored);
-        if (current.id === user.id || current.username === user.username) {
-          localStorage.setItem("currentUser", JSON.stringify({ ...current, ...updatedUser }));
-        }
-      }
+      safeUpdateCurrentUser({
+        id: user.id,
+        username: user.username,
+        full_name: updatedUser.full_name,
+        fullName: updatedUser.full_name,
+        display_name: updatedUser.display_name,
+        displayName: updatedUser.display_name,
+        profession: updatedUser.profession,
+        email: updatedUser.email,
+        role: updatedUser.role,
+      });
 
       // Clear draft on successful save
       if (user?.id) {
@@ -501,6 +506,13 @@ export default function PersonalInfoTab({
           localStorage.removeItem(`ti2a_profile_draft_${user.id}`);
           setHasDraftAvailable(false);
         } catch (e) {}
+
+        // Auto-sync badge_tier & notify CEO on tier upgrade
+        fetch("/api/profile/sync-tier", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: user.id }),
+        }).catch(() => {});
       }
 
       onUserUpdate(updatedUser);

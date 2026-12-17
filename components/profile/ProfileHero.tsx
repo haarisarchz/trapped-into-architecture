@@ -291,24 +291,19 @@ export default function ProfileHero({
   const avatarSrc = user.profileImage || user.avatar_url;
 
   return (
-    <div
-      className="bg-black text-white rounded-3xl shadow-lg border border-gray-800 p-6 md:p-8 mb-6 relative overflow-hidden"
-      style={{
-        backgroundImage:
-          "linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px)",
-        backgroundSize: "28px 28px",
-      }}
-    >
-      <div className="flex flex-col md:flex-row gap-6 md:gap-8 items-start justify-between relative z-10">
+    <div className="bg-white text-black rounded-3xl shadow-sm border border-gray-300 mb-6 overflow-hidden">
+      {/* Bold Monochrome Top Accent Bar */}
+      <div className="h-2.5 bg-black w-full" />
+      <div className="p-6 md:p-8 flex flex-col md:flex-row gap-6 md:gap-8 items-start justify-between">
         {/* Left: Avatar & Main Info */}
         <div className="flex flex-col sm:flex-row gap-6 items-start">
           {/* Avatar with optional VIP ring */}
           <div className="relative group shrink-0">
             <div
-              className={`w-28 h-28 md:w-32 md:h-32 rounded-2xl overflow-hidden border-2 bg-gray-900 flex items-center justify-center shadow-xl ${
+              className={`w-28 h-28 md:w-32 md:h-32 rounded-2xl overflow-hidden border-2 bg-gray-100 flex items-center justify-center shadow-sm ${
                 isVip
-                  ? "border-amber-400 ring-4 ring-amber-400/20"
-                  : "border-white/20"
+                  ? "border-amber-400 ring-4 ring-amber-200"
+                  : "border-gray-300"
               }`}
             >
               {avatarSrc ? (
@@ -324,7 +319,7 @@ export default function ProfileHero({
 
             {isOwner && (
               <label
-                className="absolute -bottom-2 -right-2 bg-white hover:bg-gray-200 text-black p-2 rounded-xl cursor-pointer shadow-md transition transform hover:scale-105 border border-gray-200"
+                className="absolute -bottom-2 -right-2 bg-black hover:bg-gray-800 text-white p-2 rounded-xl cursor-pointer shadow-md transition transform hover:scale-105 border border-white"
                 title="Change Profile Photo"
               >
                 <Camera size={15} />
@@ -348,17 +343,17 @@ export default function ProfileHero({
           {/* User Details */}
           <div>
             <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
-              <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white">
+              <h1 className="text-2xl md:text-3xl font-black tracking-tight text-black">
                 {user.fullName || user.displayName || user.username}
               </h1>
 
               {/* COA Verified Badge */}
               {user.coa_number && user.coa_is_active && (
                 <span
-                  className="inline-flex items-center gap-1 bg-white/10 text-white border border-white/20 text-xs font-semibold px-2.5 py-0.5 rounded-full"
+                  className="inline-flex items-center gap-1 bg-gray-100 text-black border border-gray-300 text-xs font-semibold px-2.5 py-0.5 rounded-full"
                   title={`Registered COA: ${user.coa_number}`}
                 >
-                  <ShieldCheck size={13} className="text-emerald-400" />
+                  <ShieldCheck size={13} className="text-emerald-600" />
                   COA Verified
                 </span>
               )}
@@ -372,13 +367,13 @@ export default function ProfileHero({
               )}
             </div>
 
-            <p className="text-gray-400 text-sm font-medium mb-3">
+            <p className="text-gray-700 text-sm font-semibold mb-3">
               @{user.username}
             </p>
 
             {/* LinkedIn-style Tagline */}
             {user.tagline ? (
-              <p className="text-sm md:text-base text-gray-200 font-medium mb-4 max-w-2xl leading-relaxed">
+              <p className="text-sm md:text-base text-gray-900 font-medium mb-4 max-w-2xl leading-relaxed">
                 {user.tagline}
               </p>
             ) : isOwner ? (

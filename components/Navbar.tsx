@@ -184,7 +184,7 @@ function groupJobsByBatch(jobs: any[]) {
   (jobs || []).forEach((j: any) => {
     const firm = (j.firm_name || "Studio").trim();
     const pos = (j.position || "").trim();
-    const timeStr = j.posted_date || j.updated_at || j.created_at || new Date().toISOString();
+    const timeStr = j.posted_date || j.updated_at || j.created_at || "2025-01-01T00:00:00.000Z";
     const timeMs = new Date(timeStr).getTime();
 
     // Group jobs from the same firm posted within a 4-hour window (same flyer/form batch)
@@ -270,9 +270,6 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
   useEffect(() => {
     const fetchNotifs = async () => {
       if (!currentUser) return;
-      const role = (currentUser.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(role);
-      const isJobAdmin = role === "jobadmin";
       const notifs: any[] = [];
       const seenDispatchKeys = new Set<string>();
 
@@ -293,11 +290,52 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         if (userProf) userId = userProf.id;
       }
 
-      // Sync cross-device read timestamp from profile
-      if (userProf?.notifications_last_read) {
-        const dbLastRead = new Date(userProf.notifications_last_read);
-        if (!isNaN(dbLastRead.getTime())) {
-          setLastRead((prev) => (!prev || dbLastRead > prev ? dbLastRead : prev));
+      const role = (userProf?.role || currentUser.role || "").toLowerCase().replace(/[\s_]+/g, "");
+      const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(role);
+      const isJobAdmin = role === "jobadmin";
+
+      // Sync cross-device notification read/unread state from Supabase (USER_NOTIF_STATE)
+      if (userId) {
+        try {
+          const { data: stateRow } = await supabase
+            .from("contact_inquiries")
+            .select("id, message, created_at")
+            .eq("subject", "USER_NOTIF_STATE")
+            .eq("email", userId)
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (stateRow?.message) {
+            const parsedState = JSON.parse(stateRow.message);
+            const dbLastRead = parsedState?.lastRead ? new Date(parsedState.lastRead) : null;
+            const localLastReadStr = localStorage.getItem("notifLastRead");
+            const localLastRead = localLastReadStr ? new Date(localLastReadStr) : null;
+
+            const effectiveLastRead =
+              dbLastRead && !isNaN(dbLastRead.getTime()) && (!localLastRead || dbLastRead >= localLastRead)
+                ? dbLastRead
+                : localLastRead;
+
+            if (effectiveLastRead && !isNaN(effectiveLastRead.getTime())) {
+              setLastRead(effectiveLastRead);
+              localStorage.setItem("notifLastRead", effectiveLastRead.toISOString());
+            }
+
+            if (Array.isArray(parsedState?.readNotifIds)) {
+              setReadNotifIds((prev) => {
+                const merged = Array.from(new Set([...prev, ...parsedState.readNotifIds])).slice(-200);
+                localStorage.setItem("readNotifIds", JSON.stringify(merged));
+                return merged;
+              });
+            }
+            if (Array.isArray(parsedState?.unreadNotifIds) && (!dbLastRead || !localLastRead || dbLastRead >= localLastRead)) {
+              setUnreadNotifIds(parsedState.unreadNotifIds);
+              localStorage.setItem("unreadNotifIds", JSON.stringify(parsedState.unreadNotifIds));
+            }
+          }
+        } catch (e) {
+          console.warn("Could not sync cross-device notification state:", e);
         }
       }
 
@@ -307,16 +345,11 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
           const { data: edus } = await supabase.from('profile_educations').select("*").eq("user_id", userId);
           const { data: exps } = await supabase.from('profile_experiences').select("*").eq("user_id", userId);
           const { percentage, badgeTier } = calculateProfileCompletion(userProf, edus || [], exps || []);
-          const profTime = userProf.updated_at || userProf.created_at || new Date().toISOString();
-          let calculatedTier = badgeTier || "bronze";
-          if (percentage >= 91) calculatedTier = "diamond";
-          else if (percentage >= 81) calculatedTier = "platinum";
-          else if (percentage >= 66) calculatedTier = "gold";
-          else if (percentage >= 45) calculatedTier = "silver";
-          else calculatedTier = "bronze";
+          const profTime = userProf.updated_at || userProf.created_at || "2025-01-01T00:00:00.000Z";
+          const calculatedTier = badgeTier || "bronze";
           setUserTier(calculatedTier);
 
-          if (percentage >= 91) {
+          if (calculatedTier === "diamond") {
             notifs.push({
               id: `member-tier-diamond-${userId}`,
               category: "growth",
@@ -327,7 +360,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
               link: `/profile/${userProf.username || ""}`,
               actionText: "View Profile →"
             });
-          } else if (percentage >= 81) {
+          } else if (calculatedTier === "platinum") {
             notifs.push({
               id: `member-tier-platinum-${userId}`,
               category: "growth",
@@ -338,7 +371,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
               link: `/profile/${userProf.username || ""}`,
               actionText: "View Profile →"
             });
-          } else if (percentage >= 66) {
+          } else if (calculatedTier === "gold") {
             notifs.push({
               id: `member-tier-gold-${userId}`,
               category: "growth",
@@ -349,7 +382,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
               link: `/profile/${userProf.username || ""}`,
               actionText: "View Profile →"
             });
-          } else if (percentage >= 45) {
+          } else if (calculatedTier === "silver") {
             notifs.push({
               id: `member-tier-silver-${userId}`,
               category: "growth",
@@ -376,7 +409,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
 
           (myComps || []).forEach((c: any) => {
             const compLvl = calculateCompanyLevel(c);
-            const compTime = c.updated_at || c.created_at || new Date().toISOString();
+            const compTime = c.updated_at || c.created_at || "2025-01-01T00:00:00.000Z";
             if (compLvl.score >= 45) {
               notifs.push({
                 id: `comp-tier-${c.id}-${compLvl.tier}`,
@@ -429,7 +462,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
           });
 
           rejectedUserJobs.forEach((j: any) => {
-            const jTime = j.updated_at || j.posted_date || new Date().toISOString();
+            const jTime = j.updated_at || j.posted_date || "2025-01-01T00:00:00.000Z";
             notifs.push({
               id: `job-rej-${j.id}`,
               category: "dispatches",
@@ -477,10 +510,10 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         try {
           const { data: pendingJobs } = await supabase
             .from("jobs")
-            .select("id, firm_name, position, created_at, posted_date, status")
+            .select("id, firm_name, position, posted_date, status")
             .eq("status", "pending")
-            .order("created_at", { ascending: false })
-            .limit(10);
+            .order("posted_date", { ascending: false })
+            .limit(15);
 
           (pendingJobs || []).forEach((pj: any) => {
             notifs.push({
@@ -489,7 +522,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
               categoryLabel: "Needs Approval",
               icon: "📝",
               message: `Candidate Job Review: New opening for "${pj.position}" at ${pj.firm_name} is awaiting approval.`,
-              time: pj.created_at || pj.posted_date || new Date().toISOString(),
+              time: pj.posted_date || "2025-01-01T00:00:00.000Z",
               link: `/admin/jobs`,
               actionText: "Review Job →"
             });
@@ -507,7 +540,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             .from("contact_inquiries")
             .select("id, name, email, phone, subject, message, created_at, is_read")
             .order("created_at", { ascending: false })
-            .limit(50);
+            .limit(150);
 
           const SYSTEM_SUBJECTS = new Set([
             "NOTIFIED_COMPANY_JOB_POSTING",
@@ -520,7 +553,10 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             "NEW_USER_REGISTERED",
             "USER_VERIFIED",
             "USER_PHONE_VERIFIED",
+            "USER_TIER_UPGRADED",
+            "USER_NOTIF_STATE",
             "PHONE_VERIFICATION_REQUEST",
+            "PHONE_VERIFICATION_REQUEST_ALERT",
             "STUDIO_CLAIM_REQUEST",
             "NEW_STUDIO_REGISTERED",
             "SUBSCRIBE_FORTNIGHTLY_BRIEFING",
@@ -530,13 +566,14 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
           ]);
 
           const seenDirectChatSessions = new Set<string>();
+          const seenTierUpgrades = new Set<string>();
 
           (contactMsgs || []).forEach((log: any) => {
             const subj = (log.subject || "").trim();
             const logTime = new Date(log.created_at);
 
-            // Skip all WhatsApp admin dispatch logs (e.g. WHATSAPP_STUDIO_INVITE_SENT)
-            if (subj.startsWith("WHATSAPP_")) {
+            // Skip WhatsApp dispatches & internal notification state rows
+            if (subj.startsWith("WHATSAPP_") || subj === "USER_NOTIF_STATE") {
               return;
             }
 
@@ -666,6 +703,23 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
                   link: `/admin/users`,
                   actionText: "View Users →"
                 });
+              }
+            } else if (subj === "USER_TIER_UPGRADED") {
+              if (logTime >= new Date(twoWeeksAgo)) {
+                const dedupeKey = (log.message || "").replace(/\(\d+%\)/g, "").trim().toLowerCase();
+                if (!seenTierUpgrades.has(dedupeKey)) {
+                  seenTierUpgrades.add(dedupeKey);
+                  notifs.push({
+                    id: `growth-tier-${log.id}`,
+                    category: "growth",
+                    categoryLabel: "Tier Upgrade",
+                    icon: "🏆",
+                    message: log.message,
+                    time: log.created_at,
+                    link: `/admin/users?tab=levels`,
+                    actionText: "View User Levels →"
+                  });
+                }
               }
             } else if (
               subj === "COMPANY_JOB_EMAIL_PENDING" ||
@@ -891,6 +945,49 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     setCalloutDismissed(true);
   };
 
+  const saveNotifStateToDb = async (
+    nextLastRead: Date | null,
+    nextReadIds: string[],
+    nextUnreadIds: string[]
+  ) => {
+    const uid = currentUser?.id;
+    if (!uid) return;
+    const payloadStr = JSON.stringify({
+      lastRead: nextLastRead ? nextLastRead.toISOString() : null,
+      readNotifIds: nextReadIds.slice(-200),
+      unreadNotifIds: nextUnreadIds.slice(-200),
+      updatedAt: new Date().toISOString(),
+    });
+    try {
+      const { data: existing } = await supabase
+        .from("contact_inquiries")
+        .select("id")
+        .eq("subject", "USER_NOTIF_STATE")
+        .eq("email", uid)
+        .limit(1)
+        .maybeSingle();
+
+      if (existing?.id) {
+        await supabase
+          .from("contact_inquiries")
+          .update({ message: payloadStr, is_read: true })
+          .eq("id", existing.id);
+      } else {
+        await supabase.from("contact_inquiries").insert([
+          {
+            name: currentUser?.username || currentUser?.fullName || "Admin",
+            email: uid,
+            subject: "USER_NOTIF_STATE",
+            message: payloadStr,
+            is_read: true,
+          },
+        ]);
+      }
+    } catch (e) {
+      console.warn("Failed to persist notification state:", e);
+    }
+  };
+
   const markAllAsRead = () => {
     const now = new Date();
     setLastRead(now);
@@ -900,60 +997,41 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     setUnreadNotifIds([]);
     localStorage.setItem("readNotifIds", JSON.stringify(allIds));
     localStorage.removeItem("unreadNotifIds");
-    if (currentUser?.id) {
-      supabase
-        .from("profiles")
-        .update({ notifications_last_read: now.toISOString() })
-        .eq("id", currentUser.id)
-        .then(() => {})
-        .catch(() => {});
-    }
+    saveNotifStateToDb(now, allIds, []);
   };
 
   const toggleReadStatus = (notifId: string) => {
     const isCurrentlyUnread = isNotifUnread({ id: notifId });
     if (isCurrentlyUnread) {
       // Mark as READ
-      setUnreadNotifIds((prev) => {
-        const next = prev.filter((id) => id !== notifId);
-        localStorage.setItem("unreadNotifIds", JSON.stringify(next));
-        return next;
-      });
-      setReadNotifIds((prev) => {
-        if (prev.includes(notifId)) return prev;
-        const next = [...prev, notifId];
-        localStorage.setItem("readNotifIds", JSON.stringify(next));
-        return next;
-      });
+      const nextUnread = unreadNotifIds.filter((id) => id !== notifId);
+      const nextRead = readNotifIds.includes(notifId) ? readNotifIds : [...readNotifIds, notifId];
+      setUnreadNotifIds(nextUnread);
+      setReadNotifIds(nextRead);
+      localStorage.setItem("unreadNotifIds", JSON.stringify(nextUnread));
+      localStorage.setItem("readNotifIds", JSON.stringify(nextRead));
+      saveNotifStateToDb(lastRead, nextRead, nextUnread);
     } else {
       // Mark as UNREAD
-      setReadNotifIds((prev) => {
-        const next = prev.filter((id) => id !== notifId);
-        localStorage.setItem("readNotifIds", JSON.stringify(next));
-        return next;
-      });
-      setUnreadNotifIds((prev) => {
-        if (prev.includes(notifId)) return prev;
-        const next = [...prev, notifId];
-        localStorage.setItem("unreadNotifIds", JSON.stringify(next));
-        return next;
-      });
+      const nextRead = readNotifIds.filter((id) => id !== notifId);
+      const nextUnread = unreadNotifIds.includes(notifId) ? unreadNotifIds : [...unreadNotifIds, notifId];
+      setReadNotifIds(nextRead);
+      setUnreadNotifIds(nextUnread);
+      localStorage.setItem("readNotifIds", JSON.stringify(nextRead));
+      localStorage.setItem("unreadNotifIds", JSON.stringify(nextUnread));
+      saveNotifStateToDb(lastRead, nextRead, nextUnread);
     }
   };
 
   const handleNotificationClick = (n: any) => {
     if (n.id) {
-      setUnreadNotifIds((prev) => {
-        const next = prev.filter((id) => id !== n.id);
-        localStorage.setItem("unreadNotifIds", JSON.stringify(next));
-        return next;
-      });
-      setReadNotifIds((prev) => {
-        if (prev.includes(n.id)) return prev;
-        const next = [...prev, n.id];
-        localStorage.setItem("readNotifIds", JSON.stringify(next));
-        return next;
-      });
+      const nextUnread = unreadNotifIds.filter((id) => id !== n.id);
+      const nextRead = readNotifIds.includes(n.id) ? readNotifIds : [...readNotifIds, n.id];
+      setUnreadNotifIds(nextUnread);
+      setReadNotifIds(nextRead);
+      localStorage.setItem("unreadNotifIds", JSON.stringify(nextUnread));
+      localStorage.setItem("readNotifIds", JSON.stringify(nextRead));
+      saveNotifStateToDb(lastRead, nextRead, nextUnread);
     }
     if (n.link) {
       window.open(n.link, "_blank", "noopener,noreferrer");

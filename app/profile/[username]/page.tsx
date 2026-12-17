@@ -462,7 +462,7 @@ export default function ProfilePage() {
   if (!user) return null;
 
   return (
-    <main className="min-h-screen bg-gray-100 text-black flex flex-col">
+    <main className="min-h-screen bg-gray-200/70 text-black flex flex-col">
       <Navbar />
 
       <section className="flex-1 py-6 md:py-8 px-4 md:px-8">
