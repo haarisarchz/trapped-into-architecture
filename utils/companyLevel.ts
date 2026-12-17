@@ -203,9 +203,13 @@ export function calculateCompanyLevel(company: any): CompanyLevelResult {
     tier = "silver";
   }
 
-  // HARD RULE: Unless claimed, CANNOT reach Gold, Platinum, or Diamond!
-  if (!isClaimed && (tier === "gold" || tier === "platinum" || tier === "diamond")) {
+  // HARD RULE: Unless claimed AND both email + phone are verified, CANNOT reach Gold, Platinum, or Diamond!
+  const isEmailAndPhoneVerified = Boolean(
+    (company.email_verified || company.is_verified) && company.phone_verified
+  );
+  if ((!isClaimed || !isEmailAndPhoneVerified) && (tier === "gold" || tier === "platinum" || tier === "diamond")) {
     tier = "silver";
+    score = Math.min(score, 65);
   }
 
   const isVip = Boolean(company.is_vip);

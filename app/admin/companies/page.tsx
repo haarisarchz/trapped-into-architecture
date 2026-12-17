@@ -82,9 +82,12 @@ function AdminCompaniesContent() {
   const [claimsLoading, setClaimsLoading] = useState(false);
 
   // Tab 1 (All Companies) Filters & Sorting
-  const [filterMode, setFilterMode] = useState<"all" | "missing-logo">(
+  const [filterMode, setFilterMode] = useState<"all" | "missing-logo" | "all-missing-logos">(
     urlFilter === "missing-logo" ? "missing-logo" : "all"
   );
+  const [verificationFilter, setVerificationFilter] = useState<
+    "all" | "claimed" | "email_verified" | "phone_verified" | "whatsapp_verified"
+  >("all");
   const [contactFilter, setContactFilter] = useState<string>(searchParams.get("contact") || "all");
   const [showMobileCoverage, setShowMobileCoverage] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -657,7 +660,7 @@ function AdminCompaniesContent() {
     }
   };
 
-  // Counters
+  const isCeoOrSuperAdmin = canManageFeatured(callerRole || currentUser?.role);
   const pendingClaimsCount = useMemo(() => {
     return claims.filter((c) => c.status === "pending").length;
   }, [claims]);
@@ -763,6 +766,8 @@ function AdminCompaniesContent() {
             return hasWeb;
           case "instagram":
             return hasIg;
+          case "claimed":
+            return Boolean(c.is_claimed);
           case "email_wa":
             return hasEmail && hasWa;
           case "email_only":
@@ -777,6 +782,20 @@ function AdminCompaniesContent() {
             return true;
         }
       });
+    }
+
+    if (filterMode === "all-missing-logos") {
+      list = list.filter((c) => !c.logo_url || c.logo_url.trim() === "");
+    }
+
+    if (verificationFilter === "claimed") {
+      list = list.filter((c) => Boolean(c.is_claimed));
+    } else if (verificationFilter === "email_verified") {
+      list = list.filter((c) => Boolean(c.email_verified));
+    } else if (verificationFilter === "phone_verified") {
+      list = list.filter((c) => Boolean(c.phone_verified));
+    } else if (verificationFilter === "whatsapp_verified") {
+      list = list.filter((c) => Boolean(c.whatsapp && String(c.whatsapp).trim()));
     }
 
     if (filterMode === "missing-logo") {
@@ -801,7 +820,7 @@ function AdminCompaniesContent() {
     }
 
     return list;
-  }, [companies, filterMode, contactFilter, searchQuery, currentUser]);
+  }, [companies, filterMode, contactFilter, verificationFilter, searchQuery, currentUser]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -1008,6 +1027,7 @@ function AdminCompaniesContent() {
                 { key: "whatsapp", label: "WA/Phone", value: contactCoverage.withWhatsapp, sub: "Number", color: "text-sky-700" },
                 { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Site", color: "text-indigo-700" },
                 { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "Handle", color: "text-pink-700" },
+                { key: "claimed", label: "Claimed", value: companies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-800" },
               ].map((item) => {
                 const active = contactFilter === item.key && item.key !== "all";
                 return (
@@ -1108,51 +1128,55 @@ function AdminCompaniesContent() {
             <span>Studio Levels & Badges</span>
           </button>
 
-          <button
-            onClick={() => handleTabSwitch("claims")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
-              activeMainTab === "claims"
-                ? "border-black text-black font-extrabold"
-                : "border-transparent text-gray-500 hover:text-gray-900"
-            }`}
-          >
-            <Clock size={16} />
-            <span>Claim Requests Queue</span>
-            {pendingClaimsCount > 0 && (
-              <span className="bg-amber-100 text-amber-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
-                {pendingClaimsCount}
-              </span>
-            )}
-          </button>
+          {isCeoOrSuperAdmin && (
+            <>
+              <button
+                onClick={() => handleTabSwitch("claims")}
+                className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+                  activeMainTab === "claims"
+                    ? "border-black text-black font-extrabold"
+                    : "border-transparent text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Clock size={16} />
+                <span>Claim Requests Queue</span>
+                {pendingClaimsCount > 0 && (
+                  <span className="bg-amber-100 text-amber-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
+                    {pendingClaimsCount}
+                  </span>
+                )}
+              </button>
 
-          <button
-            onClick={() => handleTabSwitch("submissions")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
-              activeMainTab === "submissions"
-                ? "border-black text-black font-extrabold"
-                : "border-transparent text-gray-500 hover:text-gray-900"
-            }`}
-          >
-            <Sparkles size={16} />
-            <span>New Studio Submissions</span>
-            {pendingSubmissions.length > 0 && (
-              <span className="bg-blue-100 text-blue-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
-                {pendingSubmissions.length}
-              </span>
-            )}
-          </button>
+              <button
+                onClick={() => handleTabSwitch("submissions")}
+                className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+                  activeMainTab === "submissions"
+                    ? "border-black text-black font-extrabold"
+                    : "border-transparent text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Sparkles size={16} />
+                <span>New Studio Submissions</span>
+                {pendingSubmissions.length > 0 && (
+                  <span className="bg-blue-100 text-blue-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
+                    {pendingSubmissions.length}
+                  </span>
+                )}
+              </button>
 
-          <button
-            onClick={() => handleTabSwitch("trash")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
-              activeMainTab === "trash"
-                ? "border-red-600 text-red-600 font-extrabold"
-                : "border-transparent text-gray-500 hover:text-gray-900"
-            }`}
-          >
-            <Trash2 size={16} />
-            <span>Recycle Bin ({trashCompanies.length})</span>
-          </button>
+              <button
+                onClick={() => handleTabSwitch("trash")}
+                className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+                  activeMainTab === "trash"
+                    ? "border-red-600 text-red-600 font-extrabold"
+                    : "border-transparent text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Trash2 size={16} />
+                <span>Recycle Bin ({trashCompanies.length})</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* ======================================================== */}
@@ -1195,6 +1219,42 @@ function AdminCompaniesContent() {
                     {myMissingLogosCount}
                   </span>
                 </button>
+
+                {isCeoOrSuperAdmin && (
+                  <button
+                    onClick={() => {
+                      setFilterMode("all-missing-logos");
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                      filterMode === "all-missing-logos"
+                        ? "bg-red-600 text-white shadow-sm"
+                        : "bg-red-50 text-red-800 border border-red-200 hover:bg-red-100"
+                    }`}
+                  >
+                    <span>All Missing Logos</span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                      filterMode === "all-missing-logos" ? "bg-white text-red-800" : "bg-red-200 text-red-900"
+                    }`}>
+                      {companies.filter((c: any) => !c.logo_url || c.logo_url.trim() === "").length}
+                    </span>
+                  </button>
+                )}
+
+                <select
+                  value={verificationFilter}
+                  onChange={(e) => {
+                    setVerificationFilter(e.target.value as any);
+                    setCurrentPage(1);
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-black cursor-pointer"
+                >
+                  <option value="all">All Verifications</option>
+                  <option value="claimed">Claimed Studios</option>
+                  <option value="email_verified">Email Approved</option>
+                  <option value="phone_verified">Phone Approved</option>
+                  <option value="whatsapp_verified">WhatsApp Approved</option>
+                </select>
               </div>
 
               {/* Search box */}

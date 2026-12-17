@@ -68,6 +68,7 @@ export default function RegisterPracticePage() {
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [personalPhone, setPersonalPhone] = useState("");
+  const [personalPhoneVerified, setPersonalPhoneVerified] = useState(false);
   const [sameAsPersonalPhone, setSameAsPersonalPhone] = useState(false);
   const [waSameAsStudioPhone, setWaSameAsStudioPhone] = useState(true);
   const [instagram, setInstagram] = useState("");
@@ -95,6 +96,7 @@ export default function RegisterPracticePage() {
 
           if (prof) {
             if (prof.phone) setPersonalPhone(prof.phone);
+            if (prof.phone_verified) setPersonalPhoneVerified(true);
             const { data: edus } = await supabase.from("profile_educations").select("*").eq("user_id", prof.id);
             const { data: exps } = await supabase.from("profile_experiences").select("*").eq("user_id", prof.id);
             const normalizedProf = { ...prof, fullName: prof.fullName || prof.full_name };
@@ -230,6 +232,7 @@ export default function RegisterPracticePage() {
         is_claimed: true,
         claimed_by: authorId,
         claimed_at: nowIso,
+        phone_verified: Boolean(sameAsPersonalPhone && personalPhoneVerified),
         badge_tier: "bronze",
         completion_percentage: 40,
       };
