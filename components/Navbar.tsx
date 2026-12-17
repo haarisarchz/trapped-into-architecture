@@ -270,9 +270,6 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
   useEffect(() => {
     const fetchNotifs = async () => {
       if (!currentUser) return;
-      const role = (currentUser.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(role);
-      const isJobAdmin = role === "jobadmin";
       const notifs: any[] = [];
       const seenDispatchKeys = new Set<string>();
 
@@ -292,6 +289,10 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         userProf = pData;
         if (userProf) userId = userProf.id;
       }
+
+      const role = (userProf?.role || currentUser.role || "").toLowerCase().replace(/[\s_]+/g, "");
+      const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(role);
+      const isJobAdmin = role === "jobadmin";
 
       // Sync cross-device notification read/unread state from Supabase (USER_NOTIF_STATE)
       if (userId) {
@@ -509,10 +510,10 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         try {
           const { data: pendingJobs } = await supabase
             .from("jobs")
-            .select("id, firm_name, position, created_at, posted_date, status")
+            .select("id, firm_name, position, posted_date, status")
             .eq("status", "pending")
-            .order("created_at", { ascending: false })
-            .limit(10);
+            .order("posted_date", { ascending: false })
+            .limit(15);
 
           (pendingJobs || []).forEach((pj: any) => {
             notifs.push({
@@ -521,7 +522,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
               categoryLabel: "Needs Approval",
               icon: "📝",
               message: `Candidate Job Review: New opening for "${pj.position}" at ${pj.firm_name} is awaiting approval.`,
-              time: pj.created_at || pj.posted_date || "2025-01-01T00:00:00.000Z",
+              time: pj.posted_date || "2025-01-01T00:00:00.000Z",
               link: `/admin/jobs`,
               actionText: "Review Job →"
             });
@@ -539,7 +540,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             .from("contact_inquiries")
             .select("id, name, email, phone, subject, message, created_at, is_read")
             .order("created_at", { ascending: false })
-            .limit(50);
+            .limit(150);
 
           const SYSTEM_SUBJECTS = new Set([
             "NOTIFIED_COMPANY_JOB_POSTING",
@@ -555,6 +556,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             "USER_TIER_UPGRADED",
             "USER_NOTIF_STATE",
             "PHONE_VERIFICATION_REQUEST",
+            "PHONE_VERIFICATION_REQUEST_ALERT",
             "STUDIO_CLAIM_REQUEST",
             "NEW_STUDIO_REGISTERED",
             "SUBSCRIBE_FORTNIGHTLY_BRIEFING",
