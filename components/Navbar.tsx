@@ -791,21 +791,26 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
           // chat_messages might be optional or fallback
         }
 
-        // 5. Site-Wide Published Jobs Feed (Past 1 Week / 7 Days)
+        // 5. Site-Wide Published Jobs & Internships Feed (Past 1 Week / 7 Days)
         try {
           const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
           const { data: pubJobs } = await supabase
             .from('jobs')
-            .select('id, firm_name, position, posted_date, status')
+            .select('id, firm_name, position, posted_date, status, employment_type')
             .eq('status', 'published')
             .gte('posted_date', oneWeekAgo)
             .order('posted_date', { ascending: false })
-            .limit(60);
+            .limit(80);
+
+          const isInternPost = (j: any) =>
+            (j.employment_type || "").toLowerCase().includes("intern") ||
+            (j.position || "").toLowerCase().includes("intern");
+
+          const regularJobPosts = (pubJobs || []).filter((j: any) => !isInternPost(j));
+          const internshipPosts = (pubJobs || []).filter((j: any) => isInternPost(j));
 
           // Group multiple positions from the same job form into a single notification
-          const jobGroups = groupJobsByBatch(pubJobs || []);
-
-          jobGroups.forEach((group) => {
+          groupJobsByBatch(regularJobPosts).forEach((group) => {
             const posText =
               group.positions.length > 1
                 ? `hiring post for ${formatPositionsText(group.positions)} is published on website.`
@@ -815,11 +820,29 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
               id: `pub-job-${group.firstJobId}`,
               category: "dispatches",
               categoryLabel: "Job Published",
-              icon: "🚀",
+              icon: "💼",
               message: `${group.firm_name} ${posText}`,
               time: group.time,
               link: `/jobs`,
               actionText: group.positions.length > 1 ? "View Openings →" : "View Opening →"
+            });
+          });
+
+          groupJobsByBatch(internshipPosts).forEach((group) => {
+            const posText =
+              group.positions.length > 1
+                ? `internship post for ${formatPositionsText(group.positions)} is published on website.`
+                : `internship post for "${group.positions[0] || "Architecture Intern"}" is published on website.`;
+
+            notifs.push({
+              id: `pub-intern-${group.firstJobId}`,
+              category: "dispatches",
+              categoryLabel: "Internship Published",
+              icon: "🎓",
+              message: `${group.firm_name} ${posText}`,
+              time: group.time,
+              link: `/jobs?type=internship`,
+              actionText: group.positions.length > 1 ? "View Internships →" : "View Internship →"
             });
           });
         } catch (err) {
@@ -1264,15 +1287,29 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         );
       } else if (id.startsWith("pub-job-")) {
         addToBucket(
-          "dispatches-jobs",
+          `dispatches-jobs-${dayMeta.key}`,
           {
             category: "dispatches",
-            categoryLabel: "Jobs Published",
-            icon: "🚀",
+            categoryLabel: dayMeta.label === "today" ? "Jobs • Today" : "Jobs Published",
+            icon: "💼",
             link: "/jobs",
             actionText: "View Jobs →",
-            singular: "job post published this week",
-            plural: "job posts published this week",
+            singular: `job post published${daySuffix}`,
+            plural: `job posts published${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("pub-intern-")) {
+        addToBucket(
+          `dispatches-interns-${dayMeta.key}`,
+          {
+            category: "dispatches",
+            categoryLabel: dayMeta.label === "today" ? "Internships • Today" : "Internships Published",
+            icon: "🎓",
+            link: "/jobs?type=internship",
+            actionText: "View Internships →",
+            singular: `internship post published${daySuffix}`,
+            plural: `internship posts published${daySuffix}`,
           },
           n
         );
@@ -1300,7 +1337,12 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
       const latestPreview = b.items[0]?.message || "";
       const shortPreview =
         latestPreview.length > 75 ? latestPreview.slice(0, 75) + "..." : latestPreview;
-      if (count === 1 && !b.key.startsWith("growth-")) {
+      if (
+        count === 1 &&
+        !b.key.startsWith("growth-") &&
+        !b.key.startsWith("dispatches-jobs-") &&
+        !b.key.startsWith("dispatches-interns-")
+      ) {
         return {
           ...b.items[0],
           id: `grp-${b.key}-${b.items[0].id}`,
