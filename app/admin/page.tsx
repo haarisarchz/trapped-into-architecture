@@ -117,7 +117,7 @@ export default function AdminOverviewPage() {
             ? supabase.from("contact_inquiries").select("id, subject, is_read, created_at, email, message").order("created_at", { ascending: false }).limit(200)
             : Promise.resolve({ data: [] as any[] }),
           isCeoOrSuper
-            ? supabase.from("profiles").select("role, phone, phone_verified, verified, created_at")
+            ? supabase.from("profiles").select("role, phone, phone_verified, verified, email_verified, created_at")
             : Promise.resolve({ data: [] as any[] }),
           supabase.from("news_feed_posts").select("id", { count: "exact", head: true }),
           isCEO
@@ -273,7 +273,9 @@ export default function AdminOverviewPage() {
             (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
           )
         ).length;
-        const verifiedUsers = profiles.filter((p: any) => p.verified || p.phone_verified).length;
+        const verifiedUsers = profiles.filter(
+          (p: any) => Boolean(p.verified || p.email_verified) && Boolean(p.phone_verified)
+        ).length;
         const pendingPhoneVerifications = profiles.filter(
           (p: any) => p.phone && !p.phone_verified
         ).length;
