@@ -447,6 +447,35 @@ export default function ProfilePage() {
     return calculateTotalExperience(experiences);
   }, [experiences]);
 
+  // Automatically sync live badge_tier & is_vip to Supabase & localStorage when tier upgrades
+  useEffect(() => {
+    if (!isOwner || !user?.id || !completion?.badgeTier) return;
+    if (user.badge_tier !== completion.badgeTier || Boolean(user.is_vip) !== Boolean(completion.isVip)) {
+      const updatedFields = {
+        badge_tier: completion.badgeTier,
+        is_vip: completion.isVip,
+      };
+      supabase
+        .from("profiles")
+        .update(updatedFields)
+        .eq("id", user.id)
+        .then(({ error }) => {
+          if (!error) {
+            setUser((prev: any) => (prev ? { ...prev, ...updatedFields } : prev));
+            try {
+              const stored = localStorage.getItem("currentUser");
+              if (stored) {
+                const parsed = JSON.parse(stored);
+                if (parsed.id === user.id) {
+                  localStorage.setItem("currentUser", JSON.stringify({ ...parsed, ...updatedFields }));
+                }
+              }
+            } catch {}
+          }
+        });
+    }
+  }, [isOwner, user?.id, user?.badge_tier, user?.is_vip, completion?.badgeTier, completion?.isVip]);
+
   if (loading) {
     return (
       <main className="min-h-screen bg-gray-100 flex flex-col">
