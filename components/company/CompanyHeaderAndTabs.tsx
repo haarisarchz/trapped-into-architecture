@@ -369,7 +369,7 @@ export default function CompanyHeaderAndTabs({
       </div>
 
       {/* COMPANY HEADER CARD */}
-      <div className="bg-white rounded-3xl p-6 md:p-10 shadow-sm border border-gray-100 flex flex-col md:flex-row gap-8 items-start mb-8">
+      <div className="bg-white rounded-3xl p-6 md:p-10 shadow-xs border border-stone-200 flex flex-col md:flex-row gap-8 items-start mb-8">
         {/* LOGO */}
         <div
           onClick={() => company.logo_url && setIsLogoZoomOpen(true)}
