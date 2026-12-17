@@ -1094,8 +1094,34 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
       }
     };
 
+    const getDayMeta = (isoTime: string) => {
+      const d = new Date(isoTime);
+      if (isNaN(d.getTime())) return { key: "unknown", label: "" };
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      const key = `${y}-${m}-${day}`;
+
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const yest = new Date(now);
+      yest.setDate(now.getDate() - 1);
+      const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
+
+      const label =
+        key === todayKey
+          ? "today"
+          : key === yestKey
+          ? "yesterday"
+          : `on ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
+
+      return { key, label };
+    };
+
     notifications.forEach((n) => {
       const id = String(n.id || "");
+      const dayMeta = getDayMeta(n.time);
+      const daySuffix = dayMeta.label ? ` ${dayMeta.label}` : "";
       if (id.startsWith("claim-")) {
         addToBucket(
           "approvals-claims",
@@ -1168,71 +1194,71 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         );
       } else if (id.startsWith("growth-reg-")) {
         addToBucket(
-          "growth-reg",
+          `growth-reg-${dayMeta.key}`,
           {
             category: "growth",
-            categoryLabel: "New Users",
+            categoryLabel: dayMeta.label === "today" ? "New Users • Today" : "New Users",
             icon: "👤",
             link: "/admin/users",
             actionText: "View Users →",
-            singular: "new user registered",
-            plural: "new users registered",
+            singular: `new user registered${daySuffix}`,
+            plural: `new users registered${daySuffix}`,
           },
           n
         );
       } else if (id.startsWith("growth-verif-") || id.startsWith("growth-phone-")) {
         addToBucket(
-          "growth-verif",
+          `growth-verif-${dayMeta.key}`,
           {
             category: "growth",
-            categoryLabel: "Verifications",
+            categoryLabel: dayMeta.label === "today" ? "Verifications • Today" : "Verifications",
             icon: "✅",
             link: "/admin/users?tab=levels",
             actionText: "View Verifications →",
-            singular: "user verified (Email / Phone)",
-            plural: "users verified (Email / Phone)",
+            singular: `user verified (Email / Phone)${daySuffix}`,
+            plural: `users verified (Email / Phone)${daySuffix}`,
           },
           n
         );
       } else if (id.startsWith("growth-tier-")) {
         addToBucket(
-          "growth-tier",
+          `growth-tier-${dayMeta.key}`,
           {
             category: "growth",
-            categoryLabel: "Tier Upgrades",
+            categoryLabel: dayMeta.label === "today" ? "Tier Upgrades • Today" : "Tier Upgrades",
             icon: "🏆",
             link: "/admin/users?tab=levels",
             actionText: "View User Levels →",
-            singular: "member upgraded tier",
-            plural: "members upgraded tier",
+            singular: `member upgraded tier${daySuffix}`,
+            plural: `members upgraded tier${daySuffix}`,
           },
           n
         );
       } else if (id.startsWith("studio-reg-")) {
         addToBucket(
-          "growth-studio",
+          `growth-studio-${dayMeta.key}`,
           {
             category: "growth",
-            categoryLabel: "Studios",
+            categoryLabel: dayMeta.label === "today" ? "Studios • Today" : "Studios",
             icon: "🏢",
             link: "/admin/companies?tab=submissions",
             actionText: "View Studios →",
-            singular: "new studio registered",
-            plural: "new studios registered",
+            singular: `new studio registered${daySuffix}`,
+            plural: `new studios registered${daySuffix}`,
           },
           n
         );
       } else if (id.startsWith("growth-sub-")) {
         addToBucket(
-          "growth-sub",
+          `growth-sub-${dayMeta.key}`,
           {
             category: "growth",
-            categoryLabel: "Subscribers",
+            categoryLabel: dayMeta.label === "today" ? "Subscribers • Today" : "Subscribers",
             icon: "📬",
             link: "/admin/subscriptions",
             actionText: "View Subscribers →",
-            singular: "new subscriber",
-            plural: "new subscribers",
+            singular: `new subscriber${daySuffix}`,
+            plural: `new subscribers${daySuffix}`,
           },
           n
         );
@@ -1271,21 +1297,21 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
 
     const grouped = Array.from(buckets.values()).map((b) => {
       const count = b.items.length;
-      if (count === 1) {
+      const latestPreview = b.items[0]?.message || "";
+      const shortPreview =
+        latestPreview.length > 75 ? latestPreview.slice(0, 75) + "..." : latestPreview;
+      if (count === 1 && !b.key.startsWith("growth-")) {
         return {
           ...b.items[0],
           id: `grp-${b.key}-${b.items[0].id}`,
         };
       }
-      const latestPreview = b.items[0]?.message || "";
-      const shortPreview =
-        latestPreview.length > 75 ? latestPreview.slice(0, 75) + "..." : latestPreview;
       return {
         id: `grp-${b.key}-${count}-${b.latestTime}`,
         category: b.category,
         categoryLabel: b.categoryLabel,
         icon: b.icon,
-        message: `${count} ${b.plural} — Latest: ${shortPreview}`,
+        message: `${count} ${count === 1 ? b.singular : b.plural} — ${count === 1 ? shortPreview : `Latest: ${shortPreview}`}`,
         time: b.latestTime,
         link: b.link,
         actionText: b.actionText,
