@@ -226,7 +226,7 @@ export default function RegisterPracticePage() {
         created_by: authorId,
         created_at: nowIso,
         is_verified: false,
-        is_active: true,
+        is_active: false,
         is_claimed: true,
         claimed_by: authorId,
         claimed_at: nowIso,
