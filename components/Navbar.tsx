@@ -221,11 +221,41 @@ function formatPositionsText(positions: string[]) {
   return `${positions.length} positions ("${positions[0]}", "${positions[1]}" +${positions.length - 2} more)`;
 }
 
-function getNotifColorStyle(n: any, isUnread: boolean) {
+function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = false) {
+  const id = String(n?.id || "");
   const cat = String(n?.category || "");
 
-  // Approvals -> Rose/Red
+  // Approvals -> Red/Rose family
   if (cat === "approvals") {
+    if (useSubcategoryShades) {
+      if (id.startsWith("claim-")) {
+        return {
+          row: `border-l-4 border-l-rose-700 ${isUnread ? "bg-rose-100/50 hover:bg-rose-100/80" : "bg-rose-50/30 hover:bg-rose-50/60"}`,
+          modalCard: `border-l-4 border-l-rose-700 ${isUnread ? "bg-rose-100/50 border-rose-300 shadow-xs" : "bg-rose-50/30 border-gray-200 hover:border-rose-300"}`,
+          badge: "text-rose-900 bg-rose-200/70 border-rose-300",
+          dot: "bg-rose-700",
+          action: "text-rose-800",
+        };
+      }
+      if (id.startsWith("phone-req-")) {
+        return {
+          row: `border-l-4 border-l-rose-300 ${isUnread ? "bg-rose-50/40 hover:bg-rose-50/70" : "bg-white hover:bg-rose-50/30"}`,
+          modalCard: `border-l-4 border-l-rose-300 ${isUnread ? "bg-rose-50/40 border-rose-200 shadow-xs" : "bg-white border-gray-200 hover:border-rose-200"}`,
+          badge: "text-rose-700 bg-rose-50 border-rose-200",
+          dot: "bg-rose-400",
+          action: "text-rose-600",
+        };
+      }
+      // Pending jobs -> medium red
+      return {
+        row: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/60 hover:bg-red-50" : "bg-red-50/20 hover:bg-red-50/40"}`,
+        modalCard: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/60 border-red-200 shadow-xs" : "bg-red-50/20 border-gray-200 hover:border-red-200"}`,
+        badge: "text-red-800 bg-red-100 border-red-200",
+        dot: "bg-red-600",
+        action: "text-red-700",
+      };
+    }
+
     return {
       row: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 hover:bg-rose-50" : "bg-rose-50/20 hover:bg-rose-50/40"}`,
       modalCard: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 border-rose-200 shadow-xs" : "bg-rose-50/20 border-gray-200 hover:border-rose-200"}`,
@@ -235,8 +265,18 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Messages -> Blue
+  // Messages -> Blue family
   if (cat === "replies") {
+    if (useSubcategoryShades && (id.startsWith("direct-chat-") || id.startsWith("chat-"))) {
+      return {
+        row: `border-l-4 border-l-sky-400 ${isUnread ? "bg-sky-50/60 hover:bg-sky-50" : "bg-sky-50/20 hover:bg-sky-50/40"}`,
+        modalCard: `border-l-4 border-l-sky-400 ${isUnread ? "bg-sky-50/60 border-sky-200 shadow-xs" : "bg-sky-50/20 border-gray-200 hover:border-sky-200"}`,
+        badge: "text-sky-800 bg-sky-100 border-sky-200",
+        dot: "bg-sky-500",
+        action: "text-sky-700",
+      };
+    }
+
     return {
       row: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 hover:bg-blue-50" : "bg-blue-50/20 hover:bg-blue-50/40"}`,
       modalCard: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 border-blue-200 shadow-xs" : "bg-blue-50/20 border-gray-200 hover:border-blue-200"}`,
@@ -246,8 +286,61 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Growth -> Emerald/Green
+  // Growth -> Green family
   if (cat === "growth") {
+    if (useSubcategoryShades) {
+      if (id.startsWith("growth-reg-")) {
+        // Fresh Mint Green
+        return {
+          row: `border-l-4 border-l-emerald-400 ${isUnread ? "bg-emerald-50/45 hover:bg-emerald-50/80" : "bg-white hover:bg-emerald-50/30"}`,
+          modalCard: `border-l-4 border-l-emerald-400 ${isUnread ? "bg-emerald-50/45 border-emerald-200 shadow-xs" : "bg-white border-gray-200 hover:border-emerald-200"}`,
+          badge: "text-emerald-700 bg-emerald-50 border-emerald-200",
+          dot: "bg-emerald-400",
+          action: "text-emerald-600",
+        };
+      }
+      if (id.startsWith("growth-verif-") || id.startsWith("growth-phone-")) {
+        // Medium Pure Green
+        return {
+          row: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 hover:bg-green-50" : "bg-green-50/20 hover:bg-green-50/40"}`,
+          modalCard: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 border-green-200 shadow-xs" : "bg-green-50/20 border-gray-200 hover:border-green-200"}`,
+          badge: "text-green-800 bg-green-100 border-green-200",
+          dot: "bg-green-600",
+          action: "text-green-700",
+        };
+      }
+      if (id.startsWith("growth-tier-") || id.startsWith("member-tier-")) {
+        // Deep Forest Green
+        return {
+          row: `border-l-4 border-l-emerald-700 ${isUnread ? "bg-emerald-100/45 hover:bg-emerald-100/70" : "bg-emerald-50/30 hover:bg-emerald-50/50"}`,
+          modalCard: `border-l-4 border-l-emerald-700 ${isUnread ? "bg-emerald-100/45 border-emerald-300 shadow-xs" : "bg-emerald-50/30 border-gray-200 hover:border-emerald-300"}`,
+          badge: "text-emerald-900 bg-emerald-200/70 border-emerald-300",
+          dot: "bg-emerald-700",
+          action: "text-emerald-800",
+        };
+      }
+      if (id.startsWith("studio-reg-") || id.startsWith("comp-tier-")) {
+        // Teal-Green
+        return {
+          row: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/55 hover:bg-teal-50" : "bg-teal-50/20 hover:bg-teal-50/40"}`,
+          modalCard: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/55 border-teal-200 shadow-xs" : "bg-teal-50/20 border-gray-200 hover:border-teal-200"}`,
+          badge: "text-teal-800 bg-teal-100 border-teal-200",
+          dot: "bg-teal-600",
+          action: "text-teal-700",
+        };
+      }
+      if (id.startsWith("growth-sub-")) {
+        // Sage / Lime Green
+        return {
+          row: `border-l-4 border-l-lime-600 ${isUnread ? "bg-lime-50/55 hover:bg-lime-50" : "bg-lime-50/20 hover:bg-lime-50/40"}`,
+          modalCard: `border-l-4 border-l-lime-600 ${isUnread ? "bg-lime-50/55 border-lime-200 shadow-xs" : "bg-lime-50/20 border-gray-200 hover:border-lime-200"}`,
+          badge: "text-lime-800 bg-lime-100 border-lime-200",
+          dot: "bg-lime-600",
+          action: "text-lime-700",
+        };
+      }
+    }
+
     return {
       row: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 hover:bg-emerald-50" : "bg-emerald-50/20 hover:bg-emerald-50/40"}`,
       modalCard: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 border-emerald-200 shadow-xs" : "bg-emerald-50/20 border-gray-200 hover:border-emerald-200"}`,
@@ -257,7 +350,37 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Dispatches (company email dispatches & job published) -> Plain Neutral
+  // Dispatches -> Neutral Gray family (with shades only in Dispatches tab)
+  if (useSubcategoryShades) {
+    if (id.startsWith("dispatch-email-")) {
+      return {
+        row: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/50 hover:bg-amber-50" : "bg-amber-50/15 hover:bg-amber-50/30"}`,
+        modalCard: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/50 border-amber-200 shadow-xs" : "bg-amber-50/15 border-gray-200 hover:border-amber-200"}`,
+        badge: "text-amber-800 bg-amber-100 border-amber-200",
+        dot: "bg-amber-600",
+        action: "text-amber-700",
+      };
+    }
+    if (id.startsWith("pub-intern-")) {
+      return {
+        row: `border-l-4 border-l-zinc-400 ${isUnread ? "bg-zinc-50/80 hover:bg-zinc-100/70" : "bg-white hover:bg-zinc-50"}`,
+        modalCard: `border-l-4 border-l-zinc-400 ${isUnread ? "bg-zinc-50/80 border-zinc-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-zinc-300"}`,
+        badge: "text-zinc-700 bg-zinc-100 border-zinc-200",
+        dot: "bg-zinc-500",
+        action: "text-zinc-700",
+      };
+    }
+    if (id.startsWith("pub-job-")) {
+      return {
+        row: `border-l-4 border-l-slate-700 ${isUnread ? "bg-slate-100/60 hover:bg-slate-100" : "bg-slate-50/30 hover:bg-slate-50/60"}`,
+        modalCard: `border-l-4 border-l-slate-700 ${isUnread ? "bg-slate-100/60 border-slate-300 shadow-xs" : "bg-slate-50/30 border-gray-200 hover:border-slate-300"}`,
+        badge: "text-slate-800 bg-slate-200/80 border-slate-300",
+        dot: "bg-slate-700",
+        action: "text-slate-800",
+      };
+    }
+  }
+
   return {
     row: isUnread ? "bg-gray-50/70 hover:bg-gray-100/70" : "bg-white hover:bg-gray-50",
     modalCard: isUnread ? "bg-gray-50/70 border-gray-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-gray-300",
@@ -1550,7 +1673,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         ) : (
           displayedNotifs.map((n: any) => {
             const isItemUnread = isNotifUnread(n);
-            const cStyle = getNotifColorStyle(n, isItemUnread);
+            const cStyle = getNotifColorStyle(n, isItemUnread, isCeoOrSuper && notifActiveTab !== "all");
             return (
               <div
                 key={n.id}
@@ -3987,7 +4110,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
               ) : (
                 modalFilteredNotifs.map((n: any) => {
                   const isItemUnread = isNotifUnread(n);
-                  const cStyle = getNotifColorStyle(n, isItemUnread);
+                  const cStyle = getNotifColorStyle(n, isItemUnread, isCeoOrSuper && notifActiveTab !== "all");
                   return (
                     <div
                       key={n.id}
