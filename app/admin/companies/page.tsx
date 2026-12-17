@@ -1552,40 +1552,13 @@ function AdminCompaniesContent() {
                           </td>
 
                           <td className="px-6 py-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              {!c.is_claimed && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleInviteStudioWhatsApp(c)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition shadow-2xs cursor-pointer whitespace-nowrap"
-                                  title="Invite Studio to Claim via WhatsApp"
-                                >
-                                  <MessageCircle size={13} />
-                                  <span>Invite Studio</span>
-                                </button>
-                              )}
-                              {canManageFeatured(currentUser?.role) && (
-                                <button
-                                  type="button"
-                                  onClick={() => setFeaturedTargetCompany(c)}
-                                  className={`p-1.5 rounded-lg transition cursor-pointer ${
-                                    isActiveFeatured(c)
-                                      ? "text-amber-600 bg-amber-50 hover:bg-amber-100"
-                                      : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
-                                  }`}
-                                  title={isActiveFeatured(c) ? "Featured Settings" : "Make Featured"}
-                                >
-                                  <Star size={15} className={isActiveFeatured(c) ? "fill-amber-500" : ""} />
-                                </button>
-                              )}
-                              <Link
-                                href={`/admin/companies/edit/${c.id || "new"}?name=${encodeURIComponent(c.firm_name)}`}
-                                className="text-xs font-bold text-gray-600 hover:text-black flex items-center justify-end gap-1 hover:underline whitespace-nowrap"
-                              >
-                                <Edit size={13} />
-                                <span>Edit Studio</span>
-                              </Link>
-                            </div>
+                            <CompanyActionMenu
+                              company={c}
+                              canFeature={canManageFeatured(callerRole || currentUser?.role)}
+                              onFeature={() => setFeaturedTargetCompany(c)}
+                              onInviteWhatsApp={() => handleInviteStudioWhatsApp(c)}
+                              onDelete={() => handleDeleteCompany(c)}
+                            />
                           </td>
                         </tr>
                       );
