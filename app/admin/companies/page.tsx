@@ -914,9 +914,9 @@ function AdminCompaniesContent() {
   }, [trashCompanies, trashPage, trashPerPage]);
 
   const tierColors: Record<string, { bg: string; text: string; icon: string }> = {
-    bronze: { bg: "bg-amber-100", text: "text-amber-800", icon: "🥉" },
-    silver: { bg: "bg-slate-200", text: "text-slate-800", icon: "🥈" },
-    gold: { bg: "bg-yellow-200", text: "text-yellow-800", icon: "🥇" },
+    bronze: { bg: "bg-orange-100 border border-orange-300", text: "text-orange-900", icon: "🥉" },
+    silver: { bg: "bg-slate-200 border border-slate-300", text: "text-slate-800", icon: "🥈" },
+    gold: { bg: "bg-yellow-300 border border-yellow-500", text: "text-yellow-950", icon: "🥇" },
     platinum: { bg: "bg-cyan-100", text: "text-cyan-800", icon: "💎" },
     diamond: { bg: "bg-purple-200", text: "text-purple-900", icon: "👑" },
   };
