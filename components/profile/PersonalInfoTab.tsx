@@ -24,6 +24,7 @@ import {
 import { LinkedInBrandIcon, InstagramBrandIcon } from "@/components/icons/BrandIcons";
 import MultiChipSelector, { ChipOption } from "./MultiChipSelector";
 import InlinePrivacyToggle from "./InlinePrivacyToggle";
+import { safeUpdateCurrentUser } from "@/utils/currentUserStorage";
 
 interface PersonalInfoTabProps {
   user: any;
@@ -487,13 +488,17 @@ export default function PersonalInfoTab({
         ...payload,
       };
 
-      const stored = localStorage.getItem("currentUser");
-      if (stored) {
-        const current = JSON.parse(stored);
-        if (current.id === user.id || current.username === user.username) {
-          localStorage.setItem("currentUser", JSON.stringify({ ...current, ...updatedUser }));
-        }
-      }
+      safeUpdateCurrentUser({
+        id: user.id,
+        username: user.username,
+        full_name: updatedUser.full_name,
+        fullName: updatedUser.full_name,
+        display_name: updatedUser.display_name,
+        displayName: updatedUser.display_name,
+        profession: updatedUser.profession,
+        email: updatedUser.email,
+        role: updatedUser.role,
+      });
 
       // Clear draft on successful save
       if (user?.id) {

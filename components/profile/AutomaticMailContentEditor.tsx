@@ -12,6 +12,7 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { safeUpdateCurrentUser } from "@/utils/currentUserStorage";
 import { BadgeTier } from "@/utils/profileCompletion";
 import {
   TEMPLATE_COMPONENTS,
@@ -151,11 +152,7 @@ export default function AutomaticMailContentEditor({
       const updated = { ...user, ...payload };
       onUserUpdate(updated);
 
-      const stored = localStorage.getItem("currentUser");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        localStorage.setItem("currentUser", JSON.stringify({ ...parsed, ...payload }));
-      }
+      safeUpdateCurrentUser({ id: user.id, username: user.username });
 
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
