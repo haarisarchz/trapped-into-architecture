@@ -1433,6 +1433,40 @@ export default function PersonalInfoTab({
           </div>
         </div>
       )}
+
+      {/* FLOATING EDIT / SAVE PILL (Mobile & Desktop) */}
+      {isOwner && (
+        <button
+          type="button"
+          onClick={() => {
+            if (isEditing) {
+              handleSave();
+            } else {
+              setFormData({ ...user });
+              setIsEditing(true);
+            }
+          }}
+          disabled={saving || isUploadingDoc}
+          className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 px-5 py-3 rounded-full font-bold text-xs shadow-xl border transition-all cursor-pointer ${
+            isEditing
+              ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500"
+              : "bg-black hover:bg-gray-800 text-white border-gray-700"
+          } ${isUploadingDoc ? "opacity-60 cursor-not-allowed" : ""}`}
+        >
+          {saving ? (
+            <span>Saving...</span>
+          ) : isUploadingDoc ? (
+            <span>Uploading...</span>
+          ) : isEditing ? (
+            <>
+              <Check size={15} />
+              <span>Save Changes</span>
+            </>
+          ) : (
+            <span>✏️ Edit Details</span>
+          )}
+        </button>
+      )}
     </div>
   );
 }
