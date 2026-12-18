@@ -696,8 +696,13 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
             const subj = (log.subject || "").trim();
             const logTime = new Date(log.created_at);
 
-            // Skip WhatsApp dispatches & internal notification state rows
-            if (subj.startsWith("WHATSAPP_") || subj === "USER_NOTIF_STATE" || subj === "ADMIN_PANEL_SEEN") {
+            // Skip WhatsApp dispatches, internal state rows, and blank Ti2A Activity placeholders
+            if (
+              subj.startsWith("WHATSAPP_") ||
+              subj === "USER_NOTIF_STATE" ||
+              subj === "ADMIN_PANEL_SEEN" ||
+              (log.name === "Ti2A Activity" && !subj && !log.message)
+            ) {
               return;
             }
 

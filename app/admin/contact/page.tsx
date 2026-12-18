@@ -846,6 +846,7 @@ export default function ContactSettingsPage() {
       subj === "PASSWORD_RESET_ATTEMPT" ||
       subj === "EMAIL_DELIVERY_FAILED" ||
       subj === "ADMIN_PANEL_SEEN" ||
+      (item.name === "Ti2A Activity" && !subj && !msg) ||
       subj.startsWith("[Live on Ti2A]") ||
       subj.startsWith("[Ti2A Alert]") ||
       msg.includes("verification code") ||
