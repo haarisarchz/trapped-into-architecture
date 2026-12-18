@@ -35,7 +35,7 @@ export default function JobsPostsPerformanceCard({
   searchPlaceholder?: string;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterMode, setFilterMode] = useState<"all" | "viewed" | "published" | "archived">("all");
+  const [filterMode, setFilterMode] = useState<"all" | "viewed" | "published" | "archived">("published");
   const [sortBy, setSortBy] = useState<"views" | "shares" | "saves" | "newest">("views");
   const [visibleLimit, setVisibleLimit] = useState(25);
 
