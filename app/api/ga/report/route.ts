@@ -35,7 +35,8 @@ function getISTParts(date: Date) {
 }
 
 function parseDaysParam(raw: string | null): string {
-  const cleaned = (raw || "30").trim().toLowerCase();
+  const cleaned = (raw || "today").trim().toLowerCase();
+  if (cleaned === "today") return "today";
   if (cleaned === "24h" || cleaned === "1d") return "1";
   if (cleaned === "1y") return "365";
   if (cleaned === "all" || cleaned === "lifetime") return "lifetime";
@@ -90,10 +91,25 @@ export async function GET(request: Request) {
       prevRolling24HoursList.push(p.ymdH);
     }
 
+    const todayHoursList: string[] = [];
+    const prevTodaySameHoursList: string[] = [];
+    const yestSameMomentIST = getISTParts(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+    for (let h = 0; h <= nowIST.hour; h++) {
+      const hh = String(h).padStart(2, "0");
+      todayHoursList.push(`${nowIST.ymd}${hh}`);
+      prevTodaySameHoursList.push(`${yestSameMomentIST.ymd}${hh}`);
+    }
+
     if (days === "1h") {
       startDate = "1daysAgo";
       endDate = "today";
       sinceDate = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+    } else if (days === "today") {
+      // Strictly 12:00 AM IST today up to now (using 1daysAgo..today + exact IST dateHour filter)
+      startDate = "1daysAgo";
+      endDate = "today";
+      sinceDate = new Date(Date.UTC(nowIST.year, nowIST.month, nowIST.day, 0, 0, 0, 0) - IST_OFFSET_MS).toISOString();
+      untilDate = null;
     } else if (days === "1") {
       startDate = "1daysAgo";
       endDate = "today";
@@ -161,13 +177,20 @@ export async function GET(request: Request) {
     const property = `properties/${propertyId}`;
     const dateRanges = [{ startDate, endDate }];
 
-    // Time-window dimensionFilter for 1h (dateHourMinute) and 24h (dateHour)
+    // Time-window dimensionFilter for 1h (dateHourMinute), today (dateHour), and 24h (dateHour)
     const timeWindowFilter: any =
       days === "1h"
         ? {
             filter: {
               fieldName: "dateHourMinute",
               inListFilter: { values: last60MinutesList },
+            },
+          }
+        : days === "today"
+        ? {
+            filter: {
+              fieldName: "dateHour",
+              inListFilter: { values: todayHoursList },
             },
           }
         : days === "1"
@@ -260,6 +283,19 @@ export async function GET(request: Request) {
               })
               .catch(() => [{ rows: [] }])
           );
+      }
+      if (days === "today") {
+        // Fair comparison: Yesterday 12:00 AM IST up to the same IST hour as right now
+        return analyticsDataClient
+          .runReport({
+            property,
+            dateRanges: [{ startDate: "2daysAgo", endDate: "today" }],
+            dimensionFilter: {
+              filter: { fieldName: "dateHour", inListFilter: { values: prevTodaySameHoursList } },
+            },
+            metrics,
+          })
+          .catch(() => [{ rows: [] }]);
       }
       if (days === "1") {
         return analyticsDataClient
@@ -513,12 +549,12 @@ export async function GET(request: Request) {
       return [{ rows: [] }];
     });
 
-    // 9B. Hourly Activity (use dateHour when 1h or 24h; fetch 5 days for rolling 24h comparisons)
-    const isHourlyBucketMode = days === "1" || days === "1h";
+    // 9B. Hourly Activity (use dateHour when today, 1h or 24h; fetch 5 days for multi-block hourly comparisons)
+    const isHourlyBucketMode = days === "today" || days === "1" || days === "1h";
     const hourlyReq = analyticsDataClient.runReport({
       property,
       dateRanges:
-        days === "1"
+        days === "1" || days === "today"
           ? [{ startDate: "5daysAgo", endDate: "today" }]
           : days === "1h"
           ? [{ startDate: "1daysAgo", endDate: "today" }]
@@ -531,7 +567,7 @@ export async function GET(request: Request) {
         { name: "averageSessionDuration" },
         { name: "bounceRate" },
       ],
-      limit: days === "1" ? 200 : 48,
+      limit: days === "1" || days === "today" ? 200 : 48,
     }).catch(err => {
       console.warn("GA hourly error:", err.message);
       return [{ rows: [] }];
@@ -565,10 +601,10 @@ export async function GET(request: Request) {
       return [{ rows: [] }];
     });
 
-    // 9F. Events time series (dateHour if 24h/1h, otherwise date)
+    // 9F. Events time series (dateHour if today/24h/1h, otherwise date)
     const eventsSeriesReq = analyticsDataClient.runReport({
       property,
-      dateRanges,
+      dateRanges: days === "today" || days === "1" ? [{ startDate: "5daysAgo", endDate: "today" }] : dateRanges,
       dimensions: [
         { name: isHourlyBucketMode ? "dateHour" : "date" },
         { name: "eventName" },
@@ -2038,6 +2074,46 @@ export async function GET(request: Request) {
           saveClicks: windowSaves,
         });
       }
+    } else if (days === "today") {
+      chartIntervalType = "hour";
+      // Strictly 12:00 AM IST today up to the current IST hour
+      for (let h = 0; h <= nowIST.hour; h++) {
+        const padded = String(h).padStart(2, "0");
+        const ymdH = `${nowIST.ymd}${padded}`;
+        const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+        const ampm = h >= 12 ? "PM" : "AM";
+        const hourlyRow = dateHourMap[ymdH] || {};
+
+        const users = Number(hourlyRow.activeUsers || 0);
+        const sessions = Number(hourlyRow.sessions || 0);
+        const views = Number(hourlyRow.screenPageViews || 0);
+        const duration = Number(hourlyRow.averageSessionDuration || 0);
+        const bounce = Math.round(Number(hourlyRow.bounceRate || 0) * 100);
+
+        const ev = eventsSeriesMap[ymdH] || {};
+        const apply = (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
+        const email = ev["email_click"] || 0;
+        const contact = ev["contact_click"] || 0;
+        const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[ymdH] || 0);
+        const saves = Math.max(ev["save_click"] || 0, sbSavesByDateHour[ymdH] || 0);
+        const actions = apply + email + contact + shares + saves;
+
+        chartItems.push({
+          label: `${padded}:00`,
+          fullLabel: `Today, ${h12}:00 ${ampm} IST`,
+          activeUsers: users,
+          sessions,
+          pageViews: views,
+          avgSessionDuration: duration,
+          bounceRate: bounce,
+          totalActions: actions,
+          applyClicks: apply,
+          emailClicks: email,
+          contactClicks: contact,
+          shareClicks: shares,
+          saveClicks: saves,
+        });
+      }
     } else if (days === "1") {
       chartIntervalType = "hour";
       // Rolling 24 chronological hours in IST (now - 23h to now)
@@ -2230,6 +2306,51 @@ export async function GET(request: Request) {
           contactClicks: contact,
           shareClicks: shares,
           saveClicks: saves,
+        });
+      }
+    } else if (days === "today") {
+      // Compare last 5 calendar days strictly up to the current IST hour (12 AM - Now vs same hours on prior days)
+      for (let dAgo = 4; dAgo >= 0; dAgo--) {
+        const dayParts = getISTParts(new Date(now.getTime() - dAgo * 24 * 60 * 60 * 1000));
+        let bUsers = 0, bSessions = 0, bViews = 0, bDurSum = 0, bBounceSum = 0, bHoursWithData = 0;
+        let bApply = 0, bEmail = 0, bContact = 0, bShares = 0, bSaves = 0;
+
+        for (let h = 0; h <= nowIST.hour; h++) {
+          const ymdH = `${dayParts.ymd}${String(h).padStart(2, "0")}`;
+          const hrRow = dateHourMap[ymdH];
+          if (hrRow) {
+            bUsers += Number(hrRow.activeUsers || 0);
+            bSessions += Number(hrRow.sessions || 0);
+            bViews += Number(hrRow.screenPageViews || 0);
+            bDurSum += Number(hrRow.averageSessionDuration || 0);
+            bBounceSum += Number(hrRow.bounceRate || 0);
+            bHoursWithData++;
+          }
+          const ev = eventsSeriesMap[ymdH] || {};
+          bApply += (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
+          bEmail += ev["email_click"] || 0;
+          bContact += ev["contact_click"] || 0;
+          bShares += Math.max(ev["share_click"] || 0, sbSharesByDateHour[ymdH] || 0);
+          bSaves += Math.max(ev["save_click"] || 0, sbSavesByDateHour[ymdH] || 0);
+        }
+
+        const lbl = dAgo === 0 ? "Today" : dAgo === 1 ? "Yesterday" : `${monthNamesShort[dayParts.month]} ${dayParts.day}`;
+        const fullLbl = `${lbl} (12 AM–${nowIST.hour === 0 ? "12 AM" : nowIST.hour > 12 ? `${nowIST.hour - 12} PM` : `${nowIST.hour === 12 ? "12 PM" : `${nowIST.hour} AM`}`})`;
+        comparisonItems.push({
+          label: lbl,
+          fullLabel: fullLbl,
+          isCurrent: dAgo === 0,
+          activeUsers: bUsers,
+          sessions: bSessions,
+          pageViews: bViews,
+          avgSessionDuration: bHoursWithData > 0 ? Math.round(bDurSum / bHoursWithData) : 0,
+          bounceRate: bHoursWithData > 0 ? Math.round((bBounceSum / bHoursWithData) * 100) : 0,
+          totalActions: bApply + bEmail + bContact + bShares + bSaves,
+          applyClicks: bApply,
+          emailClicks: bEmail,
+          contactClicks: bContact,
+          shareClicks: bShares,
+          saveClicks: bSaves,
         });
       }
     } else if (days === "1") {

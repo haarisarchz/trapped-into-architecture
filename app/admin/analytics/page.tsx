@@ -38,7 +38,9 @@ import {
 import { getClubbedPositionInfo } from "@/utils/positionNormalize";
 
 const getPeriodLabel = (d: string) =>
-  d === "1h"
+  d === "today"
+    ? "Today (since 12 AM)"
+    : d === "1h"
     ? "the last hour"
     : d === "1"
     ? "the last 24 hours"
@@ -417,7 +419,7 @@ export default function AnalyticsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [days, setDays] = useState("1");
+  const [days, setDays] = useState("today");
   const [pageTab, setPageTab] = useState<"all" | "main" | "jobs" | "companies">("all");
   const [listingMode, setListingMode] = useState<"top" | "recent">("recent");
   const [filterAdminShares, setFilterAdminShares] = useState(false);
@@ -697,6 +699,7 @@ export default function AnalyticsPage() {
               {[
                 { label: "Last Month", full: "Previous Month (Full English Calendar Month)", value: "last_month" },
                 { label: "This Month", full: "This Month (1st till today)", value: "this_month" },
+                { label: "Today", full: "Today (From 12:00 AM IST till now)", value: "today" },
                 { label: "1h", full: "Last 1 Hour", value: "1h" },
                 { label: "24h", full: "Last 24 Hours", value: "1" },
                 { label: "7d", full: "Last 7 Days", value: "7" },
@@ -1185,7 +1188,7 @@ export default function AnalyticsPage() {
                             <InfoTooltip text="Granular breakdown of the selected metric across consecutive intervals (e.g., minute-by-minute, hour-by-hour, day-by-day)." />
                           </h3>
                           <span className="text-[11px] bg-black text-white px-2 py-0.5 rounded-full font-semibold">
-                            {days === "last_month" ? "Last Month" : days === "this_month" ? "This Month" : days === "1h" ? "1 Hour" : days === "1" ? "24 Hours" : days === "3" ? "3 Days" : days === "7" ? "7 Days" : days === "30" ? "30 Days" : days === "90" ? "90 Days" : days === "365" ? "1 Year" : "All Time"}
+                            {days === "last_month" ? "Last Month" : days === "this_month" ? "This Month" : days === "today" ? "Today" : days === "1h" ? "1 Hour" : days === "1" ? "24 Hours" : days === "3" ? "3 Days" : days === "7" ? "7 Days" : days === "30" ? "30 Days" : days === "90" ? "90 Days" : days === "365" ? "1 Year" : "All Time"}
                           </span>
                         </div>
 
@@ -1898,9 +1901,17 @@ export default function AnalyticsPage() {
               areaName="Jobs"
               siteInspection={data.siteInspection}
               gaSectionStats={{
-                views: (data.pages || [])
-                  .filter((p: any) => String(p.path || "").startsWith("/jobs") || String(p.path || "").startsWith("/j/"))
-                  .reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
+                views:
+                  (data.pages || [])
+                    .filter((p: any) => {
+                      const clean = String(p.path || "").split("?")[0].replace(/\/+$/, "");
+                      return clean === "/jobs" || clean.startsWith("/jobs/city/") || clean.startsWith("/jobs/state/");
+                    })
+                    .reduce((s: number, p: any) => s + (Number(p.views) || 0), 0) +
+                  (data.jobPostsAnalytics || []).reduce(
+                    (s: number, j: any) => s + (Number(j.gaViews ?? j.views) || 0),
+                    0
+                  ),
               }}
               onBackToOverview={() => handleSwitchMainTab("overview")}
             >
@@ -1968,7 +1979,7 @@ export default function AnalyticsPage() {
                     <p className="text-[11px] text-gray-400 mt-1">
                       {days === 'lifetime' || days === 'all' 
                         ? 'All-time lifetime shares' 
-                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeShares || 0} all-time`}
+                        : `${days === 'today' ? 'Today (since 12 AM)' : days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeShares || 0} all-time`}
                     </p>
                   </div>
 
@@ -1981,7 +1992,7 @@ export default function AnalyticsPage() {
                     <p className="text-[11px] text-gray-400 mt-1">
                       {days === 'lifetime' || days === 'all' 
                         ? 'All-time lifetime bookmarks' 
-                        : `${days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeSaves || 0} all-time`}
+                        : `${days === 'today' ? 'Today (since 12 AM)' : days === '1h' ? 'Last 60 mins' : days === '1' ? 'Last 24 hours' : days === '3' ? 'Last 3 days' : days === '7' ? 'Last 7 days' : days === '30' ? 'Last 30 days' : days === '90' ? 'Last 90 days' : days === '365' ? 'Last 1 year' : days === 'this_month' ? 'This month' : days === 'last_month' ? 'Last month' : 'In period'} · ${data.conversions?.totalLifetimeSaves || 0} all-time`}
                     </p>
                   </div>
                 </div>
@@ -2592,7 +2603,7 @@ export default function AnalyticsPage() {
                       </h3>
                       <p className="text-xs text-gray-500 mt-0.5">
                         {firmLeaderboardMode === "trending"
-                          ? `Ranked 100% by candidate shares & saves in ${days === '1h' ? 'the last hour' : days === '1' ? 'the last 24 hours' : days === '3' ? 'the last 3 days' : days === '7' ? 'the last 7 days' : days === '30' ? 'the last 30 days' : days === '90' ? 'the last 90 days' : days === '365' ? 'the last year' : days === 'this_month' ? 'this month' : days === 'last_month' ? 'last month' : 'this period'}`
+                          ? `Ranked 100% by candidate shares & saves in ${days === 'today' ? 'Today (since 12 AM)' : days === '1h' ? 'the last hour' : days === '1' ? 'the last 24 hours' : days === '3' ? 'the last 3 days' : days === '7' ? 'the last 7 days' : days === '30' ? 'the last 30 days' : days === '90' ? 'the last 90 days' : days === '365' ? 'the last year' : days === 'this_month' ? 'this month' : days === 'last_month' ? 'last month' : 'this period'}`
                           : "All-time leaderboard ranked 100% by candidate shares and saves"}
                       </p>
                     </div>
