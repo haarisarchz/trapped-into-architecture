@@ -33,6 +33,9 @@ import {
   LayoutGrid,
   Map as MapIcon,
   ChevronRight,
+  Briefcase,
+  Trophy,
+  Scale,
 } from "lucide-react";
 
 const InstitutionsMapView = dynamic(
@@ -762,7 +765,7 @@ function InstitutionsContent() {
                       COA National Directory
                     </span>
                     <Link
-                      href="/institutions/nirf-rankings"
+                      href="/institutions/nirf-rankings/2025"
                       className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition shrink-0 inline-flex items-center gap-1"
                     >
                       <span>🏆 NIRF Rankings Guide (2018–2025) &rarr;</span>
@@ -1407,7 +1410,7 @@ function InstitutionsContent() {
                 </p>
               </div>
               <Link
-                href="/institutions/nirf-rankings"
+                href="/institutions/nirf-rankings/2025"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition shrink-0 self-start sm:self-auto"
               >
                 <span>Open Latest 2025 Guide</span>
@@ -1417,7 +1420,7 @@ function InstitutionsContent() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               {[
-                { year: 2025, count: 40, href: "/institutions/nirf-rankings", badge: "Latest Edition" },
+                { year: 2025, count: 40, href: "/institutions/nirf-rankings/2025", badge: "Latest Edition" },
                 { year: 2024, count: 40, href: "/institutions/nirf-rankings/2024" },
                 { year: 2023, count: 30, href: "/institutions/nirf-rankings/2023" },
                 { year: 2022, count: 30, href: "/institutions/nirf-rankings/2022" },
@@ -1456,6 +1459,91 @@ function InstitutionsContent() {
                   </div>
                 </Link>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* HORIZONTAL EXPLORE MORE SECTION */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 mt-6 mb-4">
+          <div className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 className="text-base sm:text-lg font-black text-gray-950">
+                  Explore More on Trapped Into Architecture
+                </h2>
+                <p className="text-xs text-gray-500">
+                  Continue exploring architecture careers, studios, quizzes, and exam guides.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[
+                {
+                  title: "Compare Colleges",
+                  desc: "Compare up to 4 colleges side-by-side with map & home distance.",
+                  href: "/compare-institutions",
+                  icon: Scale,
+                  accent: "bg-amber-50 text-amber-700 border-amber-200",
+                },
+                {
+                  title: "Architecture Jobs",
+                  desc: "Browse verified architect & interior designer openings across India.",
+                  href: "/jobs",
+                  icon: Briefcase,
+                  accent: "bg-blue-50 text-blue-700 border-blue-200",
+                },
+                {
+                  title: "Internships",
+                  desc: "Discover studio internships & practical training opportunities.",
+                  href: "/internships",
+                  icon: GraduationCap,
+                  accent: "bg-emerald-50 text-emerald-700 border-emerald-200",
+                },
+                {
+                  title: "Studios & Companies",
+                  desc: "Explore 200+ architecture practices, portfolios & verified firms.",
+                  href: "/companies",
+                  icon: Building2,
+                  accent: "bg-purple-50 text-purple-700 border-purple-200",
+                },
+                {
+                  title: "Architecture Quizzes",
+                  desc: "Play the Weekly Challenge & climb the national leaderboard.",
+                  href: "/quizzes",
+                  icon: Trophy,
+                  accent: "bg-orange-50 text-orange-700 border-orange-200",
+                },
+                {
+                  title: "NATA & Exam Guides",
+                  desc: "Study iconic landmarks, syllabus notes & entrance prep.",
+                  href: "/exams",
+                  icon: BookOpen,
+                  accent: "bg-gray-100 text-gray-800 border-gray-200",
+                },
+              ].map((card) => {
+                const IconComp = card.icon;
+                return (
+                  <Link
+                    key={card.href}
+                    href={card.href}
+                    className="group p-4 rounded-2xl border border-gray-200 bg-gray-50/60 hover:bg-white hover:border-black transition flex items-start gap-3"
+                  >
+                    <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${card.accent}`}>
+                      <IconComp size={17} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-bold text-gray-900 group-hover:underline flex items-center justify-between gap-1">
+                        <span className="truncate">{card.title}</span>
+                        <ChevronRight size={14} className="text-gray-400 group-hover:text-black group-hover:translate-x-0.5 transition shrink-0" />
+                      </div>
+                      <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">
+                        {card.desc}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </section>

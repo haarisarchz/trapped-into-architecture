@@ -45,17 +45,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.85,
     },
-    {
-      url: `${BASE_URL}/institutions/nirf-rankings`,
-      lastModified: new Date(),
-      changeFrequency: "weekly",
-      priority: 0.9,
-    },
     ...NIRF_YEARS.map((y) => ({
       url: `${BASE_URL}/institutions/nirf-rankings/${y}`,
       lastModified: new Date(),
       changeFrequency: "monthly" as const,
-      priority: y >= 2024 ? 0.85 : 0.75,
+      priority: y >= 2024 ? 0.9 : 0.75,
     })),
     {
       url: `${BASE_URL}/exams`,
