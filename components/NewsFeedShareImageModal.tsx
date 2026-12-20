@@ -8,8 +8,6 @@ import {
   Share2,
   Copy,
   Check,
-  Sparkles,
-  CheckCircle2,
   Globe,
 } from "lucide-react";
 import type { FeedItem } from "./NewsFeedCard";
@@ -24,16 +22,27 @@ interface NewsFeedShareImageModalProps {
 
 function getSectionLabel(item: FeedItem): string {
   const url = (item.link_url || "").toLowerCase();
-  if (url.includes("nirf-rankings")) return "INSTITUTIONS • NIRF RANKINGS";
-  if (url.includes("compare-institutions")) return "INSTITUTIONS • COMPARE";
-  if (url.includes("institutions")) return "INSTITUTIONS DIRECTORY";
-  if (url.includes("quizzes")) return "ARCHITECTURE QUIZZES";
-  if (url.includes("companies")) return "STUDIOS & COMPANIES";
-  if (url.includes("post-a-job") || url.includes("jobs")) return "JOBS & CAREERS";
-  if (url.includes("landmarks") || url.includes("exams")) return "NATA & GATE GUIDES";
-  if (url.includes("subscriptions")) return "JOB ALERTS";
-  return (item.category || "PLATFORM UPDATE").toUpperCase();
+  if (url.includes("nirf-rankings")) return "🏛️ INSTITUTIONS • NIRF RANKINGS";
+  if (url.includes("compare-institutions")) return "⚖️ INSTITUTIONS • COMPARE";
+  if (url.includes("institutions")) return "🏛️ INSTITUTIONS DIRECTORY";
+  if (url.includes("quizzes")) return "🏆 ARCHITECTURE QUIZZES";
+  if (url.includes("companies")) return "🏢 STUDIOS & COMPANIES";
+  if (url.includes("post-a-job") || url.includes("jobs")) return "💼 JOBS & CAREERS";
+  if (url.includes("landmarks") || url.includes("exams")) return "📚 NATA & GATE GUIDES";
+  if (url.includes("subscriptions")) return "🔔 JOB ALERTS";
+  return `✨ ${(item.category || "PLATFORM UPDATE").toUpperCase()}`;
 }
+
+const POINT_EMOJIS = ["📌", "🗺️", "⚖️", "✅"];
+
+const PLATFORM_SECTIONS = [
+  "💼 Jobs",
+  "🎓 Internships",
+  "🏢 Studios",
+  "🏛️ Colleges",
+  "🏆 Quizzes",
+  "📚 Exams",
+];
 
 export default function NewsFeedShareImageModal({
   isOpen,
@@ -50,9 +59,7 @@ export default function NewsFeedShareImageModal({
   if (!isOpen) return null;
 
   const sectionLabel = getSectionLabel(item);
-  const shortPath = item.link_url
-    ? `trappedintoarchitecture.com${item.link_url}`
-    : "trappedintoarchitecture.com/news-feed";
+  const highlights = (item.feature_highlights || []).slice(0, 3);
 
   const showTempStatus = (msg: string) => {
     setStatusMsg(msg);
@@ -108,7 +115,6 @@ export default function NewsFeedShareImageModal({
         });
         showTempStatus("Shared!");
       } else {
-        // Fallback to download + copy caption
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.download = `ti2a-${(item.id || "update").slice(0, 24)}.png`;
@@ -116,7 +122,7 @@ export default function NewsFeedShareImageModal({
         link.click();
         URL.revokeObjectURL(url);
         try {
-          await navigator.clipboard.writeText(captionText);
+          await navigator.clipboard.writeText(`${captionText}\n${shareUrl}`);
         } catch {}
         showTempStatus("PNG downloaded & caption copied!");
       }
@@ -167,62 +173,49 @@ export default function NewsFeedShareImageModal({
           </button>
         </div>
 
-        {/* Visual Preview Container (scaled cleanly for screen) */}
+        {/* Visual Preview Container */}
         <div className="w-full aspect-square rounded-2xl overflow-hidden border border-gray-200 shadow-inner bg-[#0b0f17] relative mb-4">
-          <div
-            className="origin-top-left"
-            style={{
-              width: "1080px",
-              height: "1080px",
-              transform: "scale(var(--preview-scale, 0.45))",
-            }}
-          >
-            {/* Note: CSS container below handles responsive scaling via wrapper */}
-          </div>
-
-          {/* Responsive Scaled Preview */}
           <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6 bg-gradient-to-br from-[#0b0f17] via-[#111827] to-[#000000] text-white">
             <div className="w-full h-full flex flex-col justify-between p-4 sm:p-6 rounded-2xl border border-white/15 bg-white/[0.03]">
               {/* Top Row */}
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <img
                     src="/logo.png"
                     alt="TI2A"
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white p-1 object-contain"
+                    className="w-9 h-9 rounded-lg bg-white p-1 object-contain shrink-0"
                   />
-                  <div>
-                    <div className="text-[11px] sm:text-xs font-black tracking-wide text-white">
+                  <div className="min-w-0">
+                    <div className="text-[11px] sm:text-xs font-black tracking-wide text-white truncate">
                       TRAPPED INTO ARCHITECTURE
                     </div>
-                    <div className="text-[9px] text-amber-400 font-bold tracking-wider uppercase">
+                    <div className="text-[9px] sm:text-[10px] text-amber-400 font-bold tracking-wider uppercase truncate">
                       {sectionLabel}
                     </div>
                   </div>
                 </div>
                 <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-400 text-black shrink-0">
-                  New Update
+                  ✨ New
                 </span>
               </div>
 
-              {/* Center Safe Zone */}
-              <div className="my-auto py-3 space-y-2.5">
+              {/* Center Safe Zone: Punchy Headline + Emoji Bullet Points */}
+              <div className="my-auto py-2 space-y-3">
                 <h4 className="text-lg sm:text-2xl font-black leading-tight text-white">
                   {item.title}
                 </h4>
-                <p className="text-xs sm:text-sm text-gray-300 leading-relaxed line-clamp-3">
-                  {item.summary}
-                </p>
-                {item.feature_highlights && item.feature_highlights.length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    {item.feature_highlights.slice(0, 3).map((h, i) => (
+
+                {highlights.length > 0 && (
+                  <div className="space-y-2">
+                    {highlights.map((h, i) => (
                       <div
                         key={i}
-                        className="flex items-center gap-2 text-[11px] sm:text-xs text-gray-200 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5"
+                        className="flex items-start gap-2 text-xs sm:text-sm text-gray-200 bg-white/5 border border-white/10 rounded-xl px-3 py-2"
                       >
-                        <CheckCircle2 size={13} className="text-amber-400 shrink-0" />
-                        <span className="truncate">
-                          <strong className="text-white">{h.feature}:</strong> {h.desc}
+                        <span className="shrink-0">{POINT_EMOJIS[i % POINT_EMOJIS.length]}</span>
+                        <span className="leading-snug">
+                          <strong className="text-white">{h.feature}</strong>
+                          <span className="text-gray-300"> — {h.desc}</span>
                         </span>
                       </div>
                     ))}
@@ -230,15 +223,22 @@ export default function NewsFeedShareImageModal({
                 )}
               </div>
 
-              {/* Bottom Footer */}
-              <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/15 text-[10px] sm:text-xs">
-                <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold truncate">
-                  <Globe size={12} className="shrink-0" />
-                  <span className="truncate">{shortPath}</span>
-                </span>
-                <span className="font-black text-black bg-white px-2.5 py-1 rounded-lg shrink-0">
-                  Explore Now →
-                </span>
+              {/* Bottom: Website Name + Small Section Icons */}
+              <div className="pt-3 border-t border-white/15 space-y-2">
+                <div className="flex items-center justify-center gap-1.5 text-xs sm:text-sm font-black text-amber-300">
+                  <Globe size={14} className="shrink-0" />
+                  <span>www.trappedintoarchitecture.com</span>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 text-[9px] sm:text-[10px] font-bold text-gray-300">
+                  {PLATFORM_SECTIONS.map((sec) => (
+                    <span
+                      key={sec}
+                      className="px-2 py-0.5 rounded-full bg-white/10 border border-white/10 whitespace-nowrap"
+                    >
+                      {sec}
+                    </span>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -270,7 +270,7 @@ export default function NewsFeedShareImageModal({
               boxSizing: "border-box",
             }}
           >
-            {/* Inner Framed Card (generous safe margin for 16:9 / 4:5 / 1:1 crops) */}
+            {/* Inner Framed Card */}
             <div
               style={{
                 width: "100%",
@@ -304,7 +304,7 @@ export default function NewsFeedShareImageModal({
                     <div style={{ fontSize: "24px", fontWeight: 900, letterSpacing: "0.04em", color: "#ffffff" }}>
                       TRAPPED INTO ARCHITECTURE
                     </div>
-                    <div style={{ fontSize: "18px", fontWeight: 800, color: "#fbbf24", letterSpacing: "0.08em", marginTop: "4px" }}>
+                    <div style={{ fontSize: "19px", fontWeight: 800, color: "#fbbf24", letterSpacing: "0.06em", marginTop: "4px" }}>
                       {sectionLabel}
                     </div>
                   </div>
@@ -321,38 +321,38 @@ export default function NewsFeedShareImageModal({
                     textTransform: "uppercase",
                   }}
                 >
-                  New Update
+                  ✨ New
                 </div>
               </div>
 
-              {/* Center Safe Content */}
-              <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", gap: "24px" }}>
-                <div style={{ fontSize: "46px", fontWeight: 900, lineHeight: 1.15, color: "#ffffff" }}>
+              {/* Center Safe Content: Punchy Headline + Emoji Points */}
+              <div style={{ margin: "auto 0", display: "flex", flexDirection: "column", gap: "28px" }}>
+                <div style={{ fontSize: "48px", fontWeight: 900, lineHeight: 1.15, color: "#ffffff" }}>
                   {item.title}
                 </div>
-                <div style={{ fontSize: "24px", lineHeight: 1.5, color: "#d1d5db" }}>
-                  {item.summary}
-                </div>
-                {item.feature_highlights && item.feature_highlights.length > 0 && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginTop: "8px" }}>
-                    {item.feature_highlights.slice(0, 3).map((h, i) => (
+
+                {highlights.length > 0 && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+                    {highlights.map((h, i) => (
                       <div
                         key={i}
                         style={{
                           display: "flex",
-                          alignItems: "center",
-                          gap: "14px",
+                          alignItems: "flex-start",
+                          gap: "16px",
                           background: "rgba(255,255,255,0.06)",
                           border: "1px solid rgba(255,255,255,0.12)",
-                          borderRadius: "18px",
-                          padding: "16px 22px",
-                          fontSize: "21px",
+                          borderRadius: "20px",
+                          padding: "20px 24px",
+                          fontSize: "23px",
+                          lineHeight: 1.4,
                           color: "#e5e7eb",
                         }}
                       >
-                        <span style={{ color: "#fbbf24", fontWeight: 900 }}>✓</span>
+                        <span style={{ fontSize: "24px" }}>{POINT_EMOJIS[i % POINT_EMOJIS.length]}</span>
                         <span>
-                          <strong style={{ color: "#ffffff" }}>{h.feature}:</strong> {h.desc}
+                          <strong style={{ color: "#ffffff" }}>{h.feature}</strong>
+                          <span style={{ color: "#d1d5db" }}> — {h.desc}</span>
                         </span>
                       </div>
                     ))}
@@ -360,30 +360,37 @@ export default function NewsFeedShareImageModal({
                 )}
               </div>
 
-              {/* Bottom URL Footer */}
+              {/* Bottom Website Name + Small Section Icons */}
               <div
                 style={{
                   display: "flex",
+                  flexDirection: "column",
                   alignItems: "center",
-                  justifyContent: "space-between",
+                  gap: "16px",
                   paddingTop: "28px",
                   borderTop: "2px solid rgba(255,255,255,0.15)",
                 }}
               >
-                <div style={{ fontSize: "22px", fontWeight: 800, color: "#fcd34d" }}>
-                  🌐 {shortPath}
+                <div style={{ fontSize: "26px", fontWeight: 900, color: "#fcd34d", letterSpacing: "0.02em" }}>
+                  🌐 www.trappedintoarchitecture.com
                 </div>
-                <div
-                  style={{
-                    background: "#ffffff",
-                    color: "#000000",
-                    fontSize: "20px",
-                    fontWeight: 900,
-                    padding: "14px 28px",
-                    borderRadius: "14px",
-                  }}
-                >
-                  Explore Now →
+                <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "10px" }}>
+                  {PLATFORM_SECTIONS.map((sec) => (
+                    <span
+                      key={sec}
+                      style={{
+                        fontSize: "17px",
+                        fontWeight: 700,
+                        color: "#e5e7eb",
+                        background: "rgba(255,255,255,0.1)",
+                        border: "1px solid rgba(255,255,255,0.14)",
+                        borderRadius: "9999px",
+                        padding: "6px 14px",
+                      }}
+                    >
+                      {sec}
+                    </span>
+                  ))}
                 </div>
               </div>
             </div>
