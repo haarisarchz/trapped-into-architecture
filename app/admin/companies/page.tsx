@@ -888,9 +888,31 @@ function AdminCompaniesContent() {
         else if (statusFilter === "email_verified") matchesStatus = Boolean(c.email_verified || c.is_verified);
         else if (statusFilter === "phone_verified") matchesStatus = Boolean(c.phone_verified);
 
-        return matchesSearch && matchesTier && matchesStatus;
+        let matchesContact = true;
+        if (contactFilter !== "all") {
+          const email = (c.email || c.contact_email || "").trim().toLowerCase();
+          const hasEmail = email.includes("@");
+          const isGmail = hasEmail && (email.endsWith("@gmail.com") || email.endsWith("@yahoo.com") || email.endsWith("@yahoo.co.in"));
+          const hasWa = Boolean((c.whatsapp && c.whatsapp.trim().length > 5) || (c.phone && c.phone.trim().length > 5));
+          const hasWeb = Boolean((c.website && c.website.trim().length > 4) || (c.website_link && c.website_link.trim().length > 4));
+          const hasIg = Boolean(c.instagram && c.instagram.trim().length > 2);
+
+          if (contactFilter === "claimed") matchesContact = Boolean(c.is_claimed);
+          else if (contactFilter === "domain_email") matchesContact = hasEmail && !isGmail;
+          else if (contactFilter === "gmail") matchesContact = isGmail;
+          else if (contactFilter === "whatsapp") matchesContact = hasWa;
+          else if (contactFilter === "website") matchesContact = hasWeb;
+          else if (contactFilter === "instagram") matchesContact = hasIg;
+          else if (contactFilter === "email_wa") matchesContact = hasEmail && hasWa;
+          else if (contactFilter === "email_only") matchesContact = hasEmail && !hasWa;
+          else if (contactFilter === "wa_only") matchesContact = !hasEmail && hasWa;
+          else if (contactFilter === "web_ig_only") matchesContact = !hasEmail && !hasWa && (hasWeb || hasIg);
+          else if (contactFilter === "no_contact") matchesContact = !hasEmail && !hasWa && !hasWeb && !hasIg;
+        }
+
+        return matchesSearch && matchesTier && matchesStatus && matchesContact;
       });
-  }, [companies, badgesSearch, tierFilter, statusFilter]);
+  }, [companies, badgesSearch, tierFilter, statusFilter, contactFilter]);
 
   // Tab 2, 3, 4 Slicing & Pagination
   const totalBadgesPages = Math.ceil(filteredBadgesCompanies.length / badgesPerPage);
@@ -1025,7 +1047,7 @@ function AdminCompaniesContent() {
 
           <div className={`space-y-3 ${showMobileCoverage ? "block" : "hidden md:block"}`}>
             {/* ROW 1: STUDIO & TIER OVERVIEW (7 EVEN CARDS) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 sm:gap-2">
               {(() => {
                 const tierCounts = companies.reduce(
                   (acc: Record<string, number>, c: any) => {
@@ -1064,7 +1086,7 @@ function AdminCompaniesContent() {
                         setCurrentPage(1);
                       }
                     }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    className={`p-2 sm:p-3 rounded-xl border text-left transition cursor-pointer ${
                       active
                         ? "bg-slate-900 text-white border-slate-900"
                         : "bg-white border-slate-300 hover:border-slate-900"
@@ -1377,7 +1399,7 @@ function AdminCompaniesContent() {
             )}
 
             <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto md:overflow-visible min-h-[240px]">
                 <table className="w-full text-left min-w-[1000px]">
                   <thead className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-500 uppercase tracking-wider">
                     <tr>
@@ -1557,7 +1579,7 @@ function AdminCompaniesContent() {
             </div>
 
             <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto md:overflow-visible min-h-[240px]">
                 <table className="w-full text-left min-w-[900px]">
                   <thead className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-500 uppercase tracking-wider">
                     <tr>

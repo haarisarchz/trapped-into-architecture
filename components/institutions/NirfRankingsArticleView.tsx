@@ -5,6 +5,7 @@ import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import FloatingCompareBar from "@/components/institutions/FloatingCompareBar";
+import ResourcesSidebar from "@/components/landmarks/ResourcesSidebar";
 import { useInstitutionCompare } from "@/lib/hooks/useInstitutionCompare";
 import { NIRF_YEARS, NirfRankedInstitution } from "@/lib/nirfRankings";
 import {
@@ -65,7 +66,7 @@ export default function NirfRankingsArticleView({
       <main className="flex-1 pt-24 pb-28">
         {/* Hero / Article Header */}
         <section className="bg-white border-b border-gray-200">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
             {/* Breadcrumb */}
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 mb-5 flex-wrap">
               <Link href="/" className="hover:text-black transition">
@@ -146,9 +147,11 @@ export default function NirfRankingsArticleView({
           </div>
         </section>
 
-        {/* Highlights Strip */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        {/* Main 2-Column Content + Sticky Right Sidebar */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-8 min-w-0">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700 mb-2">
                 <Trophy size={14} /> Top 3 in NIRF {year}
@@ -172,7 +175,7 @@ export default function NirfRankingsArticleView({
 
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
-                <MapPin size={14} /> Top States in NIRF {year}
+                <MapPin size={14} /> Filter by Top States
               </div>
               <div className="flex flex-wrap gap-2">
                 {topStates.map((st) => (
@@ -493,6 +496,13 @@ export default function NirfRankingsArticleView({
               </Link>
             </div>
           </article>
+            </div>
+
+            {/* Right Sticky Sidebar */}
+            <div className="lg:col-span-4 lg:sticky lg:top-20">
+              <ResourcesSidebar />
+            </div>
+          </div>
         </section>
       </main>
 
