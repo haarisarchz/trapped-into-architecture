@@ -430,7 +430,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     }
   };
 
-  const handleConfirmWhatsApp = async (studio: any) => {
+  const handleConfirmWhatsApp = async (studio: any, specificPhone?: string) => {
+    const confirmedPhone = specificPhone || studio.fullPhone || studio.rawPhone;
     try {
       const { data: comp } = await supabase
         .from("companies")
@@ -438,13 +439,13 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
         .eq("id", studio.id)
         .maybeSingle();
 
-      const updatedComp = { ...(comp || {}), whatsapp: studio.rawPhone };
+      const updatedComp = { ...(comp || {}), whatsapp: confirmedPhone };
       const level = calculateCompanyLevel(updatedComp);
 
       const { error } = await supabase
         .from("companies")
         .update({
-          whatsapp: studio.rawPhone,
+          whatsapp: confirmedPhone,
           completion_percentage: level.score,
           badge_tier: level.tier,
         })
@@ -452,7 +453,18 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
       if (error) throw error;
 
       setWaNextBatch((prev) =>
-        prev.map((s: any) => (s.id === studio.id ? { ...s, isWhatsappConfirmed: true } : s))
+        prev.map((s: any) =>
+          s.id === studio.id
+            ? {
+                ...s,
+                isWhatsappConfirmed: true,
+                rawPhone: confirmedPhone,
+                fullPhone: confirmedPhone,
+                allPhones: [confirmedPhone],
+                waUrl: `https://wa.me/${confirmedPhone}?text=${encodeURIComponent(s.whatsappMessage || s.inviteText || "")}`,
+              }
+            : s
+        )
       );
     } catch (err: any) {
       alert("Failed to confirm WhatsApp number: " + err.message);
@@ -1631,9 +1643,9 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                               {!studio.isWhatsappConfirmed ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleConfirmWhatsApp(studio)}
+                                  onClick={() => handleConfirmWhatsApp(studio, studio.fullPhone)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
-                                  title="Save this phone number as a verified WhatsApp number"
+                                  title="Save selected phone number as verified WhatsApp number"
                                 >
                                   <Check size={12} />
                                   <span>Confirm WA</span>
@@ -1649,11 +1661,56 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                                   <span>Revert WA</span>
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMarkWaUnavailable({
+                                    firmName: studio.firmName,
+                                    phone: studio.fullPhone,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                                title="Mark as Not on WhatsApp and remove from queue"
+                              >
+                                <AlertCircle size={12} />
+                                <span>Not on WA</span>
+                              </button>
                               {isDispatched ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
                                   <Check size={12} />
                                   <span>Dispatched</span>
                                 </span>
+                              ) : studio.allPhones && studio.allPhones.length > 1 ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      studio.allPhones.forEach((ph: string, i: number) => {
+                                        setTimeout(() => {
+                                          const url = `https://wa.me/${ph}?text=${encodeURIComponent(studio.whatsappMessage || studio.inviteText || "")}`;
+                                          window.open(url, "_blank");
+                                        }, i * 350);
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                    title="Open WhatsApp for all numbers without marking sent yet"
+                                  >
+                                    <MessageCircle size={13} />
+                                    <span>Try Both ({studio.allPhones.length})</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await handleConfirmWhatsApp(studio, studio.fullPhone);
+                                      await handleSendSingleWhatsApp(studio);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                    title="Confirm the selected number works and mark dispatched"
+                                  >
+                                    <Check size={13} />
+                                    <span>Working &amp; Done</span>
+                                  </button>
+                                </>
                               ) : (
                                 <button
                                   type="button"
@@ -1942,8 +1999,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
         const currentStudio = waNextBatch[waCurrentIndex] || waNextBatch[0];
         const isLast = waCurrentIndex >= waNextBatch.length - 1;
 
-        const handleStepForward = async () => {
-          window.open(currentStudio.waUrl, "_blank");
+        const handleStepForward = async (skipOpen = false) => {
+          if (!skipOpen) {
+            window.open(currentStudio.waUrl, "_blank");
+          }
 
           try {
             await fetch("/api/admin/whatsapp-outreach", {
@@ -2102,44 +2161,115 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
               </div>
 
               {/* BUTTONS */}
-              <div className="flex flex-wrap items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={handleStepForward}
-                  className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-                >
-                  <MessageCircle size={15} />
-                  <span>{isLast ? "Open in WhatsApp & Finish Batch ✓" : "Open in WhatsApp & Next ➡️"}</span>
-                </button>
+              <div className="space-y-2 pt-2">
+                {currentStudio.allPhones && currentStudio.allPhones.length > 1 ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => window.open(currentStudio.waUrl, "_blank")}
+                        className="flex-1 py-2.5 px-3 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageCircle size={14} />
+                        <span>Open Selected (+{currentStudio.fullPhone})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          currentStudio.allPhones.forEach((ph: string, i: number) => {
+                            setTimeout(() => {
+                              const url = `https://wa.me/${ph}?text=${encodeURIComponent(currentStudio.whatsappMessage || currentStudio.inviteText || "")}`;
+                              window.open(url, "_blank");
+                            }, i * 350);
+                          });
+                        }}
+                        className="py-2.5 px-3.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                      >
+                        Open Both ({currentStudio.allPhones.length})
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleConfirmWhatsApp(currentStudio, currentStudio.fullPhone);
+                          await handleStepForward(true);
+                        }}
+                        className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                      >
+                        <Check size={15} />
+                        <span>{isLast ? "Confirm Working & Finish ✓" : "Confirm Working & Next ➡️"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleMarkWaUnavailable({
+                            firmName: currentStudio.firmName,
+                            phone: currentStudio.fullPhone,
+                          });
+                          if (isLast) {
+                            setWaModalOpen(false);
+                            setWaCurrentIndex(0);
+                          } else {
+                            setWaCurrentIndex((prev) => prev + 1);
+                          }
+                        }}
+                        className="py-3 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                      >
+                        Not on WhatsApp
+                      </button>
+                      {!isLast && (
+                        <button
+                          type="button"
+                          onClick={handleSkip}
+                          className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                        >
+                          Skip ⏩
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleStepForward(false)}
+                      className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                    >
+                      <MessageCircle size={15} />
+                      <span>{isLast ? "Open in WhatsApp & Finish Batch ✓" : "Open in WhatsApp & Next ➡️"}</span>
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await handleMarkWaUnavailable({
-                      firmName: currentStudio.firmName,
-                      phone: currentStudio.fullPhone,
-                    });
-                    if (isLast) {
-                      setWaModalOpen(false);
-                      setWaCurrentIndex(0);
-                    } else {
-                      setWaCurrentIndex((prev) => prev + 1);
-                    }
-                  }}
-                  className="py-3 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs rounded-xl transition cursor-pointer"
-                  title="WhatsApp said number is not available — exclude from queue"
-                >
-                  Not on WhatsApp
-                </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleMarkWaUnavailable({
+                          firmName: currentStudio.firmName,
+                          phone: currentStudio.fullPhone,
+                        });
+                        if (isLast) {
+                          setWaModalOpen(false);
+                          setWaCurrentIndex(0);
+                        } else {
+                          setWaCurrentIndex((prev) => prev + 1);
+                        }
+                      }}
+                      className="py-3 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                      title="WhatsApp said number is not available — exclude from queue"
+                    >
+                      Not on WhatsApp
+                    </button>
 
-                {!isLast && (
-                  <button
-                    type="button"
-                    onClick={handleSkip}
-                    className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                  >
-                    Skip ⏩
-                  </button>
+                    {!isLast && (
+                      <button
+                        type="button"
+                        onClick={handleSkip}
+                        className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                      >
+                        Skip ⏩
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
