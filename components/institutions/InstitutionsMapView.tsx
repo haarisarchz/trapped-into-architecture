@@ -15,8 +15,11 @@ import {
   Layers,
   Sparkles,
   ArrowUpDown,
+  Scale,
+  Check,
 } from "lucide-react";
 import institutionsCoordinates from "@/lib/data/institutionsCoordinates.json";
+import { useInstitutionCompare } from "@/lib/hooks/useInstitutionCompare";
 import "leaflet/dist/leaflet.css";
 
 const coordsMap = (institutionsCoordinates as unknown) as Record<string, [number, number]>;
@@ -63,6 +66,12 @@ export default function InstitutionsMapView({
     selectedCity && selectedCity.toLowerCase() === "chennai" ? "Chennai" : "All India"
   );
   const [isMapLoaded, setIsMapLoaded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(40);
+  const { isSelected: isCompared, toggleCollege, isFull } = useInstitutionCompare();
+
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [institutions]);
 
   // Filter institutions that have valid coordinates
   const mappedInstitutions = useMemo(() => {
@@ -153,148 +162,9 @@ export default function InstitutionsMapView({
       markersGroup.clearLayers();
       markersMapRef.current = {};
 
-      mappedInstitutions.forEach((inst) => {
-        const latest = inst.latest_record;
-        const isClosed =
-          !latest ||
-          latest.approved_intake <= 0 ||
-          (inst.institution_type && /closed|closure|discontinued/i.test(inst.institution_type)) ||
-          (latest?.approval_status && /closed|closure|discontinued/i.test(latest.approval_status));
+      const canvasRenderer = L.canvas({ padding: 0.5 });
 
-        const isNirf = !isClosed && !!inst.best_rank;
-        const isPoly = !isClosed && inst.institution_type === "Polytechnic / Diploma Institution";
-
-        // Determine marker icon appearance
-        let markerHtml = "";
-        let iconSize: [number, number] = [28, 28];
-        let iconAnchor: [number, number] = [14, 14];
-
-        if (isClosed) {
-          // Closed Institution marker (subtle muted gray dot with an x)
-          markerHtml = `
-            <div style="
-              width: 20px;
-              height: 20px;
-              background: #9ca3af;
-              color: white;
-              border-radius: 50%;
-              border: 2px solid #ffffff;
-              box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-size: 8px;
-              font-weight: 800;
-              opacity: 0.75;
-              cursor: pointer;
-            ">
-              ✕
-            </div>
-          `;
-          iconSize = [20, 20];
-          iconAnchor = [10, 10];
-        } else if (isNirf) {
-          // Gold NIRF Icon
-          markerHtml = `
-            <div style="
-              width: 30px;
-              height: 30px;
-              background: linear-gradient(135deg, #f59e0b, #d97706);
-              color: white;
-              border-radius: 50%;
-              border: 2px solid #ffffff;
-              box-shadow: 0 4px 12px rgba(217, 119, 6, 0.45);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-size: 11px;
-              font-weight: 800;
-              font-family: ui-sans-serif, system-ui, sans-serif;
-              cursor: pointer;
-              transition: transform 0.15s ease;
-            " onmouseover="this.style.transform='scale(1.2)'" onmouseout="this.style.transform='scale(1)'">
-              #${inst.best_rank.rank_number}
-            </div>
-          `;
-          iconSize = [30, 30];
-          iconAnchor = [15, 15];
-        } else if (isPoly) {
-          // Teal Polytechnic Icon
-          markerHtml = `
-            <div style="
-              width: 22px;
-              height: 22px;
-              background: #0d9488;
-              color: white;
-              border-radius: 6px;
-              border: 2px solid #ffffff;
-              box-shadow: 0 2px 6px rgba(13, 148, 136, 0.35);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-size: 9px;
-              font-weight: bold;
-              cursor: pointer;
-            ">
-              DIP
-            </div>
-          `;
-          iconSize = [22, 22];
-          iconAnchor = [11, 11];
-        } else {
-          // Standard Architecture College (Black & White sleek dot)
-          markerHtml = `
-            <div style="
-              width: 22px;
-              height: 22px;
-              background: #18181b;
-              color: white;
-              border-radius: 50%;
-              border: 2px solid #ffffff;
-              box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              font-size: 8px;
-              font-weight: 800;
-              font-family: monospace;
-              cursor: pointer;
-            ">
-              🏛️
-            </div>
-          `;
-          iconSize = [22, 22];
-          iconAnchor = [11, 11];
-        }
-
-        const customIcon = L.divIcon({
-          html: markerHtml,
-          className: "custom-inst-marker",
-          iconSize: iconSize,
-          iconAnchor: iconAnchor,
-        });
-
-        const marker = L.marker([inst.lat, inst.lng], { icon: customIcon });
-
-        // Sleek horizontal pill tooltip (never vertically crushed or clipped)
-        const tooltipHtml = `
-          <div style="display: flex; align-items: center; gap: 6px; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 11px; font-weight: 700; color: #111827; white-space: nowrap;">
-            ${inst.coa_code ? `<span style="font-family: monospace; font-size: 9px; font-weight: 800; background: #000; color: #fff; padding: 1.5px 5px; border-radius: 4px;">${inst.coa_code}</span>` : ""}
-            ${!isClosed && inst.best_rank ? `<span style="font-size: 9px; font-weight: 800; background: #fef3c7; color: #92400e; padding: 1.5px 5px; border-radius: 4px; border: 1px solid #fde68a;">#${inst.best_rank.rank_number}</span>` : ""}
-            <span style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${inst.institution_name}</span>
-            <span style="color: #6b7280; font-weight: 600; font-size: 10px;">(${inst.city || inst.district || inst.state})</span>
-          </div>
-        `;
-
-        marker.bindTooltip(tooltipHtml, {
-          direction: "top",
-          offset: [0, -12],
-          opacity: 0.98,
-          className: "custom-map-pill-tooltip",
-        });
-
-        // Click popup with full details and direct profile link (autoPan keeps it neatly visible in frame)
-        const popupHtml = `
+      const buildPopupHtml = (inst: any, latest: any, isClosed: boolean) => `
           <div style="font-family: ui-sans-serif, system-ui, sans-serif; width: 250px; padding: 2px; line-height: 1.35;">
             <div style="display: flex; align-items: center; gap: 5px; margin-bottom: 6px; flex-wrap: wrap;">
               ${inst.coa_code ? `<span style="font-family: monospace; font-size: 10px; font-weight: 800; background: #000; color: #fff; padding: 2px 5px; border-radius: 4px;">${inst.coa_code}</span>` : ""}
@@ -319,7 +189,71 @@ export default function InstitutionsMapView({
           </div>
         `;
 
-        marker.bindPopup(popupHtml, {
+      mappedInstitutions.forEach((inst) => {
+        if (!isMounted) return;
+        const latest = inst.latest_record;
+        const isClosed =
+          !latest ||
+          latest.approved_intake <= 0 ||
+          (inst.institution_type && /closed|closure|discontinued/i.test(inst.institution_type)) ||
+          (latest?.approval_status && /closed|closure|discontinued/i.test(latest.approval_status));
+
+        const isNirf = !isClosed && !!inst.best_rank;
+        const isPoly = !isClosed && inst.institution_type === "Polytechnic / Diploma Institution";
+
+        let marker: any;
+
+        if (isNirf) {
+          const markerHtml = `
+            <div style="
+              width: 28px;
+              height: 28px;
+              background: linear-gradient(135deg, #f59e0b, #d97706);
+              color: white;
+              border-radius: 50%;
+              border: 2px solid #ffffff;
+              box-shadow: 0 3px 10px rgba(217, 119, 6, 0.45);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-size: 10px;
+              font-weight: 800;
+              font-family: ui-sans-serif, system-ui, sans-serif;
+              cursor: pointer;
+            ">
+              #${inst.best_rank.rank_number}
+            </div>
+          `;
+          const customIcon = L.divIcon({
+            html: markerHtml,
+            className: "custom-inst-marker",
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+          });
+          marker = L.marker([inst.lat, inst.lng], { icon: customIcon });
+        } else {
+          // Fast canvas-rendered circleMarker so 550+ pins never freeze the DOM
+          marker = L.circleMarker([inst.lat, inst.lng], {
+            renderer: canvasRenderer,
+            radius: isClosed ? 5 : 6.5,
+            color: "#ffffff",
+            weight: 1.5,
+            fillColor: isClosed ? "#9ca3af" : isPoly ? "#0d9488" : "#18181b",
+            fillOpacity: isClosed ? 0.75 : 0.92,
+          });
+        }
+
+        marker.bindTooltip(
+          `${inst.coa_code ? `[${inst.coa_code}] ` : ""}${inst.institution_name}`,
+          {
+            direction: "top",
+            offset: [0, -10],
+            opacity: 0.96,
+            className: "custom-map-pill-tooltip",
+          }
+        );
+
+        marker.bindPopup(() => buildPopupHtml(inst, latest, isClosed), {
           maxWidth: 280,
           minWidth: 250,
           autoPan: true,
@@ -331,7 +265,7 @@ export default function InstitutionsMapView({
         marker.on("click", () => {
           setSelectedInst(inst);
           if (onSelectInstitution) onSelectInstitution(inst);
-          mapInstanceRef.current.setView([inst.lat, inst.lng], Math.max(mapInstanceRef.current.getZoom(), 12), {
+          mapInstanceRef.current?.setView([inst.lat, inst.lng], Math.max(mapInstanceRef.current.getZoom(), 12), {
             animate: true,
           });
         });
@@ -513,8 +447,9 @@ export default function InstitutionsMapView({
 
         {/* Scrollable list of matched colleges in a clean 2-column grid */}
         <div className="flex-1 overflow-y-auto p-3 grid grid-cols-1 md:grid-cols-2 gap-3 content-start">
-          {mappedInstitutions.map((inst) => {
+          {mappedInstitutions.slice(0, visibleCount).map((inst) => {
             const isSelected = selectedInst?.id === inst.id;
+            const compared = isCompared(inst.id);
             const latest = inst.latest_record;
             const isClosed =
               !latest ||
@@ -582,10 +517,33 @@ export default function InstitutionsMapView({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-[11px]">
-                  <span className="text-gray-400 font-mono text-[10px]">
-                    {inst.lat.toFixed(2)}° N, {inst.lng.toFixed(2)}° E
-                  </span>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!compared && isFull) return;
+                      toggleCollege({
+                        id: inst.id,
+                        name: inst.institution_name,
+                        slug: inst.slug,
+                        coa_code: inst.coa_code,
+                        city: inst.city,
+                        state: inst.state,
+                      });
+                    }}
+                    disabled={!compared && isFull}
+                    className={`inline-flex items-center gap-1 font-bold px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                      compared
+                        ? "bg-black text-white"
+                        : isFull
+                        ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                        : "bg-gray-100 text-gray-800 hover:bg-black hover:text-white"
+                    }`}
+                  >
+                    {compared ? <Check size={11} /> : <Scale size={11} />}
+                    <span>{compared ? "Compared" : "Compare"}</span>
+                  </button>
                   <Link
                     href={`/institutions/${inst.slug}`}
                     onClick={(e) => e.stopPropagation()}
@@ -597,6 +555,17 @@ export default function InstitutionsMapView({
               </div>
             );
           })}
+          {mappedInstitutions.length > visibleCount && (
+            <div className="md:col-span-2 flex justify-center py-3">
+              <button
+                type="button"
+                onClick={() => setVisibleCount((prev) => prev + 40)}
+                className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition cursor-pointer shadow-xs"
+              >
+                Load More Institutions ({mappedInstitutions.length - visibleCount} remaining)
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
