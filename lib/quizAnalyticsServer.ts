@@ -57,32 +57,15 @@ export async function buildQuizAnalytics(
   const nowMs = Date.now();
   const STALE_STARTED_MS = 2 * 60 * 60 * 1000; // 2 hours
 
-  // 1. Fetch quizzes catalog
-  const { data: quizzesCatalog } = await sb
-    .from("quizzes")
-    .select("id, slug, title, category, is_published")
-    .order("created_at", { ascending: true });
-
-  const quizById = new Map<string, any>();
-  const quizBySlug = new Map<string, any>();
-  (quizzesCatalog || []).forEach((q: any) => {
-    if (q.id) quizById.set(q.id, q);
-    if (q.slug) quizBySlug.set(q.slug, q);
-  });
-
-  // 2. Query quiz_attempts (new granular table)
+  // 1-4. Fetch quizzes catalog, attempts, scores, and registration funnel concurrently
   let attemptsQuery = sb
     .from("quiz_attempts")
-    .select("*")
+    .select("id, user_id, player_type, quiz_id, quiz_slug, quiz_title, started_at, completed_at, status, total_questions, score, accuracy, points, clues_used, time_taken_seconds, timed_out, questions_answered, last_question_index, display_name, guest_session_id, user_role, difficulty, game_mode, origin_channel, device_type, browser_name, entry_trigger, previous_path")
     .order("started_at", { ascending: false })
     .limit(5000);
   if (sinceDate) attemptsQuery = attemptsQuery.gte("started_at", sinceDate);
   if (untilDate) attemptsQuery = attemptsQuery.lte("started_at", untilDate);
 
-  const { data: attemptsData, error: attemptsErr } = await attemptsQuery;
-  const quizAttemptsReady = !isMissingTableError(attemptsErr);
-
-  // 3. Query historical quiz_scores (ensures all existing 7+ plays appear cleanly)
   let scoresQuery = sb
     .from("quiz_scores")
     .select("id, quiz_id, user_id, guest_session_id, display_name, score, total_questions, points, difficulty, time_taken_seconds, created_at")
@@ -91,18 +74,37 @@ export async function buildQuizAnalytics(
   if (sinceDate) scoresQuery = scoresQuery.gte("created_at", sinceDate);
   if (untilDate) scoresQuery = scoresQuery.lte("created_at", untilDate);
 
-  const { data: scoresData } = await scoresQuery;
-
-  // 4. Query quiz_registration_funnel
   let regQuery = sb
     .from("quiz_registration_funnel")
-    .select("*")
+    .select("id, user_id, entry_source, quiz_slug, quiz_title, highest_step, last_field_touched, drop_reason, completed, email_verified, scores_claimed, registered_name, profession, created_at, updated_at")
     .order("created_at", { ascending: false })
     .limit(500);
   if (sinceDate) regQuery = regQuery.gte("created_at", sinceDate);
   if (untilDate) regQuery = regQuery.lte("created_at", untilDate);
 
-  const { data: regFunnelData, error: regErr } = await regQuery;
+  const [
+    { data: quizzesCatalog },
+    { data: attemptsData, error: attemptsErr },
+    { data: scoresData },
+    { data: regFunnelData, error: regErr },
+  ] = await Promise.all([
+    sb
+      .from("quizzes")
+      .select("id, slug, title, category, is_published")
+      .order("created_at", { ascending: true }),
+    attemptsQuery,
+    scoresQuery,
+    regQuery,
+  ]);
+
+  const quizById = new Map<string, any>();
+  const quizBySlug = new Map<string, any>();
+  (quizzesCatalog || []).forEach((q: any) => {
+    if (q.id) quizById.set(q.id, q);
+    if (q.slug) quizBySlug.set(q.slug, q);
+  });
+
+  const quizAttemptsReady = !isMissingTableError(attemptsErr);
   const quizRegFunnelReady = !isMissingTableError(regErr);
 
   // 5. Collect all referenced user_ids to enrich Registered Player names/emails/roles

@@ -812,30 +812,139 @@ export async function GET(request: Request) {
     let periodJobActivitySummary: Record<string, { shares: number; saves: number }> = {};
     const jobInfoMap: Record<string, string> = {};
 
-    if (supabaseUrl && supabaseKey) {
+    const sbWorkPromise = (async () => {
+      if (!supabaseUrl || !supabaseKey) return;
       try {
         const sb = createClient(supabaseUrl, supabaseKey);
 
-        // A. Query timestamped shares from job_shares table
+        // Build all independent Supabase queries up front and run them in a single parallel wave
         let sharesQuery = sb.from("job_shares").select("id, job_id, user_id, user_name, user_role, platform, created_at");
-        if (sinceDate) {
-          sharesQuery = sharesQuery.gte("created_at", sinceDate);
-        }
-        if (untilDate) {
-          sharesQuery = sharesQuery.lte("created_at", untilDate);
-        }
-        const { data: sharesData, error: sharesErr } = await sharesQuery.order("created_at", { ascending: false });
+        if (sinceDate) sharesQuery = sharesQuery.gte("created_at", sinceDate);
+        if (untilDate) sharesQuery = sharesQuery.lte("created_at", untilDate);
+
+        let savesQuery = sb.from("saved_jobs").select("id, job_id, user_id, created_at");
+        if (sinceDate) savesQuery = savesQuery.gte("created_at", sinceDate);
+        if (untilDate) savesQuery = savesQuery.lte("created_at", untilDate);
+
+        let sCountQuery = sb.from("site_searches").select("id", { count: "exact", head: true });
+        if (sinceDate) sCountQuery = sCountQuery.gte("created_at", sinceDate);
+        if (untilDate) sCountQuery = sCountQuery.lte("created_at", untilDate);
+
+        let sQuery = sb.from("site_searches").select("id, search_query, city, state, position, results_count, created_at");
+        if (sinceDate) sQuery = sQuery.gte("created_at", sinceDate);
+        if (untilDate) sQuery = sQuery.lte("created_at", untilDate);
+
+        let profQuery = sb.from("profiles").select("id", { count: "exact", head: true });
+        if (sinceDate) profQuery = profQuery.gte("created_at", sinceDate);
+        if (untilDate) profQuery = profQuery.lte("created_at", untilDate);
+
+        let subQuery = sb.from("contact_inquiries").select("subject")
+          .in("subject", ["SUBSCRIBE_FORTNIGHTLY_BRIEFING", "SUBSCRIBE_JOB_ALERTS"]);
+        if (sinceDate) subQuery = subQuery.gte("created_at", sinceDate);
+        if (untilDate) subQuery = subQuery.lte("created_at", untilDate);
+
+        let claimQuery = sb.from("company_claim_requests").select("id", { count: "exact", head: true });
+        if (sinceDate) claimQuery = claimQuery.gte("created_at", sinceDate);
+        if (untilDate) claimQuery = claimQuery.lte("created_at", untilDate);
+
+        let uJobsQuery = sb.from("jobs").select("id", { count: "exact", head: true })
+          .eq("is_admin_posted", false);
+        if (sinceDate) uJobsQuery = uJobsQuery.gte("created_at", sinceDate);
+        if (untilDate) uJobsQuery = uJobsQuery.lte("created_at", untilDate);
+
+        let compQuery = sb.from("companies").select("id", { count: "exact", head: true })
+          .not("created_by", "is", null);
+        if (sinceDate) compQuery = compQuery.gte("created_at", sinceDate);
+        if (untilDate) compQuery = compQuery.lte("created_at", untilDate);
+
+        let phoneReqQ = sb
+          .from("contact_inquiries")
+          .select("id", { count: "exact", head: true })
+          .eq("subject", "PHONE_VERIFICATION_REQUEST");
+        if (sinceDate) phoneReqQ = phoneReqQ.gte("created_at", sinceDate);
+        if (untilDate) phoneReqQ = phoneReqQ.lte("created_at", untilDate);
+
+        let periodPhoneVerQ = sb
+          .from("profiles")
+          .select("id", { count: "exact", head: true })
+          .eq("phone_verified", true);
+        if (sinceDate) periodPhoneVerQ = periodPhoneVerQ.gte("updated_at", sinceDate);
+        if (untilDate) periodPhoneVerQ = periodPhoneVerQ.lte("updated_at", untilDate);
+
+        let emailVerQ = sb
+          .from("companies")
+          .select("id", { count: "exact", head: true })
+          .eq("email_verified", true);
+        if (sinceDate) emailVerQ = emailVerQ.gte("created_at", sinceDate);
+        if (untilDate) emailVerQ = emailVerQ.lte("created_at", untilDate);
+
+        const [
+          sharesRes,
+          savesRes,
+          allCatalogJobsRes,
+          sCountRes,
+          sDataRes,
+          profRes,
+          totPCountRes,
+          subDataRes,
+          totSubCountRes,
+          claimRes,
+          uJobsRes,
+          compRes,
+          compCatRes,
+          instCatRes,
+          pReqRes,
+          totPhoneRes,
+          perPhoneRes,
+          emailVerRes,
+          audienceProfilesRes,
+          quizRes,
+          siteInspectionRes,
+        ] = await Promise.all([
+          sharesQuery.order("created_at", { ascending: false }),
+          savesQuery.order("created_at", { ascending: false }),
+          // Single jobs catalog fetch serves fullJobsCatalog, published allJobsStats, and jobMeta lookup
+          sb.from("jobs")
+            .select("id, position, firm_name, city, state, experience, employment_type, status, share_count, save_count, posted_date")
+            .order("posted_date", { ascending: false })
+            .limit(5000),
+          sCountQuery,
+          sQuery.order("created_at", { ascending: false }).limit(2000),
+          profQuery,
+          sb.from("profiles").select("id", { count: "exact", head: true }),
+          subQuery,
+          sb.from("contact_inquiries").select("id", { count: "exact", head: true })
+            .in("subject", ["SUBSCRIBE_FORTNIGHTLY_BRIEFING", "SUBSCRIBE_JOB_ALERTS"]),
+          claimQuery,
+          uJobsQuery,
+          compQuery,
+          sb.from("companies")
+            .select("id, firm_name, slug, city, state, is_claimed, email_verified, phone_verified, created_at")
+            .limit(3000),
+          sb.from("institutions")
+            .select("id, institution_name, slug, city, state")
+            .limit(2000),
+          phoneReqQ,
+          sb.from("profiles").select("id", { count: "exact", head: true }).eq("phone_verified", true),
+          periodPhoneVerQ,
+          emailVerQ,
+          sb.from("profiles")
+            .select("profession, badge_tier, coa_is_active, created_at")
+            .limit(10000),
+          buildQuizAnalytics(sb, sinceDate, untilDate).catch((err) => {
+            console.warn("Quiz analytics query error:", err);
+            return null;
+          }),
+          buildSiteInspectionAnalytics(sb, sinceDate, untilDate, 0).catch((err) => {
+            console.warn("Site inspection analytics query error:", err);
+            return null;
+          }),
+        ]);
+
+        const sharesData = sharesRes.data;
         if (sharesData) allSharesList = sharesData;
 
-        // B. Query timestamped saves from saved_jobs table
-        let savesQuery = sb.from("saved_jobs").select("id, job_id, user_id, created_at");
-        if (sinceDate) {
-          savesQuery = savesQuery.gte("created_at", sinceDate);
-        }
-        if (untilDate) {
-          savesQuery = savesQuery.lte("created_at", untilDate);
-        }
-        const { data: savesData, error: savesErr } = await savesQuery.order("created_at", { ascending: false });
+        const savesData = savesRes.data;
         if (savesData) allSavesList = savesData;
 
         // Group activity per job_id
@@ -854,7 +963,7 @@ export async function GET(request: Request) {
           sharesData.forEach((s: any) => {
             const normRole = (s.user_role || "guest").toLowerCase().replace(/[\s_-]+/g, "");
             const isAdmin = ["superadmin", "admin", "jobadmin", "ceo"].includes(normRole) || normRole.includes("admin") || normRole === "ceo";
-            
+
             // STRICTLY EXCLUDE ADMIN SHARES - do not count towards periodShares or stats
             if (isAdmin) {
               adminSharesCount++;
@@ -889,8 +998,8 @@ export async function GET(request: Request) {
               jobActivityMap[s.job_id].candidateShares++;
             }
 
-            const shareLabel = isUnregistered 
-              ? "Unregistered User" 
+            const shareLabel = isUnregistered
+              ? "Unregistered User"
               : (s.user_name ? `Candidate (${s.user_name})` : "Unregistered User");
 
             if (!jobActivityMap[s.job_id].whoShared.includes(shareLabel)) {
@@ -927,19 +1036,43 @@ export async function GET(request: Request) {
           });
         }
 
-        // Fetch job metadata for active jobs
+        const allCatalogJobs = allCatalogJobsRes.data || [];
+        const allJobsErr = allCatalogJobsRes.error;
+        if (allCatalogJobs.length > 0) {
+          fullJobsCatalog = allCatalogJobs;
+        }
+        if (allJobsErr) {
+          console.error("allJobsStats query error:", allJobsErr);
+        }
+
+        const catalogById = new Map<string, any>(allCatalogJobs.map((j: any) => [j.id, j]));
+        const allJobsStats = allCatalogJobs
+          .filter((j: any) => j.status === "published")
+          .sort((a: any, b: any) => (b.share_count || 0) - (a.share_count || 0));
+
+        // Resolve job metadata for active jobs from cached catalog first (fallback only for uncached IDs)
         const activeJobIds = Object.keys(jobActivityMap);
         if (activeJobIds.length > 0) {
-          const { data: jobMeta } = await sb
-            .from("jobs")
-            .select("id, position, firm_name, city, state, share_count, save_count, posted_date")
-            .in("id", activeJobIds);
+          const jobMeta: any[] = [];
+          const missingJobIds: string[] = [];
+          activeJobIds.forEach((jid) => {
+            const cached = catalogById.get(jid);
+            if (cached) jobMeta.push(cached);
+            else missingJobIds.push(jid);
+          });
+          if (missingJobIds.length > 0) {
+            const { data: extraMeta } = await sb
+              .from("jobs")
+              .select("id, position, firm_name, city, state, share_count, save_count, posted_date")
+              .in("id", missingJobIds);
+            if (extraMeta) jobMeta.push(...extraMeta);
+          }
 
-          if (jobMeta) {
-            const enriched = jobMeta.map(j => {
-              const act = jobActivityMap[j.id] || { 
-                shares: 0, adminShares: 0, candidateShares: 0, unregisteredShares: 0, saves: 0, 
-                latestActivity: j.posted_date || new Date().toISOString(), whoShared: [], platforms: [] 
+          if (jobMeta.length > 0) {
+            const enriched = jobMeta.map((j) => {
+              const act = jobActivityMap[j.id] || {
+                shares: 0, adminShares: 0, candidateShares: 0, unregisteredShares: 0, saves: 0,
+                latestActivity: j.posted_date || new Date().toISOString(), whoShared: [], platforms: []
               };
               return {
                 ...j,
@@ -963,29 +1096,9 @@ export async function GET(request: Request) {
           }
         }
 
-        // Fetch all-time published jobs baseline for fallback & total lifetime numbers
-        const { data: allJobsStats, error: allJobsErr } = await sb
-          .from("jobs")
-          .select("id, position, firm_name, city, state, experience, employment_type, share_count, save_count, posted_date")
-          .eq("status", "published")
-          .order("share_count", { ascending: false });
-
-        // Fetch complete jobs catalog (including closed/archived historical jobs) for individual job view search
-        const { data: allCatalogJobs } = await sb
-          .from("jobs")
-          .select("id, position, firm_name, city, state, experience, employment_type, status, share_count, save_count, posted_date, created_at")
-          .order("posted_date", { ascending: false })
-          .limit(5000);
-        if (allCatalogJobs) {
-          fullJobsCatalog = allCatalogJobs;
-        }
         Object.entries(jobActivityMap).forEach(([jid, act]) => {
           periodJobActivitySummary[jid] = { shares: act.shares, saves: act.saves };
         });
-
-        if (allJobsErr) {
-          console.error("allJobsStats query error:", allJobsErr);
-        }
 
         if (allJobsStats && allJobsStats.length > 0) {
           allJobsCount = allJobsStats.length;
@@ -1023,21 +1136,8 @@ export async function GET(request: Request) {
           }
         }
 
-        // B. Query On-Site Search Keywords & Zero-Result Searches from site_searches
-        let sCountQuery = sb.from("site_searches").select("id", { count: "exact", head: true });
-        if (sinceDate) sCountQuery = sCountQuery.gte("created_at", sinceDate);
-        if (untilDate) sCountQuery = sCountQuery.lte("created_at", untilDate);
-        const { count: exactSearchCount } = await sCountQuery;
-
-        let sQuery = sb.from("site_searches").select("id, search_query, city, state, position, results_count, created_at");
-        if (sinceDate) {
-          sQuery = sQuery.gte("created_at", sinceDate);
-        }
-        if (untilDate) {
-          sQuery = sQuery.lte("created_at", untilDate);
-        }
-        const { data: sData } = await sQuery.order("created_at", { ascending: false }).limit(2000);
-
+        const exactSearchCount = sCountRes.count;
+        const sData = sDataRes.data;
         totalSearchesCount = exactSearchCount ?? (sData ? sData.length : 0);
 
         if (sData && sData.length > 0) {
@@ -1189,8 +1289,8 @@ export async function GET(request: Request) {
           // Recent / Trending Leaderboard: ONLY firms with real candidate interactions in this period
           topFirms = allFirmsEnriched
             .filter(f => f.periodInteractions > 0)
-            .sort((a, b) => 
-              (b.periodScore - a.periodScore) || 
+            .sort((a, b) =>
+              (b.periodScore - a.periodScore) ||
               (b.periodInteractions - a.periodInteractions) ||
               (b.engagementScore - a.engagementScore)
             )
@@ -1199,8 +1299,8 @@ export async function GET(request: Request) {
           // Overall All-Time Leaderboard: ONLY firms with actual candidate interactions
           overallTopFirms = allFirmsEnriched
             .filter(f => f.totalInteractions > 0)
-            .sort((a, b) => 
-              (b.engagementScore - a.engagementScore) || 
+            .sort((a, b) =>
+              (b.engagementScore - a.engagementScore) ||
               (b.totalInteractions - a.totalInteractions)
             )
             .slice(0, 10);
@@ -1214,8 +1314,8 @@ export async function GET(request: Request) {
           };
 
           allJobsStats.forEach((j: any) => {
-            const isIntern = (j.employment_type || "").toLowerCase().includes("intern") || 
-                             (j.position || "").toLowerCase().includes("intern") || 
+            const isIntern = (j.employment_type || "").toLowerCase().includes("intern") ||
+                             (j.position || "").toLowerCase().includes("intern") ||
                              (j.position || "").toLowerCase().includes("trainee");
             if (isIntern) {
               expSupply.internship++;
@@ -1301,173 +1401,125 @@ export async function GET(request: Request) {
           ];
         }
 
-        // Live Funnel Ground Truth Queries from Supabase
-        try {
-          // 1. Registered Profiles in period
-          let profQuery = sb.from("profiles").select("id, created_at", { count: "exact", head: true });
-          if (sinceDate) profQuery = profQuery.gte("created_at", sinceDate);
-          if (untilDate) profQuery = profQuery.lte("created_at", untilDate);
-          const { count: pCount } = await profQuery;
-          periodProfilesCount = pCount || 0;
+        // Apply funnel, catalog, verification, quiz, and site-inspection results
+        periodProfilesCount = profRes.count || 0;
+        totalProfilesCount = totPCountRes.count || 0;
 
-          const { count: totPCount } = await sb.from("profiles").select("id", { count: "exact", head: true });
-          totalProfilesCount = totPCount || 0;
+        if (subDataRes.data) {
+          subDataRes.data.forEach((s: any) => {
+            if (s.subject === "SUBSCRIBE_FORTNIGHTLY_BRIEFING") periodBriefingSubscribers++;
+            else if (s.subject === "SUBSCRIBE_JOB_ALERTS") periodJobAlertSubscribers++;
+          });
+        }
+        totalSubscribersCount = totSubCountRes.count || 0;
+        periodClaimsCount = claimRes.count || 0;
+        periodUserJobsCount = uJobsRes.count || 0;
+        periodCompaniesCount = compRes.count || 0;
 
-          // 2. Alert & Briefing Subscribers in period
-          let subQuery = sb.from("contact_inquiries").select("id, created_at, subject")
-            .in("subject", ["SUBSCRIBE_FORTNIGHTLY_BRIEFING", "SUBSCRIBE_JOB_ALERTS"]);
-          if (sinceDate) subQuery = subQuery.gte("created_at", sinceDate);
-          if (untilDate) subQuery = subQuery.lte("created_at", untilDate);
-          const { data: subData } = await subQuery;
-          if (subData) {
-            subData.forEach((s: any) => {
-              if (s.subject === "SUBSCRIBE_FORTNIGHTLY_BRIEFING") periodBriefingSubscribers++;
-              else if (s.subject === "SUBSCRIBE_JOB_ALERTS") periodJobAlertSubscribers++;
-            });
-          }
+        quizAnalytics = quizRes;
+        siteInspection = siteInspectionRes;
+        if (siteInspection?.registerPracticeFunnel) {
+          siteInspection.registerPracticeFunnel.createdCount = Math.max(
+            periodCompaniesCount,
+            siteInspection.registerPracticeFunnel.createdCount || 0
+          );
+        }
 
-          const { count: totSubCount } = await sb.from("contact_inquiries").select("id", { count: "exact", head: true })
-            .in("subject", ["SUBSCRIBE_FORTNIGHTLY_BRIEFING", "SUBSCRIBE_JOB_ALERTS"]);
-          totalSubscribersCount = totSubCount || 0;
+        if (compCatRes.data) fullCompaniesCatalog = compCatRes.data;
+        if (instCatRes.data) fullInstitutionsCatalog = instCatRes.data;
 
-          // 3. Studio Claim Requests in period
-          let claimQuery = sb.from("company_claim_requests").select("id, created_at", { count: "exact", head: true });
-          if (sinceDate) claimQuery = claimQuery.gte("created_at", sinceDate);
-          if (untilDate) claimQuery = claimQuery.lte("created_at", untilDate);
-          const { count: cCount } = await claimQuery;
-          periodClaimsCount = cCount || 0;
+        verificationStats = {
+          phoneRequests: pReqRes.count || 0,
+          phonesVerifiedTotal: totPhoneRes.count || 0,
+          phonesVerifiedPeriod: perPhoneRes.count || 0,
+          emailsVerifiedPeriod: emailVerRes.count || 0,
+        };
 
-          // 4. User Posted Jobs in period
-          let uJobsQuery = sb.from("jobs").select("id, created_at", { count: "exact", head: true })
-            .eq("is_admin_posted", false);
-          if (sinceDate) uJobsQuery = uJobsQuery.gte("created_at", sinceDate);
-          if (untilDate) uJobsQuery = uJobsQuery.lte("created_at", untilDate);
-          const { count: ujCount } = await uJobsQuery;
-          periodUserJobsCount = ujCount || 0;
+        const audienceProfiles = audienceProfilesRes.data;
+        if (audienceProfiles) {
+          const profCounts = new Map<string, number>();
+          const tierCounts = new Map<string, number>();
+          let coaCount = 0;
+          const totalReg = audienceProfiles.length;
 
-          // 5. Companies Registered in period
-          let compQuery = sb.from("companies").select("id, created_at", { count: "exact", head: true })
-            .not("created_by", "is", null);
-          if (sinceDate) compQuery = compQuery.gte("created_at", sinceDate);
-          if (untilDate) compQuery = compQuery.lte("created_at", untilDate);
-          const { count: compCount } = await compQuery;
-          periodCompaniesCount = compCount || 0;
+          audienceProfiles.forEach((p: any) => {
+            const rawProf = String(p.profession || "").trim();
+            let profLabel = "Other / Unspecified";
+            const lower = rawProf.toLowerCase();
+            if (lower.includes("student")) profLabel = "Architecture Students";
+            else if (lower.includes("practising") || lower.includes("architect")) profLabel = "Practising Architects";
+            else if (lower.includes("academician") || lower.includes("faculty") || lower.includes("professor"))
+              profLabel = "Academicians";
+            else if (lower.includes("scholar") || lower.includes("research")) profLabel = "Research Scholars";
+            else if (rawProf) profLabel = rawProf;
 
-          // 6. Quiz & Player Analytics (Challenge + Practice starts, drops, completions & registration funnel)
-          quizAnalytics = await buildQuizAnalytics(sb, sinceDate, untilDate);
+            profCounts.set(profLabel, (profCounts.get(profLabel) || 0) + 1);
 
-          // 7. Site Inspection & Exam Analytics (Navbar, Footer, Home CTAs, Portfolio Outbound, Register Practice, Institutions, NATA)
-          siteInspection = await buildSiteInspectionAnalytics(sb, sinceDate, untilDate, periodCompaniesCount);
+            const rawTier = String(p.badge_tier || "starter").trim();
+            const tierLabel = rawTier ? rawTier.charAt(0).toUpperCase() + rawTier.slice(1).toLowerCase() : "Starter";
+            tierCounts.set(tierLabel, (tierCounts.get(tierLabel) || 0) + 1);
 
-          // 8. Companies & Institutions catalogs for name/city resolution + Phone/Email verification summaries
-          const [{ data: compCat }, { data: instCat }] = await Promise.all([
-            sb
-              .from("companies")
-              .select("id, firm_name, slug, city, state, is_claimed, email_verified, phone_verified, created_at")
-              .limit(3000),
-            sb
-              .from("institutions")
-              .select("id, institution_name, slug, city, state")
-              .limit(2000),
-          ]);
-          if (compCat) fullCompaniesCatalog = compCat;
-          if (instCat) fullInstitutionsCatalog = instCat;
+            if (p.coa_is_active) coaCount += 1;
+          });
 
-          let phoneReqQ = sb
-            .from("contact_inquiries")
-            .select("id", { count: "exact", head: true })
-            .eq("subject", "PHONE_VERIFICATION_REQUEST");
-          if (sinceDate) phoneReqQ = phoneReqQ.gte("created_at", sinceDate);
-          if (untilDate) phoneReqQ = phoneReqQ.lte("created_at", untilDate);
-
-          const totPhoneVerQ = sb
-            .from("profiles")
-            .select("id", { count: "exact", head: true })
-            .eq("phone_verified", true);
-
-          let periodPhoneVerQ = sb
-            .from("profiles")
-            .select("id", { count: "exact", head: true })
-            .eq("phone_verified", true);
-          if (sinceDate) periodPhoneVerQ = periodPhoneVerQ.gte("updated_at", sinceDate);
-          if (untilDate) periodPhoneVerQ = periodPhoneVerQ.lte("updated_at", untilDate);
-
-          let emailVerQ = sb
-            .from("companies")
-            .select("id", { count: "exact", head: true })
-            .eq("email_verified", true);
-          if (sinceDate) emailVerQ = emailVerQ.gte("created_at", sinceDate);
-          if (untilDate) emailVerQ = emailVerQ.lte("created_at", untilDate);
-
-          const [pReqRes, totPhoneRes, perPhoneRes, emailVerRes] = await Promise.all([
-            phoneReqQ,
-            totPhoneVerQ,
-            periodPhoneVerQ,
-            emailVerQ,
-          ]);
-          verificationStats = {
-            phoneRequests: pReqRes.count || 0,
-            phonesVerifiedTotal: totPhoneRes.count || 0,
-            phonesVerifiedPeriod: perPhoneRes.count || 0,
-            emailsVerifiedPeriod: emailVerRes.count || 0,
+          audienceProfileStats = {
+            totalRegistered: Math.max(totalProfilesCount, totalReg),
+            periodSignups: periodProfilesCount,
+            coaVerifiedCount: coaCount,
+            byProfession: Array.from(profCounts.entries())
+              .map(([label, count]) => ({
+                label,
+                count,
+                pct: totalReg > 0 ? Math.round((count / totalReg) * 100) : 0,
+              }))
+              .sort((a, b) => b.count - a.count),
+            byBadgeTier: Array.from(tierCounts.entries())
+              .map(([label, count]) => ({ label, count }))
+              .sort((a, b) => b.count - a.count),
           };
-
-          // 9. PII-free Audience Demographics summary for CEO / Advertiser overview
-          const { data: audienceProfiles } = await sb
-            .from("profiles")
-            .select("profession, badge_tier, coa_is_active, created_at")
-            .limit(10000);
-          if (audienceProfiles) {
-            const profCounts = new Map<string, number>();
-            const tierCounts = new Map<string, number>();
-            let coaCount = 0;
-            const totalReg = audienceProfiles.length;
-
-            audienceProfiles.forEach((p: any) => {
-              const rawProf = String(p.profession || "").trim();
-              let profLabel = "Other / Unspecified";
-              const lower = rawProf.toLowerCase();
-              if (lower.includes("student")) profLabel = "Architecture Students";
-              else if (lower.includes("practising") || lower.includes("architect")) profLabel = "Practising Architects";
-              else if (lower.includes("academician") || lower.includes("faculty") || lower.includes("professor"))
-                profLabel = "Academicians";
-              else if (lower.includes("scholar") || lower.includes("research")) profLabel = "Research Scholars";
-              else if (rawProf) profLabel = rawProf;
-
-              profCounts.set(profLabel, (profCounts.get(profLabel) || 0) + 1);
-
-              const rawTier = String(p.badge_tier || "starter").trim();
-              const tierLabel = rawTier ? rawTier.charAt(0).toUpperCase() + rawTier.slice(1).toLowerCase() : "Starter";
-              tierCounts.set(tierLabel, (tierCounts.get(tierLabel) || 0) + 1);
-
-              if (p.coa_is_active) coaCount += 1;
-            });
-
-            audienceProfileStats = {
-              totalRegistered: Math.max(totalProfilesCount, totalReg),
-              periodSignups: periodProfilesCount,
-              coaVerifiedCount: coaCount,
-              byProfession: Array.from(profCounts.entries())
-                .map(([label, count]) => ({
-                  label,
-                  count,
-                  pct: totalReg > 0 ? Math.round((count / totalReg) * 100) : 0,
-                }))
-                .sort((a, b) => b.count - a.count),
-              byBadgeTier: Array.from(tierCounts.entries())
-                .map(([label, count]) => ({ label, count }))
-                .sort((a, b) => b.count - a.count),
-            };
-          }
-        } catch (fErr) {
-          console.warn("Funnel Supabase query error:", fErr);
         }
       } catch (sbErr) {
         console.warn("Supabase analytics stats error:", sbErr);
       }
-    }
+    })();
 
-    // Execute GA queries
+    // Execute GA4 batch and Supabase batch concurrently
+    const [gaResults] = await Promise.all([
+      Promise.all([
+        overviewReq,
+        prevOverviewReq,
+        countryReq,
+        browserReq,
+        pagesReq,
+        sourcesReq,
+        cityReq,
+        deviceReq,
+        realtimeReq,
+        realtimeMinutesReq,
+        realtimeEventsReq,
+        realtimeCountriesReq,
+        realtimeCitiesReq,
+        realtimeDevicesReq,
+        realtimePagesReq,
+        hourMinutesReq,
+        eventsReq,
+        channelsReq,
+        referrersReq,
+        landingPagesReq,
+        hourlyReq,
+        dayOfWeekReq,
+        jobViewsReq,
+        jobDetailPagesReq,
+        companyPagesReq,
+        institutionPagesReq,
+        examPagesReq,
+        resourcePagesReq,
+        dailyReq,
+        eventsSeriesReq,
+      ]),
+      sbWorkPromise,
+    ]);
+
     const [
       overviewRes,
       prevOverviewRes,
@@ -1499,38 +1551,7 @@ export async function GET(request: Request) {
       resourcePagesRes,
       dailyRes,
       eventsSeriesRes,
-    ] = await Promise.all([
-      overviewReq,
-      prevOverviewReq,
-      countryReq,
-      browserReq,
-      pagesReq,
-      sourcesReq,
-      cityReq,
-      deviceReq,
-      realtimeReq,
-      realtimeMinutesReq,
-      realtimeEventsReq,
-      realtimeCountriesReq,
-      realtimeCitiesReq,
-      realtimeDevicesReq,
-      realtimePagesReq,
-      hourMinutesReq,
-      eventsReq,
-      channelsReq,
-      referrersReq,
-      landingPagesReq,
-      hourlyReq,
-      dayOfWeekReq,
-      jobViewsReq,
-      jobDetailPagesReq,
-      companyPagesReq,
-      institutionPagesReq,
-      examPagesReq,
-      resourcePagesReq,
-      dailyReq,
-      eventsSeriesReq,
-    ]);
+    ] = gaResults;
 
     const parseRows = (res: any, dimKeys: string[], metricKeys: string[]) => {
       return (res[0]?.rows || []).map((row: any) => {
@@ -2765,7 +2786,7 @@ export async function GET(request: Request) {
         employment_type: j.employment_type || "",
         experience: j.experience || "",
         status: j.status || "published",
-        posted_date: j.posted_date || j.created_at || null,
+        posted_date: j.posted_date || null,
         lastVisited: tracked.lastVisited || "",
         views: mergedViews,
         gaViews: ga.views,
