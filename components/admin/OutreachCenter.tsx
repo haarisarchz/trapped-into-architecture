@@ -153,6 +153,9 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const [waDispatchedIds, setWaDispatchedIds] = useState<string[]>([]);
   const [selectedWaDispatchedIds, setSelectedWaDispatchedIds] = useState<string[]>([]);
   const [copiedTextId, setCopiedTextId] = useState<string | null>(null);
+  const [editingWaItemId, setEditingWaItemId] = useState<string | null>(null);
+  const [editingWaPhone, setEditingWaPhone] = useState("");
+  const [savingWaEdit, setSavingWaEdit] = useState(false);
 
   const handleCopyInviteText = async (id: string, text: string) => {
     try {
@@ -653,6 +656,70 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
       loadWhatsAppDispatchedLogs();
     } catch (err: any) {
       alert("Error moving record back to queue: " + err.message);
+    }
+  };
+
+  const handleMarkWaUnavailable = async (
+    params: { logId?: string; firmName: string; phone?: string },
+    e?: React.MouseEvent
+  ) => {
+    if (e) e.stopPropagation();
+    try {
+      const res = await fetch("/api/admin/whatsapp-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "mark_unavailable",
+          logId: params.logId,
+          firmName: params.firmName,
+          phone: params.phone,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to mark unavailable");
+
+      if (params.logId) {
+        setWaDispatchedHistory((prev) => prev.filter((r) => r.id !== params.logId));
+        setSelectedWaDispatchedIds((prev) => prev.filter((id) => id !== params.logId));
+      }
+      loadWhatsAppQueue();
+      loadWhatsAppDispatchedLogs();
+    } catch (err: any) {
+      alert("Error marking WhatsApp unavailable: " + err.message);
+    }
+  };
+
+  const handleSaveWaNumberEdit = async (item: DispatchedRecord) => {
+    if (!editingWaPhone.trim()) return;
+    setSavingWaEdit(true);
+    try {
+      const res = await fetch("/api/admin/whatsapp-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_number",
+          logId: item.id,
+          firmName: item.name,
+          newPhone: editingWaPhone.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update number");
+
+      setWaDispatchedHistory((prev) =>
+        prev.map((r) =>
+          r.id === item.id
+            ? { ...r, email: data.updatedEmail, message: data.updatedMessage }
+            : r
+        )
+      );
+      setEditingWaItemId(null);
+      setEditingWaPhone("");
+      loadWhatsAppQueue();
+    } catch (err: any) {
+      alert("Error updating WhatsApp number: " + err.message);
+    } finally {
+      setSavingWaEdit(false);
     }
   };
 
@@ -1593,11 +1660,41 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                               }}
                               className="w-4 h-4 rounded text-black border-gray-300 focus:ring-black cursor-pointer shrink-0"
                             />
-                            <div className="truncate">
+                            <div className="truncate flex-1 min-w-0">
                               <span className="font-extrabold text-gray-900 block truncate">{item.name}</span>
-                              <span className="text-[11px] text-gray-500 block truncate font-mono">
-                                {item.email}
-                              </span>
+                              {editingWaItemId === item.id ? (
+                                <div className="flex items-center gap-1.5 mt-1" onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                    type="text"
+                                    value={editingWaPhone}
+                                    onChange={(e) => setEditingWaPhone(e.target.value)}
+                                    placeholder="e.g. 919876543210"
+                                    className="w-36 px-2 py-1 text-[11px] font-mono border border-gray-300 rounded-lg bg-white outline-none focus:border-black"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingWaEdit}
+                                    onClick={() => handleSaveWaNumberEdit(item)}
+                                    className="px-2 py-1 bg-black text-white text-[10px] font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                                  >
+                                    {savingWaEdit ? "..." : "Save"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingWaItemId(null);
+                                      setEditingWaPhone("");
+                                    }}
+                                    className="px-1.5 py-1 text-[10px] text-gray-500 hover:text-black cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-gray-500 block truncate font-mono">
+                                  {item.email}
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -1638,6 +1735,36 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                             >
                               <MessageCircle size={13} />
                               <span>Dispatch on WhatsApp</span>
+                            </button>
+
+                            {/* EDIT NUMBER */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingWaItemId(item.id);
+                                setEditingWaPhone((item.email || "").replace("@whatsapp", "").replace(/\D/g, ""));
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-blue-50 hover:text-blue-700 text-gray-700 font-semibold text-xs rounded-xl transition border border-gray-200 cursor-pointer"
+                              title="Edit WhatsApp number"
+                            >
+                              <span>Edit Number</span>
+                            </button>
+
+                            {/* NOT ON WHATSAPP */}
+                            <button
+                              type="button"
+                              onClick={(e) =>
+                                handleMarkWaUnavailable(
+                                  { logId: item.id, firmName: item.name, phone: item.email },
+                                  e
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs rounded-xl transition border border-amber-200 cursor-pointer"
+                              title="Mark number as unavailable on WhatsApp and remove from Dispatched History"
+                            >
+                              <AlertCircle size={12} />
+                              <span>Not on WhatsApp</span>
                             </button>
 
                             {/* MOVE BACK TO QUEUE */}
@@ -1787,7 +1914,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
               </div>
 
               {/* BUTTONS */}
-              <div className="flex items-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center gap-2 pt-2">
                 <button
                   type="button"
                   onClick={handleStepForward}
@@ -1795,6 +1922,26 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                 >
                   <MessageCircle size={15} />
                   <span>{isLast ? "Open in WhatsApp & Finish Batch ✓" : "Open in WhatsApp & Next ➡️"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await handleMarkWaUnavailable({
+                      firmName: currentStudio.firmName,
+                      phone: currentStudio.fullPhone,
+                    });
+                    if (isLast) {
+                      setWaModalOpen(false);
+                      setWaCurrentIndex(0);
+                    } else {
+                      setWaCurrentIndex((prev) => prev + 1);
+                    }
+                  }}
+                  className="py-3 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                  title="WhatsApp said number is not available — exclude from queue"
+                >
+                  Not on WhatsApp
                 </button>
 
                 {!isLast && (
