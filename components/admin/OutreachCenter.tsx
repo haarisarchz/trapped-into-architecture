@@ -2189,6 +2189,19 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                       </button>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {waCurrentIndex > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingModalPhone(false);
+                            setWaCurrentIndex((prev) => Math.max(0, prev - 1));
+                          }}
+                          className="py-3 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                          title="Go back to previous company"
+                        >
+                          ⬅️ Back
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={async () => {
@@ -2231,6 +2244,19 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                   </>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
+                    {waCurrentIndex > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingModalPhone(false);
+                          setWaCurrentIndex((prev) => Math.max(0, prev - 1));
+                        }}
+                        className="py-3 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                        title="Go back to previous company"
+                      >
+                        ⬅️ Back
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleStepForward(false)}
