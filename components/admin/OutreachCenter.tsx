@@ -141,11 +141,18 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const [batchClaimSending, setBatchClaimSending] = useState(false);
 
   // ===================== WHATSAPP CENTER STATE =====================
-  const [waTab, setWaTab] = useState<"queue" | "dispatched">("queue");
+  const [waTab, setWaTab] = useState<"queue" | "dispatched" | "unavailable">("queue");
   const [waStats, setWaStats] = useState<any>(null);
   const [waNextBatch, setWaNextBatch] = useState<WhatsAppStudio[]>([]);
   const [waDispatchedHistory, setWaDispatchedHistory] = useState<DispatchedRecord[]>([]);
+  const [waUnavailableHistory, setWaUnavailableHistory] = useState<DispatchedRecord[]>([]);
+  const [waStatusBanner, setWaStatusBanner] = useState<{ text: string; type: "success" | "warning" } | null>(null);
   const [waSearchQuery, setWaSearchQuery] = useState("");
+
+  const showWaBanner = (text: string, type: "success" | "warning" = "success") => {
+    setWaStatusBanner({ text, type });
+    setTimeout(() => setWaStatusBanner(null), 5000);
+  };
 
   // Stepper Modal State for WhatsApp Rapid Batch
   const [waModalOpen, setWaModalOpen] = useState(false);
@@ -430,8 +437,16 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     }
   };
 
-  const handleConfirmWhatsApp = async (studio: any, specificPhone?: string) => {
+  const handleConfirmWhatsApp = async (studio: any, specificPhone?: string): Promise<boolean> => {
     const confirmedPhone = specificPhone || studio.fullPhone || studio.rawPhone;
+    const displayNum = String(confirmedPhone || "").replace(/\D/g, "");
+    if (
+      !window.confirm(
+        `Confirm +${displayNum} as the verified WhatsApp number for "${studio.firmName}"?`
+      )
+    ) {
+      return false;
+    }
     try {
       const { data: comp } = await supabase
         .from("companies")
@@ -466,8 +481,11 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
             : s
         )
       );
+      showWaBanner(`✓ Confirmed +${displayNum} as WhatsApp for ${studio.firmName}.`, "success");
+      return true;
     } catch (err: any) {
       alert("Failed to confirm WhatsApp number: " + err.message);
+      return false;
     }
   };
 
@@ -502,14 +520,24 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   const loadWhatsAppDispatchedLogs = async () => {
     try {
-      const { data, error } = await supabase
-        .from("contact_inquiries")
-        .select("*")
-        .eq("subject", "WHATSAPP_STUDIO_INVITE_SENT")
-        .order("created_at", { ascending: false });
+      const [{ data: dispatched, error: dispErr }, { data: unavailable, error: unavailErr }] =
+        await Promise.all([
+          supabase
+            .from("contact_inquiries")
+            .select("*")
+            .eq("subject", "WHATSAPP_STUDIO_INVITE_SENT")
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("contact_inquiries")
+            .select("*")
+            .eq("subject", "WHATSAPP_NUMBER_UNAVAILABLE")
+            .order("created_at", { ascending: false }),
+        ]);
 
-      if (error) throw error;
-      setWaDispatchedHistory(data || []);
+      if (dispErr) throw dispErr;
+      if (unavailErr) throw unavailErr;
+      setWaDispatchedHistory(dispatched || []);
+      setWaUnavailableHistory(unavailable || []);
     } catch (err) {
       console.error("Error loading WhatsApp dispatched logs:", err);
     }
@@ -705,8 +733,16 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const handleMarkWaUnavailable = async (
     params: { logId?: string; firmName: string; phone?: string },
     e?: React.MouseEvent
-  ) => {
+  ): Promise<boolean> => {
     if (e) e.stopPropagation();
+    const cleanNum = String(params.phone || "").replace("@whatsapp", "").replace(/\D/g, "");
+    if (
+      !window.confirm(
+        `Mark "${params.firmName}"${cleanNum ? ` (+${cleanNum})` : ""} as Not on WhatsApp?\n\nIt will be moved to the "Not on WA" tab (you can restore it anytime).`
+      )
+    ) {
+      return false;
+    }
     try {
       const res = await fetch("/api/admin/whatsapp-outreach", {
         method: "POST",
@@ -725,10 +761,16 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
         setWaDispatchedHistory((prev) => prev.filter((r) => r.id !== params.logId));
         setSelectedWaDispatchedIds((prev) => prev.filter((id) => id !== params.logId));
       }
+      showWaBanner(
+        `Marked "${params.firmName}" as Not on WhatsApp. Moved to "Not on WA" tab.`,
+        "warning"
+      );
       loadWhatsAppQueue();
       loadWhatsAppDispatchedLogs();
+      return true;
     } catch (err: any) {
       alert("Error marking WhatsApp unavailable: " + err.message);
+      return false;
     }
   };
 
@@ -1356,6 +1398,58 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                 )}
               </div>
             )}
+
+            {/* TAB: NOT ON WHATSAPP (RESTORE ANYTIME) */}
+            {waTab === "unavailable" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-extrabold text-gray-900">
+                      Not on WhatsApp ({waUnavailableHistory.length})
+                    </h4>
+                    <p className="text-xs text-gray-500">
+                      Studios marked as unavailable on WhatsApp. Click &quot;Restore to Queue&quot; if you want to retry or edit their number.
+                    </p>
+                  </div>
+                </div>
+
+                {waUnavailableHistory.length === 0 ? (
+                  <div className="p-12 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
+                    No studios marked as Not on WhatsApp.
+                  </div>
+                ) : (
+                  <div className="bg-white border border-amber-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                    {waUnavailableHistory.map((item) => (
+                      <div
+                        key={item.id}
+                        className="px-4 py-3 hover:bg-amber-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-[220px]">
+                          <span className="font-extrabold text-gray-900 block">{item.name}</span>
+                          <span className="text-[11px] text-gray-500 font-mono block">{item.email}</span>
+                        </div>
+
+                        <div className="flex-1 text-[11px] text-gray-500 truncate">{item.message}</div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await handleMoveBackToQueue(item.id);
+                              showWaBanner(`Restored "${item.name}" back to the WhatsApp Queue.`, "success");
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                          >
+                            <RefreshCw size={12} />
+                            <span>Restore to Queue</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
 
@@ -1408,6 +1502,25 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                     {waDispatchedHistory.length}
                   </span>
                 </button>
+
+                <button
+                  onClick={() => setWaTab("unavailable")}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                    waTab === "unavailable"
+                      ? "bg-amber-600 text-white shadow-xs"
+                      : "bg-white text-gray-600 hover:text-black border border-gray-200"
+                  }`}
+                >
+                  <AlertCircle size={13} />
+                  <span>Not on WA</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                      waTab === "unavailable" ? "bg-white/20 text-white" : "bg-amber-100 text-amber-800 font-bold"
+                    }`}
+                  >
+                    {waUnavailableHistory.length}
+                  </span>
+                </button>
               </div>
 
               <button
@@ -1418,6 +1531,25 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                 <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
               </button>
             </div>
+
+            {waStatusBanner && (
+              <div
+                className={`mb-5 px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 animate-in fade-in duration-150 ${
+                  waStatusBanner.type === "success"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                    : "bg-amber-50 border-amber-200 text-amber-900"
+                }`}
+              >
+                <span>{waStatusBanner.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setWaStatusBanner(null)}
+                  className="opacity-60 hover:opacity-100 cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
 
             {/* TAB: WHATSAPP BATCH QUEUE */}
             {waTab === "queue" && (
@@ -1988,6 +2120,58 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                 )}
               </div>
             )}
+
+            {/* TAB: NOT ON WHATSAPP (RESTORE ANYTIME) */}
+            {waTab === "unavailable" && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-extrabold text-gray-900">
+                      Not on WhatsApp ({waUnavailableHistory.length})
+                    </h4>
+                    <p className="text-xs text-gray-500">
+                      Studios marked as unavailable on WhatsApp. Click &quot;Restore to Queue&quot; if you want to retry or edit their number.
+                    </p>
+                  </div>
+                </div>
+
+                {waUnavailableHistory.length === 0 ? (
+                  <div className="p-12 text-center bg-white border border-gray-200 rounded-2xl text-xs text-gray-400">
+                    No studios marked as Not on WhatsApp.
+                  </div>
+                ) : (
+                  <div className="bg-white border border-amber-200 rounded-2xl overflow-hidden shadow-2xs divide-y divide-gray-100">
+                    {waUnavailableHistory.map((item) => (
+                      <div
+                        key={item.id}
+                        className="px-4 py-3 hover:bg-amber-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-[220px]">
+                          <span className="font-extrabold text-gray-900 block">{item.name}</span>
+                          <span className="text-[11px] text-gray-500 font-mono block">{item.email}</span>
+                        </div>
+
+                        <div className="flex-1 text-[11px] text-gray-500 truncate">{item.message}</div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await handleMoveBackToQueue(item.id);
+                              showWaBanner(`Restored "${item.name}" back to the WhatsApp Queue.`, "success");
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                          >
+                            <RefreshCw size={12} />
+                            <span>Restore to Queue</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -2189,10 +2373,24 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                       </button>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {waCurrentIndex > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingModalPhone(false);
+                            setWaCurrentIndex((prev) => Math.max(0, prev - 1));
+                          }}
+                          className="py-3 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                          title="Go back to previous company"
+                        >
+                          ⬅️ Back
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={async () => {
-                          await handleConfirmWhatsApp(currentStudio, currentStudio.fullPhone);
+                          const ok = await handleConfirmWhatsApp(currentStudio, currentStudio.fullPhone);
+                          if (!ok) return;
                           await handleStepForward(true);
                         }}
                         className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
@@ -2203,10 +2401,11 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                       <button
                         type="button"
                         onClick={async () => {
-                          await handleMarkWaUnavailable({
+                          const ok = await handleMarkWaUnavailable({
                             firmName: currentStudio.firmName,
                             phone: currentStudio.fullPhone,
                           });
+                          if (!ok) return;
                           if (isLast) {
                             setWaModalOpen(false);
                             setWaCurrentIndex(0);
@@ -2231,6 +2430,19 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                   </>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
+                    {waCurrentIndex > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingModalPhone(false);
+                          setWaCurrentIndex((prev) => Math.max(0, prev - 1));
+                        }}
+                        className="py-3 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                        title="Go back to previous company"
+                      >
+                        ⬅️ Back
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleStepForward(false)}
@@ -2243,10 +2455,11 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                     <button
                       type="button"
                       onClick={async () => {
-                        await handleMarkWaUnavailable({
+                        const ok = await handleMarkWaUnavailable({
                           firmName: currentStudio.firmName,
                           phone: currentStudio.fullPhone,
                         });
+                        if (!ok) return;
                         if (isLast) {
                           setWaModalOpen(false);
                           setWaCurrentIndex(0);

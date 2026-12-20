@@ -1398,7 +1398,7 @@ function AdminCompaniesContent() {
               </div>
             )}
 
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-visible">
               <div className="overflow-x-auto md:overflow-visible min-h-[240px]">
                 <table className="w-full text-left min-w-[1000px]">
                   <thead className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -1578,7 +1578,7 @@ function AdminCompaniesContent() {
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-visible">
               <div className="overflow-x-auto md:overflow-visible min-h-[240px]">
                 <table className="w-full text-left min-w-[900px]">
                   <thead className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -2409,7 +2409,7 @@ function CompanyActionMenu({
           )}
 
           <Link
-            href={`/admin/companies/edit/${company.id || "new"}?name=${encodeURIComponent(company.firm_name)}`}
+            href={company.slug ? `/companies/${company.slug}?edit=1` : `/admin/companies/edit/${company.id || "new"}?name=${encodeURIComponent(company.firm_name)}`}
             onClick={() => setIsOpen(false)}
             className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition flex items-center gap-3 font-medium text-gray-700"
           >

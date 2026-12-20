@@ -213,13 +213,34 @@ export default async function CompanyPage({
         />
         <Navbar />
 
-        <div className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 py-10 md:py-16">
-          <CompanyHeaderAndTabs
-            company={company}
-            companyJobs={companyJobs}
-            slug={slug}
-            favoriteCount={favoriteCount}
-          />
+        <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-10 md:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-8 min-w-0">
+              <CompanyHeaderAndTabs
+                company={company}
+                companyJobs={companyJobs}
+                slug={slug}
+                favoriteCount={favoriteCount}
+              />
+            </div>
+
+            <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-24">
+              <div className="bg-white rounded-3xl border border-stone-200 p-5 shadow-xs">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-500 mb-3">
+                  Explore Trapped Into Architecture
+                </h3>
+                <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+                  <a href="/jobs" className="p-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-900 border border-stone-200 transition">💼 Jobs</a>
+                  <a href="/internships" className="p-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-900 border border-stone-200 transition">🎓 Internships</a>
+                  <a href="/companies" className="p-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-900 border border-stone-200 transition">🏛️ Studios</a>
+                  <a href="/quizzes" className="p-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-900 border border-stone-200 transition">🧠 Quizzes</a>
+                  <a href="/institutions" className="p-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-900 border border-stone-200 transition">🏫 Colleges</a>
+                  <a href="/resources" className="p-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-900 border border-stone-200 transition">📚 Resources</a>
+                  <a href="/badges-and-perks" className="p-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 text-slate-900 border border-stone-200 transition col-span-2 text-center">🏅 Badges &amp; Studio Tiers</a>
+                </div>
+              </div>
+            </aside>
+          </div>
         </div>
 
         <Footer />

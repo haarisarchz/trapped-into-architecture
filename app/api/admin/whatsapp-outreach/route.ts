@@ -114,6 +114,12 @@ export async function POST(req: Request) {
       }
       if (logId) {
         await supabase.from("contact_inquiries").delete().eq("id", logId);
+      } else {
+        await supabase
+          .from("contact_inquiries")
+          .delete()
+          .eq("subject", "WHATSAPP_STUDIO_INVITE_SENT")
+          .ilike("name", firmName.trim());
       }
 
       const raw = String(phone || "").replace("@whatsapp", "").replace(/\D/g, "");

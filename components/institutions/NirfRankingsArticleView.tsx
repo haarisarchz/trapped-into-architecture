@@ -111,7 +111,7 @@ export default function NirfRankingsArticleView({
                   return (
                     <Link
                       key={y}
-                      href={y === 2025 ? "/institutions/nirf-rankings" : `/institutions/nirf-rankings/${y}`}
+                      href={`/institutions/nirf-rankings/${y}`}
                       className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition border ${
                         active
                           ? "bg-black text-white border-black shadow-xs"
