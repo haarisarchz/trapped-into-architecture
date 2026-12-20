@@ -24,14 +24,16 @@ interface AutomaticMailContentEditorProps {
   user: any;
   isOwner: boolean;
   onUserUpdate: (updated: any) => void;
+  badgeTier?: BadgeTier;
 }
 
 export default function AutomaticMailContentEditor({
   user,
   isOwner,
   onUserUpdate,
+  badgeTier,
 }: AutomaticMailContentEditorProps) {
-  const userTier: BadgeTier = (user?.badge_tier as BadgeTier) || "bronze";
+  const userTier: BadgeTier = badgeTier || (user?.badge_tier as BadgeTier) || "bronze";
   const isGoldOrAbove = ["gold", "platinum", "diamond"].includes(userTier);
 
   const [subject, setSubject] = useState<string>(

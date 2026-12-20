@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { imagekit } from "@/lib/imagekit";
+import { getImageKit } from "@/lib/imagekit";
 
 export async function POST(req: Request) {
   try {
@@ -18,7 +18,7 @@ export async function POST(req: Request) {
     // Clean any invalid characters
     cleanFileName = cleanFileName.replace(/[^a-zA-Z0-9._-]/g, "_");
 
-    const result = await imagekit.upload({
+    const result = await getImageKit().upload({
       file: buffer,
       fileName: cleanFileName,
       folder: folder,

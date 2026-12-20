@@ -439,7 +439,14 @@ function InstitutionsContent() {
     return Array.from(set).sort().reverse();
   }, [annualRecords]);
 
-  const latestAcademicYear = uniqueAcademicYears[0] || "2024-2025";
+  const latestAcademicYear = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const validCurrent = uniqueAcademicYears.find((y) => {
+      const startYr = parseInt(y.split("-")[0], 10);
+      return !isNaN(startYr) && startYr <= currentYear;
+    });
+    return validCurrent || uniqueAcademicYears[0] || "2026-2027";
+  }, [uniqueAcademicYears]);
 
   // Build institution view models with attached latest record, all records, and best rank
   const enrichedInstitutions = useMemo(() => {
@@ -814,12 +821,12 @@ function InstitutionsContent() {
               {/* Left Group: Program Selector + Filters */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 {/* Zone 1: Program Degree Level */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5 max-w-full">
                   <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 flex items-center gap-1 shrink-0 mr-0.5">
                     <GraduationCap size={13} className="text-gray-500" />
                     <span>Program:</span>
                   </span>
-                  <div className="flex items-center gap-1 bg-gray-100 p-0.5 rounded-lg border border-gray-200/80">
+                  <div className="flex flex-wrap items-center gap-1 bg-gray-100 p-0.5 rounded-lg border border-gray-200/80 max-w-full">
                     <button
                       onClick={() => {
                         setSelectedProgram("all");
@@ -1361,6 +1368,7 @@ function InstitutionsContent() {
                           totalPages={totalPages}
                           itemsPerPage={itemsPerPage}
                           totalItems={totalItems}
+                          itemLabel="institutions"
                           onPageChange={(p) => {
                             setCurrentPage(p);
                             window.scrollTo({ top: 120, behavior: "smooth" });

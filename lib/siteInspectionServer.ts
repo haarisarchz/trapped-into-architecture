@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { classifyPageArea } from "@/utils/analytics";
+import { decodeUuid } from "@/utils/jobUrl";
 
 function isMissingTableError(error: any): boolean {
   if (!error) return false;
@@ -36,7 +37,7 @@ export async function buildSiteInspectionAnalytics(
     .from("site_events")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(5000);
+    .limit(20000);
   if (sinceDate) eventsQuery = eventsQuery.gte("created_at", sinceDate);
   if (untilDate) eventsQuery = eventsQuery.lte("created_at", untilDate);
 
@@ -49,7 +50,7 @@ export async function buildSiteInspectionAnalytics(
     .from("exam_attempts")
     .select("*")
     .order("started_at", { ascending: false })
-    .limit(1000);
+    .limit(5000);
   if (sinceDate) examQuery = examQuery.gte("started_at", sinceDate);
   if (untilDate) examQuery = examQuery.lte("started_at", untilDate);
 
@@ -62,7 +63,7 @@ export async function buildSiteInspectionAnalytics(
     .from("page_visits")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(5000);
+    .limit(20000);
   if (sinceDate) pvQuery = pvQuery.gte("created_at", sinceDate);
   if (untilDate) pvQuery = pvQuery.lte("created_at", untilDate);
 
@@ -306,7 +307,6 @@ export async function buildSiteInspectionAnalytics(
       mode: row.mode === "topic" ? "topic" : "mock",
       playerType: isRegistered ? ("registered" as const) : ("guest" as const),
       displayName,
-      userEmail: profile?.email || null,
       status,
       totalQuestions: Number(row.total_questions || 0),
       questionsAnswered: Number(row.questions_answered || 0),
@@ -372,6 +372,14 @@ export async function buildSiteInspectionAnalytics(
 
   const overallBrowserMap = new Map<string, number>();
   const overallDeviceMap = new Map<string, number>();
+  const pageRawMap = new Map<
+    string,
+    { visits: number; lastVisited: string | null; originMap: Map<string, number>; browserMap: Map<string, number> }
+  >();
+  const jobPageRawMap = new Map<
+    string,
+    { visits: number; lastVisited: string | null; originMap: Map<string, number>; browserMap: Map<string, number> }
+  >();
   const uniqueVisitorSet = new Set<string>();
   let pvRegisteredVisits = 0;
   let pvGuestVisits = 0;
@@ -432,6 +440,51 @@ export async function buildSiteInspectionAnalytics(
     aObj.browserMap.set(browser, (aObj.browserMap.get(browser) || 0) + 1);
     aObj.deviceOnlyMap.set(dev, (aObj.deviceOnlyMap.get(dev) || 0) + 1);
     aObj.pageMap.set(pv.page_path || "/", (aObj.pageMap.get(pv.page_path || "/") || 0) + 1);
+
+    // Normalize clean path for page-by-page attribution across all sections
+    const cleanP = (String(pv.page_path || "/").split("?")[0].replace(/\/+$/, "") || "/").toLowerCase();
+    const rawCleanP = String(pv.page_path || "/").split("?")[0].replace(/\/+$/, "") || "/";
+    if (!pageRawMap.has(cleanP)) {
+      pageRawMap.set(cleanP, {
+        visits: 0,
+        lastVisited: pv.created_at || null,
+        originMap: new Map<string, number>(),
+        browserMap: new Map<string, number>(),
+      });
+    }
+    const pRaw = pageRawMap.get(cleanP)!;
+    pRaw.visits += 1;
+    if (pv.created_at && (!pRaw.lastVisited || new Date(pv.created_at) > new Date(pRaw.lastVisited))) {
+      pRaw.lastVisited = pv.created_at;
+    }
+    pRaw.originMap.set(effChannel, (pRaw.originMap.get(effChannel) || 0) + 1);
+    pRaw.browserMap.set(browser, (pRaw.browserMap.get(browser) || 0) + 1);
+
+    // Track per-job-post attribution for /jobs/[id] (Base62 or UUID) and /j/[id]
+    let jobIdMatch = "";
+    if (rawCleanP.startsWith("/jobs/") && !cleanP.startsWith("/jobs/city/") && !cleanP.startsWith("/jobs/state/")) {
+      const seg = rawCleanP.slice(6).split("/")[0];
+      jobIdMatch = decodeUuid(seg) || seg;
+    } else if (rawCleanP.startsWith("/j/")) {
+      jobIdMatch = rawCleanP.slice(3).split("/")[0];
+    }
+    if (jobIdMatch) {
+      if (!jobPageRawMap.has(jobIdMatch)) {
+        jobPageRawMap.set(jobIdMatch, {
+          visits: 0,
+          lastVisited: pv.created_at || null,
+          originMap: new Map<string, number>(),
+          browserMap: new Map<string, number>(),
+        });
+      }
+      const jp = jobPageRawMap.get(jobIdMatch)!;
+      jp.visits += 1;
+      if (pv.created_at && (!jp.lastVisited || new Date(pv.created_at) > new Date(jp.lastVisited))) {
+        jp.lastVisited = pv.created_at;
+      }
+      jp.originMap.set(effChannel, (jp.originMap.get(effChannel) || 0) + 1);
+      jp.browserMap.set(browser, (jp.browserMap.get(browser) || 0) + 1);
+    }
 
     // Channel -> Area matrix
     if (!channelAreaMap.has(effChannel)) {
@@ -559,6 +612,32 @@ export async function buildSiteInspectionAnalytics(
     }))
     .sort((a, b) => b.tried - a.tried);
 
+  const pageVisitStatsByPath: Record<
+    string,
+    { visits: number; lastVisited: string | null; topSource: string; topBrowser: string }
+  > = {};
+  pageRawMap.forEach((v, pathKey) => {
+    pageVisitStatsByPath[pathKey] = {
+      visits: v.visits,
+      lastVisited: v.lastVisited,
+      topSource: toTopList(v.originMap, 1)[0]?.label || "—",
+      topBrowser: toTopList(v.browserMap, 1)[0]?.label || "—",
+    };
+  });
+
+  const jobVisitStats: Record<
+    string,
+    { visits: number; lastVisited: string | null; topSource: string; topBrowser: string }
+  > = {};
+  jobPageRawMap.forEach((v, id) => {
+    jobVisitStats[id] = {
+      visits: v.visits,
+      lastVisited: v.lastVisited,
+      topSource: toTopList(v.originMap, 1)[0]?.label || "—",
+      topBrowser: toTopList(v.browserMap, 1)[0]?.label || "—",
+    };
+  });
+
   return {
     schemaReady: {
       siteEventsReady,
@@ -569,6 +648,8 @@ export async function buildSiteInspectionAnalytics(
     areaAttribution,
     overallBrowsers: toTopList(overallBrowserMap, 10),
     overallDevices: toTopList(overallDeviceMap, 4),
+    pageVisitStatsByPath,
+    jobVisitStats,
     channelToAreaBreakdown,
     recentVisitorJourneys,
     summary: {

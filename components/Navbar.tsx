@@ -221,11 +221,41 @@ function formatPositionsText(positions: string[]) {
   return `${positions.length} positions ("${positions[0]}", "${positions[1]}" +${positions.length - 2} more)`;
 }
 
-function getNotifColorStyle(n: any, isUnread: boolean) {
+function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = false) {
+  const id = String(n?.id || "");
   const cat = String(n?.category || "");
 
-  // Approvals -> Rose/Red
+  // Approvals -> Red/Rose family
   if (cat === "approvals") {
+    if (useSubcategoryShades) {
+      if (id.startsWith("claim-")) {
+        return {
+          row: `border-l-4 border-l-rose-700 ${isUnread ? "bg-rose-100/50 hover:bg-rose-100/80" : "bg-rose-50/30 hover:bg-rose-50/60"}`,
+          modalCard: `border-l-4 border-l-rose-700 ${isUnread ? "bg-rose-100/50 border-rose-300 shadow-xs" : "bg-rose-50/30 border-gray-200 hover:border-rose-300"}`,
+          badge: "text-rose-900 bg-rose-200/70 border-rose-300",
+          dot: "bg-rose-700",
+          action: "text-rose-800",
+        };
+      }
+      if (id.startsWith("phone-req-")) {
+        return {
+          row: `border-l-4 border-l-rose-300 ${isUnread ? "bg-rose-50/40 hover:bg-rose-50/70" : "bg-white hover:bg-rose-50/30"}`,
+          modalCard: `border-l-4 border-l-rose-300 ${isUnread ? "bg-rose-50/40 border-rose-200 shadow-xs" : "bg-white border-gray-200 hover:border-rose-200"}`,
+          badge: "text-rose-700 bg-rose-50 border-rose-200",
+          dot: "bg-rose-400",
+          action: "text-rose-600",
+        };
+      }
+      // Pending jobs -> medium red
+      return {
+        row: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/60 hover:bg-red-50" : "bg-red-50/20 hover:bg-red-50/40"}`,
+        modalCard: `border-l-4 border-l-red-500 ${isUnread ? "bg-red-50/60 border-red-200 shadow-xs" : "bg-red-50/20 border-gray-200 hover:border-red-200"}`,
+        badge: "text-red-800 bg-red-100 border-red-200",
+        dot: "bg-red-600",
+        action: "text-red-700",
+      };
+    }
+
     return {
       row: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 hover:bg-rose-50" : "bg-rose-50/20 hover:bg-rose-50/40"}`,
       modalCard: `border-l-4 border-l-rose-500 ${isUnread ? "bg-rose-50/60 border-rose-200 shadow-xs" : "bg-rose-50/20 border-gray-200 hover:border-rose-200"}`,
@@ -235,8 +265,18 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Messages -> Blue
+  // Messages -> Blue family
   if (cat === "replies") {
+    if (useSubcategoryShades && (id.startsWith("direct-chat-") || id.startsWith("chat-"))) {
+      return {
+        row: `border-l-4 border-l-sky-400 ${isUnread ? "bg-sky-50/60 hover:bg-sky-50" : "bg-sky-50/20 hover:bg-sky-50/40"}`,
+        modalCard: `border-l-4 border-l-sky-400 ${isUnread ? "bg-sky-50/60 border-sky-200 shadow-xs" : "bg-sky-50/20 border-gray-200 hover:border-sky-200"}`,
+        badge: "text-sky-800 bg-sky-100 border-sky-200",
+        dot: "bg-sky-500",
+        action: "text-sky-700",
+      };
+    }
+
     return {
       row: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 hover:bg-blue-50" : "bg-blue-50/20 hover:bg-blue-50/40"}`,
       modalCard: `border-l-4 border-l-blue-500 ${isUnread ? "bg-blue-50/60 border-blue-200 shadow-xs" : "bg-blue-50/20 border-gray-200 hover:border-blue-200"}`,
@@ -246,8 +286,61 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Growth -> Emerald/Green
+  // Growth -> Green family
   if (cat === "growth") {
+    if (useSubcategoryShades) {
+      if (id.startsWith("growth-reg-")) {
+        // Fresh Mint Green
+        return {
+          row: `border-l-4 border-l-emerald-400 ${isUnread ? "bg-emerald-50/45 hover:bg-emerald-50/80" : "bg-white hover:bg-emerald-50/30"}`,
+          modalCard: `border-l-4 border-l-emerald-400 ${isUnread ? "bg-emerald-50/45 border-emerald-200 shadow-xs" : "bg-white border-gray-200 hover:border-emerald-200"}`,
+          badge: "text-emerald-700 bg-emerald-50 border-emerald-200",
+          dot: "bg-emerald-400",
+          action: "text-emerald-600",
+        };
+      }
+      if (id.startsWith("growth-verif-") || id.startsWith("growth-phone-")) {
+        // Medium Pure Green
+        return {
+          row: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 hover:bg-green-50" : "bg-green-50/20 hover:bg-green-50/40"}`,
+          modalCard: `border-l-4 border-l-green-500 ${isUnread ? "bg-green-50/60 border-green-200 shadow-xs" : "bg-green-50/20 border-gray-200 hover:border-green-200"}`,
+          badge: "text-green-800 bg-green-100 border-green-200",
+          dot: "bg-green-600",
+          action: "text-green-700",
+        };
+      }
+      if (id.startsWith("growth-tier-") || id.startsWith("member-tier-")) {
+        // Deep Forest Green
+        return {
+          row: `border-l-4 border-l-emerald-700 ${isUnread ? "bg-emerald-100/45 hover:bg-emerald-100/70" : "bg-emerald-50/30 hover:bg-emerald-50/50"}`,
+          modalCard: `border-l-4 border-l-emerald-700 ${isUnread ? "bg-emerald-100/45 border-emerald-300 shadow-xs" : "bg-emerald-50/30 border-gray-200 hover:border-emerald-300"}`,
+          badge: "text-emerald-900 bg-emerald-200/70 border-emerald-300",
+          dot: "bg-emerald-700",
+          action: "text-emerald-800",
+        };
+      }
+      if (id.startsWith("studio-reg-") || id.startsWith("comp-tier-")) {
+        // Teal-Green
+        return {
+          row: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/55 hover:bg-teal-50" : "bg-teal-50/20 hover:bg-teal-50/40"}`,
+          modalCard: `border-l-4 border-l-teal-500 ${isUnread ? "bg-teal-50/55 border-teal-200 shadow-xs" : "bg-teal-50/20 border-gray-200 hover:border-teal-200"}`,
+          badge: "text-teal-800 bg-teal-100 border-teal-200",
+          dot: "bg-teal-600",
+          action: "text-teal-700",
+        };
+      }
+      if (id.startsWith("growth-sub-")) {
+        // Sage / Lime Green
+        return {
+          row: `border-l-4 border-l-lime-600 ${isUnread ? "bg-lime-50/55 hover:bg-lime-50" : "bg-lime-50/20 hover:bg-lime-50/40"}`,
+          modalCard: `border-l-4 border-l-lime-600 ${isUnread ? "bg-lime-50/55 border-lime-200 shadow-xs" : "bg-lime-50/20 border-gray-200 hover:border-lime-200"}`,
+          badge: "text-lime-800 bg-lime-100 border-lime-200",
+          dot: "bg-lime-600",
+          action: "text-lime-700",
+        };
+      }
+    }
+
     return {
       row: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 hover:bg-emerald-50" : "bg-emerald-50/20 hover:bg-emerald-50/40"}`,
       modalCard: `border-l-4 border-l-emerald-500 ${isUnread ? "bg-emerald-50/60 border-emerald-200 shadow-xs" : "bg-emerald-50/20 border-gray-200 hover:border-emerald-200"}`,
@@ -257,7 +350,37 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     };
   }
 
-  // Dispatches (company email dispatches & job published) -> Plain Neutral
+  // Dispatches -> Neutral Gray family (with shades only in Dispatches tab)
+  if (useSubcategoryShades) {
+    if (id.startsWith("dispatch-email-")) {
+      return {
+        row: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/50 hover:bg-amber-50" : "bg-amber-50/15 hover:bg-amber-50/30"}`,
+        modalCard: `border-l-4 border-l-amber-500 ${isUnread ? "bg-amber-50/50 border-amber-200 shadow-xs" : "bg-amber-50/15 border-gray-200 hover:border-amber-200"}`,
+        badge: "text-amber-800 bg-amber-100 border-amber-200",
+        dot: "bg-amber-600",
+        action: "text-amber-700",
+      };
+    }
+    if (id.startsWith("pub-intern-")) {
+      return {
+        row: `border-l-4 border-l-zinc-400 ${isUnread ? "bg-zinc-50/80 hover:bg-zinc-100/70" : "bg-white hover:bg-zinc-50"}`,
+        modalCard: `border-l-4 border-l-zinc-400 ${isUnread ? "bg-zinc-50/80 border-zinc-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-zinc-300"}`,
+        badge: "text-zinc-700 bg-zinc-100 border-zinc-200",
+        dot: "bg-zinc-500",
+        action: "text-zinc-700",
+      };
+    }
+    if (id.startsWith("pub-job-")) {
+      return {
+        row: `border-l-4 border-l-slate-700 ${isUnread ? "bg-slate-100/60 hover:bg-slate-100" : "bg-slate-50/30 hover:bg-slate-50/60"}`,
+        modalCard: `border-l-4 border-l-slate-700 ${isUnread ? "bg-slate-100/60 border-slate-300 shadow-xs" : "bg-slate-50/30 border-gray-200 hover:border-slate-300"}`,
+        badge: "text-slate-800 bg-slate-200/80 border-slate-300",
+        dot: "bg-slate-700",
+        action: "text-slate-800",
+      };
+    }
+  }
+
   return {
     row: isUnread ? "bg-gray-50/70 hover:bg-gray-100/70" : "bg-white hover:bg-gray-50",
     modalCard: isUnread ? "bg-gray-50/70 border-gray-300 shadow-xs" : "bg-white border-gray-200/80 hover:border-gray-300",
@@ -555,6 +678,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             "USER_PHONE_VERIFIED",
             "USER_TIER_UPGRADED",
             "USER_NOTIF_STATE",
+            "ADMIN_PANEL_SEEN",
             "PHONE_VERIFICATION_REQUEST",
             "PHONE_VERIFICATION_REQUEST_ALERT",
             "STUDIO_CLAIM_REQUEST",
@@ -572,8 +696,13 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
             const subj = (log.subject || "").trim();
             const logTime = new Date(log.created_at);
 
-            // Skip WhatsApp dispatches & internal notification state rows
-            if (subj.startsWith("WHATSAPP_") || subj === "USER_NOTIF_STATE") {
+            // Skip WhatsApp dispatches, internal state rows, and blank Ti2A Activity placeholders
+            if (
+              subj.startsWith("WHATSAPP_") ||
+              subj === "USER_NOTIF_STATE" ||
+              subj === "ADMIN_PANEL_SEEN" ||
+              (log.name === "Ti2A Activity" && !subj && !log.message)
+            ) {
               return;
             }
 
@@ -790,21 +919,26 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
           // chat_messages might be optional or fallback
         }
 
-        // 5. Site-Wide Published Jobs Feed (Past 1 Week / 7 Days)
+        // 5. Site-Wide Published Jobs & Internships Feed (Past 1 Week / 7 Days)
         try {
           const oneWeekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
           const { data: pubJobs } = await supabase
             .from('jobs')
-            .select('id, firm_name, position, posted_date, status')
+            .select('id, firm_name, position, posted_date, status, employment_type')
             .eq('status', 'published')
             .gte('posted_date', oneWeekAgo)
             .order('posted_date', { ascending: false })
-            .limit(60);
+            .limit(80);
+
+          const isInternPost = (j: any) =>
+            (j.employment_type || "").toLowerCase().includes("intern") ||
+            (j.position || "").toLowerCase().includes("intern");
+
+          const regularJobPosts = (pubJobs || []).filter((j: any) => !isInternPost(j));
+          const internshipPosts = (pubJobs || []).filter((j: any) => isInternPost(j));
 
           // Group multiple positions from the same job form into a single notification
-          const jobGroups = groupJobsByBatch(pubJobs || []);
-
-          jobGroups.forEach((group) => {
+          groupJobsByBatch(regularJobPosts).forEach((group) => {
             const posText =
               group.positions.length > 1
                 ? `hiring post for ${formatPositionsText(group.positions)} is published on website.`
@@ -814,11 +948,29 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
               id: `pub-job-${group.firstJobId}`,
               category: "dispatches",
               categoryLabel: "Job Published",
-              icon: "🚀",
+              icon: "💼",
               message: `${group.firm_name} ${posText}`,
               time: group.time,
               link: `/jobs`,
               actionText: group.positions.length > 1 ? "View Openings →" : "View Opening →"
+            });
+          });
+
+          groupJobsByBatch(internshipPosts).forEach((group) => {
+            const posText =
+              group.positions.length > 1
+                ? `internship post for ${formatPositionsText(group.positions)} is published on website.`
+                : `internship post for "${group.positions[0] || "Architecture Intern"}" is published on website.`;
+
+            notifs.push({
+              id: `pub-intern-${group.firstJobId}`,
+              category: "dispatches",
+              categoryLabel: "Internship Published",
+              icon: "🎓",
+              message: `${group.firm_name} ${posText}`,
+              time: group.time,
+              link: `/jobs?type=internship`,
+              actionText: group.positions.length > 1 ? "View Internships →" : "View Internship →"
             });
           });
         } catch (err) {
@@ -992,7 +1144,12 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     const now = new Date();
     setLastRead(now);
     localStorage.setItem("notifLastRead", now.toISOString());
-    const allIds = notifications.map((n) => n.id);
+    const allIds = Array.from(
+      new Set([
+        ...notifications.map((n) => n.id),
+        ...groupedAllNotifs.map((n) => n.id),
+      ])
+    );
     setReadNotifIds(allIds);
     setUnreadNotifIds([]);
     localStorage.setItem("readNotifIds", JSON.stringify(allIds));
@@ -1046,7 +1203,298 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
     return new Date(n.time) > lastRead;
   };
 
-  const unreadNotifs = notifications.filter(isNotifUnread);
+  const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(userRoleNormalized);
+
+  const groupedAllNotifs = useMemo(() => {
+    if (!isCeoOrSuper) return notifications;
+
+    type GroupBucket = {
+      key: string;
+      category: string;
+      categoryLabel: string;
+      icon: string;
+      items: any[];
+      latestTime: string;
+      link: string;
+      actionText: string;
+      singular: string;
+      plural: string;
+    };
+
+    const buckets = new Map<string, GroupBucket>();
+    const standalone: any[] = [];
+
+    const addToBucket = (
+      key: string,
+      meta: Omit<GroupBucket, "key" | "items" | "latestTime">,
+      item: any
+    ) => {
+      const existing = buckets.get(key);
+      if (existing) {
+        existing.items.push(item);
+        if (new Date(item.time) > new Date(existing.latestTime)) {
+          existing.latestTime = item.time;
+        }
+      } else {
+        buckets.set(key, {
+          key,
+          ...meta,
+          items: [item],
+          latestTime: item.time,
+        });
+      }
+    };
+
+    const getDayMeta = (isoTime: string) => {
+      const d = new Date(isoTime);
+      if (isNaN(d.getTime())) return { key: "unknown", label: "" };
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      const key = `${y}-${m}-${day}`;
+
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const yest = new Date(now);
+      yest.setDate(now.getDate() - 1);
+      const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
+
+      const label =
+        key === todayKey
+          ? "today"
+          : key === yestKey
+          ? "yesterday"
+          : `on ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`;
+
+      return { key, label };
+    };
+
+    notifications.forEach((n) => {
+      const id = String(n.id || "");
+      const dayMeta = getDayMeta(n.time);
+      const daySuffix = dayMeta.label ? ` ${dayMeta.label}` : "";
+      if (id.startsWith("claim-")) {
+        addToBucket(
+          "approvals-claims",
+          {
+            category: "approvals",
+            categoryLabel: "Needs Approval",
+            icon: "🏛️",
+            link: "/admin/companies?tab=claims",
+            actionText: "Review Claims →",
+            singular: "Studio Claim Request awaiting approval",
+            plural: "Studio Claim Requests awaiting approval",
+          },
+          n
+        );
+      } else if (id.startsWith("pending-job-")) {
+        addToBucket(
+          "approvals-jobs",
+          {
+            category: "approvals",
+            categoryLabel: "Needs Approval",
+            icon: "📝",
+            link: "/admin/jobs",
+            actionText: "Review Jobs →",
+            singular: "Job Submission awaiting approval",
+            plural: "Job Submissions awaiting approval",
+          },
+          n
+        );
+      } else if (id.startsWith("phone-req-")) {
+        addToBucket(
+          "approvals-phone",
+          {
+            category: "approvals",
+            categoryLabel: "Needs Approval",
+            icon: "📱",
+            link: "/admin/mails?channel=whatsapp",
+            actionText: "Verify Phones →",
+            singular: "Phone Verification Request awaiting approval",
+            plural: "Phone Verification Requests awaiting approval",
+          },
+          n
+        );
+      } else if (id.startsWith("direct-chat-") || id.startsWith("chat-")) {
+        addToBucket(
+          "replies-chat",
+          {
+            category: "replies",
+            categoryLabel: "Messages",
+            icon: "⚡",
+            link: "/admin/contact?tab=chat",
+            actionText: "Open Live Chats →",
+            singular: "Live Visitor Chat waiting for reply",
+            plural: "Live Visitor Chats waiting for reply",
+          },
+          n
+        );
+      } else if (id.startsWith("inquiry-")) {
+        addToBucket(
+          "replies-inbox",
+          {
+            category: "replies",
+            categoryLabel: "Messages",
+            icon: "💬",
+            link: "/admin/contact?tab=inbox",
+            actionText: "Open Inbox →",
+            singular: "Contact Inquiry / Suggestion",
+            plural: "Contact Inquiries / Suggestions",
+          },
+          n
+        );
+      } else if (id.startsWith("growth-reg-")) {
+        addToBucket(
+          `growth-reg-${dayMeta.key}`,
+          {
+            category: "growth",
+            categoryLabel: dayMeta.label === "today" ? "New Users • Today" : "New Users",
+            icon: "👤",
+            link: "/admin/users",
+            actionText: "View Users →",
+            singular: `new user registered${daySuffix}`,
+            plural: `new users registered${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("growth-verif-") || id.startsWith("growth-phone-")) {
+        addToBucket(
+          `growth-verif-${dayMeta.key}`,
+          {
+            category: "growth",
+            categoryLabel: dayMeta.label === "today" ? "Verifications • Today" : "Verifications",
+            icon: "✅",
+            link: "/admin/users?tab=levels",
+            actionText: "View Verifications →",
+            singular: `user verified (Email / Phone)${daySuffix}`,
+            plural: `users verified (Email / Phone)${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("growth-tier-")) {
+        addToBucket(
+          `growth-tier-${dayMeta.key}`,
+          {
+            category: "growth",
+            categoryLabel: dayMeta.label === "today" ? "Tier Upgrades • Today" : "Tier Upgrades",
+            icon: "🏆",
+            link: "/admin/users?tab=levels",
+            actionText: "View User Levels →",
+            singular: `member upgraded tier${daySuffix}`,
+            plural: `members upgraded tier${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("studio-reg-")) {
+        addToBucket(
+          `growth-studio-${dayMeta.key}`,
+          {
+            category: "growth",
+            categoryLabel: dayMeta.label === "today" ? "Studios • Today" : "Studios",
+            icon: "🏢",
+            link: "/admin/companies?tab=submissions",
+            actionText: "View Studios →",
+            singular: `new studio registered${daySuffix}`,
+            plural: `new studios registered${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("growth-sub-")) {
+        addToBucket(
+          `growth-sub-${dayMeta.key}`,
+          {
+            category: "growth",
+            categoryLabel: dayMeta.label === "today" ? "Subscribers • Today" : "Subscribers",
+            icon: "📬",
+            link: "/admin/subscriptions",
+            actionText: "View Subscribers →",
+            singular: `new subscriber${daySuffix}`,
+            plural: `new subscribers${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("pub-job-")) {
+        addToBucket(
+          `dispatches-jobs-${dayMeta.key}`,
+          {
+            category: "dispatches",
+            categoryLabel: dayMeta.label === "today" ? "Jobs • Today" : "Jobs Published",
+            icon: "💼",
+            link: "/jobs",
+            actionText: "View Jobs →",
+            singular: `job post published${daySuffix}`,
+            plural: `job posts published${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("pub-intern-")) {
+        addToBucket(
+          `dispatches-interns-${dayMeta.key}`,
+          {
+            category: "dispatches",
+            categoryLabel: dayMeta.label === "today" ? "Internships • Today" : "Internships Published",
+            icon: "🎓",
+            link: "/jobs?type=internship",
+            actionText: "View Internships →",
+            singular: `internship post published${daySuffix}`,
+            plural: `internship posts published${daySuffix}`,
+          },
+          n
+        );
+      } else if (id.startsWith("dispatch-email-")) {
+        addToBucket(
+          "dispatches-failed",
+          {
+            category: "dispatches",
+            categoryLabel: "Mail Alerts",
+            icon: "⚠️",
+            link: "/admin/mails",
+            actionText: "Check Mails →",
+            singular: "mail failed / pending alert",
+            plural: "mail failed / pending alerts",
+          },
+          n
+        );
+      } else {
+        standalone.push(n);
+      }
+    });
+
+    const grouped = Array.from(buckets.values()).map((b) => {
+      const count = b.items.length;
+      const latestPreview = b.items[0]?.message || "";
+      const shortPreview =
+        latestPreview.length > 75 ? latestPreview.slice(0, 75) + "..." : latestPreview;
+      if (
+        count === 1 &&
+        !b.key.startsWith("growth-") &&
+        !b.key.startsWith("dispatches-jobs-") &&
+        !b.key.startsWith("dispatches-interns-")
+      ) {
+        return {
+          ...b.items[0],
+          id: `grp-${b.key}-${b.items[0].id}`,
+        };
+      }
+      return {
+        id: `grp-${b.key}-${count}-${b.latestTime}`,
+        category: b.category,
+        categoryLabel: b.categoryLabel,
+        icon: b.icon,
+        message: `${count} ${count === 1 ? b.singular : b.plural} — ${count === 1 ? shortPreview : `Latest: ${shortPreview}`}`,
+        time: b.latestTime,
+        link: b.link,
+        actionText: b.actionText,
+      };
+    });
+
+    return [...grouped, ...standalone].sort(
+      (a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()
+    );
+  }, [notifications, isCeoOrSuper]);
+
+  const activeListForUnread = isCeoOrSuper ? groupedAllNotifs : notifications;
+  const unreadNotifs = activeListForUnread.filter(isNotifUnread);
   const hasUnread = unreadNotifs.length > 0;
   const unreadCount = unreadNotifs.length;
 
@@ -1055,16 +1503,20 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
   const growthCount = notifications.filter((n) => n.category === "growth").length;
   const dispatchCount = notifications.filter((n) => n.category === "dispatches").length;
 
-  const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(userRoleNormalized);
   const displayedNotifs =
-    isCeoOrSuper && notifActiveTab !== "all"
+    isCeoOrSuper && notifActiveTab === "all"
+      ? groupedAllNotifs
+      : isCeoOrSuper && notifActiveTab !== "all"
       ? notifications.filter((n) => n.category === notifActiveTab)
       : notifications;
 
   const modalFilteredNotifs = useMemo(() => {
-    let list = isCeoOrSuper && notifActiveTab !== "all"
-      ? notifications.filter((n) => n.category === notifActiveTab)
-      : notifications;
+    let list =
+      isCeoOrSuper && notifActiveTab === "all"
+        ? groupedAllNotifs
+        : isCeoOrSuper && notifActiveTab !== "all"
+        ? notifications.filter((n) => n.category === notifActiveTab)
+        : notifications;
 
     if (notifModalSearch.trim()) {
       const q = notifModalSearch.toLowerCase().trim();
@@ -1075,7 +1527,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
       );
     }
     return list;
-  }, [notifications, notifActiveTab, isCeoOrSuper, notifModalSearch]);
+  }, [notifications, groupedAllNotifs, notifActiveTab, isCeoOrSuper, notifModalSearch]);
 
   const timeAgo = (dateStr: string) => {
     if (!dateStr) return '';
@@ -1124,7 +1576,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
                 : "text-gray-600 hover:text-black hover:bg-gray-200/60"
             }`}
           >
-            All ({notifications.length})
+            All ({isCeoOrSuper ? groupedAllNotifs.length : notifications.length})
           </button>
           <button
             type="button"
@@ -1226,7 +1678,7 @@ function getNotifColorStyle(n: any, isUnread: boolean) {
         ) : (
           displayedNotifs.map((n: any) => {
             const isItemUnread = isNotifUnread(n);
-            const cStyle = getNotifColorStyle(n, isItemUnread);
+            const cStyle = getNotifColorStyle(n, isItemUnread, isCeoOrSuper && notifActiveTab !== "all");
             return (
               <div
                 key={n.id}
@@ -3607,7 +4059,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
                       notifActiveTab === "all" ? "bg-black text-white shadow-xs" : "bg-white text-gray-600 border border-gray-200 hover:text-black"
                     }`}
                   >
-                    All ({notifications.length})
+                    All ({isCeoOrSuper ? groupedAllNotifs.length : notifications.length})
                   </button>
                   <button
                     type="button"
@@ -3663,7 +4115,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
               ) : (
                 modalFilteredNotifs.map((n: any) => {
                   const isItemUnread = isNotifUnread(n);
-                  const cStyle = getNotifColorStyle(n, isItemUnread);
+                  const cStyle = getNotifColorStyle(n, isItemUnread, isCeoOrSuper && notifActiveTab !== "all");
                   return (
                     <div
                       key={n.id}

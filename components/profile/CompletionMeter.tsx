@@ -8,37 +8,44 @@ import BadgeExplanationModal from "@/components/profile/BadgeExplanationModal";
 interface CompletionMeterProps {
   completion: ProfileCompletionResult;
   onNavigateToTab?: (tab: string) => void;
+  emailVerified?: boolean;
+  phoneVerified?: boolean;
 }
 
 export default function CompletionMeter({
   completion,
   onNavigateToTab,
+  emailVerified,
+  phoneVerified,
 }: CompletionMeterProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [showBadgeModal, setShowBadgeModal] = useState(false);
 
   const { percentage, badgeTier, missingFields, isVip } = completion;
   const badge = getBadgeDetails(badgeTier, isVip);
+  const needsVerificationGate = percentage >= 45 && badgeTier === "bronze";
 
-  // Next tier helper
+  // Next tier helper (matches utils/profileCompletion.ts thresholds: 45, 66, 81, 91)
   let nextTierMessage = "";
-  if (percentage < 50) {
-    nextTierMessage = `Complete ${50 - percentage}% more to unlock Silver Member 🥈`;
-  } else if (percentage < 70) {
-    nextTierMessage = `Complete ${70 - percentage}% more to unlock Gold Member 🥇`;
-  } else if (percentage < 85) {
-    nextTierMessage = `Complete ${85 - percentage}% more to unlock Platinum Member 💎`;
-  } else if (percentage < 95) {
-    nextTierMessage = `Complete ${95 - percentage}% more to unlock Diamond Member 👑`;
+  if (needsVerificationGate) {
+    nextTierMessage = `You reached ${percentage}%! Verify both Email and Phone below to unlock Silver Member 🥈`;
+  } else if (percentage < 45) {
+    nextTierMessage = `Complete ${45 - percentage}% more + verify Email & Phone to unlock Silver Member 🥈`;
+  } else if (percentage < 66) {
+    nextTierMessage = `Complete ${66 - percentage}% more to unlock Gold Member 🥇`;
+  } else if (percentage < 81) {
+    nextTierMessage = `Complete ${81 - percentage}% more to unlock Platinum Member 💎`;
+  } else if (percentage < 91) {
+    nextTierMessage = `Complete ${91 - percentage}% more to unlock Diamond Member 👑`;
   } else {
     nextTierMessage = "🎉 Outstanding! Your profile is at maximum completeness.";
   }
 
   // Bar color based on percentage
   let progressColor = "bg-amber-500";
-  if (percentage >= 85) progressColor = "bg-purple-600";
-  else if (percentage >= 70) progressColor = "bg-emerald-500";
-  else if (percentage >= 50) progressColor = "bg-blue-500";
+  if (percentage >= 91) progressColor = "bg-purple-600";
+  else if (percentage >= 66) progressColor = "bg-emerald-500";
+  else if (percentage >= 45) progressColor = "bg-blue-500";
 
   return (
     <>
@@ -90,6 +97,23 @@ export default function CompletionMeter({
             style={{ width: `${percentage}%` }}
           />
         </div>
+
+        {/* Clear Verification Gate Notice when >= 45% but still Bronze */}
+        {needsVerificationGate && (
+          <div className="mt-3 p-3 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-amber-900">
+              🔒 Silver Tier Locked — Verify both Email and Phone to unlock Silver features:
+            </span>
+            <div className="flex items-center gap-2">
+              <span className={`px-2 py-0.5 rounded-full font-bold border ${emailVerified ? "bg-emerald-100 text-emerald-800 border-emerald-300" : "bg-white text-amber-800 border-amber-300"}`}>
+                {emailVerified ? "✓ Email Verified" : "✗ Email Unverified"}
+              </span>
+              <span className={`px-2 py-0.5 rounded-full font-bold border ${phoneVerified ? "bg-emerald-100 text-emerald-800 border-emerald-300" : "bg-white text-amber-800 border-amber-300"}`}>
+                {phoneVerified ? "✓ Phone Verified" : "✗ Phone Unverified"}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Expandable Missing Items Checklist */}
         {isOpen && missingFields.length > 0 && (

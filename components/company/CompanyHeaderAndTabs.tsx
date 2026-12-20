@@ -218,6 +218,7 @@ export default function CompanyHeaderAndTabs({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"overview" | "jobs" | "team" | "projects" | "awards">("overview");
   const [isBadgeModalOpen, setIsBadgeModalOpen] = useState(false);
+  const [isLogoZoomOpen, setIsLogoZoomOpen] = useState(false);
   const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
   const [isAuthChoiceModalOpen, setIsAuthChoiceModalOpen] = useState(false);
   const [showEditConfirmModal, setShowEditConfirmModal] = useState(false);
@@ -306,7 +307,7 @@ export default function CompanyHeaderAndTabs({
   const completionPercentage = levelInfo.score;
   const isClaimed = Boolean(company.is_claimed);
   const isVerified = Boolean(company.is_verified);
-  const isEmailVerified = Boolean(company.email_verified || company.is_verified);
+  const isEmailVerified = Boolean(company.email_verified);
   const isPhoneVerified = Boolean(company.phone_verified);
 
   const isCompanyOwner = Boolean(
@@ -368,11 +369,17 @@ export default function CompanyHeaderAndTabs({
       </div>
 
       {/* COMPANY HEADER CARD */}
-      <div className="bg-white rounded-3xl p-6 md:p-10 shadow-sm border border-gray-100 flex flex-col md:flex-row gap-8 items-start mb-8">
+      <div className="bg-white rounded-3xl p-6 md:p-10 shadow-xs border border-stone-200 flex flex-col md:flex-row gap-8 items-start mb-8">
         {/* LOGO */}
-        <div className="w-24 h-24 md:w-32 md:h-32 rounded-2xl bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden border border-gray-200 shadow-xs">
+        <div
+          onClick={() => company.logo_url && setIsLogoZoomOpen(true)}
+          className={`w-24 h-24 md:w-32 md:h-32 rounded-2xl bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden border border-gray-200 shadow-xs p-2 ${
+            company.logo_url ? "cursor-zoom-in hover:border-gray-400 transition" : ""
+          }`}
+          title={company.logo_url ? "Click to zoom logo" : undefined}
+        >
           {company.logo_url ? (
-            <img src={company.logo_url} alt={company.firm_name} className="w-full h-full object-cover" />
+            <img src={company.logo_url} alt={company.firm_name} className="w-full h-full object-contain" />
           ) : (
             <Building2 size={40} className="text-gray-400" />
           )}
@@ -402,7 +409,7 @@ export default function CompanyHeaderAndTabs({
                 {isClaimed && isVerified && (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border bg-emerald-50 text-emerald-800 border-emerald-300">
                     <ShieldCheck size={13} className="text-emerald-600" />
-                    <span>{levelInfo.isInstitution ? "Verified Academic Campus" : "Verified Practice"}</span>
+                    <span>{levelInfo.isInstitution ? "Claimed Institution" : "Claimed Studio"}</span>
                   </div>
                 )}
               </div>
@@ -458,7 +465,16 @@ export default function CompanyHeaderAndTabs({
 
             {/* LIKE & SHARE ACTIONS ONLY (CLEAN AND COMPACT) */}
             <div className="md:ml-auto shrink-0 pt-2 md:pt-0 flex items-center gap-2">
-              <CompanyActions slug={slug} companyName={company.firm_name} initialFavorites={favoriteCount} variant="page" />
+              <CompanyActions
+                slug={slug}
+                companyName={company.firm_name}
+                initialFavorites={favoriteCount}
+                variant="page"
+                location={location}
+                logoUrl={company.logo_url}
+                isClaimed={company.is_claimed}
+                claimedBy={company.claimed_by}
+              />
             </div>
           </div>
 
@@ -1042,6 +1058,34 @@ export default function CompanyHeaderAndTabs({
           <span className="inline-block px-3 py-1 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
             Coming Soon
           </span>
+        </div>
+      )}
+
+      {/* LOGO ZOOM MODAL */}
+      {isLogoZoomOpen && company.logo_url && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsLogoZoomOpen(false)}
+        >
+          <div
+            className="relative bg-white rounded-3xl p-4 sm:p-6 max-w-lg w-full shadow-2xl border border-gray-200 flex flex-col items-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setIsLogoZoomOpen(false)}
+              className="absolute top-3 right-3 p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 transition cursor-pointer"
+              aria-label="Close logo preview"
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={company.logo_url}
+              alt={company.firm_name}
+              className="max-h-[70vh] w-auto object-contain rounded-xl"
+            />
+            <p className="text-xs font-bold text-gray-600 mt-3">{company.firm_name}</p>
+          </div>
         </div>
       )}
 

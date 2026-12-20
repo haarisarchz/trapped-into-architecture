@@ -133,6 +133,19 @@ export default function EducationSection({
 
       setModalOpen(false);
       resetForm();
+      if (userId) {
+        supabase.auth.getSession().then(({ data: s }) => {
+          const token = s?.session?.access_token;
+          fetch("/api/profile/sync-tier", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ userId }),
+          }).catch(() => {});
+        }).catch(() => {});
+      }
     } catch (err: any) {
       console.error("Error saving education:", err);
       alert(err.message || "Failed to save education entry.");
@@ -154,6 +167,19 @@ export default function EducationSection({
       if (error) throw error;
 
       onEducationsChange(educations.filter((e) => e.id !== id));
+      if (userId) {
+        supabase.auth.getSession().then(({ data: s }) => {
+          const token = s?.session?.access_token;
+          fetch("/api/profile/sync-tier", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ userId }),
+          }).catch(() => {});
+        }).catch(() => {});
+      }
     } catch (err: any) {
       console.error("Error deleting education:", err);
       alert("Failed to delete entry.");

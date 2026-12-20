@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { trackEvent } from "@/utils/analytics";
 import { CheckCircle2, AlertCircle, ArrowRight, ShieldCheck, Mail, RefreshCw } from "lucide-react";
 
 function VerifyEmailContent() {
@@ -45,6 +46,7 @@ function VerifyEmailContent() {
       const data = await res.json();
 
       if (res.ok && data.success) {
+        trackEvent("user_email_verified", { email: verifyEmail.trim().toLowerCase() });
         setStatus("success");
         setMessage(
           data.message ||

@@ -513,6 +513,19 @@ export default function ExperienceSection({
 
       setModalOpen(false);
       resetForm();
+      if (userId) {
+        supabase.auth.getSession().then(({ data: s }) => {
+          const token = s?.session?.access_token;
+          fetch("/api/profile/sync-tier", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ userId }),
+          }).catch(() => {});
+        }).catch(() => {});
+      }
     } catch (err: any) {
       console.error("Error saving experience:", err);
       alert(err.message || "Failed to save work experience.");
@@ -534,6 +547,19 @@ export default function ExperienceSection({
       if (error) throw error;
 
       onExperiencesChange(experiences.filter((e) => e.id !== id));
+      if (userId) {
+        supabase.auth.getSession().then(({ data: s }) => {
+          const token = s?.session?.access_token;
+          fetch("/api/profile/sync-tier", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+            body: JSON.stringify({ userId }),
+          }).catch(() => {});
+        }).catch(() => {});
+      }
     } catch (err: any) {
       console.error("Error deleting experience:", err);
       alert("Failed to delete experience.");

@@ -153,6 +153,13 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const [waDispatchedIds, setWaDispatchedIds] = useState<string[]>([]);
   const [selectedWaDispatchedIds, setSelectedWaDispatchedIds] = useState<string[]>([]);
   const [copiedTextId, setCopiedTextId] = useState<string | null>(null);
+  const [editingWaItemId, setEditingWaItemId] = useState<string | null>(null);
+  const [editingWaPhone, setEditingWaPhone] = useState("");
+  const [savingWaEdit, setSavingWaEdit] = useState(false);
+  const [editingQueueId, setEditingQueueId] = useState<string | null>(null);
+  const [editingQueuePhone, setEditingQueuePhone] = useState("");
+  const [editingModalPhone, setEditingModalPhone] = useState(false);
+  const [modalPhoneInput, setModalPhoneInput] = useState("");
 
   const handleCopyInviteText = async (id: string, text: string) => {
     try {
@@ -327,26 +334,52 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
           .eq("status", "published"),
         supabase
           .from("contact_inquiries")
-          .select("email, name")
-          .eq("subject", "WHATSAPP_STUDIO_INVITE_SENT"),
+          .select("email, name, subject")
+          .in("subject", ["WHATSAPP_STUDIO_INVITE_SENT", "WHATSAPP_NUMBER_UNAVAILABLE"]),
       ]);
 
       const invitedSet = new Set(
         (waLogs || []).map((l: any) => (l.name || "").trim().toLowerCase())
       );
 
-      const normalizeWaPhone = (raw: string) => {
+      const normalizeSinglePhone = (raw: string) => {
         const digits = String(raw || "").replace(/\D/g, "");
         if (digits.length === 10) return "91" + digits;
         if (digits.startsWith("0") && digits.length === 11) return "91" + digits.slice(1);
         return digits;
       };
 
+      const parseAllPhones = (raw: string): string[] => {
+        if (!raw) return [];
+        const parts = String(raw)
+          .split(/[,/;\n|]+/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+
+        const result: string[] = [];
+        for (const p of parts) {
+          const digits = p.replace(/\D/g, "");
+          if (digits.length >= 20) {
+            // Two 10-digit numbers merged without a separator
+            const matches = digits.match(/(?:91)?([6-9]\d{9})/g) || digits.match(/\d{10}/g) || [];
+            matches.forEach((m) => {
+              const norm = normalizeSinglePhone(m);
+              if (norm.length >= 10 && !result.includes(norm)) result.push(norm);
+            });
+          } else {
+            const norm = normalizeSinglePhone(p);
+            if (norm.length >= 10 && !result.includes(norm)) result.push(norm);
+          }
+        }
+        return result;
+      };
+
       const allWithPhone = (comps || [])
         .filter((c: any) => (c.whatsapp && c.whatsapp.trim()) || (c.phone && c.phone.trim()))
         .map((c: any) => {
           const rawPhone = (c.whatsapp && c.whatsapp.trim()) || (c.phone && c.phone.trim()) || "";
-          const fullPhone = normalizeWaPhone(rawPhone);
+          const allPhones = parseAllPhones(rawPhone);
+          const fullPhone = allPhones[0] || "";
           const slug =
             c.slug ||
             (c.firm_name || "")
@@ -368,6 +401,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
             city: c.city || "",
             state: c.state || "",
             rawPhone,
+            allPhones,
             fullPhone,
             isWhatsappConfirmed: Boolean(c.whatsapp && c.whatsapp.trim()),
             jobCount,
@@ -396,7 +430,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     }
   };
 
-  const handleConfirmWhatsApp = async (studio: any) => {
+  const handleConfirmWhatsApp = async (studio: any, specificPhone?: string) => {
+    const confirmedPhone = specificPhone || studio.fullPhone || studio.rawPhone;
     try {
       const { data: comp } = await supabase
         .from("companies")
@@ -404,13 +439,13 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
         .eq("id", studio.id)
         .maybeSingle();
 
-      const updatedComp = { ...(comp || {}), whatsapp: studio.rawPhone };
+      const updatedComp = { ...(comp || {}), whatsapp: confirmedPhone };
       const level = calculateCompanyLevel(updatedComp);
 
       const { error } = await supabase
         .from("companies")
         .update({
-          whatsapp: studio.rawPhone,
+          whatsapp: confirmedPhone,
           completion_percentage: level.score,
           badge_tier: level.tier,
         })
@@ -418,7 +453,18 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
       if (error) throw error;
 
       setWaNextBatch((prev) =>
-        prev.map((s: any) => (s.id === studio.id ? { ...s, isWhatsappConfirmed: true } : s))
+        prev.map((s: any) =>
+          s.id === studio.id
+            ? {
+                ...s,
+                isWhatsappConfirmed: true,
+                rawPhone: confirmedPhone,
+                fullPhone: confirmedPhone,
+                allPhones: [confirmedPhone],
+                waUrl: `https://wa.me/${confirmedPhone}?text=${encodeURIComponent(s.whatsappMessage || s.inviteText || "")}`,
+              }
+            : s
+        )
       );
     } catch (err: any) {
       alert("Failed to confirm WhatsApp number: " + err.message);
@@ -653,6 +699,112 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
       loadWhatsAppDispatchedLogs();
     } catch (err: any) {
       alert("Error moving record back to queue: " + err.message);
+    }
+  };
+
+  const handleMarkWaUnavailable = async (
+    params: { logId?: string; firmName: string; phone?: string },
+    e?: React.MouseEvent
+  ) => {
+    if (e) e.stopPropagation();
+    try {
+      const res = await fetch("/api/admin/whatsapp-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "mark_unavailable",
+          logId: params.logId,
+          firmName: params.firmName,
+          phone: params.phone,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to mark unavailable");
+
+      if (params.logId) {
+        setWaDispatchedHistory((prev) => prev.filter((r) => r.id !== params.logId));
+        setSelectedWaDispatchedIds((prev) => prev.filter((id) => id !== params.logId));
+      }
+      loadWhatsAppQueue();
+      loadWhatsAppDispatchedLogs();
+    } catch (err: any) {
+      alert("Error marking WhatsApp unavailable: " + err.message);
+    }
+  };
+
+  const handleSaveWaNumberEdit = async (item: DispatchedRecord) => {
+    if (!editingWaPhone.trim()) return;
+    setSavingWaEdit(true);
+    try {
+      const res = await fetch("/api/admin/whatsapp-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_number",
+          logId: item.id,
+          firmName: item.name,
+          newPhone: editingWaPhone.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update number");
+
+      setWaDispatchedHistory((prev) =>
+        prev.map((r) =>
+          r.id === item.id
+            ? { ...r, email: data.updatedEmail, message: data.updatedMessage }
+            : r
+        )
+      );
+      setEditingWaItemId(null);
+      setEditingWaPhone("");
+      loadWhatsAppQueue();
+    } catch (err: any) {
+      alert("Error updating WhatsApp number: " + err.message);
+    } finally {
+      setSavingWaEdit(false);
+    }
+  };
+
+  const handleSelectStudioPhone = (studioId: string, chosenPhone: string) => {
+    setWaNextBatch((prev) =>
+      prev.map((s: any) =>
+        s.id === studioId
+          ? {
+              ...s,
+              fullPhone: chosenPhone,
+              waUrl: `https://wa.me/${chosenPhone}?text=${encodeURIComponent(s.whatsappMessage || s.inviteText || "")}`,
+            }
+          : s
+      )
+    );
+  };
+
+  const handleSaveQueuePhoneEdit = async (studio: any, rawInput: string) => {
+    if (!rawInput.trim()) return;
+    setSavingWaEdit(true);
+    try {
+      const res = await fetch("/api/admin/whatsapp-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_number",
+          firmName: studio.firmName,
+          newPhone: rawInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update number");
+
+      setEditingQueueId(null);
+      setEditingQueuePhone("");
+      setEditingModalPhone(false);
+      setModalPhoneInput("");
+      await loadWhatsAppQueue();
+    } catch (err: any) {
+      alert("Error updating WhatsApp number: " + err.message);
+    } finally {
+      setSavingWaEdit(false);
     }
   };
 
@@ -1382,18 +1534,70 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                                     {studio.jobCount} Jobs
                                   </span>
                                 </div>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                  <span className="text-[11px] text-gray-500 font-mono truncate">
-                                    +{studio.fullPhone}
-                                  </span>
-                                  {studio.isWhatsappConfirmed ? (
-                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[9px] uppercase">
-                                      WA Confirmed
-                                    </span>
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  {editingQueueId === studio.id ? (
+                                    <div className="flex items-center gap-1.5 mt-1">
+                                      <input
+                                        type="text"
+                                        value={editingQueuePhone}
+                                        onChange={(e) => setEditingQueuePhone(e.target.value)}
+                                        placeholder="e.g. 9811057600, 9953780600"
+                                        className="w-44 px-2 py-1 text-[11px] font-mono border border-gray-300 rounded-lg bg-white outline-none focus:border-black"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={savingWaEdit}
+                                        onClick={() => handleSaveQueuePhoneEdit(studio, editingQueuePhone)}
+                                        className="px-2 py-1 bg-black text-white text-[10px] font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        {savingWaEdit ? "..." : "Save"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingQueueId(null);
+                                          setEditingQueuePhone("");
+                                        }}
+                                        className="px-1.5 py-1 text-[10px] text-gray-500 hover:text-black cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
                                   ) : (
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[9px] uppercase">
-                                      From Phone
-                                    </span>
+                                    <>
+                                      {studio.allPhones && studio.allPhones.length > 1 ? (
+                                        <div className="flex items-center gap-1 flex-wrap">
+                                          {studio.allPhones.map((ph: string) => (
+                                            <button
+                                              key={ph}
+                                              type="button"
+                                              onClick={() => handleSelectStudioPhone(studio.id, ph)}
+                                              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border cursor-pointer transition ${
+                                                studio.fullPhone === ph
+                                                  ? "bg-emerald-600 text-white border-emerald-600 font-bold"
+                                                  : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
+                                              }`}
+                                              title="Select this number for WhatsApp"
+                                            >
+                                              +{ph}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <span className="text-[11px] text-gray-500 font-mono truncate">
+                                          +{studio.fullPhone}
+                                        </span>
+                                      )}
+                                      {studio.isWhatsappConfirmed ? (
+                                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[9px] uppercase">
+                                          WA Confirmed
+                                        </span>
+                                      ) : (
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[9px] uppercase">
+                                          From Phone
+                                        </span>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               </div>
@@ -1418,6 +1622,17 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                             <div className="flex items-center gap-2 shrink-0 flex-wrap">
                               <button
                                 type="button"
+                                onClick={() => {
+                                  setEditingQueueId(studio.id);
+                                  setEditingQueuePhone(studio.rawPhone || studio.fullPhone || "");
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-gray-200 hover:bg-blue-50 hover:text-blue-700 text-gray-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                                title="Edit or split WhatsApp phone number"
+                              >
+                                <span>Edit Number</span>
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => handleCopyInviteText(studio.id, studio.whatsappMessage || studio.inviteText || "")}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
                                 title="Copy invitation text for Instagram DM"
@@ -1428,9 +1643,9 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                               {!studio.isWhatsappConfirmed ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleConfirmWhatsApp(studio)}
+                                  onClick={() => handleConfirmWhatsApp(studio, studio.fullPhone)}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-emerald-300 hover:bg-emerald-50 text-emerald-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
-                                  title="Save this phone number as a verified WhatsApp number"
+                                  title="Save selected phone number as verified WhatsApp number"
                                 >
                                   <Check size={12} />
                                   <span>Confirm WA</span>
@@ -1446,11 +1661,56 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                                   <span>Revert WA</span>
                                 </button>
                               )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleMarkWaUnavailable({
+                                    firmName: studio.firmName,
+                                    phone: studio.fullPhone,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                                title="Mark as Not on WhatsApp and remove from queue"
+                              >
+                                <AlertCircle size={12} />
+                                <span>Not on WA</span>
+                              </button>
                               {isDispatched ? (
                                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
                                   <Check size={12} />
                                   <span>Dispatched</span>
                                 </span>
+                              ) : studio.allPhones && studio.allPhones.length > 1 ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      studio.allPhones.forEach((ph: string, i: number) => {
+                                        setTimeout(() => {
+                                          const url = `https://wa.me/${ph}?text=${encodeURIComponent(studio.whatsappMessage || studio.inviteText || "")}`;
+                                          window.open(url, "_blank");
+                                        }, i * 350);
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                    title="Open WhatsApp for all numbers without marking sent yet"
+                                  >
+                                    <MessageCircle size={13} />
+                                    <span>Try Both ({studio.allPhones.length})</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await handleConfirmWhatsApp(studio, studio.fullPhone);
+                                      await handleSendSingleWhatsApp(studio);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                    title="Confirm the selected number works and mark dispatched"
+                                  >
+                                    <Check size={13} />
+                                    <span>Working &amp; Done</span>
+                                  </button>
+                                </>
                               ) : (
                                 <button
                                   type="button"
@@ -1593,11 +1853,41 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                               }}
                               className="w-4 h-4 rounded text-black border-gray-300 focus:ring-black cursor-pointer shrink-0"
                             />
-                            <div className="truncate">
+                            <div className="truncate flex-1 min-w-0">
                               <span className="font-extrabold text-gray-900 block truncate">{item.name}</span>
-                              <span className="text-[11px] text-gray-500 block truncate font-mono">
-                                {item.email}
-                              </span>
+                              {editingWaItemId === item.id ? (
+                                <div className="flex items-center gap-1.5 mt-1" onClick={(e) => e.stopPropagation()}>
+                                  <input
+                                    type="text"
+                                    value={editingWaPhone}
+                                    onChange={(e) => setEditingWaPhone(e.target.value)}
+                                    placeholder="e.g. 919876543210"
+                                    className="w-36 px-2 py-1 text-[11px] font-mono border border-gray-300 rounded-lg bg-white outline-none focus:border-black"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingWaEdit}
+                                    onClick={() => handleSaveWaNumberEdit(item)}
+                                    className="px-2 py-1 bg-black text-white text-[10px] font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                                  >
+                                    {savingWaEdit ? "..." : "Save"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingWaItemId(null);
+                                      setEditingWaPhone("");
+                                    }}
+                                    className="px-1.5 py-1 text-[10px] text-gray-500 hover:text-black cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="text-[11px] text-gray-500 block truncate font-mono">
+                                  {item.email}
+                                </span>
+                              )}
                             </div>
                           </div>
 
@@ -1640,6 +1930,36 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                               <span>Dispatch on WhatsApp</span>
                             </button>
 
+                            {/* EDIT NUMBER */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingWaItemId(item.id);
+                                setEditingWaPhone((item.email || "").replace("@whatsapp", "").replace(/\D/g, ""));
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-blue-50 hover:text-blue-700 text-gray-700 font-semibold text-xs rounded-xl transition border border-gray-200 cursor-pointer"
+                              title="Edit WhatsApp number"
+                            >
+                              <span>Edit Number</span>
+                            </button>
+
+                            {/* NOT ON WHATSAPP */}
+                            <button
+                              type="button"
+                              onClick={(e) =>
+                                handleMarkWaUnavailable(
+                                  { logId: item.id, firmName: item.name, phone: item.email },
+                                  e
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold text-xs rounded-xl transition border border-amber-200 cursor-pointer"
+                              title="Mark number as unavailable on WhatsApp and remove from Dispatched History"
+                            >
+                              <AlertCircle size={12} />
+                              <span>Not on WhatsApp</span>
+                            </button>
+
                             {/* MOVE BACK TO QUEUE */}
                             <button
                               type="button"
@@ -1679,8 +1999,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
         const currentStudio = waNextBatch[waCurrentIndex] || waNextBatch[0];
         const isLast = waCurrentIndex >= waNextBatch.length - 1;
 
-        const handleStepForward = async () => {
-          window.open(currentStudio.waUrl, "_blank");
+        const handleStepForward = async (skipOpen = false) => {
+          if (!skipOpen) {
+            window.open(currentStudio.waUrl, "_blank");
+          }
 
           try {
             await fetch("/api/admin/whatsapp-outreach", {
@@ -1757,8 +2079,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
               </div>
 
               {/* CURRENT STUDIO CARD */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
-                <div className="flex items-start justify-between">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
                       Target Studio
@@ -1770,10 +2092,62 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                       {[currentStudio.city, currentStudio.state].filter(Boolean).join(", ") || "India"}
                     </p>
                   </div>
-                  <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    +{currentStudio.fullPhone}
-                  </span>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                      +{currentStudio.fullPhone}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingModalPhone(!editingModalPhone);
+                        setModalPhoneInput(currentStudio.rawPhone || currentStudio.fullPhone || "");
+                      }}
+                      className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      {editingModalPhone ? "Cancel Edit" : "Edit Number"}
+                    </button>
+                  </div>
                 </div>
+
+                {currentStudio.allPhones && currentStudio.allPhones.length > 1 && !editingModalPhone && (
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-200/70">
+                    <span className="text-[10px] font-bold text-gray-500 uppercase">Pick Number:</span>
+                    {currentStudio.allPhones.map((ph: string) => (
+                      <button
+                        key={ph}
+                        type="button"
+                        onClick={() => handleSelectStudioPhone(currentStudio.id, ph)}
+                        className={`text-[11px] font-mono px-2 py-0.5 rounded-md border cursor-pointer transition ${
+                          currentStudio.fullPhone === ph
+                            ? "bg-emerald-600 text-white border-emerald-600 font-bold"
+                            : "bg-white text-gray-700 border-gray-300 hover:border-black"
+                        }`}
+                      >
+                        +{ph}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {editingModalPhone && (
+                  <div className="flex items-center gap-2 pt-1 border-t border-slate-200/70">
+                    <input
+                      type="text"
+                      value={modalPhoneInput}
+                      onChange={(e) => setModalPhoneInput(e.target.value)}
+                      placeholder="Comma-separated numbers, e.g. 9811057600, 9953780600"
+                      className="flex-1 px-2.5 py-1.5 text-xs font-mono border border-gray-300 rounded-xl bg-white outline-none focus:border-black"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingWaEdit}
+                      onClick={() => handleSaveQueuePhoneEdit(currentStudio, modalPhoneInput)}
+                      className="px-3 py-1.5 bg-black text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                    >
+                      {savingWaEdit ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* MESSAGE CARD PREVIEW */}
@@ -1787,24 +2161,115 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
               </div>
 
               {/* BUTTONS */}
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={handleStepForward}
-                  className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
-                >
-                  <MessageCircle size={15} />
-                  <span>{isLast ? "Open in WhatsApp & Finish Batch ✓" : "Open in WhatsApp & Next ➡️"}</span>
-                </button>
+              <div className="space-y-2 pt-2">
+                {currentStudio.allPhones && currentStudio.allPhones.length > 1 ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => window.open(currentStudio.waUrl, "_blank")}
+                        className="flex-1 py-2.5 px-3 bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageCircle size={14} />
+                        <span>Open Selected (+{currentStudio.fullPhone})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          currentStudio.allPhones.forEach((ph: string, i: number) => {
+                            setTimeout(() => {
+                              const url = `https://wa.me/${ph}?text=${encodeURIComponent(currentStudio.whatsappMessage || currentStudio.inviteText || "")}`;
+                              window.open(url, "_blank");
+                            }, i * 350);
+                          });
+                        }}
+                        className="py-2.5 px-3.5 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                      >
+                        Open Both ({currentStudio.allPhones.length})
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleConfirmWhatsApp(currentStudio, currentStudio.fullPhone);
+                          await handleStepForward(true);
+                        }}
+                        className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                      >
+                        <Check size={15} />
+                        <span>{isLast ? "Confirm Working & Finish ✓" : "Confirm Working & Next ➡️"}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await handleMarkWaUnavailable({
+                            firmName: currentStudio.firmName,
+                            phone: currentStudio.fullPhone,
+                          });
+                          if (isLast) {
+                            setWaModalOpen(false);
+                            setWaCurrentIndex(0);
+                          } else {
+                            setWaCurrentIndex((prev) => prev + 1);
+                          }
+                        }}
+                        className="py-3 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                      >
+                        Not on WhatsApp
+                      </button>
+                      {!isLast && (
+                        <button
+                          type="button"
+                          onClick={handleSkip}
+                          className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                        >
+                          Skip ⏩
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleStepForward(false)}
+                      className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                    >
+                      <MessageCircle size={15} />
+                      <span>{isLast ? "Open in WhatsApp & Finish Batch ✓" : "Open in WhatsApp & Next ➡️"}</span>
+                    </button>
 
-                {!isLast && (
-                  <button
-                    type="button"
-                    onClick={handleSkip}
-                    className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                  >
-                    Skip ⏩
-                  </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleMarkWaUnavailable({
+                          firmName: currentStudio.firmName,
+                          phone: currentStudio.fullPhone,
+                        });
+                        if (isLast) {
+                          setWaModalOpen(false);
+                          setWaCurrentIndex(0);
+                        } else {
+                          setWaCurrentIndex((prev) => prev + 1);
+                        }
+                      }}
+                      className="py-3 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs rounded-xl transition cursor-pointer"
+                      title="WhatsApp said number is not available — exclude from queue"
+                    >
+                      Not on WhatsApp
+                    </button>
+
+                    {!isLast && (
+                      <button
+                        type="button"
+                        onClick={handleSkip}
+                        className="py-3 px-3.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-xl transition cursor-pointer"
+                      >
+                        Skip ⏩
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

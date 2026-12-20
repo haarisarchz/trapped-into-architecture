@@ -70,6 +70,25 @@ export default function FloatingAdminChat() {
       window.removeEventListener("ti2a-quiz-ended", handleQuizEnd);
     };
   }, []);
+
+  // Only show greeting pill for guests who haven't dismissed it, and auto-hide after 8s
+  useEffect(() => {
+    try {
+      const isLoggedIn = Boolean(localStorage.getItem("currentUser"));
+      const isDismissed = localStorage.getItem("ti2a_chat_greeting_dismissed") === "true";
+      if (isLoggedIn || isDismissed) {
+        setShowPromptPill(false);
+        return;
+      }
+      const timer = setTimeout(() => {
+        setShowPromptPill(false);
+        try {
+          localStorage.setItem("ti2a_chat_greeting_dismissed", "true");
+        } catch {}
+      }, 8000);
+      return () => clearTimeout(timer);
+    } catch {}
+  }, []);
   const [sessionId, setSessionId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [inputValue, setInputValue] = useState("");
@@ -401,6 +420,9 @@ export default function FloatingAdminChat() {
               onClick={(e) => {
                 e.stopPropagation();
                 setShowPromptPill(false);
+                try {
+                  localStorage.setItem("ti2a_chat_greeting_dismissed", "true");
+                } catch {}
               }}
               className="text-gray-400 hover:text-gray-700 p-1.5 hover:bg-gray-100 rounded-full transition cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center shrink-0"
               title="Dismiss"

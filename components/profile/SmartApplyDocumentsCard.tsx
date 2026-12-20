@@ -27,6 +27,7 @@ interface SmartApplyDocumentsCardProps {
   isOwner: boolean;
   onUserUpdate: (updated: any) => void;
   onUploadStateChange?: (isUploading: boolean) => void;
+  badgeTier?: BadgeTier;
 }
 
 const MAX_RESUME_SIZE = 1 * 1024 * 1024; // 1 MB
@@ -37,6 +38,7 @@ export default function SmartApplyDocumentsCard({
   isOwner,
   onUserUpdate,
   onUploadStateChange,
+  badgeTier,
 }: SmartApplyDocumentsCardProps) {
   const [uploadingResume, setUploadingResume] = useState(false);
   const [resumeProgress, setResumeProgress] = useState(0);
@@ -61,7 +63,7 @@ export default function SmartApplyDocumentsCard({
   });
 
   const docStatus = getSmartApplyDocStatus(user);
-  const userTier: BadgeTier = (user?.badge_tier as BadgeTier) || "bronze";
+  const userTier: BadgeTier = badgeTier || (user?.badge_tier as BadgeTier) || "bronze";
   const isSilverOrAbove = ["silver", "gold", "platinum", "diamond"].includes(userTier);
   const validityDays = getValidityDaysForTier(userTier);
 

@@ -1,14 +1,30 @@
+import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { notifyCeo } from "@/lib/notifyCeo";
 import { calculateProfileCompletion, getTierRank } from "@/utils/profileCompletion";
 
-export async function syncUserTier(userId: string) {
+const supabaseUrl =
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  "https://bcifyymjfktabtsmocnc.supabase.co";
+const anonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjaWZ5eW1qZmt0YWJ0c21vY25jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMzU2MDYsImV4cCI6MjA5NDcxMTYwNn0.FNk_rSL4FDQL0puOyc_0-xGXgEmqieZ-cmc6yYLNa2Y";
+
+export async function syncUserTier(userId: string, accessToken?: string | null) {
   if (!userId) return null;
 
+  const dbClient =
+    !process.env.SUPABASE_SERVICE_ROLE_KEY && accessToken
+      ? createClient(supabaseUrl, anonKey, {
+          global: { headers: { Authorization: `Bearer ${accessToken}` } },
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+      : supabaseAdmin;
+
   const [profRes, eduRes, expRes] = await Promise.all([
-    supabaseAdmin.from("profiles").select("*").eq("id", userId).maybeSingle(),
-    supabaseAdmin.from("candidate_education").select("*").eq("user_id", userId),
-    supabaseAdmin.from("candidate_experience").select("*").eq("user_id", userId),
+    dbClient.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    dbClient.from("profile_educations").select("*").eq("user_id", userId),
+    dbClient.from("profile_experiences").select("*").eq("user_id", userId),
   ]);
 
   const profile = profRes.data;
@@ -22,7 +38,7 @@ export async function syncUserTier(userId: string) {
   const newTier = comp.badgeTier;
 
   if (oldTier !== newTier) {
-    const { data: updatedProf } = await supabaseAdmin
+    const { data: updatedProf } = await dbClient
       .from("profiles")
       .update({ badge_tier: newTier })
       .eq("id", userId)

@@ -423,7 +423,11 @@ const fetchJobs = async () => {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
     if (statusFilter === "trash") {
-      filteredJobs = filteredJobs.filter((job) => job.status === "trash");
+      const isTopAdmin = roleStr === "ceo" || roleStr === "superadmin" || roleStr === "admin";
+      const myId = callerProfile?.id || stored?.id;
+      filteredJobs = filteredJobs.filter(
+        (job) => job.status === "trash" && (isTopAdmin || (myId && job.author_id === myId))
+      );
     } else {
       // Exclude soft-deleted jobs from all active views
       filteredJobs = filteredJobs.filter((job) => job.status !== "trash");

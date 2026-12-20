@@ -75,7 +75,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.75,
     },
     {
-      url: `${BASE_URL}/leaderboard`,
+      url: `${BASE_URL}/leaderboard/profiles`,
       lastModified: new Date(),
       changeFrequency: "daily",
       priority: 0.7,

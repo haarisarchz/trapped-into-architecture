@@ -969,8 +969,8 @@ export default function AdminUsersPage() {
         .from("profiles")
         .select("*")
         .order("created_at", { ascending: false }),
-      supabase.from("candidate_education").select("*"),
-      supabase.from("candidate_experience").select("*"),
+      supabase.from("profile_educations").select("*"),
+      supabase.from("profile_experiences").select("*"),
       fetch("/api/auth/phone-verification")
         .then((r) => r.json())
         .catch(() => ({ pending: [] })),
@@ -1255,8 +1255,18 @@ export default function AdminUsersPage() {
     }).length;
   }, [users]);
 
+  const emailVerifiedCount = useMemo(() => {
+    return users.filter((u) => Boolean(u.verified || u.email_verified)).length;
+  }, [users]);
+
+  const phoneVerifiedCount = useMemo(() => {
+    return users.filter((u) => Boolean(u.phone_verified)).length;
+  }, [users]);
+
   const verifiedCount = useMemo(() => {
-    return users.filter((u) => !!u.verified).length;
+    return users.filter(
+      (u) => Boolean(u.verified || u.email_verified) && Boolean(u.phone_verified)
+    ).length;
   }, [users]);
 
   const phoneCount = useMemo(() => {
@@ -1282,46 +1292,125 @@ export default function AdminUsersPage() {
         </div>
 
         {/* Quick Stats Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center text-gray-800">
-              <Users size={20} />
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mb-6">
+          <button
+            type="button"
+            onClick={() => setActiveTab("all")}
+            className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-sm flex items-center gap-3 text-left transition cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center text-gray-800 shrink-0">
+              <Users size={19} />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xl font-bold text-gray-900">{users.length}</div>
-              <div className="text-xs text-gray-500 font-medium">Registered Accounts</div>
+              <div className="text-[11px] text-gray-500 font-medium leading-tight">Registered Accounts</div>
             </div>
-          </div>
+          </button>
 
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-700">
-              <ShieldCheck size={20} />
+          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-700 shrink-0">
+              <ShieldCheck size={19} />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xl font-bold text-gray-900">{adminCount}</div>
-              <div className="text-xs text-gray-500 font-medium">Admins & Staff</div>
+              <div className="text-[11px] text-gray-500 font-medium leading-tight">Admins & Staff</div>
             </div>
           </div>
 
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
-              <UserCheck size={20} />
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("levels");
+              setVerificationFilter("verified");
+            }}
+            className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-emerald-300 shadow-sm flex items-center gap-3 text-left transition cursor-pointer"
+            title="Users who verified BOTH Email and Phone"
+          >
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700 shrink-0">
+              <UserCheck size={19} />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xl font-bold text-gray-900">{verifiedCount}</div>
-              <div className="text-xs text-gray-500 font-medium">Verified Users</div>
+              <div className="text-[11px] text-gray-500 font-medium leading-tight">Verified Users</div>
+              <div className="text-[10px] text-emerald-700 font-semibold">Email + Phone</div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("verifications");
+              setVerifChannelFilter("email");
+            }}
+            className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-teal-300 shadow-sm flex items-center gap-3 text-left transition cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-teal-50 flex items-center justify-center text-teal-700 shrink-0">
+              <Mail size={19} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xl font-bold text-gray-900">{emailVerifiedCount}</div>
+              <div className="text-[11px] text-gray-500 font-medium leading-tight">Verified Emails</div>
+            </div>
+          </button>
+
+          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700 shrink-0">
+              <PhoneCall size={19} />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xl font-bold text-gray-900">{phoneCount}</div>
+              <div className="text-[11px] text-gray-500 font-medium leading-tight">Registered Phones</div>
             </div>
           </div>
 
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700">
-              <PhoneCall size={20} />
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("verifications");
+              setVerifChannelFilter("phone");
+            }}
+            className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-green-300 shadow-sm flex items-center gap-3 text-left transition cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center text-green-700 shrink-0">
+              <CheckCircle2 size={19} />
             </div>
-            <div>
-              <div className="text-xl font-bold text-gray-900">{phoneCount}</div>
-              <div className="text-xs text-gray-500 font-medium">Phone Numbers</div>
+            <div className="min-w-0">
+              <div className="text-xl font-bold text-gray-900">{phoneVerifiedCount}</div>
+              <div className="text-[11px] text-gray-500 font-medium leading-tight">Verified Phones</div>
             </div>
-          </div>
+          </button>
+        </div>
+
+        {/* User Tier Breakdown (5 Even Cards) */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
+          {(() => {
+            const tierCounts = users.reduce(
+              (acc: Record<string, number>, u: any) => {
+                const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+                acc[comp.badgeTier] = (acc[comp.badgeTier] || 0) + 1;
+                return acc;
+              },
+              { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
+            );
+            return [
+              { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", border: "hover:border-amber-300" },
+              { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", border: "hover:border-slate-300" },
+              { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", border: "hover:border-yellow-300" },
+              { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "81–90%", color: "text-cyan-700", border: "hover:border-cyan-300" },
+              { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "91–100%", color: "text-purple-700", border: "hover:border-purple-300" },
+            ];
+          })().map((tier) => (
+            <button
+              key={tier.key}
+              type="button"
+              onClick={() => setActiveTab("levels")}
+              className={`bg-white p-3.5 rounded-2xl border border-gray-200 ${tier.border} shadow-sm text-left transition cursor-pointer`}
+            >
+              <div className="text-[11px] font-bold uppercase text-gray-500">{tier.label}</div>
+              <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${tier.color}`}>{tier.value}</div>
+              <div className="text-[10px] text-gray-400 mt-0.5">{tier.sub}</div>
+            </button>
+          ))}
         </div>
 
         {/* Navigation Tabs (Matching Manage Companies) */}
@@ -1763,7 +1852,7 @@ export default function AdminUsersPage() {
                   <CheckCircle2 size={20} />
                 </div>
                 <div>
-                  <div className="text-xl font-bold text-gray-900">{verifiedCount}</div>
+                  <div className="text-xl font-bold text-gray-900">{emailVerifiedCount}</div>
                   <div className="text-xs text-gray-500 font-medium">Email Verified</div>
                 </div>
               </div>
@@ -1773,8 +1862,8 @@ export default function AdminUsersPage() {
                   <PhoneCall size={20} />
                 </div>
                 <div>
-                  <div className="text-xl font-bold text-gray-900">{phoneCount}</div>
-                  <div className="text-xs text-gray-500 font-medium">Phone Numbers Provided</div>
+                  <div className="text-xl font-bold text-gray-900">{phoneVerifiedCount}</div>
+                  <div className="text-xs text-gray-500 font-medium">Phone Verified</div>
                 </div>
               </div>
 

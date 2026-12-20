@@ -36,8 +36,8 @@ async function unlinkUserReferences(client: any, userId: string) {
         .from("profile_likes")
         .delete()
         .or(`user_id.eq.${userId},profile_id.eq.${userId}`),
-    () => client.from("candidate_education").delete().eq("user_id", userId),
-    () => client.from("candidate_experience").delete().eq("user_id", userId),
+    () => client.from("profile_educations").delete().eq("user_id", userId),
+    () => client.from("profile_experiences").delete().eq("user_id", userId),
     () => client.from("quiz_scores").update({ user_id: null }).eq("user_id", userId),
   ];
 

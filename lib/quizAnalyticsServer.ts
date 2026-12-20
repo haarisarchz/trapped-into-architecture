@@ -75,7 +75,7 @@ export async function buildQuizAnalytics(
     .from("quiz_attempts")
     .select("*")
     .order("started_at", { ascending: false })
-    .limit(1000);
+    .limit(5000);
   if (sinceDate) attemptsQuery = attemptsQuery.gte("started_at", sinceDate);
   if (untilDate) attemptsQuery = attemptsQuery.lte("started_at", untilDate);
 
@@ -87,7 +87,7 @@ export async function buildQuizAnalytics(
     .from("quiz_scores")
     .select("id, quiz_id, user_id, guest_session_id, display_name, score, total_questions, points, difficulty, time_taken_seconds, created_at")
     .order("created_at", { ascending: false })
-    .limit(1000);
+    .limit(5000);
   if (sinceDate) scoresQuery = scoresQuery.gte("created_at", sinceDate);
   if (untilDate) scoresQuery = scoresQuery.lte("created_at", untilDate);
 
@@ -174,7 +174,7 @@ export async function buildQuizAnalytics(
       displayName,
       playerType: isRegistered ? "registered" : "guest",
       userRole: prof?.role || a.user_role || (isRegistered ? "user" : "guest"),
-      userEmail: prof?.email || null,
+      userEmail: null,
       profession: prof?.profession || null,
       quizId: a.quiz_id || qMeta?.id || null,
       quizTitle: qMeta?.title || a.quiz_title || a.quiz_slug || "Architecture Quiz",
@@ -233,7 +233,7 @@ export async function buildQuizAnalytics(
       displayName,
       playerType: isRegistered ? "registered" : "guest",
       userRole: prof?.role || (isRegistered ? "user" : "guest"),
-      userEmail: prof?.email || null,
+      userEmail: null,
       profession: prof?.profession || null,
       quizId: s.quiz_id || null,
       quizTitle: qMeta?.title || "Architecture Quiz",
@@ -519,7 +519,7 @@ export async function buildQuizAnalytics(
       emailVerified: Boolean(r.email_verified || r.highest_step === "email_verified"),
       scoresClaimed: Boolean(r.scores_claimed),
       registeredName: prof?.display_name || prof?.full_name || r.registered_name || null,
-      registeredEmail: prof?.email || r.registered_email || null,
+      registeredEmail: null,
       profession: prof?.profession || r.profession || null,
       timestamp: r.updated_at || r.created_at,
     };

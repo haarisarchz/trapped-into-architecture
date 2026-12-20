@@ -362,19 +362,21 @@ export async function notifyCeo({ type, data }: NotifyCeoParams): Promise<{ succ
   }
 
   // 2. Insert into contact_inquiries so it instantly appears in CEO's Navbar bell and Admin Mails
-  try {
-    await supabase.from("contact_inquiries").insert([
-      {
-        name: data.fullName || data.requesterName || data.studioName || "Ti2A Activity",
-        email: data.email || data.workEmail || "system@trappedintoarchitecture.com",
-        phone: data.phone || data.phoneNumber || null,
-        subject: auditSubject,
-        message: auditMessage,
-        is_read: false,
-      },
-    ]);
-  } catch (err: any) {
-    console.warn("Could not insert CEO notification into contact_inquiries:", err.message);
+  if (auditSubject && auditMessage) {
+    try {
+      await supabase.from("contact_inquiries").insert([
+        {
+          name: data.fullName || data.requesterName || data.studioName || "Ti2A Activity",
+          email: data.email || data.workEmail || "system@trappedintoarchitecture.com",
+          phone: data.phone || data.phoneNumber || null,
+          subject: auditSubject,
+          message: auditMessage,
+          is_read: false,
+        },
+      ]);
+    } catch (err: any) {
+      console.warn("Could not insert CEO notification into contact_inquiries:", err.message);
+    }
   }
 
   // 3. Dispatch Email Alert to CEO via Resend

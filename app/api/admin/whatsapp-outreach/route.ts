@@ -5,11 +5,11 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.trappedintoarch
 
 export async function GET() {
   try {
-    // 1. Fetch already notified firms from contact_inquiries
+    // 1. Fetch already notified or unavailable firms from contact_inquiries
     const { data: notifiedRecords } = await supabase
       .from("contact_inquiries")
-      .select("name, email")
-      .eq("subject", "WHATSAPP_STUDIO_INVITE_SENT");
+      .select("name, email, subject")
+      .in("subject", ["WHATSAPP_STUDIO_INVITE_SENT", "WHATSAPP_NUMBER_UNAVAILABLE"]);
 
     const notifiedNames = new Set(
       (notifiedRecords || []).map((r) => (r.name || "").trim().toLowerCase())
@@ -104,8 +104,84 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const { companyId, firmName, phone, slug } = await req.json();
+    const body = await req.json();
+    const { action, companyId, firmName, phone, slug, logId, newPhone } = body;
 
+    // 1. MARK WHATSAPP NUMBER AS UNAVAILABLE (Remove from Dispatched History & exclude from Queue)
+    if (action === "mark_unavailable") {
+      if (!firmName) {
+        return NextResponse.json({ error: "firmName is required." }, { status: 400 });
+      }
+      if (logId) {
+        await supabase.from("contact_inquiries").delete().eq("id", logId);
+      }
+
+      const raw = String(phone || "").replace("@whatsapp", "").replace(/\D/g, "");
+      const cleanPhone = raw.length === 10 ? `91${raw}` : raw;
+
+      await supabase.from("contact_inquiries").insert([
+        {
+          name: firmName,
+          email: cleanPhone ? `${cleanPhone}@whatsapp` : "unavailable@whatsapp",
+          subject: "WHATSAPP_NUMBER_UNAVAILABLE",
+          message: `Marked as not available on WhatsApp (${cleanPhone || "no number"}).`,
+          is_read: true,
+        },
+      ]);
+
+      return NextResponse.json({
+        success: true,
+        message: `${firmName} marked as Not on WhatsApp.`,
+      });
+    }
+
+    // 2. EDIT / CORRECT WHATSAPP NUMBER (supports comma-separated numbers)
+    if (action === "update_number") {
+      if (!firmName || !newPhone) {
+        return NextResponse.json({ error: "firmName and newPhone are required." }, { status: 400 });
+      }
+
+      const parts = String(newPhone)
+        .split(/[,/;\n|]+/)
+        .map((p) => p.replace(/\D/g, ""))
+        .map((d) => (d.length === 10 ? `91${d}` : d.startsWith("0") && d.length === 11 ? `91${d.slice(1)}` : d))
+        .filter((d) => d.length >= 10);
+
+      if (parts.length === 0) {
+        return NextResponse.json({ error: "Please enter a valid 10+ digit WhatsApp number." }, { status: 400 });
+      }
+      const cleanPhone = parts[0];
+      const savedValue = parts.join(", ");
+
+      // Update company whatsapp column if company exists
+      await supabase
+        .from("companies")
+        .update({ whatsapp: savedValue })
+        .ilike("firm_name", firmName.trim());
+
+      // Update the dispatched log if logId provided
+      const firmSlug = slug || firmName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const updatedMsg = `WhatsApp claim invite dispatched to ${firmName} (+${cleanPhone}). Claim URL: ${siteUrl}/companies/${firmSlug}`;
+      if (logId) {
+        await supabase
+          .from("contact_inquiries")
+          .update({
+            email: `${cleanPhone}@whatsapp`,
+            message: updatedMsg,
+          })
+          .eq("id", logId);
+      }
+
+      return NextResponse.json({
+        success: true,
+        cleanPhone,
+        updatedEmail: `${cleanPhone}@whatsapp`,
+        updatedMessage: updatedMsg,
+        message: `Updated WhatsApp number for ${firmName} to +${cleanPhone}.`,
+      });
+    }
+
+    // 3. DEFAULT: LOG WHATSAPP DISPATCH
     if (!firmName || !phone) {
       return NextResponse.json({ error: "firmName and phone are required." }, { status: 400 });
     }

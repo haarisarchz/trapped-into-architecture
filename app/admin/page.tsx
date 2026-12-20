@@ -12,10 +12,13 @@ interface TopicMetric {
   sub: string;
 }
 
+type AdminSectionKey = "jobs" | "companies" | "mails" | "users" | "subscriptions" | "contact";
+
 interface TopicAction {
   label: string;
   href: string;
   primary?: boolean;
+  redDotKey?: AdminSectionKey;
 }
 
 interface TopicBand {
@@ -24,6 +27,7 @@ interface TopicBand {
   subtitle: string;
   badge: string;
   badgeClass: string;
+  redDotKey?: AdminSectionKey;
   metrics: TopicMetric[];
   actions: TopicAction[];
 }
@@ -33,6 +37,9 @@ export default function AdminOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [userRole, setUserRole] = useState<string>("");
+  const [adminUserId, setAdminUserId] = useState<string>("");
+  const [latestActivity, setLatestActivity] = useState<Partial<Record<AdminSectionKey, string>>>({});
+  const [adminLastSeen, setAdminLastSeen] = useState<Partial<Record<AdminSectionKey, string>>>({});
 
   const [stats, setStats] = useState({
     totalJobs: 0,
@@ -103,13 +110,14 @@ export default function AdminOverviewPage() {
           supabase.from("companies").select("email, whatsapp, phone, status"),
           supabase
             .from("company_claim_requests")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "pending"),
+            .select("id, created_at")
+            .eq("status", "pending")
+            .order("created_at", { ascending: false }),
           isGeneralAdmin
-            ? supabase.from("contact_inquiries").select("id, subject, is_read")
+            ? supabase.from("contact_inquiries").select("id, subject, is_read, created_at, email, message").order("created_at", { ascending: false }).limit(200)
             : Promise.resolve({ data: [] as any[] }),
           isCeoOrSuper
-            ? supabase.from("profiles").select("role, phone, phone_verified, verified")
+            ? supabase.from("profiles").select("role, phone, phone_verified, verified, email_verified, created_at")
             : Promise.resolve({ data: [] as any[] }),
           supabase.from("news_feed_posts").select("id", { count: "exact", head: true }),
           isCEO
@@ -139,11 +147,15 @@ export default function AdminOverviewPage() {
         let scheduledCount = 0;
         let pendingSubmissions = 0;
 
+        let latestJobPendingAt = "";
         (jobsRes.data || []).forEach((job: any) => {
           const status = (job.status || "").toLowerCase();
           if (status === "trash") return;
-          if (status === "pending_review") {
+          if (status === "pending_review" || status === "pending") {
             pendingSubmissions++;
+            if (job.posted_date && (!latestJobPendingAt || job.posted_date > latestJobPendingAt)) {
+              latestJobPendingAt = job.posted_date;
+            }
             return;
           }
           if (status === "draft") {
@@ -180,23 +192,80 @@ export default function AdminOverviewPage() {
         let sentWhatsapp = 0;
         let unreadInquiries = 0;
         let totalInquiries = 0;
+        const nextLatest: Partial<Record<AdminSectionKey, string>> = {};
+        if (latestJobPendingAt) nextLatest.jobs = latestJobPendingAt;
+        if (claimsRes.data && claimsRes.data.length > 0 && claimsRes.data[0].created_at) {
+          nextLatest.companies = claimsRes.data[0].created_at;
+        }
+        const bumpLatest = (key: AdminSectionKey, ts?: string | null) => {
+          if (!ts) return;
+          if (!nextLatest[key] || new Date(ts) > new Date(nextLatest[key]!)) {
+            nextLatest[key] = ts;
+          }
+        };
+
+        const storedUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+        const curUid = storedUser?.id || "";
+        if (curUid) setAdminUserId(curUid);
 
         (inquiriesRes.data || []).forEach((item: any) => {
-          const subj = (item.subject || "").toUpperCase();
-          if (subj.includes("WHATSAPP")) {
+          const subj = (item.subject || "").trim();
+          const subjUpper = subj.toUpperCase();
+
+          if (subjUpper === "ADMIN_PANEL_SEEN" && curUid && item.email === curUid && item.message) {
+            try {
+              const dbSeen = JSON.parse(item.message);
+              const localSeen = JSON.parse(localStorage.getItem("ti2a_admin_panel_seen") || "{}");
+              const mergedSeen: Partial<Record<AdminSectionKey, string>> = { ...localSeen };
+              (["jobs", "companies", "mails", "users", "subscriptions", "contact"] as AdminSectionKey[]).forEach((k) => {
+                if (dbSeen[k] && (!mergedSeen[k] || new Date(dbSeen[k]) > new Date(mergedSeen[k]!))) {
+                  mergedSeen[k] = dbSeen[k];
+                }
+              });
+              localStorage.setItem("ti2a_admin_panel_seen", JSON.stringify(mergedSeen));
+              setAdminLastSeen(mergedSeen);
+            } catch {}
+            return;
+          }
+          if (subjUpper === "USER_NOTIF_STATE" || subjUpper === "ADMIN_PANEL_SEEN") return;
+
+          if (subjUpper.includes("WHATSAPP")) {
             sentWhatsapp++;
           } else if (
-            subj.includes("OUTREACH") ||
-            subj.includes("COMPANY_JOB_EMAIL") ||
-            subj.includes("VERIFICATION") ||
-            subj.includes("DIRECT")
+            subjUpper.includes("OUTREACH") ||
+            subjUpper.includes("COMPANY_JOB_EMAIL") ||
+            subjUpper.includes("VERIFICATION") ||
+            subjUpper.includes("DIRECT")
           ) {
             sentMails++;
-          } else if (!subj.includes("NEW_USER_REGISTERED")) {
+            if (
+              subjUpper === "COMPANY_JOB_EMAIL_FAILED" ||
+              subjUpper === "COMPANY_JOB_EMAIL_PENDING" ||
+              subjUpper === "EMAIL_DELIVERY_FAILED" ||
+              (subjUpper === "PHONE_VERIFICATION_REQUEST" && !item.is_read)
+            ) {
+              bumpLatest("mails", item.created_at);
+            }
+          } else if (
+            subjUpper === "NEW_USER_REGISTERED" ||
+            subjUpper === "USER_VERIFIED" ||
+            subjUpper === "USER_PHONE_VERIFIED" ||
+            subjUpper === "USER_TIER_UPGRADED"
+          ) {
+            bumpLatest("users", item.created_at);
+          } else if (subjUpper === "NEW_STUDIO_REGISTERED") {
+            bumpLatest("companies", item.created_at);
+          } else if (subjUpper.startsWith("SUBSCRIBE_")) {
+            bumpLatest("subscriptions", item.created_at);
+          } else if (!subjUpper.startsWith("UNSUBSCRIBE_") && subjUpper !== "STUDIO_CLAIM_REQUEST" && subjUpper !== "PASSWORD_RESET_ATTEMPT") {
             totalInquiries++;
-            if (!item.is_read) unreadInquiries++;
+            if (!item.is_read) {
+              unreadInquiries++;
+              bumpLatest("contact", item.created_at);
+            }
           }
         });
+        setLatestActivity(nextLatest);
 
         const profiles = profilesRes.data || [];
         const staffCount = profiles.filter((p: any) =>
@@ -204,7 +273,9 @@ export default function AdminOverviewPage() {
             (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
           )
         ).length;
-        const verifiedUsers = profiles.filter((p: any) => p.verified || p.phone_verified).length;
+        const verifiedUsers = profiles.filter(
+          (p: any) => Boolean(p.verified || p.email_verified) && Boolean(p.phone_verified)
+        ).length;
         const pendingPhoneVerifications = profiles.filter(
           (p: any) => p.phone && !p.phone_verified
         ).length;
@@ -248,7 +319,7 @@ export default function AdminOverviewPage() {
           companyDomainEmails,
           companyGmailEmails,
           companyWithWhatsapp,
-          pendingClaims: claimsRes.count || 0,
+          pendingClaims: claimsRes.data?.length || 0,
           sentMails,
           sentWhatsapp,
 
@@ -327,10 +398,65 @@ export default function AdminOverviewPage() {
   const isGeneralAdmin =
     userRole === "ceo" || userRole === "superadmin" || userRole === "admin";
 
+  const hasRedDot = (key?: AdminSectionKey) => {
+    if (!key) return false;
+    const latest = latestActivity[key];
+    if (!latest) return false;
+    const seen = adminLastSeen[key];
+    if (!seen) return true;
+    return new Date(latest) > new Date(seen);
+  };
+
+  const markSectionSeen = async (key?: AdminSectionKey) => {
+    if (!key) return;
+    const nowIso = new Date().toISOString();
+    let nextSeen: Partial<Record<AdminSectionKey, string>> = {};
+    try {
+      const localSeen = JSON.parse(localStorage.getItem("ti2a_admin_panel_seen") || "{}");
+      nextSeen = { ...localSeen, ...adminLastSeen, [key]: nowIso };
+    } catch {
+      nextSeen = { ...adminLastSeen, [key]: nowIso };
+    }
+    setAdminLastSeen(nextSeen);
+    try {
+      localStorage.setItem("ti2a_admin_panel_seen", JSON.stringify(nextSeen));
+    } catch {}
+
+    const uid = adminUserId || JSON.parse(localStorage.getItem("currentUser") || "null")?.id;
+    if (!uid) return;
+    try {
+      const { data: existing } = await supabase
+        .from("contact_inquiries")
+        .select("id")
+        .eq("subject", "ADMIN_PANEL_SEEN")
+        .eq("email", uid)
+        .limit(1)
+        .maybeSingle();
+
+      if (existing?.id) {
+        await supabase
+          .from("contact_inquiries")
+          .update({ message: JSON.stringify(nextSeen), is_read: true })
+          .eq("id", existing.id);
+      } else {
+        await supabase.from("contact_inquiries").insert([
+          {
+            name: "Admin",
+            email: uid,
+            subject: "ADMIN_PANEL_SEEN",
+            message: JSON.stringify(nextSeen),
+            is_read: true,
+          },
+        ]);
+      }
+    } catch {}
+  };
+
   const topics: TopicBand[] = [
     {
       id: "jobs",
       title: "Jobs",
+      redDotKey: "jobs",
       subtitle: "Architecture jobs, drafts, scheduled posts & employer submissions",
       badge:
         stats.pendingSubmissions > 0
@@ -363,9 +489,9 @@ export default function AdminOverviewPage() {
         },
       ],
       actions: [
-        { label: "Manage Jobs", href: "/admin/jobs", primary: true },
+        { label: "Manage Jobs", href: "/admin/jobs", primary: true, redDotKey: "jobs" },
         { label: "+ Add New Job", href: "/admin/add-job" },
-        { label: "Submissions", href: "/admin/jobs?tab=submissions" },
+        { label: "Submissions", href: "/admin/jobs?tab=submissions", redDotKey: "jobs" },
       ],
     },
     {
@@ -402,6 +528,7 @@ export default function AdminOverviewPage() {
     {
       id: "companies",
       title: isGeneralAdmin ? "Companies & Studio Outreach" : "Companies",
+      redDotKey: "companies",
       subtitle: isGeneralAdmin
         ? "Studio profiles, ownership claims, email & WhatsApp dispatches"
         : "Studio profiles and ownership claim requests",
@@ -431,13 +558,13 @@ export default function AdminOverviewPage() {
         },
       ],
       actions: [
-        { label: "Manage Companies", href: "/admin/companies", primary: true },
+        { label: "Manage Companies", href: "/admin/companies", primary: true, redDotKey: "companies" },
         ...(stats.pendingClaims > 0
-          ? [{ label: `Claims Queue (${stats.pendingClaims})`, href: "/admin/companies?tab=claims" }]
+          ? [{ label: `Claims Queue (${stats.pendingClaims})`, href: "/admin/companies?tab=claims", redDotKey: "companies" as AdminSectionKey }]
           : []),
         ...(isGeneralAdmin
           ? [
-              { label: "Dispatched Mails", href: "/admin/mails" },
+              { label: "Dispatched Mails", href: "/admin/mails", redDotKey: "mails" as AdminSectionKey },
               { label: "Dispatched WhatsApp", href: "/admin/whatsapp" },
             ]
           : []),
@@ -448,6 +575,7 @@ export default function AdminOverviewPage() {
           {
             id: "users",
             title: "Users & Verifications",
+            redDotKey: "users" as const,
             subtitle: "Registered accounts, staff roles, email & WhatsApp phone verifications",
             badge:
               stats.pendingPhoneVerifications > 0
@@ -478,8 +606,8 @@ export default function AdminOverviewPage() {
               },
             ],
             actions: [
-              { label: "Manage Users", href: "/admin/users", primary: true },
-              { label: "Levels & Verifications", href: "/admin/users?tab=verification" },
+              { label: "Manage Users", href: "/admin/users", primary: true, redDotKey: "users" as const },
+              { label: "Levels & Verifications", href: "/admin/users?tab=verification", redDotKey: "users" as const },
             ],
           },
         ]
@@ -518,7 +646,7 @@ export default function AdminOverviewPage() {
       ],
       actions: [
         ...(isCeoOrSuper
-          ? [{ label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true }]
+          ? [{ label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true, redDotKey: "subscriptions" as AdminSectionKey }]
           : []),
         { label: "Analytics", href: "/admin/analytics", primary: !isCeoOrSuper },
       ],
@@ -526,6 +654,7 @@ export default function AdminOverviewPage() {
     {
       id: "ops",
       title: isGeneralAdmin ? "Team Activity, News Feed & Contact" : "Team Activity & News Feed",
+      redDotKey: "contact" as const,
       subtitle: isGeneralAdmin
         ? "Monthly admin payouts, news feed posts & visitor contact inquiries"
         : "Your monthly activity, posted jobs & news feed approvals",
@@ -565,7 +694,7 @@ export default function AdminOverviewPage() {
       actions: [
         { label: "Admin Activity", href: "/admin/activity", primary: true },
         { label: "News Feed", href: "/admin/news-feed" },
-        ...(isGeneralAdmin ? [{ label: "Contact & Messages", href: "/admin/contact" }] : []),
+        ...(isGeneralAdmin ? [{ label: "Contact & Messages", href: "/admin/contact", redDotKey: "contact" as AdminSectionKey }] : []),
       ],
     },
     ...(isCeoOrSuper
@@ -664,9 +793,12 @@ export default function AdminOverviewPage() {
           <a
             key={t.id}
             href={`#band-${t.id}`}
-            className="px-3 py-1.5 rounded-lg bg-[#eef2f6] border border-[#cbd5e1] text-[#0f172a] font-bold hover:border-[#0f172a] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#eef2f6] border border-[#cbd5e1] text-[#0f172a] font-bold hover:border-[#0f172a] transition-colors"
           >
-            0{idx + 1}. {t.title}
+            <span>0{idx + 1}. {t.title}</span>
+            {(hasRedDot(t.redDotKey) || (t.id === "companies" && hasRedDot("mails"))) && (
+              <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
+            )}
           </a>
         ))}
       </div>
@@ -683,6 +815,15 @@ export default function AdminOverviewPage() {
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-extrabold text-[#64748b]">0{idx + 1}</span>
                 <h2 className="text-lg font-extrabold tracking-tight text-[#0f172a]">{t.title}</h2>
+                {(hasRedDot(t.redDotKey) || (t.id === "companies" && hasRedDot("mails"))) && (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-red-700 border border-red-200"
+                    title="New activity since you last opened this section"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                    New
+                  </span>
+                )}
               </div>
               <p className="text-xs text-[#475569]">{t.subtitle}</p>
               <div className="pt-1">
@@ -723,12 +864,16 @@ export default function AdminOverviewPage() {
                   href={a.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  onClick={() => markSectionSeen(a.redDotKey || t.redDotKey)}
+                  className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors ${
                     a.primary
                       ? "bg-[#0f172a] text-[#f8fafc] hover:bg-[#1e293b]"
                       : "bg-[#eef2f6] border border-[#cbd5e1] text-[#0f172a] hover:border-[#0f172a]"
                   }`}
                 >
+                  {hasRedDot(a.redDotKey) && (
+                    <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
+                  )}
                   <span>{a.label}</span>
                   <ExternalLink className="w-3 h-3 opacity-70" />
                 </a>

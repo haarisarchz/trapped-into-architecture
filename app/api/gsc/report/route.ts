@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { GoogleAuth } from "google-auth-library";
 import { createClient } from "@supabase/supabase-js";
 import { decodeUuid } from "@/utils/jobUrl";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ function shiftISODate(isoDate: string, deltaDays: number): string {
 }
 
 function parseDaysParam(raw: string | null): string {
-  const cleaned = (raw || "30").trim().toLowerCase();
+  const cleaned = (raw || "today").trim().toLowerCase();
+  if (cleaned === "today") return "today";
   if (cleaned === "24h" || cleaned === "1d") return "1";
   if (cleaned === "1y") return "365";
   if (cleaned === "all" || cleaned === "lifetime") return "lifetime";
@@ -35,6 +37,10 @@ function parseDaysParam(raw: string | null): string {
 
 export async function GET(request: Request) {
   try {
+    const adminAuth = await verifyAdminRequest(request);
+    if (!adminAuth.ok) {
+      return NextResponse.json({ connected: false, error: adminAuth.error }, { status: adminAuth.status });
+    }
     const { searchParams } = new URL(request.url);
     const daysParam = parseDaysParam(searchParams.get("days"));
     const siteUrlParam =
@@ -70,11 +76,12 @@ export async function GET(request: Request) {
 
     const now = new Date();
     const nowMs = now.getTime();
-    const { year: istYear, month: istMonth, isoDate: todayIST } = getISTParts(now);
+    const { year: istYear, month: istMonth, day: istDay, isoDate: todayIST } = getISTParts(now);
 
     const isHourly1h = daysParam === "1h";
+    const isHourlyToday = daysParam === "today";
     const isHourly24h = daysParam === "1";
-    const isHourlyMode = isHourly1h || isHourly24h;
+    const isHourlyMode = isHourly1h || isHourlyToday || isHourly24h;
 
     let startDate = "";
     let endDate = "";
@@ -84,7 +91,11 @@ export async function GET(request: Request) {
       // Wide date window covering yesterday PT through tomorrow UTC to catch all hourly buckets
       startDate = shiftISODate(todayIST, -2);
       endDate = shiftISODate(todayIST, 1);
-      windowLabel = isHourly1h ? "Last 1 Hour (Fresh Hourly Stream)" : "Last 24 Hours (Hourly Stream)";
+      windowLabel = isHourly1h
+        ? "Last 1 Hour (Fresh Hourly Stream)"
+        : isHourlyToday
+        ? "Today (Since 12:00 AM IST)"
+        : "Last 24 Hours (Hourly Stream)";
     } else if (daysParam === "this_month") {
       startDate = `${istYear}-${String(istMonth + 1).padStart(2, "0")}-01`;
       endDate = todayIST;
@@ -187,12 +198,13 @@ export async function GET(request: Request) {
       }
 
       if (successfulSiteUrl) {
-        const windowHours = isHourly1h ? 1 : 24;
-        const cutoffMs = nowMs - windowHours * 60 * 60 * 1000;
+        const cutoffMs = isHourlyToday
+          ? Date.UTC(istYear, istMonth, istDay, 0, 0, 0, 0) - IST_OFFSET_MS
+          : nowMs - (isHourly1h ? 1 : 24) * 60 * 60 * 1000;
         const isHourInWindow = (isoHourKey: string) => {
           const ts = new Date(isoHourKey).getTime();
           if (isNaN(ts)) return false;
-          // An hourly bucket [ts, ts + 1h) overlaps our rolling window
+          // An hourly bucket [ts, ts + 1h) overlaps our window
           return ts + 3600_000 > cutoffMs && ts <= nowMs;
         };
 
@@ -283,8 +295,10 @@ export async function GET(request: Request) {
           .sort((a, b) => (b.clicks - a.clicks) || (b.impressions - a.impressions))
           .slice(0, 100);
 
-        if (isHourly1h && (siteTotalImpressions === 0 || siteTotalImpressions === null) && queryRows.length === 0) {
-          hourlyNote = "No Google Search impressions reported in the last 60 minutes (GSC hourly stream may lag 1–3 hours).";
+        if ((isHourly1h || isHourlyToday) && (siteTotalImpressions === 0 || siteTotalImpressions === null) && queryRows.length === 0) {
+          hourlyNote = isHourlyToday
+            ? "No Google Search impressions reported yet since 12:00 AM IST (GSC hourly stream may lag 1–3 hours)."
+            : "No Google Search impressions reported in the last 60 minutes (GSC hourly stream may lag 1–3 hours).";
         }
       } else {
         // Fallback check if property is connected with standard daily query
@@ -307,11 +321,11 @@ export async function GET(request: Request) {
                 siteAvgPosition = 0;
                 hourlyNote = "GSC hourly granularity is unavailable for this property; 1h window cannot reuse 24h daily aggregates.";
               } else {
-                // 24h fallback: strictly single-day fresh query (yesterdayIST)
-                const yestIST = shiftISODate(todayIST, -1);
-                startDate = yestIST;
-                endDate = yestIST;
-                windowLabel = `Last 24 Hours / Latest Day (${yestIST})`;
+                // 24h or Today fallback
+                const fallbackDate = isHourlyToday ? todayIST : shiftISODate(todayIST, -1);
+                startDate = fallbackDate;
+                endDate = fallbackDate;
+                windowLabel = isHourlyToday ? `Today (${todayIST})` : `Last 24 Hours / Latest Day (${fallbackDate})`;
                 const [qFallback, pFallback, totFallback] = await Promise.all([
                   runGscQuery(testUrl, { startDate, endDate, dimensions: ["query"], dataState: "all", rowLimit: 100, searchType: "web" }).catch(() => null),
                   runGscQuery(testUrl, { startDate, endDate, dimensions: ["page"], dataState: "all", rowLimit: 100, searchType: "web" }).catch(() => null),

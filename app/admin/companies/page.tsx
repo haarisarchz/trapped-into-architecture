@@ -82,9 +82,12 @@ function AdminCompaniesContent() {
   const [claimsLoading, setClaimsLoading] = useState(false);
 
   // Tab 1 (All Companies) Filters & Sorting
-  const [filterMode, setFilterMode] = useState<"all" | "missing-logo">(
+  const [filterMode, setFilterMode] = useState<"all" | "missing-logo" | "all-missing-logos">(
     urlFilter === "missing-logo" ? "missing-logo" : "all"
   );
+  const [verificationFilter, setVerificationFilter] = useState<
+    "all" | "claimed" | "email_verified" | "phone_verified" | "whatsapp_verified"
+  >("all");
   const [contactFilter, setContactFilter] = useState<string>(searchParams.get("contact") || "all");
   const [showMobileCoverage, setShowMobileCoverage] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -657,7 +660,7 @@ function AdminCompaniesContent() {
     }
   };
 
-  // Counters
+  const isCeoOrSuperAdmin = canManageFeatured(callerRole || currentUser?.role);
   const pendingClaimsCount = useMemo(() => {
     return claims.filter((c) => c.status === "pending").length;
   }, [claims]);
@@ -763,6 +766,8 @@ function AdminCompaniesContent() {
             return hasWeb;
           case "instagram":
             return hasIg;
+          case "claimed":
+            return Boolean(c.is_claimed);
           case "email_wa":
             return hasEmail && hasWa;
           case "email_only":
@@ -777,6 +782,20 @@ function AdminCompaniesContent() {
             return true;
         }
       });
+    }
+
+    if (filterMode === "all-missing-logos") {
+      list = list.filter((c) => !c.logo_url || c.logo_url.trim() === "");
+    }
+
+    if (verificationFilter === "claimed") {
+      list = list.filter((c) => Boolean(c.is_claimed));
+    } else if (verificationFilter === "email_verified") {
+      list = list.filter((c) => Boolean(c.email_verified));
+    } else if (verificationFilter === "phone_verified") {
+      list = list.filter((c) => Boolean(c.phone_verified));
+    } else if (verificationFilter === "whatsapp_verified") {
+      list = list.filter((c) => Boolean(c.whatsapp && String(c.whatsapp).trim()));
     }
 
     if (filterMode === "missing-logo") {
@@ -801,7 +820,7 @@ function AdminCompaniesContent() {
     }
 
     return list;
-  }, [companies, filterMode, contactFilter, searchQuery, currentUser]);
+  }, [companies, filterMode, contactFilter, verificationFilter, searchQuery, currentUser]);
 
   const handleSort = (field: string) => {
     if (sortField === field) {
@@ -914,9 +933,9 @@ function AdminCompaniesContent() {
   }, [trashCompanies, trashPage, trashPerPage]);
 
   const tierColors: Record<string, { bg: string; text: string; icon: string }> = {
-    bronze: { bg: "bg-amber-100", text: "text-amber-800", icon: "🥉" },
-    silver: { bg: "bg-slate-200", text: "text-slate-800", icon: "🥈" },
-    gold: { bg: "bg-yellow-200", text: "text-yellow-800", icon: "🥇" },
+    bronze: { bg: "bg-orange-100 border border-orange-300", text: "text-orange-900", icon: "🥉" },
+    silver: { bg: "bg-slate-200 border border-slate-300", text: "text-slate-800", icon: "🥈" },
+    gold: { bg: "bg-yellow-300 border border-yellow-500", text: "text-yellow-950", icon: "🥇" },
     platinum: { bg: "bg-cyan-100", text: "text-cyan-800", icon: "💎" },
     diamond: { bg: "bg-purple-200", text: "text-purple-900", icon: "👑" },
   };
@@ -936,6 +955,12 @@ function AdminCompaniesContent() {
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
+            <Link
+              href="/companies/new"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs whitespace-nowrap"
+            >
+              <span>+ Add Company</span>
+            </Link>
             <button
               onClick={() => setIsMergeModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
@@ -998,32 +1023,51 @@ function AdminCompaniesContent() {
             )}
           </div>
 
-          <div className={`grid-cols-1 xl:grid-cols-12 gap-3 ${showMobileCoverage ? "grid" : "hidden md:grid"}`}>
-            {/* Channels (6 compact cards) */}
-            <div className="xl:col-span-6 grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {[
-                { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900" },
-                { key: "domain_email", label: "Domain", value: contactCoverage.domainEmails, sub: "Emails", color: "text-emerald-700" },
-                { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "Free mail", color: "text-amber-700" },
-                { key: "whatsapp", label: "WA/Phone", value: contactCoverage.withWhatsapp, sub: "Number", color: "text-sky-700" },
-                { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Site", color: "text-indigo-700" },
-                { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "Handle", color: "text-pink-700" },
-              ].map((item) => {
-                const active = contactFilter === item.key && item.key !== "all";
+          <div className={`space-y-3 ${showMobileCoverage ? "block" : "hidden md:block"}`}>
+            {/* ROW 1: STUDIO & TIER OVERVIEW (7 EVEN CARDS) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              {(() => {
+                const tierCounts = companies.reduce(
+                  (acc: Record<string, number>, c: any) => {
+                    const t = calculateCompanyLevel(c).tier;
+                    acc[t] = (acc[t] || 0) + 1;
+                    return acc;
+                  },
+                  { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
+                );
+                return [
+                  { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900", mode: "contact" },
+                  { key: "claimed", label: "Claimed", value: companies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-700", mode: "contact" },
+                  { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", mode: "tier" },
+                  { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", mode: "tier" },
+                  { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", mode: "tier" },
+                  { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "81–90%", color: "text-cyan-700", mode: "tier" },
+                  { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "91–100%", color: "text-purple-700", mode: "tier" },
+                ];
+              })().map((item) => {
+                const active =
+                  item.mode === "contact"
+                    ? contactFilter === item.key && item.key !== "all"
+                    : activeMainTab === "badges" && tierFilter === item.key;
                 return (
                   <button
                     key={item.key}
                     type="button"
                     onClick={() => {
-                      const next = contactFilter === item.key ? "all" : item.key;
-                      setContactFilter(next);
-                      if (activeMainTab !== "all") handleTabSwitch("all");
-                      setCurrentPage(1);
+                      if (item.mode === "tier") {
+                        handleTabSwitch("badges");
+                        setTierFilter(tierFilter === item.key ? "all" : item.key);
+                      } else {
+                        const next = contactFilter === item.key ? "all" : item.key;
+                        setContactFilter(next);
+                        if (activeMainTab !== "all") handleTabSwitch("all");
+                        setCurrentPage(1);
+                      }
                     }}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       active
                         ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                        : "bg-white border-slate-300 hover:border-slate-900"
                     }`}
                   >
                     <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
@@ -1040,44 +1084,97 @@ function AdminCompaniesContent() {
               })}
             </div>
 
-            {/* Combinations (5 compact cards) */}
-            <div className="xl:col-span-6 grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {[
-                { key: "email_wa", label: "Email + WA", value: contactCoverage.emailAndWa, sub: "Both", color: "text-emerald-700" },
-                { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No WA", color: "text-slate-900" },
-                { key: "wa_only", label: "WA Only", value: contactCoverage.waOnly, sub: "No Email", color: "text-sky-700" },
-                { key: "web_ig_only", label: "Web / IG", value: contactCoverage.webOrIgOnly, sub: "No Direct", color: "text-amber-700" },
-                { key: "no_contact", label: "No Contact", value: contactCoverage.noContact, sub: "Missing", color: "text-red-600" },
-              ].map((item) => {
-                const active = contactFilter === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      const next = contactFilter === item.key ? "all" : item.key;
-                      setContactFilter(next);
-                      if (activeMainTab !== "all") handleTabSwitch("all");
-                      setCurrentPage(1);
-                    }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                      active
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
-                    }`}
-                  >
-                    <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-600"}`}>
-                      {item.label}
-                    </div>
-                    <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
-                      {item.value}
-                    </div>
-                    <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
-                      {item.sub}
-                    </div>
-                  </button>
-                );
-              })}
+            {/* ROW 2: CHANNELS (LEFT) & REACHABILITY (RIGHT) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+              {/* Channels (5 compact cards) */}
+              <div className="xl:col-span-6 bg-[#f8fafc] border border-slate-200 rounded-2xl p-2.5">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2 px-1">
+                  Channels
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {[
+                    { key: "domain_email", label: "Domain", value: contactCoverage.domainEmails, sub: "Emails", color: "text-emerald-700" },
+                    { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "Free mail", color: "text-amber-700" },
+                    { key: "whatsapp", label: "WA/Phone", value: contactCoverage.withWhatsapp, sub: "Number", color: "text-sky-700" },
+                    { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Site", color: "text-indigo-700" },
+                    { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "Handle", color: "text-pink-700" },
+                  ].map((item) => {
+                    const active = contactFilter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          const next = contactFilter === item.key ? "all" : item.key;
+                          setContactFilter(next);
+                          if (activeMainTab !== "all") handleTabSwitch("all");
+                          setCurrentPage(1);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          active
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-white border-slate-200 hover:border-slate-900"
+                        }`}
+                      >
+                        <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                          {item.label}
+                        </div>
+                        <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                          {item.value}
+                        </div>
+                        <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                          {item.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Reachability (5 compact cards) */}
+              <div className="xl:col-span-6 bg-[#eef2f6] border border-slate-200 rounded-2xl p-2.5">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2 px-1">
+                  Reachability
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {[
+                    { key: "email_wa", label: "Email + WA", value: contactCoverage.emailAndWa, sub: "Both", color: "text-emerald-700" },
+                    { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No WA", color: "text-slate-900" },
+                    { key: "wa_only", label: "WA Only", value: contactCoverage.waOnly, sub: "No Email", color: "text-sky-700" },
+                    { key: "web_ig_only", label: "Web / IG", value: contactCoverage.webOrIgOnly, sub: "No Direct", color: "text-amber-700" },
+                    { key: "no_contact", label: "No Contact", value: contactCoverage.noContact, sub: "Missing", color: "text-red-600" },
+                  ].map((item) => {
+                    const active = contactFilter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          const next = contactFilter === item.key ? "all" : item.key;
+                          setContactFilter(next);
+                          if (activeMainTab !== "all") handleTabSwitch("all");
+                          setCurrentPage(1);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          active
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-white border-slate-200 hover:border-slate-900"
+                        }`}
+                      >
+                        <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-600"}`}>
+                          {item.label}
+                        </div>
+                        <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                          {item.value}
+                        </div>
+                        <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                          {item.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1108,51 +1205,55 @@ function AdminCompaniesContent() {
             <span>Studio Levels & Badges</span>
           </button>
 
-          <button
-            onClick={() => handleTabSwitch("claims")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
-              activeMainTab === "claims"
-                ? "border-black text-black font-extrabold"
-                : "border-transparent text-gray-500 hover:text-gray-900"
-            }`}
-          >
-            <Clock size={16} />
-            <span>Claim Requests Queue</span>
-            {pendingClaimsCount > 0 && (
-              <span className="bg-amber-100 text-amber-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
-                {pendingClaimsCount}
-              </span>
-            )}
-          </button>
+          {isCeoOrSuperAdmin && (
+            <>
+              <button
+                onClick={() => handleTabSwitch("claims")}
+                className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+                  activeMainTab === "claims"
+                    ? "border-black text-black font-extrabold"
+                    : "border-transparent text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Clock size={16} />
+                <span>Claim Requests Queue</span>
+                {pendingClaimsCount > 0 && (
+                  <span className="bg-amber-100 text-amber-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
+                    {pendingClaimsCount}
+                  </span>
+                )}
+              </button>
 
-          <button
-            onClick={() => handleTabSwitch("submissions")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
-              activeMainTab === "submissions"
-                ? "border-black text-black font-extrabold"
-                : "border-transparent text-gray-500 hover:text-gray-900"
-            }`}
-          >
-            <Sparkles size={16} />
-            <span>New Studio Submissions</span>
-            {pendingSubmissions.length > 0 && (
-              <span className="bg-blue-100 text-blue-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
-                {pendingSubmissions.length}
-              </span>
-            )}
-          </button>
+              <button
+                onClick={() => handleTabSwitch("submissions")}
+                className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+                  activeMainTab === "submissions"
+                    ? "border-black text-black font-extrabold"
+                    : "border-transparent text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Sparkles size={16} />
+                <span>New Studio Submissions</span>
+                {pendingSubmissions.length > 0 && (
+                  <span className="bg-blue-100 text-blue-800 text-xs font-extrabold px-2 py-0.5 rounded-full">
+                    {pendingSubmissions.length}
+                  </span>
+                )}
+              </button>
 
-          <button
-            onClick={() => handleTabSwitch("trash")}
-            className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
-              activeMainTab === "trash"
-                ? "border-red-600 text-red-600 font-extrabold"
-                : "border-transparent text-gray-500 hover:text-gray-900"
-            }`}
-          >
-            <Trash2 size={16} />
-            <span>Recycle Bin ({trashCompanies.length})</span>
-          </button>
+              <button
+                onClick={() => handleTabSwitch("trash")}
+                className={`px-5 py-3 text-sm font-bold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+                  activeMainTab === "trash"
+                    ? "border-red-600 text-red-600 font-extrabold"
+                    : "border-transparent text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Trash2 size={16} />
+                <span>Recycle Bin ({trashCompanies.length})</span>
+              </button>
+            </>
+          )}
         </div>
 
         {/* ======================================================== */}
@@ -1195,6 +1296,42 @@ function AdminCompaniesContent() {
                     {myMissingLogosCount}
                   </span>
                 </button>
+
+                {isCeoOrSuperAdmin && (
+                  <button
+                    onClick={() => {
+                      setFilterMode("all-missing-logos");
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                      filterMode === "all-missing-logos"
+                        ? "bg-red-600 text-white shadow-sm"
+                        : "bg-red-50 text-red-800 border border-red-200 hover:bg-red-100"
+                    }`}
+                  >
+                    <span>All Missing Logos</span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                      filterMode === "all-missing-logos" ? "bg-white text-red-800" : "bg-red-200 text-red-900"
+                    }`}>
+                      {companies.filter((c: any) => !c.logo_url || c.logo_url.trim() === "").length}
+                    </span>
+                  </button>
+                )}
+
+                <select
+                  value={verificationFilter}
+                  onChange={(e) => {
+                    setVerificationFilter(e.target.value as any);
+                    setCurrentPage(1);
+                  }}
+                  className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs sm:text-sm font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-black cursor-pointer"
+                >
+                  <option value="all">All Verifications</option>
+                  <option value="claimed">Claimed Studios</option>
+                  <option value="email_verified">Email Approved</option>
+                  <option value="phone_verified">Phone Approved</option>
+                  <option value="whatsapp_verified">WhatsApp Approved</option>
+                </select>
               </div>
 
               {/* Search box */}
@@ -1552,40 +1689,13 @@ function AdminCompaniesContent() {
                           </td>
 
                           <td className="px-6 py-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              {!c.is_claimed && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleInviteStudioWhatsApp(c)}
-                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition shadow-2xs cursor-pointer whitespace-nowrap"
-                                  title="Invite Studio to Claim via WhatsApp"
-                                >
-                                  <MessageCircle size={13} />
-                                  <span>Invite Studio</span>
-                                </button>
-                              )}
-                              {canManageFeatured(currentUser?.role) && (
-                                <button
-                                  type="button"
-                                  onClick={() => setFeaturedTargetCompany(c)}
-                                  className={`p-1.5 rounded-lg transition cursor-pointer ${
-                                    isActiveFeatured(c)
-                                      ? "text-amber-600 bg-amber-50 hover:bg-amber-100"
-                                      : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
-                                  }`}
-                                  title={isActiveFeatured(c) ? "Featured Settings" : "Make Featured"}
-                                >
-                                  <Star size={15} className={isActiveFeatured(c) ? "fill-amber-500" : ""} />
-                                </button>
-                              )}
-                              <Link
-                                href={`/admin/companies/edit/${c.id || "new"}?name=${encodeURIComponent(c.firm_name)}`}
-                                className="text-xs font-bold text-gray-600 hover:text-black flex items-center justify-end gap-1 hover:underline whitespace-nowrap"
-                              >
-                                <Edit size={13} />
-                                <span>Edit Studio</span>
-                              </Link>
-                            </div>
+                            <CompanyActionMenu
+                              company={c}
+                              canFeature={canManageFeatured(callerRole || currentUser?.role)}
+                              onFeature={() => setFeaturedTargetCompany(c)}
+                              onInviteWhatsApp={() => handleInviteStudioWhatsApp(c)}
+                              onDelete={() => handleDeleteCompany(c)}
+                            />
                           </td>
                         </tr>
                       );

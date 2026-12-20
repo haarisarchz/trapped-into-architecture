@@ -3,6 +3,8 @@ import { BetaAnalyticsDataClient } from "@google-analytics/data";
 import { createClient } from "@supabase/supabase-js";
 import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
 import { buildSiteInspectionAnalytics } from "@/lib/siteInspectionServer";
+import { decodeUuid, encodeShortUuid, generateCompanySlug } from "@/utils/jobUrl";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,8 @@ function getISTParts(date: Date) {
 }
 
 function parseDaysParam(raw: string | null): string {
-  const cleaned = (raw || "30").trim().toLowerCase();
+  const cleaned = (raw || "today").trim().toLowerCase();
+  if (cleaned === "today") return "today";
   if (cleaned === "24h" || cleaned === "1d") return "1";
   if (cleaned === "1y") return "365";
   if (cleaned === "all" || cleaned === "lifetime") return "lifetime";
@@ -45,6 +48,11 @@ function parseDaysParam(raw: string | null): string {
 
 export async function GET(request: Request) {
   try {
+    const auth = await verifyAdminRequest(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const { searchParams } = new URL(request.url);
     const days = parseDaysParam(searchParams.get("days"));
 
@@ -73,10 +81,41 @@ export async function GET(request: Request) {
       rolling24HoursList.push(p.ymdH);
     }
 
+    // Matching immediately-preceding rolling windows for accurate period-over-period percentages
+    const prev60MinutesList: string[] = [];
+    const prevLast2DateHoursSet = new Set<string>();
+    for (let i = 119; i >= 60; i--) {
+      const p = getISTParts(new Date(now.getTime() - i * 60 * 1000));
+      prev60MinutesList.push(p.ymdHM);
+      prevLast2DateHoursSet.add(p.ymdH);
+    }
+    const prevLast2DateHoursList = Array.from(prevLast2DateHoursSet);
+
+    const prevRolling24HoursList: string[] = [];
+    for (let i = 47; i >= 24; i--) {
+      const p = getISTParts(new Date(now.getTime() - i * 60 * 60 * 1000));
+      prevRolling24HoursList.push(p.ymdH);
+    }
+
+    const todayHoursList: string[] = [];
+    const prevTodaySameHoursList: string[] = [];
+    const yestSameMomentIST = getISTParts(new Date(now.getTime() - 24 * 60 * 60 * 1000));
+    for (let h = 0; h <= nowIST.hour; h++) {
+      const hh = String(h).padStart(2, "0");
+      todayHoursList.push(`${nowIST.ymd}${hh}`);
+      prevTodaySameHoursList.push(`${yestSameMomentIST.ymd}${hh}`);
+    }
+
     if (days === "1h") {
       startDate = "1daysAgo";
       endDate = "today";
       sinceDate = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+    } else if (days === "today") {
+      // Strictly 12:00 AM IST today up to now (using 1daysAgo..today + exact IST dateHour filter)
+      startDate = "1daysAgo";
+      endDate = "today";
+      sinceDate = new Date(Date.UTC(nowIST.year, nowIST.month, nowIST.day, 0, 0, 0, 0) - IST_OFFSET_MS).toISOString();
+      untilDate = null;
     } else if (days === "1") {
       startDate = "1daysAgo";
       endDate = "today";
@@ -144,13 +183,20 @@ export async function GET(request: Request) {
     const property = `properties/${propertyId}`;
     const dateRanges = [{ startDate, endDate }];
 
-    // Time-window dimensionFilter for 1h (dateHourMinute) and 24h (dateHour)
+    // Time-window dimensionFilter for 1h (dateHourMinute), today (dateHour), and 24h (dateHour)
     const timeWindowFilter: any =
       days === "1h"
         ? {
             filter: {
               fieldName: "dateHourMinute",
               inListFilter: { values: last60MinutesList },
+            },
+          }
+        : days === "today"
+        ? {
+            filter: {
+              fieldName: "dateHour",
+              inListFilter: { values: todayHoursList },
             },
           }
         : days === "1"
@@ -208,6 +254,106 @@ export async function GET(request: Request) {
       dateRanges,
       metrics: [{ name: "activeUsers" }, { name: "sessions" }, { name: "screenPageViews" }, { name: "averageSessionDuration" }, { name: "bounceRate" }],
     });
+
+    // 1B. Exact Previous Equal-Length Window Overview (prevents midnight resets & partial-period distortion)
+    const prevOverviewReq: Promise<any> = (() => {
+      const metrics = [
+        { name: "activeUsers" },
+        { name: "sessions" },
+        { name: "screenPageViews" },
+        { name: "averageSessionDuration" },
+        { name: "bounceRate" },
+      ];
+      if (days === "lifetime") {
+        return Promise.resolve([{ rows: [] }]);
+      }
+      if (days === "1h") {
+        return analyticsDataClient
+          .runReport({
+            property,
+            dateRanges: [{ startDate: "1daysAgo", endDate: "today" }],
+            dimensionFilter: {
+              filter: { fieldName: "dateHourMinute", inListFilter: { values: prev60MinutesList } },
+            },
+            metrics,
+          })
+          .catch(() =>
+            analyticsDataClient
+              .runReport({
+                property,
+                dateRanges: [{ startDate: "1daysAgo", endDate: "today" }],
+                dimensionFilter: {
+                  filter: { fieldName: "dateHour", inListFilter: { values: prevLast2DateHoursList } },
+                },
+                metrics,
+              })
+              .catch(() => [{ rows: [] }])
+          );
+      }
+      if (days === "today") {
+        // Fair comparison: Yesterday 12:00 AM IST up to the same IST hour as right now
+        return analyticsDataClient
+          .runReport({
+            property,
+            dateRanges: [{ startDate: "2daysAgo", endDate: "today" }],
+            dimensionFilter: {
+              filter: { fieldName: "dateHour", inListFilter: { values: prevTodaySameHoursList } },
+            },
+            metrics,
+          })
+          .catch(() => [{ rows: [] }]);
+      }
+      if (days === "1") {
+        return analyticsDataClient
+          .runReport({
+            property,
+            dateRanges: [{ startDate: "3daysAgo", endDate: "today" }],
+            dimensionFilter: {
+              filter: { fieldName: "dateHour", inListFilter: { values: prevRolling24HoursList } },
+            },
+            metrics,
+          })
+          .catch(() => [{ rows: [] }]);
+      }
+      if (days === "this_month") {
+        const pmFirst = new Date(Date.UTC(nowIST.year, nowIST.month - 1, 1));
+        const pmLast = new Date(Date.UTC(nowIST.year, nowIST.month, 0));
+        const py = pmFirst.getUTCFullYear();
+        const pm = String(pmFirst.getUTCMonth() + 1).padStart(2, "0");
+        const sameDay = String(Math.min(nowIST.day, pmLast.getUTCDate())).padStart(2, "0");
+        return analyticsDataClient
+          .runReport({
+            property,
+            dateRanges: [{ startDate: `${py}-${pm}-01`, endDate: `${py}-${pm}-${sameDay}` }],
+            metrics,
+          })
+          .catch(() => [{ rows: [] }]);
+      }
+      if (days === "last_month") {
+        const p2First = new Date(Date.UTC(nowIST.year, nowIST.month - 2, 1));
+        const p2Last = new Date(Date.UTC(nowIST.year, nowIST.month - 1, 0));
+        const py = p2First.getUTCFullYear();
+        const pm = String(p2First.getUTCMonth() + 1).padStart(2, "0");
+        const lastD = String(p2Last.getUTCDate()).padStart(2, "0");
+        return analyticsDataClient
+          .runReport({
+            property,
+            dateRanges: [{ startDate: `${py}-${pm}-01`, endDate: `${py}-${pm}-${lastD}` }],
+            metrics,
+          })
+          .catch(() => [{ rows: [] }]);
+      }
+      if (parsedNumDays !== null && parsedNumDays > 0) {
+        return analyticsDataClient
+          .runReport({
+            property,
+            dateRanges: [{ startDate: `${parsedNumDays * 2 - 1}daysAgo`, endDate: `${parsedNumDays}daysAgo` }],
+            metrics,
+          })
+          .catch(() => [{ rows: [] }]);
+      }
+      return Promise.resolve([{ rows: [] }]);
+    })();
 
     // 2. By Country
     const countryReq = runWithTimeFilter({
@@ -409,11 +555,16 @@ export async function GET(request: Request) {
       return [{ rows: [] }];
     });
 
-    // 9B. Hourly Activity (use dateHour when 1h or 24h so yesterday/today hours never collide)
-    const isHourlyBucketMode = days === "1" || days === "1h";
+    // 9B. Hourly Activity (use dateHour when today, 1h or 24h; fetch 5 days for multi-block hourly comparisons)
+    const isHourlyBucketMode = days === "today" || days === "1" || days === "1h";
     const hourlyReq = analyticsDataClient.runReport({
       property,
-      dateRanges: days === "1h" ? [{ startDate: "1daysAgo", endDate: "today" }] : dateRanges,
+      dateRanges:
+        days === "1" || days === "today"
+          ? [{ startDate: "5daysAgo", endDate: "today" }]
+          : days === "1h"
+          ? [{ startDate: "1daysAgo", endDate: "today" }]
+          : dateRanges,
       dimensions: [{ name: isHourlyBucketMode ? "dateHour" : "hour" }],
       metrics: [
         { name: "activeUsers" },
@@ -422,8 +573,7 @@ export async function GET(request: Request) {
         { name: "averageSessionDuration" },
         { name: "bounceRate" },
       ],
-      ...(days === "1" && timeWindowFilter ? { dimensionFilter: timeWindowFilter } : {}),
-      limit: 48,
+      limit: days === "1" || days === "today" ? 200 : 48,
     }).catch(err => {
       console.warn("GA hourly error:", err.message);
       return [{ rows: [] }];
@@ -457,10 +607,10 @@ export async function GET(request: Request) {
       return [{ rows: [] }];
     });
 
-    // 9F. Events time series (dateHour if 24h/1h, otherwise date)
+    // 9F. Events time series (dateHour if today/24h/1h, otherwise date)
     const eventsSeriesReq = analyticsDataClient.runReport({
       property,
-      dateRanges,
+      dateRanges: days === "today" || days === "1" ? [{ startDate: "5daysAgo", endDate: "today" }] : dateRanges,
       dimensions: [
         { name: isHourlyBucketMode ? "dateHour" : "date" },
         { name: "eventName" },
@@ -504,9 +654,115 @@ export async function GET(request: Request) {
       return [{ rows: [] }];
     });
 
+    // 9D-2. Individual Job Post Views Breakdown (for dedicated Jobs tab search & ranking; does NOT affect Overview)
+    const jobDetailPagesReq = runWithTimeFilter({
+      property,
+      dateRanges,
+      dimensions: [{ name: "pagePath" }],
+      dimensionFilter: {
+        orGroup: {
+          expressions: [
+            {
+              filter: {
+                fieldName: "pagePath",
+                stringFilter: { matchType: "BEGINS_WITH", value: "/jobs/" },
+              },
+            },
+            {
+              filter: {
+                fieldName: "pagePath",
+                stringFilter: { matchType: "BEGINS_WITH", value: "/j/" },
+              },
+            },
+          ],
+        },
+      },
+      metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
+      orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+      limit: 2000,
+    }).catch(err => {
+      console.warn("GA jobDetailPages error:", err.message);
+      return [{ rows: [] }];
+    });
+
+    // 9D-3. Individual Section Pages Breakdown (Companies, Institutions, Exams, Resources — does NOT affect Overview)
+    const companyPagesReq = runWithTimeFilter({
+      property,
+      dateRanges,
+      dimensions: [{ name: "pagePath" }],
+      dimensionFilter: {
+        filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/companies" } },
+      },
+      metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
+      orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+      limit: 1000,
+    }).catch(() => [{ rows: [] }]);
+
+    const institutionPagesReq = runWithTimeFilter({
+      property,
+      dateRanges,
+      dimensions: [{ name: "pagePath" }],
+      dimensionFilter: {
+        orGroup: {
+          expressions: [
+            { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/institutions" } } },
+            { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/compare-institutions" } } },
+          ],
+        },
+      },
+      metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
+      orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+      limit: 1000,
+    }).catch(() => [{ rows: [] }]);
+
+    const examPagesReq = runWithTimeFilter({
+      property,
+      dateRanges,
+      dimensions: [{ name: "pagePath" }],
+      dimensionFilter: {
+        orGroup: {
+          expressions: [
+            { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/exams" } } },
+            { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/practice-exams" } } },
+          ],
+        },
+      },
+      metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
+      orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+      limit: 1000,
+    }).catch(() => [{ rows: [] }]);
+
+    const resourcePagesReq = runWithTimeFilter({
+      property,
+      dateRanges,
+      dimensions: [{ name: "pagePath" }],
+      dimensionFilter: {
+        orGroup: {
+          expressions: [
+            "/resources",
+            "/landmarks",
+            "/career-advice",
+            "/resume-tips",
+            "/news-feed",
+            "/leaderboard",
+            "/badges-and-perks",
+            "/individuals",
+            "/about",
+            "/profile",
+          ].map((prefix) => ({
+            filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: prefix } },
+          })),
+        },
+      },
+      metrics: [{ name: "screenPageViews" }, { name: "activeUsers" }],
+      orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
+      limit: 1000,
+    }).catch(() => [{ rows: [] }]);
+
     // 10. Supabase Real-Time Engagement (Shares & Saves strictly within the selected time window)
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://bcifyymjfktabtsmocnc.supabase.co";
     const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjaWZ5eW1qZmt0YWJ0c21vY25jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMzU2MDYsImV4cCI6MjA5NDcxMTYwNn0.FNk_rSL4FDQL0puOyc_0-xGXgEmqieZ-cmc6yYLNa2Y";
+    const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || supabaseAnonKey;
     
     let periodShares = 0;
     let periodSaves = 0;
@@ -537,11 +793,28 @@ export async function GET(request: Request) {
     let periodCompaniesCount = 0;
     let quizAnalytics: any = null;
     let siteInspection: any = null;
+    let fullJobsCatalog: any[] = [];
+    let fullCompaniesCatalog: any[] = [];
+    let fullInstitutionsCatalog: any[] = [];
+    let audienceProfileStats: {
+      totalRegistered: number;
+      periodSignups: number;
+      coaVerifiedCount: number;
+      byProfession: Array<{ label: string; count: number; pct: number }>;
+      byBadgeTier: Array<{ label: string; count: number }>;
+    } | null = null;
+    let verificationStats = {
+      phoneRequests: 0,
+      phonesVerifiedTotal: 0,
+      phonesVerifiedPeriod: 0,
+      emailsVerifiedPeriod: 0,
+    };
+    let periodJobActivitySummary: Record<string, { shares: number; saves: number }> = {};
     const jobInfoMap: Record<string, string> = {};
 
-    if (supabaseUrl && supabaseAnonKey) {
+    if (supabaseUrl && supabaseKey) {
       try {
-        const sb = createClient(supabaseUrl, supabaseAnonKey);
+        const sb = createClient(supabaseUrl, supabaseKey);
 
         // A. Query timestamped shares from job_shares table
         let sharesQuery = sb.from("job_shares").select("id, job_id, user_id, user_name, user_role, platform, created_at");
@@ -696,6 +969,19 @@ export async function GET(request: Request) {
           .select("id, position, firm_name, city, state, experience, employment_type, share_count, save_count, posted_date")
           .eq("status", "published")
           .order("share_count", { ascending: false });
+
+        // Fetch complete jobs catalog (including closed/archived historical jobs) for individual job view search
+        const { data: allCatalogJobs } = await sb
+          .from("jobs")
+          .select("id, position, firm_name, city, state, experience, employment_type, status, share_count, save_count, posted_date, created_at")
+          .order("posted_date", { ascending: false })
+          .limit(5000);
+        if (allCatalogJobs) {
+          fullJobsCatalog = allCatalogJobs;
+        }
+        Object.entries(jobActivityMap).forEach(([jid, act]) => {
+          periodJobActivitySummary[jid] = { shares: act.shares, saves: act.saves };
+        });
 
         if (allJobsErr) {
           console.error("allJobsStats query error:", allJobsErr);
@@ -1072,6 +1358,107 @@ export async function GET(request: Request) {
 
           // 7. Site Inspection & Exam Analytics (Navbar, Footer, Home CTAs, Portfolio Outbound, Register Practice, Institutions, NATA)
           siteInspection = await buildSiteInspectionAnalytics(sb, sinceDate, untilDate, periodCompaniesCount);
+
+          // 8. Companies & Institutions catalogs for name/city resolution + Phone/Email verification summaries
+          const [{ data: compCat }, { data: instCat }] = await Promise.all([
+            sb
+              .from("companies")
+              .select("id, firm_name, slug, city, state, is_claimed, email_verified, phone_verified, created_at")
+              .limit(3000),
+            sb
+              .from("institutions")
+              .select("id, institution_name, slug, city, state")
+              .limit(2000),
+          ]);
+          if (compCat) fullCompaniesCatalog = compCat;
+          if (instCat) fullInstitutionsCatalog = instCat;
+
+          let phoneReqQ = sb
+            .from("contact_inquiries")
+            .select("id", { count: "exact", head: true })
+            .eq("subject", "PHONE_VERIFICATION_REQUEST");
+          if (sinceDate) phoneReqQ = phoneReqQ.gte("created_at", sinceDate);
+          if (untilDate) phoneReqQ = phoneReqQ.lte("created_at", untilDate);
+
+          const totPhoneVerQ = sb
+            .from("profiles")
+            .select("id", { count: "exact", head: true })
+            .eq("phone_verified", true);
+
+          let periodPhoneVerQ = sb
+            .from("profiles")
+            .select("id", { count: "exact", head: true })
+            .eq("phone_verified", true);
+          if (sinceDate) periodPhoneVerQ = periodPhoneVerQ.gte("updated_at", sinceDate);
+          if (untilDate) periodPhoneVerQ = periodPhoneVerQ.lte("updated_at", untilDate);
+
+          let emailVerQ = sb
+            .from("companies")
+            .select("id", { count: "exact", head: true })
+            .eq("email_verified", true);
+          if (sinceDate) emailVerQ = emailVerQ.gte("created_at", sinceDate);
+          if (untilDate) emailVerQ = emailVerQ.lte("created_at", untilDate);
+
+          const [pReqRes, totPhoneRes, perPhoneRes, emailVerRes] = await Promise.all([
+            phoneReqQ,
+            totPhoneVerQ,
+            periodPhoneVerQ,
+            emailVerQ,
+          ]);
+          verificationStats = {
+            phoneRequests: pReqRes.count || 0,
+            phonesVerifiedTotal: totPhoneRes.count || 0,
+            phonesVerifiedPeriod: perPhoneRes.count || 0,
+            emailsVerifiedPeriod: emailVerRes.count || 0,
+          };
+
+          // 9. PII-free Audience Demographics summary for CEO / Advertiser overview
+          const { data: audienceProfiles } = await sb
+            .from("profiles")
+            .select("profession, badge_tier, coa_is_active, created_at")
+            .limit(10000);
+          if (audienceProfiles) {
+            const profCounts = new Map<string, number>();
+            const tierCounts = new Map<string, number>();
+            let coaCount = 0;
+            const totalReg = audienceProfiles.length;
+
+            audienceProfiles.forEach((p: any) => {
+              const rawProf = String(p.profession || "").trim();
+              let profLabel = "Other / Unspecified";
+              const lower = rawProf.toLowerCase();
+              if (lower.includes("student")) profLabel = "Architecture Students";
+              else if (lower.includes("practising") || lower.includes("architect")) profLabel = "Practising Architects";
+              else if (lower.includes("academician") || lower.includes("faculty") || lower.includes("professor"))
+                profLabel = "Academicians";
+              else if (lower.includes("scholar") || lower.includes("research")) profLabel = "Research Scholars";
+              else if (rawProf) profLabel = rawProf;
+
+              profCounts.set(profLabel, (profCounts.get(profLabel) || 0) + 1);
+
+              const rawTier = String(p.badge_tier || "starter").trim();
+              const tierLabel = rawTier ? rawTier.charAt(0).toUpperCase() + rawTier.slice(1).toLowerCase() : "Starter";
+              tierCounts.set(tierLabel, (tierCounts.get(tierLabel) || 0) + 1);
+
+              if (p.coa_is_active) coaCount += 1;
+            });
+
+            audienceProfileStats = {
+              totalRegistered: Math.max(totalProfilesCount, totalReg),
+              periodSignups: periodProfilesCount,
+              coaVerifiedCount: coaCount,
+              byProfession: Array.from(profCounts.entries())
+                .map(([label, count]) => ({
+                  label,
+                  count,
+                  pct: totalReg > 0 ? Math.round((count / totalReg) * 100) : 0,
+                }))
+                .sort((a, b) => b.count - a.count),
+              byBadgeTier: Array.from(tierCounts.entries())
+                .map(([label, count]) => ({ label, count }))
+                .sort((a, b) => b.count - a.count),
+            };
+          }
         } catch (fErr) {
           console.warn("Funnel Supabase query error:", fErr);
         }
@@ -1083,6 +1470,7 @@ export async function GET(request: Request) {
     // Execute GA queries
     const [
       overviewRes,
+      prevOverviewRes,
       countryRes,
       browserRes,
       pagesRes,
@@ -1104,10 +1492,16 @@ export async function GET(request: Request) {
       hourlyRes,
       dayOfWeekRes,
       jobViewsRes,
+      jobDetailPagesRes,
+      companyPagesRes,
+      institutionPagesRes,
+      examPagesRes,
+      resourcePagesRes,
       dailyRes,
       eventsSeriesRes,
     ] = await Promise.all([
       overviewReq,
+      prevOverviewReq,
       countryReq,
       browserReq,
       pagesReq,
@@ -1129,6 +1523,11 @@ export async function GET(request: Request) {
       hourlyReq,
       dayOfWeekReq,
       jobViewsReq,
+      jobDetailPagesReq,
+      companyPagesReq,
+      institutionPagesReq,
+      examPagesReq,
+      resourcePagesReq,
       dailyReq,
       eventsSeriesReq,
     ]);
@@ -1736,6 +2135,46 @@ export async function GET(request: Request) {
           saveClicks: windowSaves,
         });
       }
+    } else if (days === "today") {
+      chartIntervalType = "hour";
+      // Strictly 12:00 AM IST today up to the current IST hour
+      for (let h = 0; h <= nowIST.hour; h++) {
+        const padded = String(h).padStart(2, "0");
+        const ymdH = `${nowIST.ymd}${padded}`;
+        const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
+        const ampm = h >= 12 ? "PM" : "AM";
+        const hourlyRow = dateHourMap[ymdH] || {};
+
+        const users = Number(hourlyRow.activeUsers || 0);
+        const sessions = Number(hourlyRow.sessions || 0);
+        const views = Number(hourlyRow.screenPageViews || 0);
+        const duration = Number(hourlyRow.averageSessionDuration || 0);
+        const bounce = Math.round(Number(hourlyRow.bounceRate || 0) * 100);
+
+        const ev = eventsSeriesMap[ymdH] || {};
+        const apply = (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
+        const email = ev["email_click"] || 0;
+        const contact = ev["contact_click"] || 0;
+        const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[ymdH] || 0);
+        const saves = Math.max(ev["save_click"] || 0, sbSavesByDateHour[ymdH] || 0);
+        const actions = apply + email + contact + shares + saves;
+
+        chartItems.push({
+          label: `${padded}:00`,
+          fullLabel: `Today, ${h12}:00 ${ampm} IST`,
+          activeUsers: users,
+          sessions,
+          pageViews: views,
+          avgSessionDuration: duration,
+          bounceRate: bounce,
+          totalActions: actions,
+          applyClicks: apply,
+          emailClicks: email,
+          contactClicks: contact,
+          shareClicks: shares,
+          saveClicks: saves,
+        });
+      }
     } else if (days === "1") {
       chartIntervalType = "hour";
       // Rolling 24 chronological hours in IST (now - 23h to now)
@@ -1930,14 +2369,97 @@ export async function GET(request: Request) {
           saveClicks: saves,
         });
       }
+    } else if (days === "today") {
+      // Compare last 5 calendar days strictly up to the current IST hour (12 AM - Now vs same hours on prior days)
+      for (let dAgo = 4; dAgo >= 0; dAgo--) {
+        const dayParts = getISTParts(new Date(now.getTime() - dAgo * 24 * 60 * 60 * 1000));
+        let bUsers = 0, bSessions = 0, bViews = 0, bDurSum = 0, bBounceSum = 0, bHoursWithData = 0;
+        let bApply = 0, bEmail = 0, bContact = 0, bShares = 0, bSaves = 0;
+
+        for (let h = 0; h <= nowIST.hour; h++) {
+          const ymdH = `${dayParts.ymd}${String(h).padStart(2, "0")}`;
+          const hrRow = dateHourMap[ymdH];
+          if (hrRow) {
+            bUsers += Number(hrRow.activeUsers || 0);
+            bSessions += Number(hrRow.sessions || 0);
+            bViews += Number(hrRow.screenPageViews || 0);
+            bDurSum += Number(hrRow.averageSessionDuration || 0);
+            bBounceSum += Number(hrRow.bounceRate || 0);
+            bHoursWithData++;
+          }
+          const ev = eventsSeriesMap[ymdH] || {};
+          bApply += (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
+          bEmail += ev["email_click"] || 0;
+          bContact += ev["contact_click"] || 0;
+          bShares += Math.max(ev["share_click"] || 0, sbSharesByDateHour[ymdH] || 0);
+          bSaves += Math.max(ev["save_click"] || 0, sbSavesByDateHour[ymdH] || 0);
+        }
+
+        const lbl = dAgo === 0 ? "Today" : dAgo === 1 ? "Yesterday" : `${monthNamesShort[dayParts.month]} ${dayParts.day}`;
+        const fullLbl = `${lbl} (12 AM–${nowIST.hour === 0 ? "12 AM" : nowIST.hour > 12 ? `${nowIST.hour - 12} PM` : `${nowIST.hour === 12 ? "12 PM" : `${nowIST.hour} AM`}`})`;
+        comparisonItems.push({
+          label: lbl,
+          fullLabel: fullLbl,
+          isCurrent: dAgo === 0,
+          activeUsers: bUsers,
+          sessions: bSessions,
+          pageViews: bViews,
+          avgSessionDuration: bHoursWithData > 0 ? Math.round(bDurSum / bHoursWithData) : 0,
+          bounceRate: bHoursWithData > 0 ? Math.round((bBounceSum / bHoursWithData) * 100) : 0,
+          totalActions: bApply + bEmail + bContact + bShares + bSaves,
+          applyClicks: bApply,
+          emailClicks: bEmail,
+          contactClicks: bContact,
+          shareClicks: bShares,
+          saveClicks: bSaves,
+        });
+      }
     } else if (days === "1") {
-      // 24 Hours: Compare 5 recent IST days
-      for (let offset = 4; offset >= 0; offset--) {
-        const p = getISTParts(new Date(now.getTime() - offset * 24 * 60 * 60 * 1000));
-        const dow = new Date(Date.UTC(p.year, p.month, p.day)).getUTCDay();
-        const lbl = offset === 0 ? "Today" : offset === 1 ? "Yesterday" : `-${offset}d ago`;
-        const fullLbl = `${dayNamesShort[dow]}, ${monthNamesShort[p.month]} ${p.day}`;
-        comparisonItems.push(aggregateDates([p.ymd], lbl, fullLbl, offset === 0));
+      // 24 Hours: Compare 5 consecutive rolling 24-hour blocks (avoids midnight Today=0 reset)
+      for (let block = 4; block >= 0; block--) {
+        let bUsers = 0, bSessions = 0, bViews = 0, bDurSum = 0, bBounceSum = 0, bHoursWithData = 0;
+        let bApply = 0, bEmail = 0, bContact = 0, bShares = 0, bSaves = 0;
+        const startHourAgo = block * 24 + 23;
+        const endHourAgo = block * 24;
+
+        for (let hAgo = startHourAgo; hAgo >= endHourAgo; hAgo--) {
+          const p = getISTParts(new Date(now.getTime() - hAgo * 60 * 60 * 1000));
+          const hrRow = dateHourMap[p.ymdH];
+          if (hrRow) {
+            bUsers += Number(hrRow.activeUsers || 0);
+            bSessions += Number(hrRow.sessions || 0);
+            bViews += Number(hrRow.screenPageViews || 0);
+            bDurSum += Number(hrRow.averageSessionDuration || 0);
+            bBounceSum += Number(hrRow.bounceRate || 0);
+            bHoursWithData++;
+          }
+          const ev = eventsSeriesMap[p.ymdH] || {};
+          bApply += (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
+          bEmail += ev["email_click"] || 0;
+          bContact += ev["contact_click"] || 0;
+          bShares += Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
+          bSaves += Math.max(ev["save_click"] || 0, sbSavesByDateHour[p.ymdH] || 0);
+        }
+
+        const pEnd = getISTParts(new Date(now.getTime() - endHourAgo * 60 * 60 * 1000));
+        const lbl = block === 0 ? "Current 24h" : block === 1 ? "Prev 24h" : `-${block}x 24h`;
+        const fullLbl = block === 0 ? "Rolling last 24h" : `24h ending ${monthNamesShort[pEnd.month]} ${pEnd.day}`;
+        comparisonItems.push({
+          label: lbl,
+          fullLabel: fullLbl,
+          isCurrent: block === 0,
+          activeUsers: bUsers,
+          sessions: bSessions,
+          pageViews: bViews,
+          avgSessionDuration: bHoursWithData > 0 ? Math.round(bDurSum / bHoursWithData) : 0,
+          bounceRate: bHoursWithData > 0 ? Math.round((bBounceSum / bHoursWithData) * 100) : 0,
+          totalActions: bApply + bEmail + bContact + bShares + bSaves,
+          applyClicks: bApply,
+          emailClicks: bEmail,
+          contactClicks: bContact,
+          shareClicks: bShares,
+          saveClicks: bSaves,
+        });
       }
     } else if (days === "this_month") {
       for (let mOffset = 4; mOffset >= 0; mOffset--) {
@@ -1947,11 +2469,15 @@ export async function GET(request: Request) {
         const mStr = String(m + 1).padStart(2, "0");
         const mName = monthNamesShort[m];
         const datesInMonth: string[] = [];
-        const maxD = mOffset === 0 ? nowIST.day : new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+        // Compare equal month-to-date day count on Current vs Prev month for fair % delta
+        const maxD =
+          mOffset === 0 || mOffset === 1 ? Math.min(nowIST.day, daysInMonth) : daysInMonth;
         for (let d = 1; d <= maxD; d++) {
           datesInMonth.push(`${y}${mStr}${String(d).padStart(2, "0")}`);
         }
-        comparisonItems.push(aggregateDates(datesInMonth, mOffset === 0 ? `${mName} (MTD)` : mName, `${mName} ${y}`, mOffset === 0));
+        const lbl = mOffset === 0 ? `${mName} (MTD)` : mOffset === 1 ? `${mName} (Prev MTD)` : mName;
+        comparisonItems.push(aggregateDates(datesInMonth, lbl, `${mName} ${y}`, mOffset === 0));
       }
     } else if (days === "last_month") {
       const prevMonthBase = new Date(Date.UTC(nowIST.year, nowIST.month - 1, 1));
@@ -2056,6 +2582,26 @@ export async function GET(request: Request) {
     const totalSessions = days === "1h" ? Math.max(processedSessions, realtimeUsers) : processedSessions;
     const pageViewsVal = days === "1h" ? Math.max(processedPageViews, realtimePageViews) : processedPageViews;
 
+    // Anchor Current & Prev comparison bars to exact deduplicated GA4 overview metrics for bounded windows
+    if (days !== "lifetime" && comparisonItems.length >= 2) {
+      const curBar = comparisonItems[comparisonItems.length - 1];
+      const prevBar = comparisonItems[comparisonItems.length - 2];
+      curBar.activeUsers = activeUsersVal;
+      curBar.sessions = totalSessions;
+      curBar.pageViews = pageViewsVal;
+      curBar.avgSessionDuration = Math.round(Number(overviewRes[0]?.rows?.[0]?.metricValues?.[3]?.value || 0));
+      curBar.bounceRate = bouncePercent;
+
+      const prevRow = prevOverviewRes?.[0]?.rows?.[0];
+      if (prevRow?.metricValues) {
+        prevBar.activeUsers = Number(prevRow.metricValues[0]?.value || 0);
+        prevBar.sessions = Number(prevRow.metricValues[1]?.value || 0);
+        prevBar.pageViews = Number(prevRow.metricValues[2]?.value || 0);
+        prevBar.avgSessionDuration = Math.round(Number(prevRow.metricValues[3]?.value || 0));
+        prevBar.bounceRate = Math.round(Number(prevRow.metricValues[4]?.value || 0) * 100);
+      }
+    }
+
     const totalApplications = (conversions.applyClicks || 0) + (conversions.emailClicks || 0) + (conversions.contactClicks || 0);
     const conversionRate = totalSessions > 0 ? `${((totalApplications / totalSessions) * 100).toFixed(1)}%` : "0%";
 
@@ -2144,6 +2690,386 @@ export async function GET(request: Request) {
       jobToApplyRate: step2JobViews > 0 ? `${((step4Applied / step2JobViews) * 100).toFixed(1)}%` : "0%",
     };
 
+    // Build searchable Individual Job Posts & Internships Views/Engagement datasets (does NOT affect Overview)
+    const jobByIdMap = new Map<string, any>();
+    const jobByShortCodeMap = new Map<string, any>();
+    fullJobsCatalog.forEach((j: any) => {
+      const idStr = String(j.id || "");
+      if (!idStr) return;
+      jobByIdMap.set(idStr, j);
+      const shortCode = encodeShortUuid(idStr);
+      if (shortCode) jobByShortCodeMap.set(shortCode, j);
+    });
+
+    const gaJobViewsMap = new Map<string, { views: number; users: number }>();
+    const gaJobSeoMap = new Map<string, { path: string; gaViews: number; users: number }>();
+    const rawJobDetailRows = parseRows(jobDetailPagesRes, ["path"], ["views", "users"]);
+    rawJobDetailRows.forEach((row: any) => {
+      const cleanPath = String(row.path || "").split("?")[0].replace(/\/+$/, "");
+      if (!cleanPath || cleanPath === "/jobs" || cleanPath === "/j") {
+        return;
+      }
+      if (cleanPath.startsWith("/jobs/city/") || cleanPath.startsWith("/jobs/state/")) {
+        const key = cleanPath.toLowerCase();
+        const cur = gaJobSeoMap.get(key) || { path: key, gaViews: 0, users: 0 };
+        cur.gaViews += Number(row.views || 0);
+        cur.users += Number(row.users || 0);
+        gaJobSeoMap.set(key, cur);
+        return;
+      }
+      let seg = "";
+      if (cleanPath.startsWith("/jobs/")) seg = cleanPath.slice(6).split("/")[0].trim();
+      else if (cleanPath.startsWith("/j/")) seg = cleanPath.slice(3).split("/")[0].trim();
+      if (!seg) return;
+
+      // Resolve Base62 UUID or 7-char short code back to canonical DB job UUID
+      const decodedUuid = decodeUuid(seg);
+      const canonicalId =
+        decodedUuid ||
+        (jobByIdMap.has(seg) ? seg : jobByShortCodeMap.get(seg)?.id) ||
+        seg;
+
+      const cur = gaJobViewsMap.get(canonicalId) || { views: 0, users: 0 };
+      cur.views += Number(row.views || 0);
+      cur.users += Number(row.users || 0);
+      gaJobViewsMap.set(canonicalId, cur);
+    });
+
+    const jobVisitStatsMap: Record<
+      string,
+      { visits: number; lastVisited?: string; topSource: string; topBrowser: string }
+    > = siteInspection?.jobVisitStats || {};
+    const seenJobIds = new Set<string>();
+    const allPostRows: any[] = [];
+
+    fullJobsCatalog.forEach((j: any) => {
+      const id = String(j.id);
+      seenJobIds.add(id);
+      const ga = gaJobViewsMap.get(id) || { views: 0, users: 0 };
+      const tracked = jobVisitStatsMap[id] || {
+        visits: 0,
+        lastVisited: "",
+        topSource: "—",
+        topBrowser: "—",
+      };
+      const act = periodJobActivitySummary[id] || { shares: 0, saves: 0 };
+      const mergedViews = Math.max(ga.views, tracked.visits);
+      const loc = [j.city, j.state].filter(Boolean).join(", ");
+      allPostRows.push({
+        id,
+        position: j.position || "Architecture Position",
+        firm_name: j.firm_name || "Architecture Firm",
+        city: j.city || "",
+        state: j.state || "",
+        location: loc,
+        employment_type: j.employment_type || "",
+        experience: j.experience || "",
+        status: j.status || "published",
+        posted_date: j.posted_date || j.created_at || null,
+        lastVisited: tracked.lastVisited || "",
+        views: mergedViews,
+        gaViews: ga.views,
+        uniqueViewers: Math.max(ga.users, tracked.visits > 0 ? 1 : 0),
+        trackedVisits: tracked.visits,
+        topSource: tracked.topSource || "—",
+        topBrowser: tracked.topBrowser || "—",
+        periodShares: act.shares,
+        periodSaves: act.saves,
+        totalShares: Number(j.share_count || 0),
+        totalSaves: Number(j.save_count || 0),
+      });
+    });
+
+    // Include any historical GA4 /jobs/[id] URLs only when no DB row matched even after Base62/short decode
+    gaJobViewsMap.forEach((ga, id) => {
+      if (seenJobIds.has(id) || ga.views <= 0) return;
+      const tracked = jobVisitStatsMap[id] || {
+        visits: 0,
+        lastVisited: "",
+        topSource: "—",
+        topBrowser: "—",
+      };
+      allPostRows.push({
+        id,
+        position: `Removed / Deleted Job (${id.slice(0, 8)})`,
+        firm_name: "Removed Listing",
+        city: "",
+        state: "",
+        location: "",
+        employment_type: "",
+        experience: "",
+        status: "archived",
+        posted_date: null,
+        lastVisited: tracked.lastVisited || "",
+        views: Math.max(ga.views, tracked.visits),
+        gaViews: ga.views,
+        uniqueViewers: ga.users,
+        trackedVisits: tracked.visits,
+        topSource: tracked.topSource || "—",
+        topBrowser: tracked.topBrowser || "—",
+        periodShares: 0,
+        periodSaves: 0,
+        totalShares: 0,
+        totalSaves: 0,
+      });
+    });
+
+    const isInternshipRow = (item: any) => {
+      const et = String(item.employment_type || "").toLowerCase();
+      const pos = String(item.position || "").toLowerCase();
+      return et.includes("intern") || pos.includes("intern") || pos.includes("trainee");
+    };
+
+    const sortPostRows = (a: any, b: any) =>
+      b.views - a.views || b.totalShares - a.totalShares || b.totalSaves - a.totalSaves;
+
+    const jobPostsAnalytics = allPostRows.filter((item) => !isInternshipRow(item)).sort(sortPostRows);
+    const internshipPostsAnalytics = allPostRows.filter((item) => isInternshipRow(item)).sort(sortPostRows);
+
+    // Helper to merge GA4 sub-pages with Supabase page_visits (exact period-scoped source/browser/lastVisited)
+    const pageVisitStatsByPath: Record<
+      string,
+      { visits: number; lastVisited: string; topSource: string; topBrowser: string }
+    > = siteInspection?.pageVisitStatsByPath || {};
+
+    const normalizeCleanPath = (raw: string) => {
+      const p = String(raw || "").split("?")[0].split("#")[0].replace(/\/+$/, "").toLowerCase();
+      return p || "/";
+    };
+
+    const buildSectionPagesList = (
+      gaRes: any,
+      prefixes: string[],
+      titleResolver?: (path: string) => { title: string; subtitle?: string; isComingSoon?: boolean }
+    ) => {
+      const mergedMap = new Map<string, any>();
+      const rows = parseRows(gaRes, ["path"], ["views", "users"]);
+      rows.forEach((r: any) => {
+        const clean = normalizeCleanPath(r.path);
+        if (!clean) return;
+        const cur = mergedMap.get(clean) || { path: clean, gaViews: 0, users: 0 };
+        cur.gaViews += Number(r.views || 0);
+        cur.users += Number(r.users || 0);
+        mergedMap.set(clean, cur);
+      });
+      Object.entries(pageVisitStatsByPath).forEach(([clean, st]) => {
+        if (!prefixes.some((pre) => clean === pre || clean.startsWith(`${pre}/`) || (pre.endsWith("/") && clean.startsWith(pre)))) {
+          return;
+        }
+        if (!mergedMap.has(clean)) {
+          mergedMap.set(clean, { path: clean, gaViews: 0, users: 0 });
+        }
+      });
+
+      return Array.from(mergedMap.values())
+        .map((entry) => {
+          const tracked = pageVisitStatsByPath[entry.path];
+          const resolved = titleResolver ? titleResolver(entry.path) : null;
+          return {
+            path: entry.path,
+            title: resolved?.title || entry.path,
+            subtitle: resolved?.subtitle || "",
+            isComingSoon: Boolean(resolved?.isComingSoon),
+            views: Math.max(entry.gaViews, tracked?.visits || 0),
+            uniqueViewers: Math.max(entry.users, tracked?.visits ? 1 : 0),
+            trackedVisits: tracked?.visits || 0,
+            lastVisited: tracked?.lastVisited || "",
+            topSource: tracked?.topSource || "GA4",
+            topBrowser: tracked?.topBrowser || "—",
+          };
+        })
+        .sort((a, b) => b.views - a.views);
+    };
+
+    // Programmatic City & State Job SEO Pages (/jobs/city/* and /jobs/state/*)
+    Object.entries(pageVisitStatsByPath).forEach(([cleanPath]) => {
+      if (cleanPath.startsWith("/jobs/city/") || cleanPath.startsWith("/jobs/state/")) {
+        if (!gaJobSeoMap.has(cleanPath)) {
+          gaJobSeoMap.set(cleanPath, { path: cleanPath, gaViews: 0, users: 0 });
+        }
+      }
+    });
+    const jobSeoPagesAnalytics = Array.from(gaJobSeoMap.values())
+      .map((entry) => {
+        const tracked = pageVisitStatsByPath[entry.path];
+        const isCity = entry.path.startsWith("/jobs/city/");
+        const rawSlug = entry.path.replace(isCity ? "/jobs/city/" : "/jobs/state/", "");
+        let decodedSlug = rawSlug;
+        try {
+          decodedSlug = decodeURIComponent(rawSlug);
+        } catch {}
+        const formatted = decodedSlug
+          .replace(/[-_]+/g, " ")
+          .replace(/\b\w/g, (ch) => ch.toUpperCase());
+        return {
+          path: entry.path,
+          title: `Jobs in ${formatted}`,
+          subtitle: isCity ? "City SEO Page" : "State SEO Page",
+          views: Math.max(entry.gaViews, tracked?.visits || 0),
+          uniqueViewers: Math.max(entry.users, tracked?.visits ? 1 : 0),
+          trackedVisits: tracked?.visits || 0,
+          lastVisited: tracked?.lastVisited || "",
+          topSource: tracked?.topSource || "GA4",
+          topBrowser: tracked?.topBrowser || "—",
+        };
+      })
+      .sort((a, b) => b.views - a.views);
+
+    // Individual Companies / Studios Viewed (merging fullCompaniesCatalog + GA4 + page_visits)
+    const companyPathLookup = new Map<string, any>();
+    fullCompaniesCatalog.forEach((c: any) => {
+      const slug = c.slug || generateCompanySlug(c.firm_name || "");
+      if (slug) companyPathLookup.set(`/companies/${String(slug).toLowerCase()}`, c);
+      if (c.id) companyPathLookup.set(`/companies/${String(c.id).toLowerCase()}`, c);
+    });
+
+    const gaCompanyViewsMap = new Map<string, { views: number; users: number }>();
+    parseRows(companyPagesRes, ["path"], ["views", "users"]).forEach((r: any) => {
+      const clean = normalizeCleanPath(r.path);
+      if (!clean.startsWith("/companies/")) return;
+      const cur = gaCompanyViewsMap.get(clean) || { views: 0, users: 0 };
+      cur.views += Number(r.views || 0);
+      cur.users += Number(r.users || 0);
+      gaCompanyViewsMap.set(clean, cur);
+    });
+
+    const seenCompanyPaths = new Set<string>();
+    const companyPostsAnalytics: any[] = [];
+    fullCompaniesCatalog.forEach((c: any) => {
+      const slug = c.slug || generateCompanySlug(c.firm_name || "");
+      const path = `/companies/${String(slug || c.id).toLowerCase()}`;
+      seenCompanyPaths.add(path);
+      const idPath = c.id ? `/companies/${String(c.id).toLowerCase()}` : "";
+      const ga = gaCompanyViewsMap.get(path) || (idPath ? gaCompanyViewsMap.get(idPath) : undefined) || { views: 0, users: 0 };
+      const tracked = pageVisitStatsByPath[path] || (idPath ? pageVisitStatsByPath[idPath] : undefined);
+      const views = Math.max(ga.views, tracked?.visits || 0);
+      companyPostsAnalytics.push({
+        id: c.id,
+        name: c.firm_name || "Architecture Studio",
+        path,
+        location: [c.city, c.state].filter(Boolean).join(", "),
+        isClaimed: Boolean(c.is_claimed),
+        views,
+        uniqueViewers: Math.max(ga.users, tracked?.visits ? 1 : 0),
+        trackedVisits: tracked?.visits || 0,
+        lastVisited: tracked?.lastVisited || "",
+        topSource: tracked?.topSource || (views > 0 ? "GA4" : "—"),
+        topBrowser: tracked?.topBrowser || "—",
+      });
+    });
+    gaCompanyViewsMap.forEach((ga, cleanPath) => {
+      if (seenCompanyPaths.has(cleanPath) || ga.views <= 0) return;
+      const tracked = pageVisitStatsByPath[cleanPath];
+      const slugPart = cleanPath.replace("/companies/", "").replace(/-/g, " ");
+      companyPostsAnalytics.push({
+        id: cleanPath,
+        name: slugPart ? slugPart.replace(/\b\w/g, (ch) => ch.toUpperCase()) : cleanPath,
+        path: cleanPath,
+        location: "",
+        isClaimed: false,
+        views: Math.max(ga.views, tracked?.visits || 0),
+        uniqueViewers: Math.max(ga.users, tracked?.visits ? 1 : 0),
+        trackedVisits: tracked?.visits || 0,
+        lastVisited: tracked?.lastVisited || "",
+        topSource: tracked?.topSource || "GA4",
+        topBrowser: tracked?.topBrowser || "—",
+      });
+    });
+    companyPostsAnalytics.sort((a, b) => b.views - a.views || a.name.localeCompare(b.name));
+
+    // Individual Institutions / Colleges Breakdown
+    const instPathLookup = new Map<string, any>();
+    fullInstitutionsCatalog.forEach((inst: any) => {
+      if (inst.slug) instPathLookup.set(`/institutions/${String(inst.slug).toLowerCase()}`, inst);
+      if (inst.id) instPathLookup.set(`/institutions/${String(inst.id).toLowerCase()}`, inst);
+    });
+    const institutionPagesAnalytics = buildSectionPagesList(
+      institutionPagesRes,
+      ["/institutions", "/compare-institutions"],
+      (clean) => {
+        if (clean === "/institutions") return { title: "Institutions Directory Hub", subtitle: "Main Colleges Catalog" };
+        if (clean === "/compare-institutions") return { title: "Compare Colleges Tool", subtitle: "Side-by-Side Comparison" };
+        const matched = instPathLookup.get(clean);
+        if (matched) {
+          return {
+            title: matched.institution_name || clean,
+            subtitle: [matched.city, matched.state].filter(Boolean).join(", "),
+          };
+        }
+        const tail = clean.split("/").pop() || clean;
+        return { title: tail.replace(/-/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()), subtitle: clean };
+      }
+    );
+
+    const examPagesAnalytics = buildSectionPagesList(
+      examPagesRes,
+      ["/exams", "/practice-exams"],
+      (clean) => {
+        if (clean === "/exams") return { title: "Exams Prep Hub", subtitle: "NATA & Architecture Entrance" };
+        if (clean === "/practice-exams") return { title: "Timed Practice Exams", subtitle: "Mock Test Runner" };
+        const tail = clean.split("/").pop() || clean;
+        return { title: tail.replace(/-/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()), subtitle: clean };
+      }
+    );
+
+    const resourcesPagesAnalytics = buildSectionPagesList(
+      resourcePagesRes,
+      [
+        "/resources",
+        "/landmarks",
+        "/career-advice",
+        "/resume-tips",
+        "/news-feed",
+        "/leaderboard",
+        "/badges-and-perks",
+        "/individuals",
+        "/about",
+        "/profile",
+      ],
+      (clean) => {
+        if (clean === "/news-feed") return { title: "Architecture Feed", subtitle: "News & Industry Updates" };
+        if (clean === "/resources") return { title: "Resources Study Hub", subtitle: "Main Study Library" };
+        if (clean === "/resources/landmarks" || clean === "/landmarks")
+          return { title: "60+ Architecture Landmarks Directory", subtitle: "Landmark Guides" };
+        if (clean.startsWith("/resources/landmarks/")) {
+          const slug = clean.replace("/resources/landmarks/", "");
+          return {
+            title: slug.replace(/-/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
+            subtitle: "Landmark SEO Study Page",
+          };
+        }
+        if (clean === "/leaderboard/profiles" || clean === "/leaderboard")
+          return { title: "Public Profiles Leaderboard", subtitle: "Top Liked Profiles -> /profile" };
+        if (clean === "/badges-and-perks") return { title: "Badges & Perks", subtitle: "Achievement Tiers" };
+        if (clean === "/individuals")
+          return { title: "Professionals Directory", subtitle: "Coming Soon · Visitor Demand", isComingSoon: true };
+        if (clean === "/career-advice")
+          return { title: "Career Advice Guides", subtitle: "Coming Soon · Visitor Demand", isComingSoon: true };
+        if (clean === "/resume-tips")
+          return { title: "Resume & Portfolio Tips", subtitle: "Coming Soon · Visitor Demand", isComingSoon: true };
+        if (clean === "/profile") return { title: "My Profile Redirect", subtitle: "Logged-in Candidate Shortcut" };
+        if (clean.startsWith("/profile/")) {
+          const uname = clean.replace("/profile/", "");
+          return { title: `Public Profile: @${uname}`, subtitle: "Candidate / Professional Profile" };
+        }
+        if (clean === "/about") return { title: "About Trapped Into Architecture", subtitle: "Platform Overview" };
+        return { title: clean };
+      }
+    );
+
+    const audienceDemographics = {
+      ...(audienceProfileStats || {
+        totalRegistered: totalProfilesCount,
+        periodSignups: periodProfilesCount,
+        coaVerifiedCount: 0,
+        byProfession: [],
+        byBadgeTier: [],
+      }),
+      topCities: finalCities,
+      topJobSearchCities: topSearchedCities,
+      countries: finalCountries,
+    };
+
     return NextResponse.json({
       overview: {
         realtimeUsers,
@@ -2185,6 +3111,15 @@ export async function GET(request: Request) {
       },
       cities: finalCities,
       devices: finalDevices,
+      jobPostsAnalytics,
+      jobSeoPagesAnalytics,
+      internshipPostsAnalytics,
+      companyPostsAnalytics,
+      institutionPagesAnalytics,
+      examPagesAnalytics,
+      resourcesPagesAnalytics,
+      audienceDemographics,
+      verificationStats,
       quizAnalytics,
       siteInspection,
     });
