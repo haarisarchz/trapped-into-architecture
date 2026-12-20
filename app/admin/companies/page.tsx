@@ -1398,7 +1398,7 @@ function AdminCompaniesContent() {
               </div>
             )}
 
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-visible">
               <div className="overflow-x-auto md:overflow-visible min-h-[240px]">
                 <table className="w-full text-left min-w-[1000px]">
                   <thead className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -1578,7 +1578,7 @@ function AdminCompaniesContent() {
               </div>
             </div>
 
-            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="bg-white rounded-3xl shadow-sm border border-gray-200 overflow-visible">
               <div className="overflow-x-auto md:overflow-visible min-h-[240px]">
                 <table className="w-full text-left min-w-[900px]">
                   <thead className="bg-gray-50 border-b border-gray-200 text-xs font-bold text-gray-500 uppercase tracking-wider">
