@@ -450,6 +450,7 @@ export default function PersonalInfoTab({
         whatsapp_same_as_phone: Boolean(formData.whatsapp_same_as_phone),
         linkedin_url: formData.linkedin_url || null,
         instagram_url: formData.instagram_url || null,
+        facebook_url: formData.facebook_url || null,
         portfolio_url: formData.portfolio_url || null,
         twitter_url: formData.twitter_url || null,
         dob: formData.dob || null,
@@ -1071,13 +1072,25 @@ export default function PersonalInfoTab({
                 <span>Instagram Profile URL</span>
               </label>
               {isEditing ? (
-                <input
-                  type="url"
-                  value={formData.instagram_url || ""}
-                  onChange={(e) => setFormData({ ...formData, instagram_url: e.target.value })}
-                  placeholder="https://instagram.com/username"
-                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-xs bg-white"
-                />
+                <div className="flex items-center border border-gray-300 rounded-xl bg-white overflow-hidden focus-within:ring-2 focus-within:ring-black">
+                  <span className="px-2.5 py-2.5 bg-gray-100 text-gray-500 text-xs font-medium border-r border-gray-200 select-none shrink-0">
+                    instagram.com/
+                  </span>
+                  <input
+                    type="text"
+                    value={(formData.instagram_url || "").replace(/^https?:\/\/(www\.)?instagram\.com\//i, "")}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      const clean = raw.replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "");
+                      setFormData({
+                        ...formData,
+                        instagram_url: clean ? `https://instagram.com/${clean}` : "",
+                      });
+                    }}
+                    placeholder="username"
+                    className="w-full px-3 py-2.5 text-xs bg-white focus:outline-none"
+                  />
+                </div>
               ) : user.instagram_url ? (
                 <a
                   href={user.instagram_url}
@@ -1086,6 +1099,48 @@ export default function PersonalInfoTab({
                   className="text-xs text-pink-600 font-semibold hover:underline block truncate bg-gray-50 p-2.5 rounded-xl border border-gray-100"
                 >
                   {user.instagram_url}
+                </a>
+              ) : (
+                <p className="text-xs text-gray-400 bg-gray-50 p-2.5 rounded-xl border border-gray-100">
+                  Not added
+                </p>
+              )}
+            </div>
+
+            {/* Facebook */}
+            <div>
+              <label className="text-xs font-bold text-gray-600 mb-1.5 flex items-center gap-1.5">
+                <Globe size={14} className="text-blue-700" />
+                <span>Facebook Profile URL</span>
+              </label>
+              {isEditing ? (
+                <div className="flex items-center border border-gray-300 rounded-xl bg-white overflow-hidden focus-within:ring-2 focus-within:ring-black">
+                  <span className="px-2.5 py-2.5 bg-gray-100 text-gray-500 text-xs font-medium border-r border-gray-200 select-none shrink-0">
+                    facebook.com/
+                  </span>
+                  <input
+                    type="text"
+                    value={(formData.facebook_url || "").replace(/^https?:\/\/(www\.)?facebook\.com\//i, "")}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      const clean = raw.replace(/^https?:\/\/(www\.)?facebook\.com\//i, "");
+                      setFormData({
+                        ...formData,
+                        facebook_url: clean ? `https://facebook.com/${clean}` : "",
+                      });
+                    }}
+                    placeholder="username"
+                    className="w-full px-3 py-2.5 text-xs bg-white focus:outline-none"
+                  />
+                </div>
+              ) : user.facebook_url ? (
+                <a
+                  href={user.facebook_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs text-blue-700 font-semibold hover:underline block truncate bg-gray-50 p-2.5 rounded-xl border border-gray-100"
+                >
+                  {user.facebook_url}
                 </a>
               ) : (
                 <p className="text-xs text-gray-400 bg-gray-50 p-2.5 rounded-xl border border-gray-100">
