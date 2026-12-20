@@ -2409,7 +2409,7 @@ function CompanyActionMenu({
           )}
 
           <Link
-            href={`/admin/companies/edit/${company.id || "new"}?name=${encodeURIComponent(company.firm_name)}`}
+            href={company.slug ? `/companies/${company.slug}?edit=1` : `/admin/companies/edit/${company.id || "new"}?name=${encodeURIComponent(company.firm_name)}`}
             onClick={() => setIsOpen(false)}
             className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition flex items-center gap-3 font-medium text-gray-700"
           >

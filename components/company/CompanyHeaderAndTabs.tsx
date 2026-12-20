@@ -943,20 +943,25 @@ export default function CompanyHeaderAndTabs({
 
             {/* 1. Official Studio Leadership & Connected Members */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-              {company.principal_architect && (
-                <div className="p-4 rounded-2xl border border-gray-200 bg-gradient-to-br from-amber-50/50 to-orange-50/30 flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-full bg-amber-200 text-amber-900 flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
-                    {company.principal_architect.charAt(0)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h4 className="font-bold text-gray-900 text-sm truncate">{company.principal_architect}</h4>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">CEO / Head</span>
+              {company.principal_architect &&
+                String(company.principal_architect)
+                  .split(/[,&]/)
+                  .map((n) => n.trim())
+                  .filter(Boolean)
+                  .map((founderName, idx) => (
+                    <div key={`founder-${idx}`} className="p-4 rounded-2xl border border-gray-200 bg-gradient-to-br from-amber-50/50 to-orange-50/30 flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-full bg-amber-200 text-amber-900 flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
+                        {founderName.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h4 className="font-bold text-gray-900 text-sm truncate">{founderName}</h4>
+                          <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">CEO / Head</span>
+                        </div>
+                        <p className="text-xs text-gray-500 truncate">Principal Architect</p>
+                      </div>
                     </div>
-                    <p className="text-xs text-gray-500 truncate">Principal Architect</p>
-                  </div>
-                </div>
-              )}
+                  ))}
 
               {connectedTeam.map((mem: any) => {
                 const prof = mem.profiles;
