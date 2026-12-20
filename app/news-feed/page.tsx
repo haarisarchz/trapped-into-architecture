@@ -33,6 +33,33 @@ export const revalidate = 60;
 
 const DEFAULT_ANNOUNCEMENTS: FeedItem[] = [
   {
+    id: "announcement-nirf-rankings-series",
+    category: "Rankings Guide",
+    badge_color: "bg-amber-100 text-amber-800 border-amber-300",
+    title: "Top 40 Architecture Institutions in India (NIRF 2018–2025)",
+    author: "Trapped Into Architecture Desk",
+    summary:
+      "Browse year-wise official NIRF Architecture & Planning rankings from 2018 to 2025, cross-verified with Council of Architecture (COA) approved intake seats and one-click side-by-side comparison.",
+    feature_highlights: [
+      {
+        feature: "8-Year Ranking Archive",
+        desc: "Switch effortlessly between NIRF 2025, 2024, 2023, 2022, and earlier editions.",
+      },
+      {
+        feature: "Compare Top Colleges",
+        desc: "Compare up to 4 ranked institutes side-by-side with interactive maps & distance from home.",
+      },
+      {
+        feature: "Verified COA Intake",
+        desc: "Distinguish national NIRF rank from official B.Arch & M.Arch seat capacity.",
+      },
+    ],
+    link_url: "/institutions/nirf-rankings",
+    link_text: "Read NIRF Rankings Guide",
+    published_at: new Date().toISOString(),
+    status: "published",
+  },
+  {
     id: "announcement-coa-directory",
     category: "National Milestone",
     badge_color: "bg-blue-100 text-blue-800 border-blue-300",

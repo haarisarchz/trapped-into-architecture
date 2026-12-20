@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -759,6 +760,12 @@ function InstitutionsContent() {
                     <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200 shrink-0">
                       COA National Directory
                     </span>
+                    <Link
+                      href="/institutions/nirf-rankings"
+                      className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition shrink-0 inline-flex items-center gap-1"
+                    >
+                      <span>🏆 NIRF Rankings Guide (2018–2025) &rarr;</span>
+                    </Link>
                   </div>
                   <p className="text-xs text-gray-500 truncate mt-0.5">
                     <span className="text-amber-600 font-bold">{institutions.length || 583}</span> Accredited Colleges &bull;{" "}
