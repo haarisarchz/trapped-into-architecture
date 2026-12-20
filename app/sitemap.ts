@@ -3,6 +3,7 @@ import { MetadataRoute } from 'next';
 import { supabase } from '@/lib/supabase';
 import { CORE_METRO_CITIES, CORE_METRO_STATES } from '@/lib/channels';
 import { fetchAllLandmarks } from '@/lib/landmarks';
+import { NIRF_YEARS } from '@/lib/nirfRankings';
 
 const BASE_URL = 'https://trappedintoarchitecture.com';
 
@@ -44,6 +45,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.85,
     },
+    {
+      url: `${BASE_URL}/institutions/nirf-rankings`,
+      lastModified: new Date(),
+      changeFrequency: "weekly",
+      priority: 0.9,
+    },
+    ...NIRF_YEARS.map((y) => ({
+      url: `${BASE_URL}/institutions/nirf-rankings/${y}`,
+      lastModified: new Date(),
+      changeFrequency: "monthly" as const,
+      priority: y >= 2024 ? 0.85 : 0.75,
+    })),
     {
       url: `${BASE_URL}/exams`,
       lastModified: new Date(),
