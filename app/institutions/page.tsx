@@ -1390,6 +1390,75 @@ function InstitutionsContent() {
           )}
         </div>
 
+        {/* YEAR-WISE NIRF RANKING ARTICLES SECTION */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 mt-12">
+          <div className="bg-white rounded-3xl border border-gray-200 p-6 sm:p-8 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full mb-2">
+                  <Award size={12} /> NIRF Architecture Ranking Articles
+                </div>
+                <h2 className="text-xl sm:text-2xl font-black text-gray-950">
+                  Top Architecture Institutions in India (Year-Wise Archive)
+                </h2>
+                <p className="text-xs sm:text-sm text-gray-500 mt-1">
+                  Browse official NIRF Architecture &amp; Planning rankings from 2018 to 2025, cross-verified with COA intake records.
+                </p>
+              </div>
+              <Link
+                href="/institutions/nirf-rankings"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition shrink-0 self-start sm:self-auto"
+              >
+                <span>Open Latest 2025 Guide</span>
+                <ChevronRight size={14} />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {[
+                { year: 2025, count: 40, href: "/institutions/nirf-rankings", badge: "Latest Edition" },
+                { year: 2024, count: 40, href: "/institutions/nirf-rankings/2024" },
+                { year: 2023, count: 30, href: "/institutions/nirf-rankings/2023" },
+                { year: 2022, count: 30, href: "/institutions/nirf-rankings/2022" },
+                { year: 2021, count: 25, href: "/institutions/nirf-rankings/2021" },
+                { year: 2020, count: 20, href: "/institutions/nirf-rankings/2020" },
+                { year: 2019, count: 15, href: "/institutions/nirf-rankings/2019" },
+                { year: 2018, count: 10, href: "/institutions/nirf-rankings/2018" },
+              ].map((item) => (
+                <Link
+                  key={item.year}
+                  href={item.href}
+                  className="group p-4 rounded-2xl border border-gray-200 bg-gray-50/70 hover:bg-white hover:border-black transition flex flex-col justify-between gap-2"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="text-xs font-black px-2.5 py-0.5 rounded-lg bg-black text-white">
+                        NIRF {item.year}
+                      </span>
+                      {item.badge ? (
+                        <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                          {item.badge}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-semibold text-gray-500">
+                          Top {item.count}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-sm font-bold text-gray-900 group-hover:underline leading-snug">
+                      Top {item.count} Architecture Institutions in India ({item.year})
+                    </h3>
+                  </div>
+                  <div className="text-xs font-bold text-gray-700 group-hover:text-black flex items-center gap-1 pt-1">
+                    <span>Read Rankings &amp; Compare</span>
+                    <ChevronRight size={13} className="group-hover:translate-x-0.5 transition" />
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* FLOATING COMPARE BAR */}
         <FloatingCompareBar
           onAddMoreClick={() => {

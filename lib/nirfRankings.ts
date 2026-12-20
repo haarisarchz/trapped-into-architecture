@@ -15,7 +15,7 @@ export interface NirfRankedInstitution {
   state: string | null;
   affiliated_university: string | null;
   website: string | null;
-  established_year: number | null;
+  establishment_year: number | null;
   latest_intake: number | null;
   latest_academic_year: string | null;
 }
@@ -43,7 +43,7 @@ export async function fetchNirfRankingsByYear(year: number): Promise<{
         state,
         affiliated_university,
         website,
-        established_year,
+        establishment_year,
         is_active
       )
     `
@@ -100,7 +100,7 @@ export async function fetchNirfRankingsByYear(year: number): Promise<{
         state: inst.state || null,
         affiliated_university: inst.affiliated_university || null,
         website: inst.website || null,
-        established_year: inst.established_year || null,
+        establishment_year: inst.establishment_year || null,
         latest_intake: latest?.intake ?? null,
         latest_academic_year: latest?.year ?? null,
       };
