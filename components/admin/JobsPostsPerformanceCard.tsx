@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Search, ArrowUpDown, ExternalLink, Eye } from "lucide-react";
+import { HelpTip } from "./SectionAnalyticsShell";
 
 const formatPostedDate = (iso: string | null) => {
   if (!iso) return "";
@@ -35,7 +36,7 @@ export default function JobsPostsPerformanceCard({
   searchPlaceholder?: string;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterMode, setFilterMode] = useState<"all" | "viewed" | "published" | "archived">("published");
+  const [filterMode, setFilterMode] = useState<"all" | "viewed" | "published" | "archived">("viewed");
   const [sortBy, setSortBy] = useState<"views" | "shares" | "saves" | "newest">("views");
   const [visibleLimit, setVisibleLimit] = useState(25);
 
@@ -47,12 +48,17 @@ export default function JobsPostsPerformanceCard({
     return { totalJobs: list.length, viewedCount, totalViews };
   }, [list]);
 
+  const effectiveFilterMode =
+    filterMode === "viewed" && (summary.viewedCount === 0 || Boolean(searchQuery.trim()))
+      ? "all"
+      : filterMode;
+
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = list.filter((j) => {
-      if (filterMode === "viewed" && Number(j.views || 0) <= 0) return false;
-      if (filterMode === "published" && j.status !== "published") return false;
-      if (filterMode === "archived" && j.status === "published") return false;
+      if (effectiveFilterMode === "viewed" && Number(j.views || 0) <= 0) return false;
+      if (effectiveFilterMode === "published" && j.status !== "published") return false;
+      if (effectiveFilterMode === "archived" && j.status === "published") return false;
       if (q) {
         const hay = `${j.position} ${j.firm_name} ${j.city} ${j.state} ${j.id} ${j.employment_type}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -74,7 +80,7 @@ export default function JobsPostsPerformanceCard({
       const db = b.posted_date ? new Date(b.posted_date).getTime() : 0;
       return db - da;
     });
-  }, [list, searchQuery, filterMode, sortBy]);
+  }, [list, searchQuery, effectiveFilterMode, sortBy]);
 
   const visibleRows = filteredAndSorted.slice(0, visibleLimit);
   const showLocationCol = visibleRows.some(
@@ -138,7 +144,7 @@ export default function JobsPostsPerformanceCard({
                   setVisibleLimit(25);
                 }}
                 className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
-                  filterMode === f.id
+                  effectiveFilterMode === f.id
                     ? "bg-gray-900 text-white font-medium"
                     : "text-gray-600 hover:text-black"
                 }`}
@@ -173,13 +179,18 @@ export default function JobsPostsPerformanceCard({
               <th className="py-2.5 px-3 w-10">#</th>
               <th className="py-2.5 px-3">Title &amp; Studio / Firm</th>
               {showLocationCol && <th className="py-2.5 px-3">City / Type</th>}
-              <th className="py-2.5 px-3 text-right" title="Total times this post was opened">
+              <th className="py-2.5 px-3 text-right">
                 Total Views
+                <HelpTip text="Total page opens for this listing in the selected timeframe." />
               </th>
-              <th className="py-2.5 px-3 text-right" title="Unique people who opened this post">
+              <th className="py-2.5 px-3 text-right">
                 Unique People
+                <HelpTip text="Distinct individuals who opened this post." />
               </th>
-              <th className="py-2.5 px-3 text-right">Shares · Saves</th>
+              <th className="py-2.5 px-3 text-right">
+                Shares · Saves
+                <HelpTip text="Links shared and candidate bookmarks saved during the selected period." />
+              </th>
               <th className="py-2.5 px-3">Top Source · Browser</th>
               <th className="py-2.5 px-3 text-right">Posted Date</th>
             </tr>
@@ -255,9 +266,11 @@ export default function JobsPostsPerformanceCard({
                       <span className="block">
                         🔗 {job.periodShares || 0} · 🔖 {job.periodSaves || 0}
                       </span>
-                      <span className="text-[10px] text-gray-400">
-                        All-time: {job.totalShares || 0} / {job.totalSaves || 0}
-                      </span>
+                      {(Number(job.totalShares || 0) > 0 || Number(job.totalSaves || 0) > 0) && (
+                        <span className="text-[10px] text-gray-400">
+                          All-time: {job.totalShares || 0} / {job.totalSaves || 0}
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-[11px] text-gray-600">
                       {job.trackedVisits > 0 ? (
@@ -266,9 +279,9 @@ export default function JobsPostsPerformanceCard({
                           <span className="text-gray-500">{job.topBrowser}</span>
                         </>
                       ) : Number(job.views || 0) > 0 ? (
-                        <span className="text-gray-400">GA4 Traffic</span>
+                        <span className="text-gray-500">GA4</span>
                       ) : (
-                        <span className="text-gray-300">No opens yet</span>
+                        <span className="text-gray-300">—</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-gray-500 whitespace-nowrap">

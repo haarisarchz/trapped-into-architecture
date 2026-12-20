@@ -12,8 +12,16 @@ function getSupabaseClient() {
   return createClient(url, key);
 }
 
+const BOT_UA_PATTERN =
+  /bot|crawl|spider|slurp|mediapartners|facebookexternalhit|bingpreview|headlesschrome|phantomjs|python-requests|curl\/|wget\/|lighthouse|pagespeed|petalbot|semrush|ahrefs|mj12bot/i;
+
 export async function POST(request: Request) {
   try {
+    const userAgent = request.headers.get("user-agent") || "";
+    if (BOT_UA_PATTERN.test(userAgent)) {
+      return NextResponse.json({ ok: true, skipped: "bot" });
+    }
+
     const rawText = await request.text();
     if (!rawText) {
       return NextResponse.json({ ok: false, error: "Empty body" }, { status: 400 });

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import SectionAnalyticsShell, { StatBarList } from "./SectionAnalyticsShell";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import SectionAnalyticsShell, { StatBarList, HelpTip } from "./SectionAnalyticsShell";
 
 export default function ButtonsAndInquiriesTab({
   siteInspection,
@@ -20,6 +21,7 @@ export default function ButtonsAndInquiriesTab({
   onBackToOverview: () => void;
 }) {
   const [navFilter, setNavFilter] = useState<"all" | "desktop" | "mobile">("all");
+  const [showClickLogs, setShowClickLogs] = useState(false);
 
   const summary = siteInspection?.summary || {};
   const navbarBreakdown = siteInspection?.navbarBreakdown || [];
@@ -27,14 +29,15 @@ export default function ButtonsAndInquiriesTab({
   const homeCtaBreakdown = siteInspection?.homeCtaBreakdown || [];
   const outboundBreakdown = siteInspection?.outboundBreakdown || [];
   const contactServices = siteInspection?.contactServices || {};
-  const registerPractice = siteInspection?.registerPracticeFunnel || {};
-  const claimStudio = siteInspection?.claimStudioFunnel || {};
   const community = siteInspection?.chatAndCommunity || {};
   const vStats = verificationStats || {};
 
   const funnels = conversions?.funnels || {};
+  const reg = funnels.registration || {};
   const postJob = funnels.postJob || {};
   const subs = funnels.subscriptions || {};
+  const guestRegClicks = conversions?.guestRegisterClicks || 0;
+  const guestPopupViews = conversions?.guestPopupViews || 0;
 
   const totalServiceSubmits = useMemo(
     () => (contactServices.services || []).reduce((sum: number, s: any) => sum + Number(s.formSubmits || 0), 0),
@@ -55,19 +58,19 @@ export default function ButtonsAndInquiriesTab({
   return (
     <SectionAnalyticsShell
       emoji="🖱️"
-      title="Buttons, Actions & Inquiries (Group-Wise Summary)"
-      subtitle="Clear group-wise totals: Job Posting flow, Phone & Email verifications, Studio Claims, Contact Services, Alerts & Site Navigation"
+      title="Actions, Conversions & Inquiries"
+      subtitle="Single home for Registration, Job Posting, Phone/Email Verifications, Service Inquiries, Alerts & Site Clicks"
       areaName="Buttons & Inquiries"
       siteInspection={siteInspection}
       onBackToOverview={onBackToOverview}
     >
-      {/* 1. GROUP-WISE SUMMARY CARDS */}
+      {/* 1. GROUP-WISE ACTION & CONVERSION CARDS (ZERO OVERLAP WITH OTHER TABS) */}
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
         <div className="bg-[#14171d] px-4 py-3 border-b border-gray-800 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-gray-100">📊 Group-Wise Actions &amp; Verifications</h3>
             <p className="text-xs text-gray-300 mt-0.5">
-              Grouped outcomes for job posting scripts, phone/email verifications, studio onboarding, inquiries &amp; navigation
+              Signups, job posting gates, phone/email verifications, service inquiries, chat &amp; job alerts
             </p>
           </div>
           <span className="text-xs font-mono px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-gray-100">
@@ -76,10 +79,39 @@ export default function ButtonsAndInquiriesTab({
         </div>
 
         <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {/* Group 1: Job Posting Group */}
+          {/* Group 1: User Registration & Guest Prompts */}
           <div className="bg-gray-50/70 rounded-xl border border-gray-200 p-4 flex flex-col justify-between">
             <div>
-              <p className="text-xs font-semibold text-gray-700 uppercase">📌 Job Posting Group</p>
+              <p className="text-xs font-semibold text-gray-700 uppercase flex items-center">
+                <span>👤 User Registration Group</span>
+                <HelpTip text="Candidates signing up via Register buttons or guest prompts on job actions." />
+              </p>
+              <div className="flex items-baseline gap-2 mt-1.5">
+                <span className="text-2xl font-semibold font-mono text-gray-900">{reg.actualProfiles || 0}</span>
+                <span className="text-xs text-gray-600">accounts created</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 mt-2.5 text-[11px]">
+                <span className="px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-800">
+                  {guestPopupViews} guest prompts shown
+                </span>
+                <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800">
+                  {guestRegClicks} prompt clicks
+                </span>
+              </div>
+            </div>
+            <div className="mt-3 pt-2 border-t border-gray-200 text-xs text-gray-600 flex justify-between">
+              <span>{reg.intentClicks || 0} intent · {reg.formSubmits || 0} submits</span>
+              <span className="font-mono font-semibold text-gray-900">{reg.dropOffRate || 0}% drop</span>
+            </div>
+          </div>
+
+          {/* Group 2: Job Posting Group */}
+          <div className="bg-gray-50/70 rounded-xl border border-gray-200 p-4 flex flex-col justify-between">
+            <div>
+              <p className="text-xs font-semibold text-gray-700 uppercase flex items-center">
+                <span>📌 Job Posting Group</span>
+                <HelpTip text="Employers clicking Post a Job and where they stop (login gate, Silver tier gate, or missing studio)." />
+              </p>
               <div className="flex items-baseline gap-2 mt-1.5">
                 <span className="text-2xl font-semibold font-mono text-gray-900">{postJob.published || 0}</span>
                 <span className="text-xs text-gray-600">jobs published</span>
@@ -92,15 +124,18 @@ export default function ButtonsAndInquiriesTab({
               </div>
             </div>
             <div className="mt-3 pt-2 border-t border-gray-200 text-xs text-gray-600 flex justify-between">
-              <span>{postJob.totalInterest || 0} button clicks · {postJob.submits || 0} submits</span>
+              <span>{postJob.totalInterest || 0} clicks · {postJob.submits || 0} submits</span>
               <span className="font-mono font-semibold text-gray-900">{postJob.dropOffRate || 0}% drop</span>
             </div>
           </div>
 
-          {/* Group 2: Phone & Email Verifications */}
+          {/* Group 3: Phone & Email Verifications */}
           <div className="bg-gray-50/70 rounded-xl border border-gray-200 p-4 flex flex-col justify-between">
             <div>
-              <p className="text-xs font-semibold text-gray-700 uppercase">📱 Phone &amp; Email Verifications</p>
+              <p className="text-xs font-semibold text-gray-700 uppercase flex items-center">
+                <span>📱 Phone &amp; Email Verifications</span>
+                <HelpTip text="Users who verified their phone numbers or studio emails via OTP in the selected period." />
+              </p>
               <div className="flex items-baseline gap-2 mt-1.5">
                 <span className="text-2xl font-semibold font-mono text-gray-900">{vStats.phonesVerifiedPeriod || 0}</span>
                 <span className="text-xs text-gray-600">phones verified in period</span>
@@ -110,7 +145,7 @@ export default function ButtonsAndInquiriesTab({
                   {vStats.phonesVerifiedTotal || 0} total verified phones
                 </span>
                 <span className="px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-800">
-                  {vStats.phoneRequests || 0} OTP / verification requests
+                  {vStats.phoneRequests || 0} requests
                 </span>
               </div>
             </div>
@@ -120,31 +155,13 @@ export default function ButtonsAndInquiriesTab({
             </div>
           </div>
 
-          {/* Group 3: Practice & Studio Claims */}
-          <div className="bg-gray-50/70 rounded-xl border border-gray-200 p-4 flex flex-col justify-between">
-            <div>
-              <p className="text-xs font-semibold text-gray-700 uppercase">🏢 Practice &amp; Studio Claims</p>
-              <div className="flex items-baseline gap-2 mt-1.5">
-                <span className="text-2xl font-semibold font-mono text-gray-900">
-                  {(claimStudio.verifiedCount || 0) + (registerPractice.createdCount || 0)}
-                </span>
-                <span className="text-xs text-gray-600">claimed / registered</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5 mt-2.5 text-[11px]">
-                <span className="px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-800">{claimStudio.verifiedCount || 0} studio claims</span>
-                <span className="px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-800">{registerPractice.createdCount || 0} practices registered</span>
-                <span className="px-2 py-0.5 rounded bg-white border border-gray-200 text-gray-800">{claimStudio.loggedOutPrompts || 0} auth prompt</span>
-              </div>
-            </div>
-            <div className="mt-3 pt-2 border-t border-gray-200 text-xs text-gray-600">
-              Claim clicks: {claimStudio.claimClicks || 0} · Register views: {registerPractice.pageViews || 0}
-            </div>
-          </div>
-
           {/* Group 4: Contact Services & Admin Chat */}
           <div className="bg-gray-50/70 rounded-xl border border-gray-200 p-4 flex flex-col justify-between">
             <div>
-              <p className="text-xs font-semibold text-gray-700 uppercase">📞 Contact Services &amp; Admin Chat</p>
+              <p className="text-xs font-semibold text-gray-700 uppercase flex items-center">
+                <span>📞 Contact Services &amp; Admin Chat</span>
+                <HelpTip text="Service inquiries (Feature Job, Spotlight Studio, Critique, etc.) plus direct email, phone, WhatsApp & live chat." />
+              </p>
               <div className="flex items-baseline gap-2 mt-1.5">
                 <span className="text-2xl font-semibold font-mono text-gray-900">
                   {totalServiceSubmits +
@@ -153,7 +170,7 @@ export default function ButtonsAndInquiriesTab({
                     (contactServices.directWhatsAppClicks || 0) +
                     (community.chatOpens || 0)}
                 </span>
-                <span className="text-xs text-gray-600">inquiries &amp; direct contacts</span>
+                <span className="text-xs text-gray-600">inquiries &amp; contacts</span>
               </div>
               <div className="flex flex-wrap gap-2 mt-2.5 text-xs text-gray-700 font-mono">
                 <span>📋 {totalServiceSubmits} forms</span>
@@ -167,10 +184,13 @@ export default function ButtonsAndInquiriesTab({
             </div>
           </div>
 
-          {/* Group 5: Job Alerts & Navigation */}
-          <div className="bg-gray-50/70 rounded-xl border border-gray-200 p-4 flex flex-col justify-between md:col-span-2 lg:col-span-2">
+          {/* Group 5: Job Alerts & Navigation Totals */}
+          <div className="bg-gray-50/70 rounded-xl border border-gray-200 p-4 flex flex-col justify-between md:col-span-2">
             <div>
-              <p className="text-xs font-semibold text-gray-700 uppercase">🔔 Job Alerts &amp; Site Navigation Group</p>
+              <p className="text-xs font-semibold text-gray-700 uppercase flex items-center">
+                <span>🔔 Job Alerts &amp; Navigation Summary</span>
+                <HelpTip text="Briefing/alert subscriptions plus combined clicks across Navbar, Footer, Home buttons & Portfolio builder." />
+              </p>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 mt-2.5 text-xs">
                 <div className="bg-white border border-gray-200 rounded-lg p-2.5">
                   <p className="text-gray-500">Subscribers</p>
@@ -197,14 +217,14 @@ export default function ButtonsAndInquiriesTab({
               </div>
             </div>
             <div className="mt-3 pt-2 border-t border-gray-200 text-xs text-gray-600 flex flex-wrap justify-between gap-2">
-              <span>Alert clicks: {subs.alertClicks || 0} · Alert cards: {community.alertCardClicks || 0}</span>
+              <span>Alert clicks: {subs.alertClicks || 0} ({subs.dropOffRate || 0}% drop) · Alert cards: {community.alertCardClicks || 0}</span>
               <span>Portfolio builder clicks: {summary.portfolioClicks || 0}</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 2. SERVICE INQUIRIES BREAKDOWN */}
+      {/* 2. SERVICE INQUIRIES BREAKDOWN (ONLY SHOWN WHEN DATA EXISTS OR COMPACT EMPTY STATE) */}
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
         <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
           <div>
@@ -215,7 +235,7 @@ export default function ButtonsAndInquiriesTab({
         </div>
         <div className="p-4">
           {(contactServices.services || []).length === 0 ? (
-            <p className="text-xs text-gray-500 text-center py-4">
+            <p className="text-xs text-gray-500 text-center py-3">
               No service inquiry submissions logged in this period yet.
             </p>
           ) : (
@@ -234,109 +254,124 @@ export default function ButtonsAndInquiriesTab({
         </div>
       </div>
 
-      {/* 3. TOP NAVBAR, FOOTER, HOMEPAGE CTAS & OUTBOUND LINKS */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-gray-900">🧭 Top Navbar Clicks ({summary.navClicks || 0})</h3>
-              <p className="text-xs text-gray-500 mt-0.5">Desktop vs Mobile menu links</p>
-            </div>
-            <div className="flex bg-white border border-gray-300 p-0.5 rounded-lg text-xs">
-              {(["all", "desktop", "mobile"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setNavFilter(mode)}
-                  className={`px-2 py-0.5 rounded capitalize cursor-pointer ${
-                    navFilter === mode ? "bg-gray-900 text-white" : "text-gray-600 hover:text-black"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="p-4">
-            <StatBarList
-              items={filteredNavItems}
-              labelKey="label"
-              countKey="displayCount"
-              emptyText="No navbar clicks tracked in this period yet."
-              barColor="bg-gray-900"
-              renderSub={(item) => (
-                <span className="text-[11px] text-gray-500 font-mono">
-                  Laptop: {item.desktop || 0} · Mobile: {item.mobile || 0}
-                </span>
-              )}
-            />
-          </div>
-        </div>
+      {/* 3. RARE CLICK BREAKDOWN TOGGLE (NAVBAR / FOOTER / HOME CTAS / OUTBOUND) */}
+      <div>
+        <button
+          type="button"
+          onClick={() => setShowClickLogs((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:border-gray-900 text-xs font-medium text-gray-800 cursor-pointer transition shadow-2xs"
+        >
+          <span>
+            🧭 {showClickLogs ? "Hide" : "Show"} Detailed Button &amp; Link Logs (Navbar · Footer · Home CTAs · Outbound)
+          </span>
+          {showClickLogs ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
 
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-gray-900">🦶 Bottom Footer Links ({summary.footerClicks || 0})</h3>
-              <p className="text-xs text-gray-500 mt-0.5">Links clicked in the footer section</p>
+        {showClickLogs && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">🧭 Top Navbar Clicks ({summary.navClicks || 0})</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">Desktop vs Mobile menu links</p>
+                </div>
+                <div className="flex bg-white border border-gray-300 p-0.5 rounded-lg text-xs">
+                  {(["all", "desktop", "mobile"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setNavFilter(mode)}
+                      className={`px-2 py-0.5 rounded capitalize cursor-pointer ${
+                        navFilter === mode ? "bg-gray-900 text-white" : "text-gray-600 hover:text-black"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="p-4">
+                <StatBarList
+                  items={filteredNavItems}
+                  labelKey="label"
+                  countKey="displayCount"
+                  emptyText="No navbar clicks tracked in this period yet."
+                  barColor="bg-gray-900"
+                  renderSub={(item) => (
+                    <span className="text-[11px] text-gray-500 font-mono">
+                      Laptop: {item.desktop || 0} · Mobile: {item.mobile || 0}
+                    </span>
+                  )}
+                />
+              </div>
             </div>
-          </div>
-          <div className="p-4">
-            <StatBarList
-              items={footerBreakdown}
-              labelKey="label"
-              countKey="total"
-              emptyText="No footer link clicks tracked yet."
-              barColor="bg-gray-700"
-              renderSub={(item) =>
-                item.targetPath ? <span className="text-[11px] text-gray-500 font-mono">{item.targetPath}</span> : null
-              }
-            />
-          </div>
-        </div>
 
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-gray-900">🏠 Homepage Buttons &amp; Cards ({summary.homeCtaClicks || 0})</h3>
-              <p className="text-xs text-gray-500 mt-0.5">Hero buttons, quick cards &amp; homepage service links</p>
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">🦶 Bottom Footer Links ({summary.footerClicks || 0})</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">Links clicked in the footer section</p>
+                </div>
+              </div>
+              <div className="p-4">
+                <StatBarList
+                  items={footerBreakdown}
+                  labelKey="label"
+                  countKey="total"
+                  emptyText="No footer link clicks tracked yet."
+                  barColor="bg-gray-700"
+                  renderSub={(item) =>
+                    item.targetPath ? <span className="text-[11px] text-gray-500 font-mono">{item.targetPath}</span> : null
+                  }
+                />
+              </div>
             </div>
-          </div>
-          <div className="p-4">
-            <StatBarList
-              items={homeCtaBreakdown}
-              labelKey="label"
-              countKey="total"
-              emptyText="No homepage button clicks recorded yet."
-              barColor="bg-gray-900"
-              renderSub={(item) =>
-                item.targetPath ? <span className="text-[11px] text-gray-500 font-mono">→ {item.targetPath}</span> : null
-              }
-            />
-          </div>
-        </div>
 
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold text-gray-900">
-                ↗ External &amp; Portfolio Builder ({summary.outboundClicks || 0})
-              </h3>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Social channels + {summary.portfolioClicks || 0} Portfolio Builder clicks
-              </p>
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">🏠 Homepage Buttons &amp; Cards ({summary.homeCtaClicks || 0})</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">Hero buttons, quick cards &amp; homepage service links</p>
+                </div>
+              </div>
+              <div className="p-4">
+                <StatBarList
+                  items={homeCtaBreakdown}
+                  labelKey="label"
+                  countKey="total"
+                  emptyText="No homepage button clicks recorded yet."
+                  barColor="bg-gray-900"
+                  renderSub={(item) =>
+                    item.targetPath ? <span className="text-[11px] text-gray-500 font-mono">→ {item.targetPath}</span> : null
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    ↗ External &amp; Portfolio Builder ({summary.outboundClicks || 0})
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Social channels + {summary.portfolioClicks || 0} Portfolio Builder clicks
+                  </p>
+                </div>
+              </div>
+              <div className="p-4">
+                <StatBarList
+                  items={outboundBreakdown}
+                  labelKey="label"
+                  countKey="total"
+                  emptyText="No external link clicks recorded yet."
+                  barColor="bg-gray-700"
+                  renderSub={(item) => <span className="text-[11px] text-gray-500">{item.source}</span>}
+                />
+              </div>
             </div>
           </div>
-          <div className="p-4">
-            <StatBarList
-              items={outboundBreakdown}
-              labelKey="label"
-              countKey="total"
-              emptyText="No external link clicks recorded yet."
-              barColor="bg-gray-700"
-              renderSub={(item) => <span className="text-[11px] text-gray-500">{item.source}</span>}
-            />
-          </div>
-        </div>
+        )}
       </div>
     </SectionAnalyticsShell>
   );

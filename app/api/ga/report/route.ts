@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
 import { buildSiteInspectionAnalytics } from "@/lib/siteInspectionServer";
 import { decodeUuid, encodeShortUuid, generateCompanySlug } from "@/utils/jobUrl";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,11 @@ function parseDaysParam(raw: string | null): string {
 
 export async function GET(request: Request) {
   try {
+    const auth = await verifyAdminRequest(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const { searchParams } = new URL(request.url);
     const days = parseDaysParam(searchParams.get("days"));
 
@@ -742,7 +748,7 @@ export async function GET(request: Request) {
             "/badges-and-perks",
             "/individuals",
             "/about",
-            "/profile/",
+            "/profile",
           ].map((prefix) => ({
             filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: prefix } },
           })),
@@ -790,6 +796,13 @@ export async function GET(request: Request) {
     let fullJobsCatalog: any[] = [];
     let fullCompaniesCatalog: any[] = [];
     let fullInstitutionsCatalog: any[] = [];
+    let audienceProfileStats: {
+      totalRegistered: number;
+      periodSignups: number;
+      coaVerifiedCount: number;
+      byProfession: Array<{ label: string; count: number; pct: number }>;
+      byBadgeTier: Array<{ label: string; count: number }>;
+    } | null = null;
     let verificationStats = {
       phoneRequests: 0,
       phonesVerifiedTotal: 0,
@@ -1398,6 +1411,54 @@ export async function GET(request: Request) {
             phonesVerifiedPeriod: perPhoneRes.count || 0,
             emailsVerifiedPeriod: emailVerRes.count || 0,
           };
+
+          // 9. PII-free Audience Demographics summary for CEO / Advertiser overview
+          const { data: audienceProfiles } = await sb
+            .from("profiles")
+            .select("profession, badge_tier, coa_is_active, created_at")
+            .limit(10000);
+          if (audienceProfiles) {
+            const profCounts = new Map<string, number>();
+            const tierCounts = new Map<string, number>();
+            let coaCount = 0;
+            const totalReg = audienceProfiles.length;
+
+            audienceProfiles.forEach((p: any) => {
+              const rawProf = String(p.profession || "").trim();
+              let profLabel = "Other / Unspecified";
+              const lower = rawProf.toLowerCase();
+              if (lower.includes("student")) profLabel = "Architecture Students";
+              else if (lower.includes("practising") || lower.includes("architect")) profLabel = "Practising Architects";
+              else if (lower.includes("academician") || lower.includes("faculty") || lower.includes("professor"))
+                profLabel = "Academicians";
+              else if (lower.includes("scholar") || lower.includes("research")) profLabel = "Research Scholars";
+              else if (rawProf) profLabel = rawProf;
+
+              profCounts.set(profLabel, (profCounts.get(profLabel) || 0) + 1);
+
+              const rawTier = String(p.badge_tier || "starter").trim();
+              const tierLabel = rawTier ? rawTier.charAt(0).toUpperCase() + rawTier.slice(1).toLowerCase() : "Starter";
+              tierCounts.set(tierLabel, (tierCounts.get(tierLabel) || 0) + 1);
+
+              if (p.coa_is_active) coaCount += 1;
+            });
+
+            audienceProfileStats = {
+              totalRegistered: Math.max(totalProfilesCount, totalReg),
+              periodSignups: periodProfilesCount,
+              coaVerifiedCount: coaCount,
+              byProfession: Array.from(profCounts.entries())
+                .map(([label, count]) => ({
+                  label,
+                  count,
+                  pct: totalReg > 0 ? Math.round((count / totalReg) * 100) : 0,
+                }))
+                .sort((a, b) => b.count - a.count),
+              byBadgeTier: Array.from(tierCounts.entries())
+                .map(([label, count]) => ({ label, count }))
+                .sort((a, b) => b.count - a.count),
+            };
+          }
         } catch (fErr) {
           console.warn("Funnel Supabase query error:", fErr);
         }
@@ -2641,16 +2702,19 @@ export async function GET(request: Request) {
     });
 
     const gaJobViewsMap = new Map<string, { views: number; users: number }>();
+    const gaJobSeoMap = new Map<string, { path: string; gaViews: number; users: number }>();
     const rawJobDetailRows = parseRows(jobDetailPagesRes, ["path"], ["views", "users"]);
     rawJobDetailRows.forEach((row: any) => {
       const cleanPath = String(row.path || "").split("?")[0].replace(/\/+$/, "");
-      if (
-        !cleanPath ||
-        cleanPath === "/jobs" ||
-        cleanPath === "/j" ||
-        cleanPath.startsWith("/jobs/city/") ||
-        cleanPath.startsWith("/jobs/state/")
-      ) {
+      if (!cleanPath || cleanPath === "/jobs" || cleanPath === "/j") {
+        return;
+      }
+      if (cleanPath.startsWith("/jobs/city/") || cleanPath.startsWith("/jobs/state/")) {
+        const key = cleanPath.toLowerCase();
+        const cur = gaJobSeoMap.get(key) || { path: key, gaViews: 0, users: 0 };
+        cur.gaViews += Number(row.views || 0);
+        cur.users += Number(row.users || 0);
+        gaJobSeoMap.set(key, cur);
         return;
       }
       let seg = "";
@@ -2776,7 +2840,7 @@ export async function GET(request: Request) {
     const buildSectionPagesList = (
       gaRes: any,
       prefixes: string[],
-      titleResolver?: (path: string) => { title: string; subtitle?: string }
+      titleResolver?: (path: string) => { title: string; subtitle?: string; isComingSoon?: boolean }
     ) => {
       const mergedMap = new Map<string, any>();
       const rows = parseRows(gaRes, ["path"], ["views", "users"]);
@@ -2805,6 +2869,7 @@ export async function GET(request: Request) {
             path: entry.path,
             title: resolved?.title || entry.path,
             subtitle: resolved?.subtitle || "",
+            isComingSoon: Boolean(resolved?.isComingSoon),
             views: Math.max(entry.gaViews, tracked?.visits || 0),
             uniqueViewers: Math.max(entry.users, tracked?.visits ? 1 : 0),
             trackedVisits: tracked?.visits || 0,
@@ -2815,6 +2880,36 @@ export async function GET(request: Request) {
         })
         .sort((a, b) => b.views - a.views);
     };
+
+    // Programmatic City & State Job SEO Pages (/jobs/city/* and /jobs/state/*)
+    Object.entries(pageVisitStatsByPath).forEach(([cleanPath]) => {
+      if (cleanPath.startsWith("/jobs/city/") || cleanPath.startsWith("/jobs/state/")) {
+        if (!gaJobSeoMap.has(cleanPath)) {
+          gaJobSeoMap.set(cleanPath, { path: cleanPath, gaViews: 0, users: 0 });
+        }
+      }
+    });
+    const jobSeoPagesAnalytics = Array.from(gaJobSeoMap.values())
+      .map((entry) => {
+        const tracked = pageVisitStatsByPath[entry.path];
+        const isCity = entry.path.startsWith("/jobs/city/");
+        const rawSlug = entry.path.replace(isCity ? "/jobs/city/" : "/jobs/state/", "");
+        const formatted = decodeURIComponent(rawSlug)
+          .replace(/[-_]+/g, " ")
+          .replace(/\b\w/g, (ch) => ch.toUpperCase());
+        return {
+          path: entry.path,
+          title: `Jobs in ${formatted}`,
+          subtitle: isCity ? "City SEO Page" : "State SEO Page",
+          views: Math.max(entry.gaViews, tracked?.visits || 0),
+          uniqueViewers: Math.max(entry.users, tracked?.visits ? 1 : 0),
+          trackedVisits: tracked?.visits || 0,
+          lastVisited: tracked?.lastVisited || "",
+          topSource: tracked?.topSource || "GA4",
+          topBrowser: tracked?.topBrowser || "—",
+        };
+      })
+      .sort((a, b) => b.views - a.views);
 
     // Individual Companies / Studios Viewed (merging fullCompaniesCatalog + GA4 + page_visits)
     const companyPathLookup = new Map<string, any>();
@@ -2925,9 +3020,51 @@ export async function GET(request: Request) {
         "/badges-and-perks",
         "/individuals",
         "/about",
-        "/profile/",
-      ]
+        "/profile",
+      ],
+      (clean) => {
+        if (clean === "/news-feed") return { title: "Architecture Feed", subtitle: "News & Industry Updates" };
+        if (clean === "/resources") return { title: "Resources Study Hub", subtitle: "Main Study Library" };
+        if (clean === "/resources/landmarks" || clean === "/landmarks")
+          return { title: "60+ Architecture Landmarks Directory", subtitle: "Landmark Guides" };
+        if (clean.startsWith("/resources/landmarks/")) {
+          const slug = clean.replace("/resources/landmarks/", "");
+          return {
+            title: slug.replace(/-/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
+            subtitle: "Landmark SEO Study Page",
+          };
+        }
+        if (clean === "/leaderboard/profiles" || clean === "/leaderboard")
+          return { title: "Public Profiles Leaderboard", subtitle: "Top Liked Profiles -> /profile" };
+        if (clean === "/badges-and-perks") return { title: "Badges & Perks", subtitle: "Achievement Tiers" };
+        if (clean === "/individuals")
+          return { title: "Professionals Directory", subtitle: "Coming Soon · Visitor Demand", isComingSoon: true };
+        if (clean === "/career-advice")
+          return { title: "Career Advice Guides", subtitle: "Coming Soon · Visitor Demand", isComingSoon: true };
+        if (clean === "/resume-tips")
+          return { title: "Resume & Portfolio Tips", subtitle: "Coming Soon · Visitor Demand", isComingSoon: true };
+        if (clean === "/profile") return { title: "My Profile Redirect", subtitle: "Logged-in Candidate Shortcut" };
+        if (clean.startsWith("/profile/")) {
+          const uname = clean.replace("/profile/", "");
+          return { title: `Public Profile: @${uname}`, subtitle: "Candidate / Professional Profile" };
+        }
+        if (clean === "/about") return { title: "About Trapped Into Architecture", subtitle: "Platform Overview" };
+        return { title: clean };
+      }
     );
+
+    const audienceDemographics = {
+      ...(audienceProfileStats || {
+        totalRegistered: totalProfilesCount,
+        periodSignups: periodProfilesCount,
+        coaVerifiedCount: 0,
+        byProfession: [],
+        byBadgeTier: [],
+      }),
+      topCities: finalCities,
+      topJobSearchCities: topSearchedCities,
+      countries: finalCountries,
+    };
 
     return NextResponse.json({
       overview: {
@@ -2971,11 +3108,13 @@ export async function GET(request: Request) {
       cities: finalCities,
       devices: finalDevices,
       jobPostsAnalytics,
+      jobSeoPagesAnalytics,
       internshipPostsAnalytics,
       companyPostsAnalytics,
       institutionPagesAnalytics,
       examPagesAnalytics,
       resourcesPagesAnalytics,
+      audienceDemographics,
       verificationStats,
       quizAnalytics,
       siteInspection,

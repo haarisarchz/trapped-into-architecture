@@ -103,7 +103,9 @@ export function classifyPageArea(pathname: string): string {
     p.startsWith("/subscriptions") ||
     p.startsWith("/unsubscribe") ||
     p.startsWith("/verify-") ||
-    p.startsWith("/reset-password")
+    p.startsWith("/reset-password") ||
+    p.startsWith("/unavailable") ||
+    p.startsWith("/privacy-policy")
   ) {
     return "Buttons & Inquiries";
   }
@@ -117,7 +119,6 @@ export function classifyPageArea(pathname: string): string {
     p.startsWith("/career-advice") ||
     p.startsWith("/resume-tips") ||
     p.startsWith("/individuals") ||
-    p.startsWith("/privacy-policy") ||
     p.startsWith("/profile")
   ) {
     return "Resources & Community";

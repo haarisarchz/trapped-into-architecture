@@ -1,7 +1,35 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ArrowLeft, Monitor, Smartphone, Users, Globe, Eye, Search, ExternalLink } from "lucide-react";
+import { ArrowLeft, Monitor, Smartphone, Users, Globe, Eye, Search, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
+
+export function HelpTip({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex items-center ml-1.5 align-middle group/tip select-none">
+      <button
+        type="button"
+        aria-label="What this means"
+        onClick={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          setOpen((v) => !v);
+        }}
+        className="w-4 h-4 rounded-full bg-gray-200 text-gray-600 hover:bg-gray-900 hover:text-white text-[10px] font-bold flex items-center justify-center cursor-pointer transition"
+      >
+        ?
+      </button>
+      <span
+        role="tooltip"
+        className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-56 p-2 rounded-lg bg-gray-900 text-white text-[11px] font-normal leading-snug shadow-xl ${
+          open ? "block" : "hidden group-hover/tip:block"
+        }`}
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
 
 export const formatTimeSec = (sec: number) => {
   const s = Number(sec || 0);
@@ -148,6 +176,8 @@ export default function SectionAnalyticsShell({
 }) {
   const [visitorTypeFilter, setVisitorTypeFilter] = useState<"all" | "registered" | "guest">("all");
   const [deviceFilter, setDeviceFilter] = useState<"all" | "mobile" | "desktop">("all");
+  const [showDiagnostics, setShowDiagnostics] = useState(false);
+  const [showJourneys, setShowJourneys] = useState(false);
 
   const areaData = useMemo(() => {
     const list: any[] = siteInspection?.areaAttribution || [];
@@ -213,27 +243,32 @@ export default function SectionAnalyticsShell({
 
         <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-300">
-            <p className="text-xs text-gray-600 font-medium flex items-center gap-1.5">
+            <p className="text-xs text-gray-600 font-medium flex items-center gap-1">
               <Eye className="w-3.5 h-3.5 text-gray-500" />
-              <span>Page Views</span>
+              <span>Total Views</span>
+              <HelpTip text="Total times pages in this section were opened (uses the higher of GA4 or instant live site logs)." />
             </p>
             <p className="text-xl font-semibold text-gray-900 font-mono mt-1">{displayViews.toLocaleString()}</p>
             <p className="text-xs text-gray-500 mt-0.5">
-              {areaData.totalVisits || 0} tracked in log
+              {areaData.totalVisits || 0} live log views
             </p>
           </div>
 
           <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-300">
-            <p className="text-xs text-gray-600 font-medium flex items-center gap-1.5">
+            <p className="text-xs text-gray-600 font-medium flex items-center gap-1">
               <Users className="w-3.5 h-3.5 text-gray-500" />
               <span>Unique Visitors</span>
+              <HelpTip text="Distinct people who visited this section (multiple page opens by the same person count as 1)." />
             </p>
             <p className="text-xl font-semibold text-gray-900 font-mono mt-1">{displayVisitors.toLocaleString()}</p>
             <p className="text-xs text-gray-500 mt-0.5">Distinct people</p>
           </div>
 
           <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-300">
-            <p className="text-xs text-gray-600 font-medium">🔐 Reg / Guest Split</p>
+            <p className="text-xs text-gray-600 font-medium flex items-center">
+              <span>🔐 Reg / Guest</span>
+              <HelpTip text="Visits from logged-in members vs unregistered guests browsing without an account." />
+            </p>
             <p className="text-lg font-semibold text-gray-900 font-mono mt-1">
               {areaData.registeredVisits || 0} / {areaData.guestVisits || 0}
             </p>
@@ -241,86 +276,27 @@ export default function SectionAnalyticsShell({
           </div>
 
           <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-300">
-            <p className="text-xs text-gray-600 font-medium flex items-center gap-1.5">
+            <p className="text-xs text-gray-600 font-medium flex items-center gap-1">
               <Globe className="w-3.5 h-3.5 text-gray-500" />
               <span>Top Source</span>
+              <HelpTip text="Primary app or channel (Google, WhatsApp, Instagram, Direct) bringing visitors into this section." />
             </p>
             <p className="text-base font-semibold text-gray-900 mt-1 truncate" title={areaData.topSource}>
               {areaData.topSource || "—"}
             </p>
-            <p className="text-xs text-gray-500 mt-0.5">Where traffic came from</p>
+            <p className="text-xs text-gray-500 mt-0.5">Primary origin</p>
           </div>
 
           <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-300">
-            <p className="text-xs text-gray-600 font-medium flex items-center gap-1.5">
+            <p className="text-xs text-gray-600 font-medium flex items-center gap-1">
               <Smartphone className="w-3.5 h-3.5 text-gray-500" />
               <span>Browser · Mobile</span>
+              <HelpTip text="Most used browser (including WhatsApp/Instagram in-app browsers) and mobile share." />
             </p>
             <p className="text-base font-semibold text-gray-900 mt-1 truncate" title={areaData.topBrowser}>
               {areaData.topBrowser || "—"} · {areaData.mobilePct || 0}%
             </p>
-            <p className="text-xs text-gray-500 mt-0.5">How they opened it</p>
-          </div>
-        </div>
-      </div>
-
-      {/* SOURCE ("FROM WHERE") & BROWSER/DEVICE ("HOW") ATTRIBUTION */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300">
-            <h3 className="text-sm font-semibold text-gray-900">🌐 From Where &amp; Why Traffic Arrived</h3>
-            <p className="text-xs text-gray-500 mt-0.5">External channels &amp; clicked triggers bringing visitors into {areaName}</p>
-          </div>
-          <div className="p-4 space-y-4">
-            <StatBarList
-              items={areaData.topOrigins || []}
-              labelKey="label"
-              countKey="count"
-              emptyText={`Origin channels will appear as visitors open ${areaName}.`}
-              barColor="bg-gray-900"
-            />
-            {(areaData.topTriggers || []).length > 0 && (
-              <div className="pt-3 border-t border-gray-200 space-y-1.5">
-                <p className="text-xs font-semibold text-gray-700">🎯 Entry Triggers (Why they landed here)</p>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                  {areaData.topTriggers.map((t: any, idx: number) => (
-                    <div key={idx} className="flex items-center justify-between text-xs bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5">
-                      <span className="text-gray-800 truncate pr-2">{t.label}</span>
-                      <span className="font-mono font-semibold text-gray-900 shrink-0">{t.count}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300">
-            <h3 className="text-sm font-semibold text-gray-900">📱 Browsers &amp; Devices Used</h3>
-            <p className="text-xs text-gray-500 mt-0.5">Includes Chrome, Safari &amp; WhatsApp/Instagram in-app browsers</p>
-          </div>
-          <div className="p-4 space-y-4">
-            <StatBarList
-              items={areaData.topBrowsers || []}
-              labelKey="label"
-              countKey="count"
-              emptyText={`Browser details will appear as visitors open ${areaName}.`}
-              barColor="bg-gray-700"
-            />
-            {(areaData.deviceBreakdown || []).length > 0 && (
-              <div className="pt-3 border-t border-gray-200">
-                <p className="text-xs font-semibold text-gray-700 mb-2">💻 Device Type Split</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {areaData.deviceBreakdown.map((d: any, idx: number) => (
-                    <div key={idx} className="bg-gray-50 border border-gray-200 rounded-xl p-2.5 text-center text-xs">
-                      <p className="text-gray-600 truncate">{d.label}</p>
-                      <p className="font-mono font-semibold text-gray-900 text-sm mt-0.5">{d.count}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <p className="text-xs text-gray-500 mt-0.5">Device &amp; browser</p>
           </div>
         </div>
       </div>
@@ -328,27 +304,113 @@ export default function SectionAnalyticsShell({
       {/* SECTION-SPECIFIC ANALYTICS SLOT (FUNNELS, SEARCH DEMAND, LEADERBOARDS, ETC.) */}
       {children}
 
-      {/* PAGES OPENED INSIDE THIS SECTION */}
-      <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-        <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-900">📄 Pages Opened Inside {areaName}</h3>
-            <p className="text-xs text-gray-500 mt-0.5">Exact URL paths visited in this section</p>
-          </div>
-          <span className="text-xs font-mono text-gray-600">{(areaData.topPages || []).length} URLs</span>
-        </div>
-        <div className="p-4">
-          <StatBarList
-            items={areaData.topPages || []}
-            labelKey="label"
-            countKey="count"
-            emptyText={`No page-level paths logged in ${areaName} for this timeframe yet.`}
-            barColor="bg-gray-800"
-          />
-        </div>
+      {/* RARE / DIAGNOSTIC TOGGLES (COLLAPSED BY DEFAULT FOR CLEAN DAILY SCANNING) */}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <button
+          type="button"
+          onClick={() => setShowDiagnostics((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:border-gray-900 text-xs font-medium text-gray-800 cursor-pointer transition shadow-2xs"
+        >
+          <span>🌐 {showDiagnostics ? "Hide" : "Show"} {areaName} Source, Browser &amp; Top URLs</span>
+          {showDiagnostics ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowJourneys((v) => !v)}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-300 hover:border-gray-900 text-xs font-medium text-gray-800 cursor-pointer transition shadow-2xs"
+        >
+          <span>👀 {showJourneys ? "Hide" : "Show"} Live Visitor Log ({scopedJourneys.length})</span>
+          {showJourneys ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
       </div>
 
-      {/* SCOPED LIVE VISITOR JOURNEYS */}
+      {showDiagnostics && (
+        <>
+          {/* SOURCE ("FROM WHERE") & BROWSER/DEVICE ("HOW") ATTRIBUTION */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300">
+                <h3 className="text-sm font-semibold text-gray-900">🌐 From Where &amp; Why Traffic Arrived</h3>
+                <p className="text-xs text-gray-500 mt-0.5">External channels &amp; clicked triggers bringing visitors into {areaName}</p>
+              </div>
+              <div className="p-4 space-y-4">
+                <StatBarList
+                  items={areaData.topOrigins || []}
+                  labelKey="label"
+                  countKey="count"
+                  emptyText={`Origin channels will appear as visitors open ${areaName}.`}
+                  barColor="bg-gray-900"
+                />
+                {(areaData.topTriggers || []).length > 0 && (
+                  <div className="pt-3 border-t border-gray-200 space-y-1.5">
+                    <p className="text-xs font-semibold text-gray-700">🎯 Entry Triggers (Why they landed here)</p>
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                      {areaData.topTriggers.map((t: any, idx: number) => (
+                        <div key={idx} className="flex items-center justify-between text-xs bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5">
+                          <span className="text-gray-800 truncate pr-2">{t.label}</span>
+                          <span className="font-mono font-semibold text-gray-900 shrink-0">{t.count}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300">
+                <h3 className="text-sm font-semibold text-gray-900">📱 Browsers &amp; Devices Used</h3>
+                <p className="text-xs text-gray-500 mt-0.5">Chrome, Safari &amp; WhatsApp/Instagram in-app browsers inside {areaName}</p>
+              </div>
+              <div className="p-4 space-y-4">
+                <StatBarList
+                  items={areaData.topBrowsers || []}
+                  labelKey="label"
+                  countKey="count"
+                  emptyText={`Browser details will appear as visitors open ${areaName}.`}
+                  barColor="bg-gray-700"
+                />
+                {(areaData.deviceBreakdown || []).length > 0 && (
+                  <div className="pt-3 border-t border-gray-200">
+                    <p className="text-xs font-semibold text-gray-700 mb-2">💻 Device Type Split</p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {areaData.deviceBreakdown.map((d: any, idx: number) => (
+                        <div key={idx} className="bg-gray-50 border border-gray-200 rounded-xl p-2.5 text-center text-xs">
+                          <p className="text-gray-600 truncate">{d.label}</p>
+                          <p className="font-mono font-semibold text-gray-900 text-sm mt-0.5">{d.count}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* PAGES OPENED INSIDE THIS SECTION */}
+          <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+            <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900">📄 Top URLs Logged in {areaName}</h3>
+                <p className="text-xs text-gray-500 mt-0.5">Exact paths visited in this section</p>
+              </div>
+              <span className="text-xs font-mono text-gray-600">{(areaData.topPages || []).length} URLs</span>
+            </div>
+            <div className="p-4">
+              <StatBarList
+                items={areaData.topPages || []}
+                labelKey="label"
+                countKey="count"
+                emptyText={`No page-level paths logged in ${areaName} for this timeframe yet.`}
+                barColor="bg-gray-800"
+              />
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* SCOPED LIVE VISITOR JOURNEYS (COLLAPSED BY DEFAULT) */}
+      {showJourneys && (
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
         <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -444,6 +506,7 @@ export default function SectionAnalyticsShell({
           </table>
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -468,24 +531,27 @@ export function SectionPagesBreakdownCard({
   emptyText?: string;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [onlyViewed, setOnlyViewed] = useState(false);
+  const [onlyViewed, setOnlyViewed] = useState(true);
   const [visibleLimit, setVisibleLimit] = useState(25);
 
   const list = Array.isArray(rows) ? rows : [];
   const viewedCount = useMemo(() => list.filter((r) => Number(r.views || 0) > 0).length, [list]);
   const totalViews = useMemo(() => list.reduce((sum, r) => sum + Number(r.views || 0), 0), [list]);
 
+  // If user searches or no items were viewed yet, let them see matching items cleanly
+  const effectiveOnlyViewed = onlyViewed && viewedCount > 0 && !searchQuery.trim();
+
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return list.filter((r) => {
-      if (onlyViewed && Number(r.views || 0) <= 0) return false;
+      if (effectiveOnlyViewed && Number(r.views || 0) <= 0) return false;
       if (q) {
         const hay = `${r.title || r.name || ""} ${r.subtitle || r.location || ""} ${r.path || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [list, searchQuery, onlyViewed]);
+  }, [list, searchQuery, effectiveOnlyViewed]);
 
   const visibleRows = filtered.slice(0, visibleLimit);
 
@@ -528,22 +594,22 @@ export function SectionPagesBreakdownCard({
           <button
             type="button"
             onClick={() => {
-              setOnlyViewed(false);
+              setOnlyViewed(true);
               setVisibleLimit(25);
             }}
-            className={`px-2.5 py-1 rounded-lg cursor-pointer ${!onlyViewed ? "bg-gray-900 text-white font-medium" : "text-gray-600 hover:text-black"}`}
+            className={`px-2.5 py-1 rounded-lg cursor-pointer ${effectiveOnlyViewed ? "bg-gray-900 text-white font-medium" : "text-gray-600 hover:text-black"}`}
           >
-            All ({list.length})
+            Visited in {daysLabel || "Period"} ({viewedCount})
           </button>
           <button
             type="button"
             onClick={() => {
-              setOnlyViewed(true);
+              setOnlyViewed(false);
               setVisibleLimit(25);
             }}
-            className={`px-2.5 py-1 rounded-lg cursor-pointer ${onlyViewed ? "bg-gray-900 text-white font-medium" : "text-gray-600 hover:text-black"}`}
+            className={`px-2.5 py-1 rounded-lg cursor-pointer ${!effectiveOnlyViewed ? "bg-gray-900 text-white font-medium" : "text-gray-600 hover:text-black"}`}
           >
-            Visited in {daysLabel || "Period"} ({viewedCount})
+            All ({list.length})
           </button>
         </div>
       </div>
@@ -554,8 +620,14 @@ export function SectionPagesBreakdownCard({
             <tr>
               <th className="py-2.5 px-3 w-10">#</th>
               <th className="py-2.5 px-3">Name / Page</th>
-              <th className="py-2.5 px-3 text-right">Total Views</th>
-              <th className="py-2.5 px-3 text-right">Unique People</th>
+              <th className="py-2.5 px-3 text-right">
+                Total Views
+                <HelpTip text="Total times this page was opened in the selected timeline." />
+              </th>
+              <th className="py-2.5 px-3 text-right">
+                Unique People
+                <HelpTip text="Number of distinct visitors who opened this page." />
+              </th>
               <th className="py-2.5 px-3">Top Source · Browser</th>
               <th className="py-2.5 px-3 text-right">Last Visited (IST)</th>
             </tr>
@@ -592,6 +664,11 @@ export function SectionPagesBreakdownCard({
                             Claimed
                           </span>
                         )}
+                        {row.isComingSoon && (
+                          <span className="px-1.5 py-0.2 rounded text-[10px] bg-amber-50 text-amber-800 border border-amber-200 shrink-0 font-semibold">
+                            Coming Soon
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono">
@@ -616,9 +693,9 @@ export function SectionPagesBreakdownCard({
                           <span className="text-gray-500">{row.topBrowser}</span>
                         </>
                       ) : Number(row.views || 0) > 0 ? (
-                        <span className="text-gray-400">GA4 Traffic</span>
+                        <span className="text-gray-500">GA4</span>
                       ) : (
-                        <span className="text-gray-300">No opens yet</span>
+                        <span className="text-gray-300">—</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-gray-500 whitespace-nowrap">

@@ -18,6 +18,7 @@ import {
   Sparkles,
   UserPlus,
 } from "lucide-react";
+import { HelpTip } from "./SectionAnalyticsShell";
 
 const MIGRATION_SQL = `-- Run in Supabase SQL Editor (20261203_create_quiz_analytics_tables.sql)
 CREATE TABLE IF NOT EXISTS public.quiz_attempts (
@@ -220,8 +221,9 @@ export default function QuizAnalyticsTab({
         {/* Tried to Play */}
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs flex flex-col justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1">
               <Play size={12} className="text-blue-600" /> Tried to Play
+              <HelpTip text="Total quiz attempts started (both Challenge & Practice modes)." />
             </p>
             <p className="text-2xl sm:text-3xl font-black text-gray-900 mt-1">
               {summary.totalTried || 0}
@@ -294,8 +296,9 @@ export default function QuizAnalyticsTab({
         {/* Avg Accuracy & Score */}
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-xs flex flex-col justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1.5">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-purple-700 flex items-center gap-1">
               <Target size={12} className="text-purple-600" /> Avg Accuracy
+              <HelpTip text="Average % of questions answered correctly among finished attempts." />
             </p>
             <p className="text-2xl sm:text-3xl font-black text-gray-900 mt-1">
               {summary.avgAccuracy || 0}%
@@ -797,21 +800,18 @@ export default function QuizAnalyticsTab({
             <thead className="sticky top-0 bg-white z-10 border-b border-gray-200 text-[11px] font-bold uppercase tracking-wider text-gray-500">
               <tr>
                 <th className="py-2.5 pr-3">Player</th>
-                <th className="py-2.5 px-2">Account Status</th>
                 <th className="py-2.5 px-2">Quiz Game</th>
                 <th className="py-2.5 px-2">Mode / Diff</th>
                 <th className="py-2.5 px-2">From Where · Device</th>
                 <th className="py-2.5 px-2">Status / Where Stopped</th>
-                <th className="py-2.5 px-2 text-right">Score &amp; Accuracy</th>
-                <th className="py-2.5 px-2 text-right">Points</th>
-                <th className="py-2.5 px-2 text-right">Duration</th>
+                <th className="py-2.5 px-2 text-right">Score &amp; Points</th>
                 <th className="py-2.5 pl-2 text-right">Time (IST)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {filteredAttempts.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-gray-400 italic">
+                  <td colSpan={7} className="py-10 text-center text-gray-400 italic">
                     No quiz attempts match this filter &amp; timeline.
                   </td>
                 </tr>
@@ -831,22 +831,19 @@ export default function QuizAnalyticsTab({
                             </span>
                           )}
                         </div>
-                        {a.userEmail && (
-                          <span className="text-[10px] text-gray-400 block">{a.userEmail}</span>
-                        )}
+                        <div className="mt-0.5">
+                          {a.playerType === "registered" ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold text-[10px]">
+                              <UserCheck size={10} /> Registered
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10px]">
+                              <UserX size={10} /> Unregistered
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td className="py-3 px-2">
-                        {a.playerType === "registered" ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 font-bold text-[10px]">
-                            <UserCheck size={11} /> Registered
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[10px]">
-                            <UserX size={11} /> Unregistered
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-2 font-semibold text-gray-800 max-w-[200px] truncate" title={a.quizTitle}>
+                      <td className="py-3 px-2 font-semibold text-gray-800 max-w-[190px] truncate" title={a.quizTitle}>
                         {a.quizTitle}
                       </td>
                       <td className="py-3 px-2 capitalize text-gray-600">
@@ -854,16 +851,11 @@ export default function QuizAnalyticsTab({
                       </td>
                       <td className="py-3 px-2 text-[11px] text-gray-600">
                         <div className="font-semibold text-gray-800">
-                          {a.originChannel || <span className="text-gray-400 font-normal">Legacy / Unknown</span>}
+                          {a.originChannel || <span className="text-gray-400 font-normal">Direct / Legacy</span>}
                         </div>
                         <div className="text-[10px] text-gray-500">
                           {a.deviceType ? `${a.deviceType}${a.browserName ? ` · ${a.browserName}` : ""}` : "—"}
                         </div>
-                        {a.entryTrigger && (
-                          <div className="text-[10px] text-blue-600 truncate max-w-[160px]" title={a.entryTrigger}>
-                            Via: {a.entryTrigger}
-                          </div>
-                        )}
                       </td>
                       <td className="py-3 px-2">
                         {a.status === "completed" ? (
@@ -872,32 +864,34 @@ export default function QuizAnalyticsTab({
                           </span>
                         ) : a.status === "abandoned" ? (
                           <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
-                            <XCircle size={12} /> Stopped at Q{a.lastQuestionIndex} of {a.totalQuestions} ({a.questionsAnswered} answered)
+                            <XCircle size={12} /> Stopped Q{a.lastQuestionIndex}/{a.totalQuestions}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-blue-700 font-bold">
-                            <Clock size={12} /> Playing Q{a.lastQuestionIndex} of {a.totalQuestions}
+                            <Clock size={12} /> Live Q{a.lastQuestionIndex}/{a.totalQuestions}
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-2 text-right font-mono">
                         {a.status === "completed" ? (
-                          <span className="font-bold text-gray-900">
-                            {a.score}/{a.totalQuestions}{" "}
-                            <span className="text-emerald-700">({a.accuracy}%)</span>
-                          </span>
+                          <div>
+                            <span className="font-bold text-gray-900">
+                              {a.score}/{a.totalQuestions}{" "}
+                              <span className="text-emerald-700">({a.accuracy}%)</span>
+                            </span>
+                            <span className="block text-[10px] font-bold text-purple-700">
+                              {a.points.toLocaleString()} pts
+                            </span>
+                          </div>
                         ) : (
                           <span className="text-gray-400">Incomplete</span>
                         )}
                       </td>
-                      <td className="py-3 px-2 text-right font-mono font-bold text-purple-700">
-                        {a.status === "completed" ? a.points.toLocaleString() : "—"}
-                      </td>
-                      <td className="py-3 px-2 text-right font-mono text-gray-600">
-                        {a.timeTakenSeconds > 0 ? formatTime(a.timeTakenSeconds) : "—"}
-                      </td>
                       <td className="py-3 pl-2 text-right font-mono text-[11px] text-gray-500 whitespace-nowrap">
-                        {formatDateTimeIST(a.timestamp)}
+                        <span className="block">{formatDateTimeIST(a.timestamp)}</span>
+                        {a.timeTakenSeconds > 0 && (
+                          <span className="text-[10px] text-gray-400">{formatTime(a.timeTakenSeconds)}</span>
+                        )}
                       </td>
                     </tr>
                   );

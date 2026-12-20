@@ -37,7 +37,7 @@ export async function buildSiteInspectionAnalytics(
     .from("site_events")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(5000);
+    .limit(20000);
   if (sinceDate) eventsQuery = eventsQuery.gte("created_at", sinceDate);
   if (untilDate) eventsQuery = eventsQuery.lte("created_at", untilDate);
 
@@ -50,7 +50,7 @@ export async function buildSiteInspectionAnalytics(
     .from("exam_attempts")
     .select("*")
     .order("started_at", { ascending: false })
-    .limit(1000);
+    .limit(5000);
   if (sinceDate) examQuery = examQuery.gte("started_at", sinceDate);
   if (untilDate) examQuery = examQuery.lte("started_at", untilDate);
 
@@ -63,7 +63,7 @@ export async function buildSiteInspectionAnalytics(
     .from("page_visits")
     .select("*")
     .order("created_at", { ascending: false })
-    .limit(5000);
+    .limit(20000);
   if (sinceDate) pvQuery = pvQuery.gte("created_at", sinceDate);
   if (untilDate) pvQuery = pvQuery.lte("created_at", untilDate);
 
@@ -307,7 +307,6 @@ export async function buildSiteInspectionAnalytics(
       mode: row.mode === "topic" ? "topic" : "mock",
       playerType: isRegistered ? ("registered" as const) : ("guest" as const),
       displayName,
-      userEmail: profile?.email || null,
       status,
       totalQuestions: Number(row.total_questions || 0),
       questionsAnswered: Number(row.questions_answered || 0),

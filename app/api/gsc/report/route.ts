@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { GoogleAuth } from "google-auth-library";
 import { createClient } from "@supabase/supabase-js";
 import { decodeUuid } from "@/utils/jobUrl";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,10 @@ function parseDaysParam(raw: string | null): string {
 
 export async function GET(request: Request) {
   try {
+    const adminAuth = await verifyAdminRequest(request);
+    if (!adminAuth.ok) {
+      return NextResponse.json({ connected: false, error: adminAuth.error }, { status: adminAuth.status });
+    }
     const { searchParams } = new URL(request.url);
     const daysParam = parseDaysParam(searchParams.get("days"));
     const siteUrlParam =
