@@ -36,6 +36,8 @@ export default function IndividualsPage() {
   const [coaOnly, setCoaOnly] = useState(false);
   const [sortBy, setSortBy] = useState<"newest" | "most_liked" | "tier" | "name_az" | "name_za">("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(12);
 
   useEffect(() => {
     const fetchProfiles = async () => {
@@ -168,6 +170,17 @@ export default function IndividualsPage() {
       }
     });
   }, [profiles, searchQuery, professionFilter, trackFilter, coaOnly, sortBy]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, professionFilter, trackFilter, cityFilter, qualFilter, coaOnly, sortBy, pageSize]);
+
+  const totalPages = pageSize === 0 ? 1 : Math.max(1, Math.ceil(filteredAndSorted.length / pageSize));
+  const paginatedProfiles = useMemo(() => {
+    if (pageSize === 0) return filteredAndSorted;
+    const start = (currentPage - 1) * pageSize;
+    return filteredAndSorted.slice(start, start + pageSize);
+  }, [filteredAndSorted, currentPage, pageSize]);
 
   const resetFilters = () => {
     setSearchQuery("");
@@ -322,7 +335,19 @@ export default function IndividualsPage() {
                 />
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="border border-gray-300 rounded-xl px-3 py-2 text-xs bg-white font-bold cursor-pointer"
+                  title="Profiles per page"
+                >
+                  <option value={12}>Show: 12</option>
+                  <option value={24}>Show: 24</option>
+                  <option value={48}>Show: 48</option>
+                  <option value={0}>Show: All</option>
+                </select>
+
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
@@ -376,7 +401,7 @@ export default function IndividualsPage() {
             ) : viewMode === "list" ? (
               /* COMPACT 3-COLUMN NAME-ONLY LIST VIEW */
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {filteredAndSorted.map((p) => {
+                {paginatedProfiles.map((p) => {
                   const displayName = p.full_name || p.display_name || p.username;
                   return (
                     <Link
@@ -395,7 +420,7 @@ export default function IndividualsPage() {
             ) : (
               /* 3-COLUMN GRID VIEW */
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredAndSorted.map((p) => {
+                {paginatedProfiles.map((p) => {
                   const displayName = p.full_name || p.display_name || p.username;
                   const tier = p.badge_tier || "bronze";
                   const isCoa = Boolean(p.coa_number && p.coa_is_active && !p.hide_coa);
@@ -470,6 +495,31 @@ export default function IndividualsPage() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* PAGINATION BAR */}
+            {!loading && totalPages > 1 && (
+              <div className="bg-white rounded-2xl border border-gray-300 px-4 py-3 flex items-center justify-between gap-4 shadow-xs">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold text-black hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  &larr; Previous
+                </button>
+                <span className="text-xs font-bold text-gray-700">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold text-black hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Next &rarr;
+                </button>
               </div>
             )}
           </div>
