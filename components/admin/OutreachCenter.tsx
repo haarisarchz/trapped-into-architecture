@@ -50,6 +50,8 @@ interface WhatsAppStudio {
   logoUrl?: string | null;
   inviteText: string;
   waUrl: string;
+  allPhones?: string[];
+  whatsappMessage?: string;
 }
 
 interface DispatchedRecord {
@@ -2360,7 +2362,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                       <button
                         type="button"
                         onClick={() => {
-                          currentStudio.allPhones.forEach((ph: string, i: number) => {
+                          (currentStudio.allPhones || []).forEach((ph: string, i: number) => {
                             setTimeout(() => {
                               const url = `https://wa.me/${ph}?text=${encodeURIComponent(currentStudio.whatsappMessage || currentStudio.inviteText || "")}`;
                               window.open(url, "_blank");

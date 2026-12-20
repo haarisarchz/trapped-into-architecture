@@ -1,6 +1,5 @@
 // @ts-nocheck
 "use client";
-import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -1953,19 +1952,19 @@ const handleUserSubmit = async () => {
 
   if (!isAdminMode && !userAuthLoaded) {
     return (
-      <main className="min-h-screen bg-white text-black flex flex-col">
+      <div className="min-h-screen bg-white text-black flex flex-col">
         <Navbar />
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="w-8 h-8 border-2 border-black border-t-transparent rounded-full animate-spin" />
         </div>
-        <Footer />
-      </main>
+        {!isAdminMode && <Footer />}
+      </div>
     );
   }
 
   if (!isAdminMode && !loggedInUser) {
     return (
-      <main className="min-h-screen bg-gray-50 text-black flex flex-col">
+      <div className="min-h-screen bg-gray-50 text-black flex flex-col">
         <Navbar />
         <div className="flex-1 max-w-2xl mx-auto px-6 py-16 text-center flex flex-col items-center justify-center">
           <div className="w-16 h-16 rounded-3xl bg-black text-white flex items-center justify-center mb-5 shadow-md text-2xl">
@@ -1997,14 +1996,14 @@ const handleUserSubmit = async () => {
             </button>
           </div>
         </div>
-        <Footer />
-      </main>
+        {!isAdminMode && <Footer />}
+      </div>
     );
   }
 
   if (!isAdminMode && userSubmissionResult) {
     return (
-      <main className="min-h-screen bg-gray-50 text-black flex flex-col">
+      <div className="min-h-screen bg-gray-50 text-black flex flex-col">
         <Navbar />
         <div className="flex-1 max-w-2xl mx-auto px-6 py-16 text-center flex flex-col items-center justify-center">
           <div className="bg-white border border-gray-200 rounded-3xl p-8 sm:p-10 shadow-sm w-full space-y-5">
@@ -2075,17 +2074,17 @@ const handleUserSubmit = async () => {
             </div>
           </div>
         </div>
-        <Footer />
-      </main>
+        {!isAdminMode && <Footer />}
+      </div>
     );
   }
 
   return (
     <>
 
-    <main className="min-h-screen bg-white text-black relative overflow-visible">
+    <div className={isAdminMode ? "text-black relative overflow-visible" : "min-h-screen bg-white text-black relative overflow-visible"}>
 
-        <Navbar />
+        {!isAdminMode && <Navbar />}
 
         <section className="w-full px-6 lg:px-12 py-8" onChangeCapture={() => setHasUnsavedChanges(true)}>
 
@@ -2106,8 +2105,6 @@ const handleUserSubmit = async () => {
     </p>
 
   </div>
-
-  {isAdminMode && <AdminQuickMenu />}
 
 </div>
 
@@ -2910,8 +2907,8 @@ const handleUserSubmit = async () => {
 )}
 </section>
 
-      <Footer />
-      </main>
+      {!isAdminMode && <Footer />}
+      </div>
 
       {/* API Config Modal */}
       {showAiSettings && (

@@ -3,8 +3,6 @@ import {
   useRouter,
   useParams
 } from "next/navigation";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
 import { useState } from "react";
 import {
@@ -342,9 +340,7 @@ router.push("/admin");
   
   return (
 
-    <main className="min-h-screen bg-gray-100 text-black">
-
-        <Navbar />
+    <div className="min-h-screen bg-gray-100 text-black">
 
         <section className="w-full px-6 lg:px-12 py-10">
 
@@ -1159,9 +1155,7 @@ router.push("/admin");
 
         </section>
 
-        <Footer />
-
-      </main>
+      </div>
 
     );
 

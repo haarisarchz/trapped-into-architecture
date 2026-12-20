@@ -1,7 +1,6 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import Navbar from "@/components/Navbar";
 import QuizEditor from "@/components/admin/QuizEditor";
 import { supabase } from "@/lib/supabase";
 import { Loader2 } from "lucide-react";
@@ -40,7 +39,7 @@ export default function AdminEditQuizPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center gap-2">
+      <div className="flex flex-col items-center justify-center gap-2">
         <Loader2 className="animate-spin text-black" size={28} />
         <span className="text-xs font-bold text-gray-500">Loading Quiz Editor...</span>
       </div>
@@ -49,8 +48,7 @@ export default function AdminEditQuizPage() {
 
   return (
     <>
-      <Navbar />
-      <div className="min-h-screen bg-gray-50 pt-[80px] pb-16">
+      <div className="pt-[80px] pb-16">
         <QuizEditor
           quizId={quizId}
           onBack={() => router.push("/admin/quizzes")}
