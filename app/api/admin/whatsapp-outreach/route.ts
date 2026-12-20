@@ -135,22 +135,28 @@ export async function POST(req: Request) {
       });
     }
 
-    // 2. EDIT / CORRECT WHATSAPP NUMBER
+    // 2. EDIT / CORRECT WHATSAPP NUMBER (supports comma-separated numbers)
     if (action === "update_number") {
       if (!firmName || !newPhone) {
         return NextResponse.json({ error: "firmName and newPhone are required." }, { status: 400 });
       }
 
-      const raw = String(newPhone).replace(/\D/g, "");
-      if (raw.length < 10) {
+      const parts = String(newPhone)
+        .split(/[,/;\n|]+/)
+        .map((p) => p.replace(/\D/g, ""))
+        .map((d) => (d.length === 10 ? `91${d}` : d.startsWith("0") && d.length === 11 ? `91${d.slice(1)}` : d))
+        .filter((d) => d.length >= 10);
+
+      if (parts.length === 0) {
         return NextResponse.json({ error: "Please enter a valid 10+ digit WhatsApp number." }, { status: 400 });
       }
-      const cleanPhone = raw.length === 10 ? `91${raw}` : raw;
+      const cleanPhone = parts[0];
+      const savedValue = parts.join(", ");
 
       // Update company whatsapp column if company exists
       await supabase
         .from("companies")
-        .update({ whatsapp: cleanPhone })
+        .update({ whatsapp: savedValue })
         .ilike("firm_name", firmName.trim());
 
       // Update the dispatched log if logId provided

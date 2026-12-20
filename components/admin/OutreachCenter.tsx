@@ -156,6 +156,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const [editingWaItemId, setEditingWaItemId] = useState<string | null>(null);
   const [editingWaPhone, setEditingWaPhone] = useState("");
   const [savingWaEdit, setSavingWaEdit] = useState(false);
+  const [editingQueueId, setEditingQueueId] = useState<string | null>(null);
+  const [editingQueuePhone, setEditingQueuePhone] = useState("");
+  const [editingModalPhone, setEditingModalPhone] = useState(false);
+  const [modalPhoneInput, setModalPhoneInput] = useState("");
 
   const handleCopyInviteText = async (id: string, text: string) => {
     try {
@@ -330,26 +334,52 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
           .eq("status", "published"),
         supabase
           .from("contact_inquiries")
-          .select("email, name")
-          .eq("subject", "WHATSAPP_STUDIO_INVITE_SENT"),
+          .select("email, name, subject")
+          .in("subject", ["WHATSAPP_STUDIO_INVITE_SENT", "WHATSAPP_NUMBER_UNAVAILABLE"]),
       ]);
 
       const invitedSet = new Set(
         (waLogs || []).map((l: any) => (l.name || "").trim().toLowerCase())
       );
 
-      const normalizeWaPhone = (raw: string) => {
+      const normalizeSinglePhone = (raw: string) => {
         const digits = String(raw || "").replace(/\D/g, "");
         if (digits.length === 10) return "91" + digits;
         if (digits.startsWith("0") && digits.length === 11) return "91" + digits.slice(1);
         return digits;
       };
 
+      const parseAllPhones = (raw: string): string[] => {
+        if (!raw) return [];
+        const parts = String(raw)
+          .split(/[,/;\n|]+/)
+          .map((p) => p.trim())
+          .filter(Boolean);
+
+        const result: string[] = [];
+        for (const p of parts) {
+          const digits = p.replace(/\D/g, "");
+          if (digits.length >= 20) {
+            // Two 10-digit numbers merged without a separator
+            const matches = digits.match(/(?:91)?([6-9]\d{9})/g) || digits.match(/\d{10}/g) || [];
+            matches.forEach((m) => {
+              const norm = normalizeSinglePhone(m);
+              if (norm.length >= 10 && !result.includes(norm)) result.push(norm);
+            });
+          } else {
+            const norm = normalizeSinglePhone(p);
+            if (norm.length >= 10 && !result.includes(norm)) result.push(norm);
+          }
+        }
+        return result;
+      };
+
       const allWithPhone = (comps || [])
         .filter((c: any) => (c.whatsapp && c.whatsapp.trim()) || (c.phone && c.phone.trim()))
         .map((c: any) => {
           const rawPhone = (c.whatsapp && c.whatsapp.trim()) || (c.phone && c.phone.trim()) || "";
-          const fullPhone = normalizeWaPhone(rawPhone);
+          const allPhones = parseAllPhones(rawPhone);
+          const fullPhone = allPhones[0] || "";
           const slug =
             c.slug ||
             (c.firm_name || "")
@@ -371,6 +401,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
             city: c.city || "",
             state: c.state || "",
             rawPhone,
+            allPhones,
             fullPhone,
             isWhatsappConfirmed: Boolean(c.whatsapp && c.whatsapp.trim()),
             jobCount,
@@ -716,6 +747,48 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
       setEditingWaItemId(null);
       setEditingWaPhone("");
       loadWhatsAppQueue();
+    } catch (err: any) {
+      alert("Error updating WhatsApp number: " + err.message);
+    } finally {
+      setSavingWaEdit(false);
+    }
+  };
+
+  const handleSelectStudioPhone = (studioId: string, chosenPhone: string) => {
+    setWaNextBatch((prev) =>
+      prev.map((s: any) =>
+        s.id === studioId
+          ? {
+              ...s,
+              fullPhone: chosenPhone,
+              waUrl: `https://wa.me/${chosenPhone}?text=${encodeURIComponent(s.whatsappMessage || s.inviteText || "")}`,
+            }
+          : s
+      )
+    );
+  };
+
+  const handleSaveQueuePhoneEdit = async (studio: any, rawInput: string) => {
+    if (!rawInput.trim()) return;
+    setSavingWaEdit(true);
+    try {
+      const res = await fetch("/api/admin/whatsapp-outreach", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_number",
+          firmName: studio.firmName,
+          newPhone: rawInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update number");
+
+      setEditingQueueId(null);
+      setEditingQueuePhone("");
+      setEditingModalPhone(false);
+      setModalPhoneInput("");
+      await loadWhatsAppQueue();
     } catch (err: any) {
       alert("Error updating WhatsApp number: " + err.message);
     } finally {
@@ -1449,18 +1522,70 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                                     {studio.jobCount} Jobs
                                   </span>
                                 </div>
-                                <div className="flex items-center gap-1.5 mt-0.5">
-                                  <span className="text-[11px] text-gray-500 font-mono truncate">
-                                    +{studio.fullPhone}
-                                  </span>
-                                  {studio.isWhatsappConfirmed ? (
-                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[9px] uppercase">
-                                      WA Confirmed
-                                    </span>
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  {editingQueueId === studio.id ? (
+                                    <div className="flex items-center gap-1.5 mt-1">
+                                      <input
+                                        type="text"
+                                        value={editingQueuePhone}
+                                        onChange={(e) => setEditingQueuePhone(e.target.value)}
+                                        placeholder="e.g. 9811057600, 9953780600"
+                                        className="w-44 px-2 py-1 text-[11px] font-mono border border-gray-300 rounded-lg bg-white outline-none focus:border-black"
+                                      />
+                                      <button
+                                        type="button"
+                                        disabled={savingWaEdit}
+                                        onClick={() => handleSaveQueuePhoneEdit(studio, editingQueuePhone)}
+                                        className="px-2 py-1 bg-black text-white text-[10px] font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                                      >
+                                        {savingWaEdit ? "..." : "Save"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingQueueId(null);
+                                          setEditingQueuePhone("");
+                                        }}
+                                        className="px-1.5 py-1 text-[10px] text-gray-500 hover:text-black cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    </div>
                                   ) : (
-                                    <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[9px] uppercase">
-                                      From Phone
-                                    </span>
+                                    <>
+                                      {studio.allPhones && studio.allPhones.length > 1 ? (
+                                        <div className="flex items-center gap-1 flex-wrap">
+                                          {studio.allPhones.map((ph: string) => (
+                                            <button
+                                              key={ph}
+                                              type="button"
+                                              onClick={() => handleSelectStudioPhone(studio.id, ph)}
+                                              className={`text-[10px] font-mono px-1.5 py-0.5 rounded border cursor-pointer transition ${
+                                                studio.fullPhone === ph
+                                                  ? "bg-emerald-600 text-white border-emerald-600 font-bold"
+                                                  : "bg-white text-gray-600 border-gray-200 hover:border-gray-400"
+                                              }`}
+                                              title="Select this number for WhatsApp"
+                                            >
+                                              +{ph}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      ) : (
+                                        <span className="text-[11px] text-gray-500 font-mono truncate">
+                                          +{studio.fullPhone}
+                                        </span>
+                                      )}
+                                      {studio.isWhatsappConfirmed ? (
+                                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[9px] uppercase">
+                                          WA Confirmed
+                                        </span>
+                                      ) : (
+                                        <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-bold text-[9px] uppercase">
+                                          From Phone
+                                        </span>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               </div>
@@ -1483,6 +1608,17 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
                             {/* ACTION */}
                             <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingQueueId(studio.id);
+                                  setEditingQueuePhone(studio.rawPhone || studio.fullPhone || "");
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-gray-200 hover:bg-blue-50 hover:text-blue-700 text-gray-700 font-bold text-[11px] rounded-xl transition cursor-pointer whitespace-nowrap"
+                                title="Edit or split WhatsApp phone number"
+                              >
+                                <span>Edit Number</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleCopyInviteText(studio.id, studio.whatsappMessage || studio.inviteText || "")}
@@ -1884,8 +2020,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
               </div>
 
               {/* CURRENT STUDIO CARD */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2">
-                <div className="flex items-start justify-between">
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
                       Target Studio
@@ -1897,10 +2033,62 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                       {[currentStudio.city, currentStudio.state].filter(Boolean).join(", ") || "India"}
                     </p>
                   </div>
-                  <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    +{currentStudio.fullPhone}
-                  </span>
+                  <div className="flex flex-col items-end gap-1">
+                    <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                      +{currentStudio.fullPhone}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingModalPhone(!editingModalPhone);
+                        setModalPhoneInput(currentStudio.rawPhone || currentStudio.fullPhone || "");
+                      }}
+                      className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      {editingModalPhone ? "Cancel Edit" : "Edit Number"}
+                    </button>
+                  </div>
                 </div>
+
+                {currentStudio.allPhones && currentStudio.allPhones.length > 1 && !editingModalPhone && (
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-slate-200/70">
+                    <span className="text-[10px] font-bold text-gray-500 uppercase">Pick Number:</span>
+                    {currentStudio.allPhones.map((ph: string) => (
+                      <button
+                        key={ph}
+                        type="button"
+                        onClick={() => handleSelectStudioPhone(currentStudio.id, ph)}
+                        className={`text-[11px] font-mono px-2 py-0.5 rounded-md border cursor-pointer transition ${
+                          currentStudio.fullPhone === ph
+                            ? "bg-emerald-600 text-white border-emerald-600 font-bold"
+                            : "bg-white text-gray-700 border-gray-300 hover:border-black"
+                        }`}
+                      >
+                        +{ph}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {editingModalPhone && (
+                  <div className="flex items-center gap-2 pt-1 border-t border-slate-200/70">
+                    <input
+                      type="text"
+                      value={modalPhoneInput}
+                      onChange={(e) => setModalPhoneInput(e.target.value)}
+                      placeholder="Comma-separated numbers, e.g. 9811057600, 9953780600"
+                      className="flex-1 px-2.5 py-1.5 text-xs font-mono border border-gray-300 rounded-xl bg-white outline-none focus:border-black"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingWaEdit}
+                      onClick={() => handleSaveQueuePhoneEdit(currentStudio, modalPhoneInput)}
+                      className="px-3 py-1.5 bg-black text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                    >
+                      {savingWaEdit ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* MESSAGE CARD PREVIEW */}
