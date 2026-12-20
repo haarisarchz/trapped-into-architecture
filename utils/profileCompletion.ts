@@ -204,6 +204,7 @@ export function calculateProfileCompletion(
   // Determine Badge Tier
   // Users MUST verify BOTH email and phone number to unlock Silver or higher tiers.
   let badgeTier: BadgeTier = "bronze";
+  let capReason: string | null = null;
   if (isEmailVerified && isPhoneVerified) {
     if (percentage >= 91) {
       badgeTier = "diamond";
@@ -214,6 +215,14 @@ export function calculateProfileCompletion(
     } else if (percentage >= 45) {
       badgeTier = "silver";
     }
+  } else if (percentage >= 45) {
+    if (!isEmailVerified && !isPhoneVerified) {
+      capReason = "Verify Email & Phone to unlock";
+    } else if (!isEmailVerified) {
+      capReason = "Verify Email to unlock";
+    } else {
+      capReason = "Verify Phone to unlock";
+    }
   }
 
   const isVip = Boolean(user?.is_vip);
@@ -223,6 +232,7 @@ export function calculateProfileCompletion(
     badgeTier,
     missingFields: missing,
     isVip,
+    capReason,
   };
 }
 
