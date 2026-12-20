@@ -44,7 +44,7 @@ export default function IndividualsPage() {
           .select(
             "id, username, full_name, display_name, avatar_url, profession, user_track, tagline, badge_tier, is_vip, likes_count, coa_number, coa_is_active, hide_coa, display_profile_publicly, created_at"
           )
-          .neq("display_profile_publicly", false)
+          .or("display_profile_publicly.is.null,display_profile_publicly.eq.true")
           .order("created_at", { ascending: false });
 
         if (!error && data) {
