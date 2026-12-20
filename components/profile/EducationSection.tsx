@@ -21,6 +21,32 @@ const LEVEL_LABELS: Record<string, string> = {
   high_school: "High School / Secondary",
 };
 
+const DEGREE_SUGGESTIONS: Record<string, string[]> = {
+  ug: [
+    "Bachelor of Architecture (B.Arch)",
+    "Bachelor of Design (B.Des)",
+    "Bachelor of Planning (B.Plan)",
+    "B.Sc Interior Design",
+  ],
+  pg: [
+    "Master of Architecture (M.Arch)",
+    "Master of Design (M.Des)",
+    "Master of Planning (M.Plan)",
+    "M.Arch Urban Design",
+    "M.Arch Landscape Architecture",
+    "M.Arch Sustainable Architecture",
+  ],
+  phd: [
+    "Ph.D. in Architecture",
+    "Ph.D. in Urban & Regional Planning",
+    "Ph.D. in Design",
+  ],
+  diploma: [
+    "Diploma in Architectural Assistantship",
+    "Diploma in Interior Design",
+  ],
+};
+
 export default function EducationSection({
   userId,
   isOwner,
@@ -30,6 +56,34 @@ export default function EducationSection({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [instSuggestions, setInstSuggestions] = useState<any[]>([]);
+  const [showInstDropdown, setShowInstDropdown] = useState(false);
+
+  const handleCollegeNameChange = async (val: string) => {
+    setCollegeName(val);
+    const trimmed = val.trim();
+    if (trimmed.length < 2) {
+      setInstSuggestions([]);
+      setShowInstDropdown(false);
+      return;
+    }
+    try {
+      const { data } = await supabase
+        .from("institutions")
+        .select("id, name, city, state, university")
+        .ilike("name", `%${trimmed}%`)
+        .limit(8);
+      if (data && data.length > 0) {
+        setInstSuggestions(data);
+        setShowInstDropdown(true);
+      } else {
+        setInstSuggestions([]);
+        setShowInstDropdown(false);
+      }
+    } catch {
+      setShowInstDropdown(false);
+    }
+  };
 
   // Form State
   const [level, setLevel] = useState<EducationEntry["level"]>("ug");
@@ -340,8 +394,8 @@ export default function EducationSection({
 
       {/* MODAL: ADD / EDIT EDUCATION */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl p-6 md:p-8 max-w-xl w-full shadow-2xl border border-gray-100 my-8">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl p-6 md:p-8 max-w-xl w-full shadow-2xl border border-gray-100 max-h-[90vh] overflow-y-auto">
             <h3 className="text-xl font-bold text-gray-900 mb-1">
               {editingId ? "Edit Education" : "Add Education Entry"}
             </h3>
@@ -411,15 +465,21 @@ export default function EducationSection({
                     <input
                       type="text"
                       required
+                      list="degree-suggestions"
                       value={degreeName}
                       onChange={(e) => setDegreeName(e.target.value)}
-                      placeholder={level === "ug" ? "e.g. Bachelor of Architecture (B.Arch)" : "e.g. M.Arch Urban Design"}
+                      placeholder={level === "ug" ? "e.g. Bachelor of Architecture (B.Arch)" : "e.g. Master of Architecture (M.Arch)"}
                       className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                     />
+                    <datalist id="degree-suggestions">
+                      {(DEGREE_SUGGESTIONS[level] || []).map((d) => (
+                        <option key={d} value={d} />
+                      ))}
+                    </datalist>
                   </div>
 
-                  {/* College Name (Separate) */}
-                  <div>
+                  {/* College / Institution Name with Case-Insensitive Autocomplete */}
+                  <div className="relative">
                     <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                       College / Institution Name <span className="text-red-500">*</span>
                     </label>
@@ -427,35 +487,42 @@ export default function EducationSection({
                       type="text"
                       required
                       value={collegeName}
-                      onChange={(e) => setCollegeName(e.target.value)}
-                      placeholder="e.g. School of Architecture and Planning / Sir JJ College"
+                      onChange={(e) => handleCollegeNameChange(e.target.value)}
+                      onFocus={() => {
+                        if (instSuggestions.length > 0) setShowInstDropdown(true);
+                      }}
+                      placeholder="e.g. RV School of Architecture, Dindigul"
                       className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                     />
-                  </div>
-
-                  {/* University Name (Separate) with popular suggestions */}
-                  <div>
-                    <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
-                      Affiliated University Name
-                    </label>
-                    <input
-                      type="text"
-                      list="university-list"
-                      value={universityName}
-                      onChange={(e) => setUniversityName(e.target.value)}
-                      placeholder="e.g. Anna University / VTU / University of Mumbai"
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
-                    />
-                    <datalist id="university-list">
-                      {POPULAR_UNIVERSITIES.map((u) => (
-                        <option key={u} value={u} />
-                      ))}
-                    </datalist>
+                    {showInstDropdown && instSuggestions.length > 0 && (
+                      <div className="absolute left-0 right-0 mt-1 bg-white border border-gray-200 rounded-2xl shadow-xl z-50 max-h-48 overflow-y-auto divide-y divide-gray-100">
+                        {instSuggestions.map((inst) => (
+                          <button
+                            key={inst.id}
+                            type="button"
+                            onClick={() => {
+                              setCollegeName(inst.name);
+                              if (inst.city) setCity(inst.city);
+                              if (inst.university) setUniversityName(inst.university);
+                              setShowInstDropdown(false);
+                            }}
+                            className="w-full text-left px-4 py-2.5 hover:bg-gray-50 transition text-xs cursor-pointer"
+                          >
+                            <p className="font-bold text-gray-900">{inst.name}</p>
+                            {(inst.city || inst.state) && (
+                              <p className="text-[11px] text-gray-500">
+                                {[inst.city, inst.state].filter(Boolean).join(", ")}
+                              </p>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </>
               )}
 
-              {/* Location: City & Country */}
+              {/* Location: City & Country (directly below College/Institution) */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
@@ -465,7 +532,7 @@ export default function EducationSection({
                     type="text"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    placeholder="e.g. Mumbai / New Delhi"
+                    placeholder="e.g. Dindigul / Chennai"
                     className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                   />
                 </div>
@@ -483,15 +550,37 @@ export default function EducationSection({
                 </div>
               </div>
 
-              {/* Timeline: Start Date & End Date */}
+              {/* Affiliated University Name (below City & Country) */}
+              {level !== "high_school" && (
+                <div>
+                  <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
+                    Affiliated University Name
+                  </label>
+                  <input
+                    type="text"
+                    list="university-list"
+                    value={universityName}
+                    onChange={(e) => setUniversityName(e.target.value)}
+                    placeholder="e.g. Anna University / VTU / University of Mumbai"
+                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
+                  />
+                  <datalist id="university-list">
+                    {POPULAR_UNIVERSITIES.map((u) => (
+                      <option key={u} value={u} />
+                    ))}
+                  </datalist>
+                </div>
+              )}
+
+              {/* Timeline: Start Month/Year & End Month/Year */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
-                    Start Date
+                    Start Month &amp; Year
                   </label>
                   <input
-                    type="date"
-                    value={startDate}
+                    type="month"
+                    value={startDate ? startDate.slice(0, 7) : ""}
                     onChange={(e) => setStartDate(e.target.value)}
                     className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                   />
