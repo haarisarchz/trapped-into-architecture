@@ -92,6 +92,10 @@ function JobsPageContent() {
   const [selectedQualifications, setSelectedQualifications] = useState<string[]>([]);
 
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
+
+  const [selectedWorkplaceTypes, setSelectedWorkplaceTypes] = useState<string[]>(
+    searchParams.get("workplace") ? [searchParams.get("workplace") as string] : []
+  );
   
   const [searchQuery, setSearchQuery] = useState(
     searchParams.get("q") || searchParams.get("search") || ""
@@ -206,6 +210,7 @@ const [showFilters, setShowFilters] = useState(false);
           area: job.area,
           city: job.city,
           state: job.state,
+          workplace_type: job.workplace_type || "",
           position: job.position,
           experience: Array.isArray(job.experience)
             ? job.experience
@@ -260,6 +265,7 @@ const [showFilters, setShowFilters] = useState(false);
             setSelectedPositions([]);
             setSelectedQualifications([]);
             setSelectedSkills([]);
+            setSelectedWorkplaceTypes([]);
             setStateSearch("");
             setCitySearch("");
             setPositionSearch("");
@@ -505,6 +511,29 @@ const [showFilters, setShowFilters] = useState(false);
               </button>
             )
           )}
+        </div>
+      </div>
+
+      {/* WORKPLACE TYPE */}
+      <div>
+        <h3 className="font-semibold mb-2">
+          Workplace Type
+        </h3>
+        <div className="space-y-2 text-sm">
+          {["On-site", "Hybrid", "Remote / Work from Home"].map((mode) => (
+            <label key={mode} className="flex items-center gap-3 w-full pr-2 cursor-pointer group">
+              <input
+                type="checkbox"
+                checked={selectedWorkplaceTypes.includes(mode)}
+                onChange={(e) => {
+                  if (e.target.checked) setSelectedWorkplaceTypes([...selectedWorkplaceTypes, mode]);
+                  else setSelectedWorkplaceTypes(selectedWorkplaceTypes.filter((w) => w !== mode));
+                }}
+                className="w-4 h-4 rounded border-gray-300 text-black focus:ring-black"
+              />
+              <span className="truncate text-gray-700 group-hover:text-black transition-colors">{mode}</span>
+            </label>
+          ))}
         </div>
       </div>
 
@@ -760,6 +789,20 @@ const [showFilters, setShowFilters] = useState(false);
     }
 
 
+    const rawWorkplace = String(job.workplace_type || "").toLowerCase();
+    const normJobWorkplace =
+      rawWorkplace.includes("remot") || rawWorkplace.includes("wfh") || rawWorkplace.includes("home")
+        ? "Remote / Work from Home"
+        : rawWorkplace.includes("hyb")
+          ? "Hybrid"
+          : rawWorkplace.includes("site") || rawWorkplace.includes("office")
+            ? "On-site"
+            : job.workplace_type || "";
+
+    const workplaceMatch =
+      selectedWorkplaceTypes.length === 0 ||
+      selectedWorkplaceTypes.includes(normJobWorkplace);
+
     if (isFilterBypassFeatured(job) && expiryMatch) {
       return true;
     }
@@ -770,6 +813,7 @@ const [showFilters, setShowFilters] = useState(false);
       positionMatch &&
       qualificationMatch &&
       skillsMatch &&
+      workplaceMatch &&
       experienceMatch &&
       salaryMatch &&
       searchMatch &&
@@ -1165,7 +1209,8 @@ const [showFilters, setShowFilters] = useState(false);
     selectedCities.length > 0 ||
     selectedPositions.length > 0 ||
     selectedQualifications.length > 0 ||
-    selectedSkills.length > 0
+    selectedSkills.length > 0 ||
+    selectedWorkplaceTypes.length > 0
   ) && (
     <div className="flex flex-wrap gap-2">
 
@@ -1298,6 +1343,32 @@ const [showFilters, setShowFilters] = useState(false);
               selectedSkills.filter(
                 (s) => s !== skill
               )
+            )
+          }
+          className="text-gray-500 hover:text-black"
+        >
+          ×
+        </button>
+
+      </div>
+
+    ))}
+
+    {/* WORKPLACE TYPE */}
+
+    {selectedWorkplaceTypes.map((mode) => (
+
+      <div
+        key={mode}
+        className="bg-white border border-gray-300 rounded-full px-2 py-1 text-sm flex items-center gap-2 shadow-sm"
+      >
+
+        {mode}
+
+        <button
+          onClick={() =>
+            setSelectedWorkplaceTypes(
+              selectedWorkplaceTypes.filter((w) => w !== mode)
             )
           }
           className="text-gray-500 hover:text-black"

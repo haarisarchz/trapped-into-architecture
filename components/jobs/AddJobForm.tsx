@@ -100,7 +100,7 @@ SECTION 1: STUDIO & CONTACT DETAILS (Write this ONCE at the top. Never repeat un
 Firm Name: [Exact studio / company name if stated, otherwise blank]
 City: [Exact job city if stated, otherwise blank]
 State: [State if stated, otherwise blank]
-Workplace Type: [ONLY if stated: On-site / Hybrid / Remote, otherwise omit]
+Workplace Type: [ONLY if stated: On-site / Hybrid / Remote / Work from Home, otherwise omit]
 Employment Type: [ONLY if stated: Full-time / Part-time / Contract / Internship, otherwise omit]
 Application Email: [Exact email address if stated, otherwise blank]
 (Include the following ONLY if explicitly mentioned in the flyer; otherwise omit heading entirely):
@@ -1213,7 +1213,7 @@ const applyExtractedJobToState = (ai: any, preserveExisting = true) => {
           }
   
         if (job.employment_type) setEmploymentType(job.employment_type);
-        if (job.workplace_type) setWorkplaceType(job.workplace_type);
+        if (job.workplace_type) setWorkplaceType(normWork(job.workplace_type) || job.workplace_type);
         setOrganizationType(normalizeOrganizationType(job.organization_type));
         setArea(job.area || "");
         setCity(job.city || "");
@@ -2582,7 +2582,7 @@ const handleUserSubmit = async () => {
                     <select value={workplaceType} onChange={(e) => setWorkplaceType(e.target.value)} className="w-full border rounded-xl px-3 py-2.5 text-sm">
                       <option value="On-site">On-site</option>
                       <option value="Hybrid">Hybrid</option>
-                      <option value="Remote">Remote</option>
+                      <option value="Remote / Work from Home">Remote / Work from Home</option>
                     </select>
                   </div>
                 </div>
