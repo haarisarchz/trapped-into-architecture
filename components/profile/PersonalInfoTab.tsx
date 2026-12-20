@@ -1447,7 +1447,7 @@ export default function PersonalInfoTab({
             }
           }}
           disabled={saving || isUploadingDoc}
-          className={`fixed bottom-5 right-5 z-40 flex items-center gap-2 px-5 py-3 rounded-full font-bold text-xs shadow-xl border transition-all cursor-pointer ${
+          className={`fixed bottom-20 right-5 z-40 flex items-center gap-2 px-5 py-3 rounded-full font-bold text-xs shadow-xl border transition-all cursor-pointer ${
             isEditing
               ? "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500"
               : "bg-black hover:bg-gray-800 text-white border-gray-700"
