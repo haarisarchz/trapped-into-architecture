@@ -585,58 +585,41 @@ export default function BadgesAndPerksPage() {
             <div className="bg-white rounded-3xl border border-[#E2DBD0] overflow-hidden shadow-xs">
               <div className="p-6 bg-gradient-to-r from-[#FAF8F5] to-[#F3EEE6] border-b border-[#E2DBD0]">
                 <h3 className="font-black text-gray-900 text-lg">
-                  Equally Balanced 100% Completeness Criteria
+                  100% Studio Completeness Criteria (Primary • Secondary • Tertiary)
                 </h3>
                 <p className="text-xs text-gray-600 mt-0.5">
-                  10 equally balanced components (10% each) for practices to reach Gold (66%) and publish vacancies
+                  Reaching Gold (66%+) strictly requires Claimed Ownership + both Email &amp; Phone Verified.
                 </p>
               </div>
 
-              <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">1. Firm / Entity Name &amp; Typology</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">2. Studio / Campus Logo Uploaded</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">3. Studio Overview / About Description</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">4. Complete City &amp; State Location</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">5. Official Contact Coordinates (Email &amp; Phone)</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
+              <div className="p-6 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div className="space-y-2">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-600 mb-1">1. Primary — Basic (45%)</div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Name &amp; Typology</span><span className="font-extrabold">+10%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Studio Logo</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">About / Bio</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">City &amp; State</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Email &amp; Phone/WhatsApp</span><span className="font-extrabold">+10%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Social Media (2+ for full)</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Principal Architect</span><span className="font-extrabold">+5%</span></div>
                 </div>
 
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">6. Official Website URL</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">7. Social Channels (Instagram / LinkedIn)</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">8. Leadership &amp; Team Scale</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">9. Claimed Studio Profile Ownership</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 rounded-2xl bg-[#FAF8F5] border border-[#E8DEC9]">
-                    <span className="font-bold text-gray-900">10. Verified Trust Status (Email / Phone / Domain)</span>
-                    <span className="font-extrabold text-gray-900 bg-white px-2 py-0.5 rounded border border-gray-200">+10%</span>
-                  </div>
+                <div className="space-y-2">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-yellow-700 mb-1">2. Secondary — Trust (30%)</div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-yellow-50/70 border border-yellow-200"><span className="font-bold text-gray-900">Claimed Ownership</span><span className="font-extrabold">+10%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-yellow-50/70 border border-yellow-200"><span className="font-bold text-gray-900">Email Verified</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-yellow-50/70 border border-yellow-200"><span className="font-bold text-gray-900">Phone Verified</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Official Website</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Custom Domain Email</span><span className="font-extrabold">+5%</span></div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-purple-700 mb-1">3. Tertiary — Depth (25%)</div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Team Size &amp; Founded Year</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Firm Registration No.</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC9]"><span className="font-bold text-gray-900">Complete Street Address</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-purple-50/70 border border-purple-200"><span className="font-bold text-gray-900">Project 1 (Image + Details)</span><span className="font-extrabold">+5%</span></div>
+                  <div className="flex items-center justify-between p-2.5 rounded-xl bg-purple-50/70 border border-purple-200"><span className="font-bold text-gray-900">3+ Full Portfolio Projects</span><span className="font-extrabold">+5%</span></div>
                 </div>
               </div>
             </div>

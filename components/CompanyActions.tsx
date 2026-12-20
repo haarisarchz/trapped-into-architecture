@@ -1,19 +1,28 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Heart, Share, X, Copy, Check } from "lucide-react";
+import { Heart, Share } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import CompanyShareModal from "@/components/company/CompanyShareModal";
 
 export default function CompanyActions({
   slug,
   companyName,
   initialFavorites = 0,
   variant = "card", // "card" or "page"
+  location,
+  logoUrl,
+  isClaimed,
+  claimedBy,
 }: {
   slug: string;
   companyName: string;
   initialFavorites?: number;
   variant?: "card" | "page";
+  location?: string;
+  logoUrl?: string | null;
+  isClaimed?: boolean;
+  claimedBy?: string | null;
 }) {
   const [isFavorite, setIsFavorite] = useState(false);
   const [favoriteCount, setFavoriteCount] = useState(initialFavorites);
@@ -120,6 +129,10 @@ export default function CompanyActions({
   const shareCompany = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (variant === "page") {
+      setShowShareModal(true);
+      return;
+    }
     const url = `${window.location.origin}/companies/${slug}`;
     const text = `Check out ${companyName} on Trapped Into Architecture!`;
     
@@ -163,6 +176,17 @@ export default function CompanyActions({
           <Share size={19} className="text-gray-400 group-hover:text-black transition" />
           <span className="text-[11px] font-bold mt-0.5 text-gray-500">Share</span>
         </button>
+
+        <CompanyShareModal
+          isOpen={showShareModal}
+          onClose={() => setShowShareModal(false)}
+          slug={slug}
+          companyName={companyName}
+          location={location}
+          logoUrl={logoUrl}
+          isClaimed={isClaimed}
+          claimedBy={claimedBy}
+        />
       </div>
     );
   }

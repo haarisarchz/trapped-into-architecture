@@ -1375,6 +1375,38 @@ export default function AdminUsersPage() {
           </button>
         </div>
 
+        {/* User Tier Breakdown (5 Even Cards) */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
+          {(() => {
+            const tierCounts = users.reduce(
+              (acc: Record<string, number>, u: any) => {
+                const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+                acc[comp.badgeTier] = (acc[comp.badgeTier] || 0) + 1;
+                return acc;
+              },
+              { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
+            );
+            return [
+              { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", border: "hover:border-amber-300" },
+              { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", border: "hover:border-slate-300" },
+              { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", border: "hover:border-yellow-300" },
+              { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "81–90%", color: "text-cyan-700", border: "hover:border-cyan-300" },
+              { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "91–100%", color: "text-purple-700", border: "hover:border-purple-300" },
+            ];
+          })().map((tier) => (
+            <button
+              key={tier.key}
+              type="button"
+              onClick={() => setActiveTab("levels")}
+              className={`bg-white p-3.5 rounded-2xl border border-gray-200 ${tier.border} shadow-sm text-left transition cursor-pointer`}
+            >
+              <div className="text-[11px] font-bold uppercase text-gray-500">{tier.label}</div>
+              <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${tier.color}`}>{tier.value}</div>
+              <div className="text-[10px] text-gray-400 mt-0.5">{tier.sub}</div>
+            </button>
+          ))}
+        </div>
+
         {/* Navigation Tabs (Matching Manage Companies) */}
         <div className="flex items-center gap-2 border-b border-gray-200 mb-6 pb-px overflow-x-auto">
           <button

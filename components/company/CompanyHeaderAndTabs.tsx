@@ -465,7 +465,16 @@ export default function CompanyHeaderAndTabs({
 
             {/* LIKE & SHARE ACTIONS ONLY (CLEAN AND COMPACT) */}
             <div className="md:ml-auto shrink-0 pt-2 md:pt-0 flex items-center gap-2">
-              <CompanyActions slug={slug} companyName={company.firm_name} initialFavorites={favoriteCount} variant="page" />
+              <CompanyActions
+                slug={slug}
+                companyName={company.firm_name}
+                initialFavorites={favoriteCount}
+                variant="page"
+                location={location}
+                logoUrl={company.logo_url}
+                isClaimed={company.is_claimed}
+                claimedBy={company.claimed_by}
+              />
             </div>
           </div>
 

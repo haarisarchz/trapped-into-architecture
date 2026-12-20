@@ -63,6 +63,12 @@ export default function RegisterPracticePage() {
   const [foundedYear, setFoundedYear] = useState("");
   const [employeeSize, setEmployeeSize] = useState("");
 
+  const [isRegistered, setIsRegistered] = useState(false);
+  const [registrationType, setRegistrationType] = useState("");
+  const [registeredUnder, setRegisteredUnder] = useState("");
+  const [registrationNumber, setRegistrationNumber] = useState("");
+  const [projects, setProjects] = useState<Array<{ title: string; typology: string; location: string; year: string; description: string; image_url: string }>>([]);
+
   const [website, setWebsite] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -203,6 +209,8 @@ export default function RegisterPracticePage() {
       }
 
       const authorId = currentUser.id;
+      const role = String(currentUser.role || "").toLowerCase();
+      const isAdminUser = role === "admin" || role === "super_admin" || role === "ceo";
       const nowIso = new Date().toISOString();
       const combinedNeighborhood = [area.trim(), address.trim()].filter(Boolean).join(", ") || null;
 
@@ -219,6 +227,10 @@ export default function RegisterPracticePage() {
         principal_architect: principalArchitect.trim() || null,
         founded_year: foundedYear ? parseInt(foundedYear, 10) : null,
         employee_size: employeeSize || null,
+        registration_type: isRegistered ? registrationType || null : null,
+        registered_under: isRegistered ? registeredUnder || null : null,
+        registration_number: isRegistered ? registrationNumber.trim() || null : null,
+        projects: projects.filter((p) => p.title.trim() || p.image_url.trim()),
         website: website.trim() || null,
         email: email.trim() || null,
         phone: phone.trim() || null,
@@ -227,8 +239,8 @@ export default function RegisterPracticePage() {
         linkedin: linkedin.trim() || null,
         created_by: authorId,
         created_at: nowIso,
-        is_verified: false,
-        is_active: false,
+        is_verified: isAdminUser,
+        is_active: isAdminUser,
         is_claimed: true,
         claimed_by: authorId,
         claimed_at: nowIso,
@@ -649,6 +661,183 @@ export default function RegisterPracticePage() {
                           <option value="100+">100+ Members (Enterprise)</option>
                         </select>
                       </div>
+                    </div>
+
+                    {/* OFFICIAL REGISTRATION */}
+                    <div className="pt-4 border-t border-gray-100 space-y-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-gray-800">
+                            Is your studio / company officially registered?
+                          </label>
+                          <p className="text-[11px] text-gray-500">
+                            Adds +5% toward Platinum / Diamond tier
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setIsRegistered(true)}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${isRegistered ? "bg-black text-white border-black" : "bg-white text-gray-600 border-gray-200"}`}
+                          >
+                            Yes
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsRegistered(false)}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${!isRegistered ? "bg-black text-white border-black" : "bg-white text-gray-600 border-gray-200"}`}
+                          >
+                            No
+                          </button>
+                        </div>
+                      </div>
+
+                      {isRegistered && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-gray-50 p-4 rounded-2xl border border-gray-200">
+                          <div>
+                            <label className="block text-xs font-bold text-gray-700 mb-1.5">Registration Type</label>
+                            <select
+                              value={registrationType}
+                              onChange={(e) => setRegistrationType(e.target.value)}
+                              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs bg-white"
+                            >
+                              <option value="">Select Type</option>
+                              <option value="Proprietorship">Proprietorship</option>
+                              <option value="Partnership Firm">Partnership Firm</option>
+                              <option value="LLP">LLP</option>
+                              <option value="Private Limited (Pvt. Ltd.)">Private Limited (Pvt. Ltd.)</option>
+                              <option value="OPC">OPC</option>
+                              <option value="Other">Other</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-gray-700 mb-1.5">Registered Under</label>
+                            <select
+                              value={registeredUnder}
+                              onChange={(e) => setRegisteredUnder(e.target.value)}
+                              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs bg-white"
+                            >
+                              <option value="">Select Authority</option>
+                              <option value="Companies Act (MCA / ROC)">Companies Act (MCA / ROC)</option>
+                              <option value="Registrar of Firms">Registrar of Firms</option>
+                              <option value="Other">Other</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-gray-700 mb-1.5">Official Registration Number</label>
+                            <input
+                              type="text"
+                              value={registrationNumber}
+                              onChange={(e) => setRegistrationNumber(e.target.value)}
+                              placeholder="CIN / LLPIN / Reg. No."
+                              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs bg-white"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* PORTFOLIO PROJECTS */}
+                    <div className="pt-4 border-t border-gray-100 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <label className="block text-xs font-bold text-gray-800">
+                            Studio Portfolio Projects (Optional — up to +10%)
+                          </label>
+                          <p className="text-[11px] text-gray-500">
+                            Add 1 project (+5%) or 3+ full projects (+10%) with cover image &amp; details
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProjects((prev) => [
+                              ...prev,
+                              { title: "", typology: "", location: "", year: "", description: "", image_url: "" },
+                            ])
+                          }
+                          className="px-3 py-1.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition cursor-pointer"
+                        >
+                          + Add Project
+                        </button>
+                      </div>
+
+                      {projects.map((proj, idx) => (
+                        <div key={idx} className="p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-extrabold text-gray-800">Project #{idx + 1}</span>
+                            <button
+                              type="button"
+                              onClick={() => setProjects((prev) => prev.filter((_, i) => i !== idx))}
+                              className="text-xs font-bold text-red-600 hover:underline cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <input
+                              type="text"
+                              placeholder="Project Title *"
+                              value={proj.title}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProjects((prev) => prev.map((p, i) => (i === idx ? { ...p, title: val } : p)));
+                              }}
+                              className="px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Typology (e.g. Residential, Commercial) *"
+                              value={proj.typology}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProjects((prev) => prev.map((p, i) => (i === idx ? { ...p, typology: val } : p)));
+                              }}
+                              className="px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Location (City, State) *"
+                              value={proj.location}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProjects((prev) => prev.map((p, i) => (i === idx ? { ...p, location: val } : p)));
+                              }}
+                              className="px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Year (e.g. 2024)"
+                              value={proj.year}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setProjects((prev) => prev.map((p, i) => (i === idx ? { ...p, year: val } : p)));
+                              }}
+                              className="px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white"
+                            />
+                          </div>
+                          <input
+                            type="url"
+                            placeholder="Cover Image URL *"
+                            value={proj.image_url}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProjects((prev) => prev.map((p, i) => (i === idx ? { ...p, image_url: val } : p)));
+                            }}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white"
+                          />
+                          <textarea
+                            rows={2}
+                            placeholder="Project Description *"
+                            value={proj.description}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProjects((prev) => prev.map((p, i) => (i === idx ? { ...p, description: val } : p)));
+                            }}
+                            className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-white"
+                          />
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>

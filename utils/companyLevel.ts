@@ -84,54 +84,49 @@ export function calculateCompanyLevel(company: any): CompanyLevelResult {
   let score = 0;
   const missing: string[] = [];
 
-  // 1. Identity & Typology (10% total)
-  let identityScore = 0;
+  // ==========================================
+  // 1. PRIMARY — BASIC IDENTITY & REACH (45 pts)
+  // ==========================================
+  // Name (5) + Typology (5) = 10 pts
   if (company.firm_name && company.firm_name.trim().length > 1) {
-    identityScore += 5;
+    score += 5;
   } else {
     missing.push("Firm / Entity Name");
   }
   if (company.organization_type && company.organization_type.trim().length > 1) {
-    identityScore += 5;
+    score += 5;
   } else {
     missing.push("Practice Typology");
   }
-  score += identityScore;
 
-  // 2. Studio Logo / Brand Mark (10% total)
+  // Logo = 5 pts
   if (company.logo_url && company.logo_url.trim().length > 5) {
-    score += 10;
+    score += 5;
   } else {
     missing.push("Logo / Brand Mark");
   }
 
-  // 3. Overview / About Bio (10% total)
+  // About / Bio = 5 pts
   if (
     (company.description && company.description.trim().length > 25) ||
     (company.about_firm && company.about_firm.trim().length > 25)
   ) {
-    score += 10;
+    score += 5;
   } else {
     missing.push("Overview / About Description");
   }
 
-  // 4. Physical Location (10% total)
+  // City & State = 5 pts
   if (company.city && company.state) {
-    score += 10;
-  } else if (company.city || company.state || company.neighborhood) {
     score += 5;
-    missing.push("Complete City & State Location");
   } else {
     missing.push("City & State Location");
   }
 
-  // 5. Direct Contact Coordinates (10% total)
-  let contactScore = 0;
-  if (
-    (company.email && company.email.trim().length > 4) ||
-    (company.contact_email && company.contact_email.trim().length > 4)
-  ) {
-    contactScore += 5;
+  // Contact Email (5) + Phone / WhatsApp (5) = 10 pts
+  const contactEmail = (company.email || company.contact_email || "").trim();
+  if (contactEmail.length > 4) {
+    score += 5;
   } else {
     missing.push("Official Contact Email");
   }
@@ -139,42 +134,38 @@ export function calculateCompanyLevel(company: any): CompanyLevelResult {
     (company.phone && company.phone.trim().length > 5) ||
     (company.whatsapp && company.whatsapp.trim().length > 5)
   ) {
-    contactScore += 5;
+    score += 5;
   } else {
     missing.push("Phone or WhatsApp Number");
   }
-  score += contactScore;
 
-  // 6. Official Website URL (10% total)
-  if (
-    (company.website && company.website.trim().length > 4) ||
-    (company.website_link && company.website_link.trim().length > 4)
-  ) {
-    score += 10;
+  // Social Media (1 channel = 3 pts, 2+ channels = 5 pts)
+  const socialCount = [
+    company.instagram,
+    company.linkedin,
+    company.facebook,
+    company.twitter,
+  ].filter((s) => s && String(s).trim().length > 2).length;
+  if (socialCount >= 2) {
+    score += 5;
+  } else if (socialCount === 1) {
+    score += 3;
+    missing.push("Add 1 more Social Profile (2+ for full points)");
   } else {
-    missing.push("Official Website URL");
+    missing.push("Social Profiles (Instagram / LinkedIn)");
   }
 
-  // 7. Social Media Outreach (10% total)
-  if (
-    company.instagram ||
-    company.linkedin ||
-    company.facebook ||
-    company.twitter
-  ) {
-    score += 10;
+  // Principal Architect / Founder = 5 pts
+  if (company.principal_architect && company.principal_architect.trim().length > 1) {
+    score += 5;
   } else {
-    missing.push("Social Profile (LinkedIn/Instagram)");
+    missing.push("Principal Architect / Founder");
   }
 
-  // 8. Scale & Leadership (10% total)
-  if (company.principal_architect || company.founded_year || company.employee_size) {
-    score += 10;
-  } else {
-    missing.push("Leadership / Team Size / Founded Year");
-  }
-
-  // 9. Claimed Ownership (10% total)
+  // ==========================================
+  // 2. SECONDARY — CLAIM, WEBSITE & VERIFICATION (30 pts)
+  // ==========================================
+  // Claimed Ownership = 10 pts
   const isClaimed = Boolean(company.is_claimed || company.claimed_by);
   if (isClaimed) {
     score += 10;
@@ -182,11 +173,96 @@ export function calculateCompanyLevel(company: any): CompanyLevelResult {
     missing.push("Claimed Profile (Required to reach Gold Level)");
   }
 
-  // 10. Verification Credibility (10% total)
-  if (company.is_verified || company.email_verified || company.phone_verified) {
-    score += 10;
+  // Email Verified (5) + Phone Verified (5) = 10 pts
+  const isEmailVerified = Boolean(company.email_verified || company.is_verified);
+  const isPhoneVerified = Boolean(company.phone_verified);
+  if (isEmailVerified) {
+    score += 5;
   } else {
-    missing.push("Verified Trust Status");
+    missing.push("Verify Official Email (Required for Gold+)");
+  }
+  if (isPhoneVerified) {
+    score += 5;
+  } else {
+    missing.push("Verify Phone / WhatsApp Number (Required for Gold+)");
+  }
+
+  // Official Website = 5 pts
+  if (
+    (company.website && company.website.trim().length > 4) ||
+    (company.website_link && company.website_link.trim().length > 4)
+  ) {
+    score += 5;
+  } else {
+    missing.push("Official Website URL");
+  }
+
+  // Custom Domain Email = 5 pts (not gmail/yahoo/outlook/hotmail/icloud)
+  const freeDomains = ["gmail.com", "yahoo.com", "yahoo.co.in", "outlook.com", "hotmail.com", "icloud.com", "protonmail.com", "rediffmail.com"];
+  const emailDomain = contactEmail.includes("@") ? contactEmail.split("@")[1].toLowerCase() : "";
+  if (emailDomain && !freeDomains.includes(emailDomain)) {
+    score += 5;
+  } else if (contactEmail) {
+    missing.push("Custom Domain Email (instead of Gmail/Yahoo)");
+  }
+
+  // ==========================================
+  // 3. TERTIARY — DEPTH, REGISTRATION & PORTFOLIO (25 pts)
+  // ==========================================
+  // Team Size (3) + Founded Year (2) = 5 pts
+  if (company.employee_size && String(company.employee_size).trim().length > 0) {
+    score += 3;
+  } else {
+    missing.push("Team Size");
+  }
+  if (company.founded_year) {
+    score += 2;
+  } else {
+    missing.push("Founded Year");
+  }
+
+  // Official Firm Registration Number = 5 pts
+  if (company.registration_number && String(company.registration_number).trim().length > 2) {
+    score += 5;
+  } else {
+    missing.push("Official Firm Registration Number");
+  }
+
+  // Complete Street Address = 5 pts
+  if (company.neighborhood && String(company.neighborhood).trim().length > 5) {
+    score += 5;
+  } else {
+    missing.push("Complete Street Address");
+  }
+
+  // Portfolio Projects (10 pts max):
+  // 1st project: Cover Image (2) + Full Details (3) = 5 pts; 3+ projects with full details = +5 pts
+  const projects: any[] = Array.isArray(company.projects) ? company.projects : [];
+  const projectsWithImage = projects.filter((p) => p && (p.image_url || p.cover_image));
+  const fullProjects = projects.filter(
+    (p) =>
+      p &&
+      (p.image_url || p.cover_image) &&
+      p.title &&
+      p.typology &&
+      p.location &&
+      p.description
+  );
+
+  if (projectsWithImage.length >= 1) {
+    score += 2;
+  } else {
+    missing.push("Add at least 1 Portfolio Project with Cover Image");
+  }
+  if (fullProjects.length >= 1) {
+    score += 3;
+  } else if (projectsWithImage.length >= 1) {
+    missing.push("Add full details (Title, Typology, Location, Description) to Project 1");
+  }
+  if (fullProjects.length >= 3) {
+    score += 5;
+  } else {
+    missing.push("Add 3+ Portfolio Projects with full details");
   }
 
   score = Math.min(100, Math.max(0, score));

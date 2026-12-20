@@ -955,6 +955,12 @@ function AdminCompaniesContent() {
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
+            <Link
+              href="/companies/new"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs whitespace-nowrap"
+            >
+              <span>+ Add Company</span>
+            </Link>
             <button
               onClick={() => setIsMergeModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-800 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
@@ -1017,33 +1023,51 @@ function AdminCompaniesContent() {
             )}
           </div>
 
-          <div className={`grid-cols-1 xl:grid-cols-12 gap-3 ${showMobileCoverage ? "grid" : "hidden md:grid"}`}>
-            {/* Channels (6 compact cards) */}
-            <div className="xl:col-span-6 grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {[
-                { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900" },
-                { key: "domain_email", label: "Domain", value: contactCoverage.domainEmails, sub: "Emails", color: "text-emerald-700" },
-                { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "Free mail", color: "text-amber-700" },
-                { key: "whatsapp", label: "WA/Phone", value: contactCoverage.withWhatsapp, sub: "Number", color: "text-sky-700" },
-                { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Site", color: "text-indigo-700" },
-                { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "Handle", color: "text-pink-700" },
-                { key: "claimed", label: "Claimed", value: companies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-800" },
-              ].map((item) => {
-                const active = contactFilter === item.key && item.key !== "all";
+          <div className={`space-y-3 ${showMobileCoverage ? "block" : "hidden md:block"}`}>
+            {/* ROW 1: STUDIO & TIER OVERVIEW (7 EVEN CARDS) */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              {(() => {
+                const tierCounts = companies.reduce(
+                  (acc: Record<string, number>, c: any) => {
+                    const t = calculateCompanyLevel(c).tier;
+                    acc[t] = (acc[t] || 0) + 1;
+                    return acc;
+                  },
+                  { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
+                );
+                return [
+                  { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900", mode: "contact" },
+                  { key: "claimed", label: "Claimed", value: companies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-700", mode: "contact" },
+                  { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", mode: "tier" },
+                  { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", mode: "tier" },
+                  { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", mode: "tier" },
+                  { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "81–90%", color: "text-cyan-700", mode: "tier" },
+                  { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "91–100%", color: "text-purple-700", mode: "tier" },
+                ];
+              })().map((item) => {
+                const active =
+                  item.mode === "contact"
+                    ? contactFilter === item.key && item.key !== "all"
+                    : activeMainTab === "badges" && tierFilter === item.key;
                 return (
                   <button
                     key={item.key}
                     type="button"
                     onClick={() => {
-                      const next = contactFilter === item.key ? "all" : item.key;
-                      setContactFilter(next);
-                      if (activeMainTab !== "all") handleTabSwitch("all");
-                      setCurrentPage(1);
+                      if (item.mode === "tier") {
+                        handleTabSwitch("badges");
+                        setTierFilter(tierFilter === item.key ? "all" : item.key);
+                      } else {
+                        const next = contactFilter === item.key ? "all" : item.key;
+                        setContactFilter(next);
+                        if (activeMainTab !== "all") handleTabSwitch("all");
+                        setCurrentPage(1);
+                      }
                     }}
                     className={`p-3 rounded-xl border text-left transition cursor-pointer ${
                       active
                         ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-[#f8fafc] border-slate-300 hover:border-slate-900"
+                        : "bg-white border-slate-300 hover:border-slate-900"
                     }`}
                   >
                     <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
@@ -1060,44 +1084,97 @@ function AdminCompaniesContent() {
               })}
             </div>
 
-            {/* Combinations (5 compact cards) */}
-            <div className="xl:col-span-6 grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {[
-                { key: "email_wa", label: "Email + WA", value: contactCoverage.emailAndWa, sub: "Both", color: "text-emerald-700" },
-                { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No WA", color: "text-slate-900" },
-                { key: "wa_only", label: "WA Only", value: contactCoverage.waOnly, sub: "No Email", color: "text-sky-700" },
-                { key: "web_ig_only", label: "Web / IG", value: contactCoverage.webOrIgOnly, sub: "No Direct", color: "text-amber-700" },
-                { key: "no_contact", label: "No Contact", value: contactCoverage.noContact, sub: "Missing", color: "text-red-600" },
-              ].map((item) => {
-                const active = contactFilter === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      const next = contactFilter === item.key ? "all" : item.key;
-                      setContactFilter(next);
-                      if (activeMainTab !== "all") handleTabSwitch("all");
-                      setCurrentPage(1);
-                    }}
-                    className={`p-3 rounded-xl border text-left transition cursor-pointer ${
-                      active
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-[#eef2f6] border-slate-300 hover:border-slate-900"
-                    }`}
-                  >
-                    <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-600"}`}>
-                      {item.label}
-                    </div>
-                    <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
-                      {item.value}
-                    </div>
-                    <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
-                      {item.sub}
-                    </div>
-                  </button>
-                );
-              })}
+            {/* ROW 2: CHANNELS (LEFT) & REACHABILITY (RIGHT) */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-3">
+              {/* Channels (5 compact cards) */}
+              <div className="xl:col-span-6 bg-[#f8fafc] border border-slate-200 rounded-2xl p-2.5">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2 px-1">
+                  Channels
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {[
+                    { key: "domain_email", label: "Domain", value: contactCoverage.domainEmails, sub: "Emails", color: "text-emerald-700" },
+                    { key: "gmail", label: "Gmail", value: contactCoverage.gmailEmails, sub: "Free mail", color: "text-amber-700" },
+                    { key: "whatsapp", label: "WA/Phone", value: contactCoverage.withWhatsapp, sub: "Number", color: "text-sky-700" },
+                    { key: "website", label: "Website", value: contactCoverage.withWebsite, sub: "Site", color: "text-indigo-700" },
+                    { key: "instagram", label: "Instagram", value: contactCoverage.withInstagram, sub: "Handle", color: "text-pink-700" },
+                  ].map((item) => {
+                    const active = contactFilter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          const next = contactFilter === item.key ? "all" : item.key;
+                          setContactFilter(next);
+                          if (activeMainTab !== "all") handleTabSwitch("all");
+                          setCurrentPage(1);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          active
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-white border-slate-200 hover:border-slate-900"
+                        }`}
+                      >
+                        <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                          {item.label}
+                        </div>
+                        <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                          {item.value}
+                        </div>
+                        <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                          {item.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Reachability (5 compact cards) */}
+              <div className="xl:col-span-6 bg-[#eef2f6] border border-slate-200 rounded-2xl p-2.5">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-2 px-1">
+                  Reachability
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {[
+                    { key: "email_wa", label: "Email + WA", value: contactCoverage.emailAndWa, sub: "Both", color: "text-emerald-700" },
+                    { key: "email_only", label: "Email Only", value: contactCoverage.emailOnly, sub: "No WA", color: "text-slate-900" },
+                    { key: "wa_only", label: "WA Only", value: contactCoverage.waOnly, sub: "No Email", color: "text-sky-700" },
+                    { key: "web_ig_only", label: "Web / IG", value: contactCoverage.webOrIgOnly, sub: "No Direct", color: "text-amber-700" },
+                    { key: "no_contact", label: "No Contact", value: contactCoverage.noContact, sub: "Missing", color: "text-red-600" },
+                  ].map((item) => {
+                    const active = contactFilter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          const next = contactFilter === item.key ? "all" : item.key;
+                          setContactFilter(next);
+                          if (activeMainTab !== "all") handleTabSwitch("all");
+                          setCurrentPage(1);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          active
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-white border-slate-200 hover:border-slate-900"
+                        }`}
+                      >
+                        <div className={`text-[10px] font-bold uppercase truncate ${active ? "text-slate-300" : "text-slate-600"}`}>
+                          {item.label}
+                        </div>
+                        <div className={`text-xl font-extrabold tabular-nums mt-0.5 ${active ? "text-white" : item.color}`}>
+                          {item.value}
+                        </div>
+                        <div className={`text-[10px] mt-0.5 truncate ${active ? "text-slate-300" : "text-slate-500"}`}>
+                          {item.sub}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
         </div>
