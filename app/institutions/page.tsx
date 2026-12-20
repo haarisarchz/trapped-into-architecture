@@ -32,6 +32,7 @@ import {
   Check,
   LayoutGrid,
   Map as MapIcon,
+  ChevronRight,
 } from "lucide-react";
 
 const InstitutionsMapView = dynamic(
