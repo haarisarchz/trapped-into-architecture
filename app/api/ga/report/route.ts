@@ -2894,7 +2894,11 @@ export async function GET(request: Request) {
         const tracked = pageVisitStatsByPath[entry.path];
         const isCity = entry.path.startsWith("/jobs/city/");
         const rawSlug = entry.path.replace(isCity ? "/jobs/city/" : "/jobs/state/", "");
-        const formatted = decodeURIComponent(rawSlug)
+        let decodedSlug = rawSlug;
+        try {
+          decodedSlug = decodeURIComponent(rawSlug);
+        } catch {}
+        const formatted = decodedSlug
           .replace(/[-_]+/g, " ")
           .replace(/\b\w/g, (ch) => ch.toUpperCase());
         return {

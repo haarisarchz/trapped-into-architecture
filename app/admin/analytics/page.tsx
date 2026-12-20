@@ -608,12 +608,28 @@ export default function AnalyticsPage() {
     const controller = new AbortController();
 
     async function getAuthHeaders(): Promise<Record<string, string>> {
+      const headers: Record<string, string> = {};
       try {
-        const { data: sessionData } = await supabase.auth.getSession();
-        const token = sessionData?.session?.access_token;
-        if (token) return { Authorization: `Bearer ${token}` };
+        let { data: sessionData } = await supabase.auth.getSession();
+        let token = sessionData?.session?.access_token;
+        const expiresAtMs = (sessionData?.session?.expires_at || 0) * 1000;
+        if (!token || (expiresAtMs > 0 && expiresAtMs < Date.now() + 10_000)) {
+          const refreshed = await supabase.auth.refreshSession().catch(() => null);
+          if (refreshed?.data?.session?.access_token) {
+            token = refreshed.data.session.access_token;
+          }
+        }
+        if (token) headers["Authorization"] = `Bearer ${token}`;
       } catch {}
-      return {};
+      try {
+        const raw = localStorage.getItem("currentUser");
+        if (raw && raw !== "null") {
+          const parsed = JSON.parse(raw);
+          if (parsed?.id) headers["x-admin-id"] = String(parsed.id);
+          if (parsed?.email) headers["x-admin-email"] = String(parsed.email);
+        }
+      } catch {}
+      return headers;
     }
 
     async function fetchData() {
@@ -800,9 +816,18 @@ export default function AnalyticsPage() {
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-black"></div>
           </div>
         ) : error && !data ? (
-          <div className="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl shadow-sm">
-            <h3 className="font-bold mb-2">Failed to load analytics</h3>
-            <p className="text-sm">{error}</p>
+          <div className="bg-red-50 border border-red-200 text-red-700 p-6 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="font-bold mb-1">Failed to load analytics</h3>
+              <p className="text-sm">{error}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAuthTick((n) => n + 1)}
+              className="px-4 py-2 rounded-xl bg-gray-900 hover:bg-black text-white text-xs font-semibold cursor-pointer shrink-0"
+            >
+              Retry
+            </button>
           </div>
         ) : data ? (
           <div
