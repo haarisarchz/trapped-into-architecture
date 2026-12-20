@@ -396,6 +396,14 @@ export default function CompanyHeaderAndTabs({
                 <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${currentTierBadge.bg} ${currentTierBadge.text} ${currentTierBadge.border}`}>
                   <span>{currentTierBadge.icon}</span>
                   <span>{currentTierBadge.label}</span>
+                  {(isCompanyOwner || isAdmin) && (
+                    <span className="text-[11px] font-extrabold opacity-80">({levelInfo.score}%)</span>
+                  )}
+                  {(isCompanyOwner || isAdmin) && levelInfo.capReason && (
+                    <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full ml-1">
+                      ⚠️ {levelInfo.capReason}
+                    </span>
+                  )}
                   <button
                     onClick={() => setIsBadgeModalOpen(true)}
                     className="p-0.5 rounded-full hover:bg-black/10 transition cursor-pointer text-gray-500 hover:text-black ml-0.5"
