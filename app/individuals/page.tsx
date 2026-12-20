@@ -31,6 +31,8 @@ export default function IndividualsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [professionFilter, setProfessionFilter] = useState("");
   const [trackFilter, setTrackFilter] = useState("");
+  const [cityFilter, setCityFilter] = useState("");
+  const [qualFilter, setQualFilter] = useState("");
   const [coaOnly, setCoaOnly] = useState(false);
   const [sortBy, setSortBy] = useState<"newest" | "most_liked" | "tier" | "name_az" | "name_za">("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -84,6 +86,24 @@ export default function IndividualsPage() {
     return Array.from(set).sort();
   }, [profiles]);
 
+  const cityOptions = useMemo(() => {
+    const set = new Set<string>();
+    profiles.forEach((p) => {
+      if (p.city && p.city.trim()) set.add(p.city.trim());
+    });
+    return Array.from(set).sort();
+  }, [profiles]);
+
+  const qualOptions = useMemo(() => {
+    const set = new Set<string>();
+    profiles.forEach((p) => {
+      if (p.highest_qualification && p.highest_qualification.trim()) {
+        set.add(p.highest_qualification.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [profiles]);
+
   const filteredAndSorted = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -93,13 +113,16 @@ export default function IndividualsPage() {
       const prof = (p.profession || "").toLowerCase();
       const track = (p.user_track || "").toLowerCase();
       const tagline = (p.tagline || "").toLowerCase();
+      const city = (p.city || "").toLowerCase();
+      const qual = (p.highest_qualification || "").toLowerCase();
 
       const matchesSearch =
         !q ||
         name.includes(q) ||
         uname.includes(q) ||
         prof.includes(q) ||
-        tagline.includes(q);
+        tagline.includes(q) ||
+        city.includes(q);
 
       const matchesProf =
         !professionFilter ||
@@ -109,10 +132,18 @@ export default function IndividualsPage() {
         !trackFilter ||
         track.includes(trackFilter.toLowerCase());
 
-      const isCoaVerified = Boolean(p.coa_number && p.coa_is_active && !p.hide_coa);
-      const matchesCoa = !coaOnly || isCoaVerified;
+      const matchesCity =
+        !cityFilter ||
+        city === cityFilter.toLowerCase();
 
-      return matchesSearch && matchesProf && matchesTrack && matchesCoa;
+      const matchesQual =
+        !qualFilter ||
+        qual === qualFilter.toLowerCase();
+
+      const isCoaMentioned = Boolean(p.coa_number && p.coa_is_active && !p.hide_coa);
+      const matchesCoa = !coaOnly || isCoaMentioned;
+
+      return matchesSearch && matchesProf && matchesTrack && matchesCity && matchesQual && matchesCoa;
     });
 
     return filtered.sort((a, b) => {
@@ -142,6 +173,8 @@ export default function IndividualsPage() {
     setSearchQuery("");
     setProfessionFilter("");
     setTrackFilter("");
+    setCityFilter("");
+    setQualFilter("");
     setCoaOnly(false);
     setSortBy("newest");
   };
@@ -222,7 +255,45 @@ export default function IndividualsPage() {
               </select>
             </div>
 
-            {/* COA Verified Only */}
+            {/* City */}
+            <div>
+              <label className="text-xs font-bold uppercase text-gray-500 mb-1.5 block">
+                City / Location
+              </label>
+              <select
+                value={cityFilter}
+                onChange={(e) => setCityFilter(e.target.value)}
+                className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs bg-white font-medium"
+              >
+                <option value="">All Cities</option>
+                {cityOptions.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Highest Qualification */}
+            <div>
+              <label className="text-xs font-bold uppercase text-gray-500 mb-1.5 block">
+                Highest Qualification
+              </label>
+              <select
+                value={qualFilter}
+                onChange={(e) => setQualFilter(e.target.value)}
+                className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs bg-white font-medium"
+              >
+                <option value="">All Qualifications</option>
+                {qualOptions.map((q) => (
+                  <option key={q} value={q}>
+                    {q}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* COA Number Mentioned */}
             <div className="pt-2 border-t border-gray-100">
               <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-gray-800">
                 <input
@@ -231,7 +302,7 @@ export default function IndividualsPage() {
                   onChange={(e) => setCoaOnly(e.target.checked)}
                   className="w-4 h-4 rounded text-black"
                 />
-                <span>🛡️ COA Verified Only</span>
+                <span>🛡️ COA Number Mentioned</span>
               </label>
             </div>
           </aside>
