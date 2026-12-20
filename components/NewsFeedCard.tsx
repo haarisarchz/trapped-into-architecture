@@ -20,8 +20,10 @@ import {
   Flame,
   Rocket,
   ShieldCheck,
-  Clock
+  Clock,
+  Image as ImageIcon,
 } from "lucide-react";
+import NewsFeedShareImageModal from "./NewsFeedShareImageModal";
 
 export interface FeedItem {
   id: string;
@@ -63,6 +65,7 @@ export default function NewsFeedCard({
   const [userReaction, setUserReaction] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
+  const [showShareImageModal, setShowShareImageModal] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const shareRef = useRef<HTMLDivElement>(null);
@@ -399,9 +402,25 @@ export default function NewsFeedCard({
 
             {/* Share Popover */}
             {showShareMenu && (
-              <div className="absolute bottom-full right-0 mb-2 w-56 bg-white rounded-2xl shadow-2xl border border-gray-200 p-2 z-30 animate-in fade-in duration-100 space-y-1">
-                <div className="px-3 py-1.5 text-[10px] font-extrabold text-gray-400 uppercase tracking-wider">
-                  Broadcast Update
+              <div className="absolute bottom-full right-0 mb-2 w-60 bg-white rounded-2xl shadow-2xl border border-gray-200 p-2 z-30 animate-in fade-in duration-100 space-y-1">
+                <div className="px-3 py-1 text-[10px] font-extrabold text-gray-400 uppercase tracking-wider">
+                  Share as Image
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowShareMenu(false);
+                    setShowShareImageModal(true);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-gray-900 bg-amber-50/80 hover:bg-amber-100 transition cursor-pointer"
+                >
+                  <ImageIcon size={15} className="text-amber-600" />
+                  <span>Universal Card (1080×1080)</span>
+                </button>
+
+                <div className="px-3 pt-2 pb-1 text-[10px] font-extrabold text-gray-400 uppercase tracking-wider border-t border-gray-100 mt-1">
+                  Share as Message
                 </div>
 
                 <a
@@ -471,6 +490,13 @@ export default function NewsFeedCard({
           </div>
         </div>
       </div>
+      <NewsFeedShareImageModal
+        isOpen={showShareImageModal}
+        onClose={() => setShowShareImageModal(false)}
+        item={item}
+        shareUrl={shareUrl}
+        captionText={shareText}
+      />
     </article>
   );
 }
