@@ -22,6 +22,11 @@ import {
   Radio
 } from "lucide-react";
 import { FeedItem } from "@/components/NewsFeedCard";
+import {
+  getCurrentWeekStartIstStr,
+  getIstWeekLabel,
+  getIstWeekRangeUtcIso,
+} from "@/lib/dailyQuiz";
 
 export const metadata: Metadata = {
   title: "Feed | Trapped Into Architecture",
@@ -185,6 +190,48 @@ export default async function NewsFeedPage() {
   } catch {
     // Fallback to default clean posts
   }
+
+  // Auto-generated Weekly Challenge card for the active Sun–Sat IST week (replaces previous week automatically)
+  const weekStart = getCurrentWeekStartIstStr();
+  const weekLabel = getIstWeekLabel(weekStart);
+  const { startIso: weekStartIso } = getIstWeekRangeUtcIso(weekStart);
+
+  const weeklyChallengeCard: FeedItem = {
+    id: `weekly-challenge-${weekStart}`,
+    category: "Feature Drop",
+    badge_color: "bg-amber-100 text-amber-800 border-amber-300",
+    title: `🏆 Weekly Architecture Quiz Challenge is LIVE (${weekLabel})`,
+    author: "Ti2A Quiz Desk",
+    summary:
+      "A fresh 15-question mix across all 7 architecture quiz categories is live for this Sunday–Saturday week. Beat the clock and claim #1 on the Weekly Challenge leaderboard!",
+    feature_highlights: [
+      {
+        feature: "Sun–Sat Tournament",
+        desc: `Active all week (${weekLabel} IST) with equal mix across landmarks, architects, drawings & theory.`,
+      },
+      {
+        feature: "Live Leaderboard",
+        desc: "Play free as a guest or signed-in member and climb this week's standings.",
+      },
+      {
+        feature: "Shareable Scorecard",
+        desc: "Download your scorecard and challenge peers on WhatsApp.",
+      },
+    ],
+    link_url: "/quizzes/daily-quiz",
+    link_text: "Play Weekly Challenge",
+    published_at: weekStartIso,
+    status: "published",
+  };
+
+  announcements = [
+    weeklyChallengeCard,
+    ...announcements.filter((a) => !a.id?.startsWith("weekly-challenge-")),
+  ].sort(
+    (a, b) =>
+      new Date(b.published_at || 0).getTime() -
+      new Date(a.published_at || 0).getTime()
+  );
 
   return (
     <main className="min-h-screen bg-[#fafafa] text-black flex flex-col justify-between">

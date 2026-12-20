@@ -11,6 +11,7 @@ import { calculateCompanyLevel } from "@/utils/companyLevel";
 import { trackEvent, trackNavClick, trackSiteEvent } from "@/utils/analytics";
 import { trackQuizRegStep, clearQuizRegContext } from "@/utils/quizAnalytics";
 import { getDeviceMetadata } from "@/utils/deviceSession";
+import { getCurrentWeekStartIstStr, getIstWeekRangeUtcIso } from "@/lib/dailyQuiz";
 
 export default function Navbar() {
   const router = useRouter();
@@ -19,6 +20,8 @@ export default function Navbar() {
   const [showProfilesMenu, setShowProfilesMenu] = useState(false);
   const [mobileVacanciesOpen, setMobileVacanciesOpen] = useState(false);
   const [mobileProfilesOpen, setMobileProfilesOpen] = useState(false);
+  const [hasUnreadFeed, setHasUnreadFeed] = useState(false);
+  const [showFeedBubble, setShowFeedBubble] = useState(false);
 
   const [showUserMenu, setShowUserMenu] = useState(false);
 
@@ -129,6 +132,90 @@ export default function Navbar() {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [showNotif]);
+
+  // Check for unseen News Feed posts (red dot + 5-second "New Posts" bubble)
+  useEffect(() => {
+    let bubbleTimer: any = null;
+
+    const handleFeedSeen = () => {
+      setHasUnreadFeed(false);
+      setShowFeedBubble(false);
+    };
+    window.addEventListener("ti2a_feed_seen", handleFeedSeen);
+
+    const checkFeedUnread = async () => {
+      try {
+        if (window.location.pathname.startsWith("/news-feed")) {
+          setHasUnreadFeed(false);
+          setShowFeedBubble(false);
+          return;
+        }
+
+        const weekStart = getCurrentWeekStartIstStr();
+        const { startIso } = getIstWeekRangeUtcIso(weekStart);
+        let latestFeedMs = new Date(startIso).getTime();
+
+        const { data: latestPost } = await supabase
+          .from("news_feed_posts")
+          .select("published_at")
+          .eq("status", "published")
+          .order("published_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (latestPost?.published_at) {
+          latestFeedMs = Math.max(latestFeedMs, new Date(latestPost.published_at).getTime());
+        }
+
+        let lastSeenMs = 0;
+        const localSeen = localStorage.getItem("ti2a_feed_last_seen");
+        if (localSeen) {
+          const parsedMs = new Date(localSeen).getTime();
+          if (!isNaN(parsedMs)) lastSeenMs = Math.max(lastSeenMs, parsedMs);
+        }
+
+        const storedUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+        if (storedUser?.id) {
+          const { data: prof } = await supabase
+            .from("profiles")
+            .select("feed_last_seen_at")
+            .eq("id", storedUser.id)
+            .maybeSingle();
+          if (prof?.feed_last_seen_at) {
+            const profMs = new Date(prof.feed_last_seen_at).getTime();
+            if (!isNaN(profMs)) {
+              lastSeenMs = Math.max(lastSeenMs, profMs);
+              if (profMs > new Date(localSeen || 0).getTime()) {
+                localStorage.setItem("ti2a_feed_last_seen", prof.feed_last_seen_at);
+              }
+            }
+          }
+        }
+
+        if (latestFeedMs > lastSeenMs) {
+          setHasUnreadFeed(true);
+          if (sessionStorage.getItem("ti2a_feed_bubble_shown") !== "true") {
+            setShowFeedBubble(true);
+            sessionStorage.setItem("ti2a_feed_bubble_shown", "true");
+            bubbleTimer = setTimeout(() => {
+              setShowFeedBubble(false);
+            }, 5000);
+          }
+        } else {
+          setHasUnreadFeed(false);
+        }
+      } catch {
+        // Ignore non-critical feed badge check errors
+      }
+    };
+
+    checkFeedUnread();
+
+    return () => {
+      window.removeEventListener("ti2a_feed_seen", handleFeedSeen);
+      if (bubbleTimer) clearTimeout(bubbleTimer);
+    };
+  }, []);
 
   useEffect(() => {
     const stored = localStorage.getItem("notifLastRead");
@@ -2142,13 +2229,39 @@ useEffect(() => {
       </Link>
 
       {/* FEED */}
-      <Link
-        href="/news-feed"
-        onClick={() => trackNavClick("Feed", "navbar_desktop", "/news-feed")}
-        className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
-      >
-        Feed
-      </Link>
+      <div className="relative">
+        <Link
+          href="/news-feed"
+          onClick={() => {
+            trackNavClick("Feed", "navbar_desktop", "/news-feed");
+            setHasUnreadFeed(false);
+            setShowFeedBubble(false);
+          }}
+          className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1 inline-flex items-center gap-1.5"
+        >
+          <span>Feed</span>
+          {hasUnreadFeed && (
+            <span
+              className="w-2 h-2 rounded-full bg-red-500 ring-2 ring-black inline-block animate-pulse"
+              aria-label="New posts available"
+            />
+          )}
+        </Link>
+
+        {showFeedBubble && hasUnreadFeed && (
+          <Link
+            href="/news-feed"
+            onClick={() => {
+              setHasUnreadFeed(false);
+              setShowFeedBubble(false);
+            }}
+            className="absolute left-1/2 -translate-x-1/2 top-full mt-2.5 z-50 whitespace-nowrap bg-red-600 text-white text-[11px] font-extrabold px-3 py-1 rounded-full shadow-lg border border-red-400/50 animate-in fade-in slide-in-from-top-1 duration-200"
+          >
+            <span className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-red-600 rotate-45 border-l border-t border-red-400/50" />
+            New Posts
+          </Link>
+        )}
+      </div>
 
       {/* VACANCIES (DROPDOWN: JOBS & INTERNSHIP) */}
       <div className="relative vacancies-menu-container">
@@ -2379,7 +2492,28 @@ useEffect(() => {
 {mobileMenuOpen && (
   <div className="absolute top-full left-0 w-full bg-black text-white border-t border-gray-800 md:hidden z-50 shadow-2xl flex flex-col">
     <Link href="/" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Home", "navbar_mobile", "/"); setMobileMenuOpen(false); }}>Home</Link>
-    <Link href="/news-feed" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Feed", "navbar_mobile", "/news-feed"); setMobileMenuOpen(false); }}>Feed</Link>
+    <Link
+      href="/news-feed"
+      className="flex items-center justify-between px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition"
+      onClick={() => {
+        trackNavClick("Feed", "navbar_mobile", "/news-feed");
+        setHasUnreadFeed(false);
+        setShowFeedBubble(false);
+        setMobileMenuOpen(false);
+      }}
+    >
+      <span className="inline-flex items-center gap-2">
+        <span>Feed</span>
+        {hasUnreadFeed && (
+          <span className="w-2.5 h-2.5 rounded-full bg-red-500 inline-block animate-pulse" />
+        )}
+      </span>
+      {hasUnreadFeed && (
+        <span className="text-[10px] font-extrabold uppercase tracking-wider bg-red-600 text-white px-2 py-0.5 rounded-full">
+          New
+        </span>
+      )}
+    </Link>
     
     {/* MOBILE VACANCIES DROPDOWN */}
     <div className="border-b border-gray-800">

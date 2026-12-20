@@ -80,11 +80,15 @@ export default function NewsFeedCard({
       if (savedCounts) {
         setReactions(JSON.parse(savedCounts));
       } else {
-        // High-engagement baseline
+        // Modest, realistic baseline (3–12) varied deterministically per post
+        let hash = 0;
+        for (let i = 0; i < item.id.length; i++) {
+          hash = (hash * 31 + item.id.charCodeAt(i)) >>> 0;
+        }
         const seedCounts: { [emoji: string]: number } = {
-          "🔥": 18,
-          "🚀": 14,
-          "❤️": 9,
+          "🔥": 6 + (hash % 7),
+          "🚀": 4 + ((hash >> 3) % 6),
+          "❤️": 3 + ((hash >> 6) % 5),
         };
         setReactions(seedCounts);
       }
@@ -158,14 +162,41 @@ export default function NewsFeedCard({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const shareText = `🏛️ ${item.title}\n\n${item.summary}\n\nCheck it out on Ti2A:`;
-  const shareUrl = getShareUrl();
+  const getTargetUrl = () => {
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "https://www.trappedintoarchitecture.com";
+    if (item.link_url && item.link_url.startsWith("/")) {
+      return `${origin}${item.link_url}`;
+    }
+    return getShareUrl();
+  };
+
+  const highlightsBlock =
+    item.feature_highlights && item.feature_highlights.length > 0
+      ? `\n\n${item.feature_highlights
+          .slice(0, 3)
+          .map((h) => `✅ *${h.feature}:* ${h.desc}`)
+          .join("\n")}`
+      : "";
+
+  const shareText = `🏛️ *${item.title}*\n\n${item.summary}${highlightsBlock}\n\n👉 Explore on Trapped Into Architecture:`;
+  const shareUrl = getTargetUrl();
+  const whatsappFullMessage = `${shareText}\n${shareUrl}`;
+
+  const [copiedWhatsapp, setCopiedWhatsapp] = useState(false);
+  const handleCopyWhatsappPost = () => {
+    navigator.clipboard.writeText(whatsappFullMessage);
+    setCopiedWhatsapp(true);
+    setTimeout(() => setCopiedWhatsapp(false), 2000);
+  };
 
   const shareLinks = {
-    whatsapp: `https://api.whatsapp.com/send?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`,
-    telegram: `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`,
+    whatsapp: `https://api.whatsapp.com/send?text=${encodeURIComponent(whatsappFullMessage)}`,
+    telegram: `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(`🏛️ ${item.title}\n\n${item.summary}`)}`,
     linkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareUrl)}`,
-    twitter: `https://twitter.com/intent/tweet?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`,
+    twitter: `https://twitter.com/intent/tweet?text=${encodeURIComponent(`🏛️ ${item.title} — ${shareUrl}`)}`,
   };
 
   const dateStr = item.published_at
@@ -382,6 +413,15 @@ export default function NewsFeedCard({
                   <MessageCircle size={15} className="text-emerald-600" />
                   <span>WhatsApp Community</span>
                 </a>
+
+                <button
+                  type="button"
+                  onClick={handleCopyWhatsappPost}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-gray-800 hover:bg-emerald-50 hover:text-emerald-800 transition cursor-pointer"
+                >
+                  {copiedWhatsapp ? <Check size={15} className="text-emerald-600" /> : <Copy size={15} className="text-emerald-600" />}
+                  <span>{copiedWhatsapp ? "WhatsApp Post Copied!" : "Copy WhatsApp Post"}</span>
+                </button>
 
                 <a
                   href={shareLinks.telegram}

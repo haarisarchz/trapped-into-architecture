@@ -11,6 +11,7 @@ export interface CompanyLevelResult {
   isVip: boolean;
   isInstitution: boolean;
   isClaimed: boolean;
+  capReason?: string | null;
   missingFields: string[];
 }
 
@@ -155,9 +156,15 @@ export function calculateCompanyLevel(company: any): CompanyLevelResult {
     missing.push("Social Profiles (Instagram / LinkedIn)");
   }
 
-  // Principal Architect / Founder = 5 pts
+  // Principal Architect / Founder = 3 pts (name) + 2 pts (linked Ti2A profile) = 5 pts
   if (company.principal_architect && company.principal_architect.trim().length > 1) {
-    score += 5;
+    score += 3;
+    const hasLinkedTeam = Array.isArray(company.team_members) && company.team_members.length > 0;
+    if (hasLinkedTeam || company.linked_founder_username) {
+      score += 2;
+    } else {
+      missing.push("Link Founder / Team Ti2A Profile (+2%)");
+    }
   } else {
     missing.push("Principal Architect / Founder");
   }
@@ -283,9 +290,18 @@ export function calculateCompanyLevel(company: any): CompanyLevelResult {
   const isEmailAndPhoneVerified = Boolean(
     (company.email_verified || company.is_verified) && company.phone_verified
   );
+  let capReason: string | null = null;
   if ((!isClaimed || !isEmailAndPhoneVerified) && (tier === "gold" || tier === "platinum" || tier === "diamond")) {
     tier = "silver";
-    score = Math.min(score, 65);
+    if (!isClaimed) {
+      capReason = "Claim studio to unlock";
+    } else if (!company.email_verified && !company.is_verified && !company.phone_verified) {
+      capReason = "Verify Email & Phone to unlock";
+    } else if (!company.email_verified && !company.is_verified) {
+      capReason = "Verify Email to unlock";
+    } else {
+      capReason = "Verify Phone to unlock";
+    }
   }
 
   const isVip = Boolean(company.is_vip);
@@ -340,6 +356,7 @@ export function calculateCompanyLevel(company: any): CompanyLevelResult {
     isVip,
     isInstitution: institution,
     isClaimed,
+    capReason,
     missingFields: missing,
   };
 }

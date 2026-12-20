@@ -32,6 +32,28 @@ export default function NewsFeedClientView({
 
   useEffect(() => {
     trackSiteEvent("community", "view", "news_feed_view", { source: "news_feed" });
+
+    // Mark Feed as seen for this browser AND sync to Supabase profile for cross-device sync
+    const nowIso = new Date().toISOString();
+    try {
+      localStorage.setItem("ti2a_feed_last_seen", nowIso);
+      sessionStorage.setItem("ti2a_feed_bubble_shown", "true");
+      window.dispatchEvent(new Event("ti2a_feed_seen"));
+    } catch {}
+
+    try {
+      const stored = localStorage.getItem("currentUser");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed?.id) {
+          supabase
+            .from("profiles")
+            .update({ feed_last_seen_at: nowIso })
+            .eq("id", parsed.id)
+            .then(() => {}, () => {});
+        }
+      }
+    } catch {}
   }, []);
   const [isPrivilegedAdmin, setIsPrivilegedAdmin] = useState(false);
   const [showModal, setShowModal] = useState(false);
