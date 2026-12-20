@@ -267,9 +267,9 @@ export default function NirfRankingsArticleView({
                               {item.coa_code}
                             </span>
                           )}
-                          {item.established_year && (
+                          {item.establishment_year && (
                             <span className="text-[11px] text-gray-500 font-medium">
-                              Est. {item.established_year}
+                              Est. {item.establishment_year}
                             </span>
                           )}
                         </div>
