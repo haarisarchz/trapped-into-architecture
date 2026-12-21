@@ -191,23 +191,47 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
 
         {/* Companies Section */}
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <button
             type="button"
             onClick={() => setCompaniesOpen(!companiesOpen)}
-            className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+            className="w-full flex items-center justify-between px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
           >
             <span>Companies</span>
             {companiesOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
           {companiesOpen && (
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {renderNavLink({ label: "Manage Companies", href: "/admin/companies", icon: Building2 })}
-              {isGeneralAdmin && renderNavLink({ label: "Dispatched Mails", href: "/admin/mails", icon: Mail })}
-              {isGeneralAdmin && renderNavLink({ label: "Dispatched WhatsApp", href: "/admin/whatsapp", icon: MessageCircle })}
             </div>
           )}
         </div>
+
+        {/* Users Section */}
+        {isGeneralAdmin && (
+          <div className="space-y-0.5">
+            <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Users
+            </div>
+            <div className="space-y-0.5">
+              {renderNavLink({ label: "Users", href: "/admin/users", icon: Users })}
+              {renderNavLink({ label: "Verification", href: "/admin/users?tab=verifications", icon: ShieldCheck })}
+            </div>
+          </div>
+        )}
+
+        {/* Community & Growth Section */}
+        {isGeneralAdmin && (
+          <div className="space-y-0.5">
+            <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              Community &amp; Growth
+            </div>
+            <div className="space-y-0.5">
+              {renderNavLink({ label: "Mail History", href: "/admin/mails", icon: Mail })}
+              {renderNavLink({ label: "Dispatched WhatsApp", href: "/admin/whatsapp", icon: MessageCircle })}
+            </div>
+          </div>
+        )}
 
         {/* Database Section (CEO only) */}
         {isCEO && (
