@@ -131,7 +131,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       >
         <Link
           href={item.href}
-          className="flex items-center gap-2.5 px-3 py-2 text-xs flex-1 min-w-0"
+          className="flex items-center gap-2.5 px-3 py-1.5 text-xs flex-1 min-w-0"
         >
           <Icon className={`w-4 h-4 shrink-0 ${active ? "text-emerald-400" : "text-slate-400 group-hover:text-slate-200"}`} />
           <span className="truncate">{item.label}</span>
@@ -146,7 +146,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           target="_blank"
           rel="noopener noreferrer"
           title={`Open ${item.label} in new tab`}
-          className="p-2 text-slate-500 hover:text-slate-100 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+          className="p-1.5 text-slate-500 hover:text-slate-100 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
         >
           <ExternalLink className="w-3.5 h-3.5" />
         </a>
@@ -156,7 +156,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#0b1120] text-slate-100">
-      <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+      <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
         <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
           Admin Panel
         </span>
@@ -165,26 +165,26 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pt-3 pb-20 space-y-4 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
+      <div className="flex-1 overflow-y-auto px-3 pt-2 pb-16 space-y-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-600 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
         {/* Core */}
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {renderNavLink({ label: "Admin Overview", href: "/admin", icon: LayoutDashboard })}
           {renderNavLink({ label: "Admin Activity", href: "/admin/activity", icon: Activity })}
           {renderNavLink({ label: "Analytics", href: "/admin/analytics", icon: BarChart3 })}
         </div>
 
         {/* Jobs Section */}
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           <button
             type="button"
             onClick={() => setJobsOpen(!jobsOpen)}
-            className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+            className="w-full flex items-center justify-between px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
           >
             <span>Jobs &amp; Internships</span>
             {jobsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
           {jobsOpen && (
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {renderNavLink({ label: "Manage Jobs", href: "/admin/jobs", icon: Briefcase })}
               {renderNavLink({ label: "Add New Job", href: "/admin/add-job", icon: PlusCircle })}
             </div>
@@ -209,44 +209,30 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
 
         {/* Users Section */}
-        {isGeneralAdmin && (
+        {isSuperAdminOrCeo && (
           <div className="space-y-0.5">
             <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Users
             </div>
             <div className="space-y-0.5">
-              {renderNavLink({ label: "Users", href: "/admin/users", icon: Users })}
-              {renderNavLink({ label: "Verification", href: "/admin/users?tab=verifications", icon: ShieldCheck })}
-            </div>
-          </div>
-        )}
-
-        {/* Community & Growth Section */}
-        {isGeneralAdmin && (
-          <div className="space-y-0.5">
-            <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Community &amp; Growth
-            </div>
-            <div className="space-y-0.5">
-              {renderNavLink({ label: "Mail History", href: "/admin/mails", icon: Mail })}
-              {renderNavLink({ label: "Dispatched WhatsApp", href: "/admin/whatsapp", icon: MessageCircle })}
+              {renderNavLink({ label: "Manage Users", href: "/admin/users", icon: Users })}
             </div>
           </div>
         )}
 
         {/* Database Section (CEO only) */}
         {isCEO && (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             <button
               type="button"
               onClick={() => setDbOpen(!dbOpen)}
-              className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+              className="w-full flex items-center justify-between px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
             >
               <span>Database</span>
               {dbOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
             {dbOpen && (
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
                 {renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
               </div>
@@ -256,17 +242,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
         {/* Exam Resources Section (Dynamic: Landmarks, NATA, GATE, etc.) */}
         {isSuperAdminOrCeo && (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             <button
               type="button"
               onClick={() => setResourcesOpen(!resourcesOpen)}
-              className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+              className="w-full flex items-center justify-between px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
             >
               <span>Exam Resources</span>
               {resourcesOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
             </button>
             {resourcesOpen && (
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {renderNavLink({ label: "All Exam Resources", href: "/admin/resources", icon: BookOpen })}
                 {renderNavLink({ label: "Landmarks", href: "/resources/landmarks", icon: Landmark })}
                 {examItems.map((ex) =>
@@ -283,17 +269,18 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
         {/* Institutions (Separate heading without sub-headings) */}
         {isSuperAdminOrCeo && (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
           </div>
         )}
 
         {/* Community & Growth */}
-        <div className="space-y-1">
-          <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="space-y-0.5">
+          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Community &amp; Growth
           </div>
-          {isSuperAdminOrCeo && renderNavLink({ label: "Users & Verifications", href: "/admin/users", icon: Users })}
+          {isGeneralAdmin && renderNavLink({ label: "Mail History", href: "/admin/mails", icon: Mail })}
+          {isGeneralAdmin && renderNavLink({ label: "Dispatched WhatsApp", href: "/admin/whatsapp", icon: MessageCircle })}
           {isSuperAdminOrCeo && renderNavLink({ label: "Subscriptions & SEO", href: "/admin/subscriptions", icon: Bell })}
           {renderNavLink({ label: "News Feed & Approvals", href: "/admin/news-feed", icon: Newspaper })}
           {isGeneralAdmin && renderNavLink({ label: "Contact & Messages", href: "/admin/contact", icon: MessageSquare })}
