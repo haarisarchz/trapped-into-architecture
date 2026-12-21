@@ -143,6 +143,11 @@ export default function EducationSection({
     setSubmitting(true);
 
     try {
+      const normalizeDate = (d: string) => {
+        if (!d) return null;
+        return d.length === 7 ? `${d}-01` : d;
+      };
+
       const payload: any = {
         user_id: userId,
         level,
@@ -153,8 +158,8 @@ export default function EducationSection({
         school_name: level === "high_school" ? schoolName.trim() || null : null,
         city: city.trim() || null,
         country: country.trim() || "India",
-        start_date: startDate || null,
-        end_date: isCurrent ? null : endDate || null,
+        start_date: normalizeDate(startDate),
+        end_date: isCurrent ? null : normalizeDate(endDate),
         is_current: isCurrent,
         score_or_percentage: score.trim() || null,
       };
