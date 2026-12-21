@@ -9,7 +9,11 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     const mode = searchParams.get("mode") === "study" ? "study" : "exam";
 
     const supabase = getServerSupabase();
-    const { data: exam } = await supabase.from("exam_resources").select("id, slug").eq("slug", slug).single();
+    const { data: exam } = await supabase
+      .from("exam_resources")
+      .select("id, slug, short_name, exam_pattern_json")
+      .eq("slug", slug)
+      .single();
     if (!exam) return NextResponse.json({ error: "Exam not found" }, { status: 404 });
 
     const { tier: userTier } = await resolveUserTier(req, exam.id);
@@ -37,7 +41,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
         .order("order_index", { ascending: true });
       rawQuestions = (links || []).map((l) => l.exam_questions as unknown as Record<string, unknown>).filter(Boolean);
     } else {
-      const fallback = await buildFallbackPapers(exam.id);
+      const fallback = await buildFallbackPapers(exam);
       const found = fallback.find((p) => p.id === paperId || p.slug === paperId);
       if (!found) return NextResponse.json({ error: "Paper not found" }, { status: 404 });
       if (!canAccessPaper(userTier, found.access_tier)) {

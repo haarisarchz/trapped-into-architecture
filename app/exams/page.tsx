@@ -109,11 +109,11 @@ const CATALOG_ITEMS: CatalogItem[] = [
   // Green Building Certifications
   {
     slug: "igbc-ap",
-    shortName: "IGBC AP",
-    title: "IGBC Accredited Professional (AP)",
+    shortName: "IGBC",
+    title: "IGBC Certifications (IGBC AP & AP-Associate)",
     group: "green",
-    subtitle: "Indian Green Building Council",
-    summary: "IGBC Green Homes, New Buildings & rating credit criteria for sustainable building professionals.",
+    subtitle: "Indian Green Building Council (CII)",
+    summary: "Complete guide comparing IGBC AP-Associate vs IGBC AP, syllabus modules, and 100+ verified practice questions.",
     accentBorder: "border-t-emerald-600",
     accentBg: "bg-emerald-100",
     accentText: "text-emerald-900",
@@ -121,11 +121,11 @@ const CATALOG_ITEMS: CatalogItem[] = [
   },
   {
     slug: "leed-ga-ap",
-    shortName: "LEED GA & AP",
-    title: "LEED Green Associate & LEED AP",
+    shortName: "LEED",
+    title: "LEED Certifications (GA & AP Specialties)",
     group: "green",
-    subtitle: "U.S. Green Building Council (USGBC)",
-    summary: "LEED v4.1 / v5 credit categories, prerequisites, and certification exam preparation.",
+    subtitle: "U.S. Green Building Council (USGBC / GBCI)",
+    summary: "LEED Green Associate & all 5 AP specialties (BD+C, ID+C, O+M, ND, Homes) with 120+ practice questions.",
     accentBorder: "border-t-teal-600",
     accentBg: "bg-teal-100",
     accentText: "text-teal-900",
@@ -318,7 +318,7 @@ export default function ExamsPage() {
                 )}
                 <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
                   <Clock size={13} className="text-gray-500 shrink-0" />
-                  <span>90-Min Mock</span>
+                  <span>Timed Mocks</span>
                 </div>
               </div>
             )}

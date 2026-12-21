@@ -50,6 +50,11 @@ type ExamDetail = {
     total_marks?: number;
     negative_marking?: string;
     sections?: { name: string; marks: number; question_types?: string[] }[];
+    comparison?: {
+      title: string;
+      columns: string[];
+      rows: string[][];
+    };
   };
 };
 
@@ -693,6 +698,43 @@ export default function ExamSubPage() {
                       <SimpleMarkdown text={exam.rules_and_regulations} />
                     </div>
                   </div>
+
+                  {exam.exam_pattern_json?.comparison && (
+                    <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-teal-600 overflow-hidden shadow-xs">
+                      <div className="px-6 py-3.5 bg-teal-100 border-b border-teal-200">
+                        <h2 className="text-base sm:text-lg font-black text-teal-950">
+                          {exam.exam_pattern_json.comparison.title}
+                        </h2>
+                      </div>
+                      <div className="p-4 sm:p-6 overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                          <thead>
+                            <tr className="border-b-2 border-gray-200 bg-gray-50">
+                              {exam.exam_pattern_json.comparison.columns.map((col) => (
+                                <th key={col} className="p-3 font-black text-gray-900">
+                                  {col}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {exam.exam_pattern_json.comparison.rows.map((row, rIdx) => (
+                              <tr key={rIdx} className="hover:bg-gray-50/70">
+                                {row.map((cell, cIdx) => (
+                                  <td
+                                    key={cIdx}
+                                    className={`p-3 ${cIdx === 0 ? "font-bold text-gray-900" : "text-gray-700"}`}
+                                  >
+                                    {cell}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-32">
@@ -1049,7 +1091,7 @@ export default function ExamSubPage() {
                         }}
                         className="px-3 py-1.5 text-xs font-bold border border-gray-300 rounded-xl bg-white"
                       >
-                        <option value="all">All Part B Topics ({objectiveQuestions.length})</option>
+                        <option value="all">All Topics ({objectiveQuestions.length})</option>
                         {partBNodes.map((s) => (
                           <option key={s.id} value={s.id}>
                             {s.title}
@@ -1159,6 +1201,35 @@ export default function ExamSubPage() {
                         </div>
                       )}
 
+                      {currentQuestion.question_type === "msq" && (
+                        <div className="space-y-2.5">
+                          <div className="text-xs font-bold text-indigo-700">
+                            Multiple Select Question — Select all correct options:
+                          </div>
+                          {currentQuestion.options_json.map((opt) => {
+                            const checked = selectedMulti.includes(opt.id);
+                            return (
+                              <button
+                                key={opt.id}
+                                disabled={submitted}
+                                onClick={() =>
+                                  setSelectedMulti((prev) =>
+                                    prev.includes(opt.id) ? prev.filter((x) => x !== opt.id) : [...prev, opt.id]
+                                  )
+                                }
+                                className={`w-full text-left p-3.5 rounded-xl border text-sm font-medium transition cursor-pointer ${
+                                  checked
+                                    ? "border-black bg-gray-900 text-white"
+                                    : "border-gray-200 hover:border-gray-400 bg-white"
+                                }`}
+                              >
+                                <strong className="mr-2">[{checked ? "✓" : " "}] {opt.id}.</strong> {opt.text}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
                       {currentQuestion.question_type === "nat" && (
                         <div>
                           <label className="block text-xs font-bold text-gray-600 mb-1">
@@ -1253,10 +1324,10 @@ export default function ExamSubPage() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h2 className="text-lg font-black text-gray-900">
-                            Full-Length Part B Mock Papers (50 Qs · 90 Mins)
+                            Full-Length Mock Papers ({fullMocks.length} Papers)
                           </h2>
                           <p className="text-xs text-gray-500">
-                            50% Free for Traffic &amp; Trust · 50% Paid Advanced Series (MCQ + Spatial + NCQ only, no drawing)
+                            50% Free for Traffic &amp; Trust · 50% Paid Advanced Series (Exam Mode &amp; Study Mode)
                           </p>
                         </div>
                       </div>
@@ -1543,6 +1614,39 @@ export default function ExamSubPage() {
                                     }`}
                                   >
                                     <strong className="mr-2">{opt.id}.</strong> {opt.text}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {currentPaperQ.question_type === "msq" && (
+                            <div className="space-y-2">
+                              <div className="text-xs font-bold text-indigo-700">
+                                Multiple Select — choose all correct options:
+                              </div>
+                              {currentPaperQ.options_json.map((opt) => {
+                                const currentSet = paperAnswers[currentPaperQ.id]?.multi || [];
+                                const checked = currentSet.includes(opt.id);
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    onClick={() => {
+                                      const next = checked
+                                        ? currentSet.filter((x) => x !== opt.id)
+                                        : [...currentSet, opt.id];
+                                      setPaperAnswers((prev) => ({
+                                        ...prev,
+                                        [currentPaperQ.id]: { ...prev[currentPaperQ.id], multi: next },
+                                      }));
+                                    }}
+                                    className={`w-full text-left p-3 rounded-xl border text-sm font-medium cursor-pointer ${
+                                      checked
+                                        ? "border-black bg-gray-900 text-white"
+                                        : "border-gray-200 hover:border-gray-400"
+                                    }`}
+                                  >
+                                    <strong className="mr-2">[{checked ? "✓" : " "}] {opt.id}.</strong> {opt.text}
                                   </button>
                                 );
                               })}

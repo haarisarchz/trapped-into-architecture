@@ -7,7 +7,11 @@ export async function GET(req: Request) {
     const slug = searchParams.get("slug") || "nata";
     const supabase = getServerSupabase();
 
-    const { data: exam } = await supabase.from("exam_resources").select("id, slug").eq("slug", slug).single();
+    const { data: exam } = await supabase
+      .from("exam_resources")
+      .select("id, slug, short_name, exam_pattern_json")
+      .eq("slug", slug)
+      .single();
     if (!exam) return NextResponse.json({ error: "Exam not found" }, { status: 404 });
 
     const { tier: userTier } = await resolveUserTier(req, exam.id);
@@ -26,7 +30,7 @@ export async function GET(req: Request) {
       });
     }
 
-    const fallback = await buildFallbackPapers(exam.id);
+    const fallback = await buildFallbackPapers(exam);
     return NextResponse.json({
       userTier,
       papers: fallback.map(({ questions: _q, ...meta }) => ({

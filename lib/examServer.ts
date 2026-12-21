@@ -74,7 +74,17 @@ export function isCorrectAnswer(
 /**
  * Deterministic fallback builder when `exam_papers` SQL migration hasn't been run yet.
  */
-export async function buildFallbackPapers(examId: string) {
+export async function buildFallbackPapers(exam: {
+  id: string;
+  slug: string;
+  short_name?: string;
+  exam_pattern_json?: { duration_mins?: number; total_marks?: number };
+}) {
+  const examId = exam.id;
+  const label = exam.short_name || exam.slug.toUpperCase();
+  const durationMins = exam.exam_pattern_json?.duration_mins || 90;
+  const totalMarks = exam.exam_pattern_json?.total_marks || 100;
+
   const supabase = getServerSupabase();
   const [{ data: nodes }, { data: qs }] = await Promise.all([
     supabase
@@ -112,45 +122,83 @@ export async function buildFallbackPapers(examId: string) {
     questions: typeof all;
   }[] = [];
 
-  for (let m = 0; m < 4; m++) {
-    const mcqs = freeMcqs.slice(m * 42, (m + 1) * 42);
-    const ncqs = freeNcqs.slice(m * 8, (m + 1) * 8);
-    const list = [...mcqs, ...ncqs];
-    if (list.length >= 20) {
-      papers.push({
-        id: `nata-full-mock-${m + 1}`,
-        slug: `nata-full-mock-${m + 1}`,
-        title: `NATA Part B Full Mock Paper ${m + 1}`,
-        paper_type: "full_mock",
-        access_tier: m === 0 ? "free_guest" : "free_registered",
-        duration_mins: 90,
-        total_marks: 120,
-        question_count: list.length,
-        price_inr: 0,
-        syllabus_node_id: null,
-        questions: list,
-      });
+  if (exam.slug === "nata") {
+    for (let m = 0; m < 4; m++) {
+      const list = [...freeMcqs.slice(m * 42, (m + 1) * 42), ...freeNcqs.slice(m * 8, (m + 1) * 8)];
+      if (list.length >= 20) {
+        papers.push({
+          id: `nata-full-mock-${m + 1}`,
+          slug: `nata-full-mock-${m + 1}`,
+          title: `NATA Part B Full Mock Paper ${m + 1}`,
+          paper_type: "full_mock",
+          access_tier: m === 0 ? "free_guest" : "free_registered",
+          duration_mins: 90,
+          total_marks: 120,
+          question_count: list.length,
+          price_inr: 0,
+          syllabus_node_id: null,
+          questions: list,
+        });
+      }
     }
-  }
+    for (let m = 0; m < 4; m++) {
+      const list = [...paidMcqs.slice(m * 42, (m + 1) * 42), ...paidNcqs.slice(m * 8, (m + 1) * 8)];
+      if (list.length >= 20) {
+        papers.push({
+          id: `nata-full-mock-${m + 5}`,
+          slug: `nata-full-mock-${m + 5}`,
+          title: `NATA Part B Full Mock Paper ${m + 5} (Advanced)`,
+          paper_type: "full_mock",
+          access_tier: "paid",
+          duration_mins: 90,
+          total_marks: 120,
+          question_count: list.length,
+          price_inr: 49,
+          syllabus_node_id: null,
+          questions: list,
+        });
+      }
+    }
+  } else {
+    const freeAll = all.filter((q) => q.access_tier === "free");
+    const paidAll = all.filter((q) => q.access_tier === "paid");
+    const chunkSize = Math.min(30, Math.max(20, Math.floor(freeAll.length / 2)));
 
-  for (let m = 0; m < 4; m++) {
-    const mcqs = paidMcqs.slice(m * 42, (m + 1) * 42);
-    const ncqs = paidNcqs.slice(m * 8, (m + 1) * 8);
-    const list = [...mcqs, ...ncqs];
-    if (list.length >= 20) {
-      papers.push({
-        id: `nata-full-mock-${m + 5}`,
-        slug: `nata-full-mock-${m + 5}`,
-        title: `NATA Part B Full Mock Paper ${m + 5} (Advanced)`,
-        paper_type: "full_mock",
-        access_tier: "paid",
-        duration_mins: 90,
-        total_marks: 120,
-        question_count: list.length,
-        price_inr: 49,
-        syllabus_node_id: null,
-        questions: list,
-      });
+    for (let m = 0; m < 2; m++) {
+      const list = freeAll.slice(m * chunkSize, (m + 1) * chunkSize);
+      if (list.length >= 10) {
+        papers.push({
+          id: `${exam.slug}-mock-${m + 1}`,
+          slug: `${exam.slug}-mock-${m + 1}`,
+          title: `${label} Full Mock Paper ${m + 1}`,
+          paper_type: "full_mock",
+          access_tier: m === 0 ? "free_guest" : "free_registered",
+          duration_mins: durationMins,
+          total_marks: totalMarks,
+          question_count: list.length,
+          price_inr: 0,
+          syllabus_node_id: null,
+          questions: list,
+        });
+      }
+    }
+    for (let m = 0; m < 2; m++) {
+      const list = paidAll.slice(m * chunkSize, (m + 1) * chunkSize);
+      if (list.length >= 10) {
+        papers.push({
+          id: `${exam.slug}-mock-${m + 3}`,
+          slug: `${exam.slug}-mock-${m + 3}`,
+          title: `${label} Full Mock Paper ${m + 3} (Advanced)`,
+          paper_type: "full_mock",
+          access_tier: "paid",
+          duration_mins: durationMins,
+          total_marks: totalMarks,
+          question_count: list.length,
+          price_inr: 49,
+          syllabus_node_id: null,
+          questions: list,
+        });
+      }
     }
   }
 
