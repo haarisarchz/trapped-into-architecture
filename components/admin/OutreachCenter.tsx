@@ -963,15 +963,6 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                 <span>+ Compose Email</span>
               </button>
             )}
-
-            {channelMode === "whatsapp" && (
-              <button
-                disabled={loading || (waStats?.pendingCount || 0) === 0 || waNextBatch.length === 0}
-                onClick={() => {
-                  setWaCurrentIndex(0);
-                  setWaModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition shadow-xs cursor-pointer disabled:opacity-50"
           </div>
         </div>
 
