@@ -26,23 +26,6 @@ export default function Navbar() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [claimedCompany, setClaimedCompany] = useState<{ slug: string; firm_name: string } | null>(null);
 
-  useEffect(() => {
-    if (!currentUser?.id) {
-      setClaimedCompany(null);
-      return;
-    }
-    supabase
-      .from("companies")
-      .select("slug, firm_name")
-      .eq("claimed_by", currentUser.id)
-      .limit(1)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data?.slug) setClaimedCompany(data);
-        else setClaimedCompany(null);
-      });
-  }, [currentUser?.id]);
-
   const [showAuthPopup, setShowAuthPopup] =
     useState(false);
 
