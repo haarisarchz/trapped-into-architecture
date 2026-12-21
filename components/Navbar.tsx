@@ -24,6 +24,24 @@ export default function Navbar() {
   const [showFeedBubble, setShowFeedBubble] = useState(false);
 
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [claimedCompany, setClaimedCompany] = useState<{ slug: string; firm_name: string } | null>(null);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setClaimedCompany(null);
+      return;
+    }
+    supabase
+      .from("companies")
+      .select("slug, firm_name")
+      .eq("claimed_by", currentUser.id)
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.slug) setClaimedCompany(data);
+        else setClaimedCompany(null);
+      });
+  }, [currentUser?.id]);
 
   const [showAuthPopup, setShowAuthPopup] =
     useState(false);
@@ -2065,6 +2083,20 @@ useEffect(() => {
           My Profile
         </button>
 
+        {claimedCompany && (
+          <button
+            onClick={() => {
+              trackNavClick("Visit My Company", "navbar_desktop", `/companies/${claimedCompany.slug}`);
+              router.push(`/companies/${claimedCompany.slug}`);
+              setShowUserMenu(false);
+            }}
+            className="w-full text-left px-5 py-3.5 hover:bg-emerald-50 text-emerald-700 font-bold border-t border-gray-100 flex items-center justify-between"
+          >
+            <span>Visit My Company</span>
+            <span className="text-[10px] font-semibold text-emerald-600 truncate max-w-[110px]">{claimedCompany.firm_name}</span>
+          </button>
+        )}
+
         {/* Internal Admins (Super Admin, CEO, Job Admin) */}
         {isInternalAdmin && (
           <>
@@ -2354,6 +2386,20 @@ useEffect(() => {
         >
           My Profile
         </button>
+
+        {claimedCompany && (
+          <button
+            onClick={() => {
+              trackNavClick("Visit My Company", "navbar_desktop", `/companies/${claimedCompany.slug}`);
+              router.push(`/companies/${claimedCompany.slug}`);
+              setShowUserMenu(false);
+            }}
+            className="w-full text-left px-5 py-3.5 hover:bg-emerald-50 text-emerald-700 font-bold border-t border-gray-100 flex items-center justify-between"
+          >
+            <span>Visit My Company</span>
+            <span className="text-[10px] font-semibold text-emerald-600 truncate max-w-[110px]">{claimedCompany.firm_name}</span>
+          </button>
+        )}
 
         {/* Internal Admins (Super Admin, CEO, Job Admin) */}
         {isInternalAdmin && (
