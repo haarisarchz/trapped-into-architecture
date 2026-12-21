@@ -202,8 +202,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </div>
         )}
 
-        {/* Database Section */}
-        {isSuperAdminOrCeo && (
+        {/* Database Section (CEO only) */}
+        {isCEO && (
           <div className="space-y-0.5">
             <button
               type="button"
@@ -215,8 +215,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             </button>
             {dbOpen && (
               <div className="space-y-0.5">
-                {isCEO && renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
-                {isCEO && renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
+                {renderNavLink({ label: "Architecture Catalog", href: "/admin/catalog", icon: Database })}
+                {renderNavLink({ label: "Manage Quizzes", href: "/admin/quizzes", icon: HelpCircle })}
                 {renderNavLink({ label: "Exam Resources", href: "/admin/resources", icon: BookOpen })}
                 {renderNavLink({ label: "Institutions", href: "/admin/institutions", icon: GraduationCap, badge: "COA" })}
               </div>

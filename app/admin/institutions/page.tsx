@@ -209,7 +209,7 @@ export default function AdminInstitutionsPage() {
         .single();
 
       const role = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      const allowed = ["superadmin", "ceo"];
+      const allowed = ["ceo"];
 
       if (!allowed.includes(role)) {
         router.push("/");
