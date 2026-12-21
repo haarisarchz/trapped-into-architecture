@@ -1879,6 +1879,28 @@ useEffect(() => {
     };
     window.addEventListener('openAuth', handleOpenAuth);
     window.addEventListener('open-auth', handleOpenAuth);
+
+    // Auto-open Register/Login modal when arriving via ?auth=register or ?auth=login (e.g. /register or /login)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const authParam = (params.get("auth") || "").toLowerCase();
+      if (authParam === "register" || authParam === "login") {
+        const storedUser = localStorage.getItem("currentUser");
+        if (!storedUser) {
+          setAuthTab(authParam);
+          setShowAuthPopup(true);
+          if (authParam === "register") {
+            lastQuizRegFieldRef.current = null;
+            trackQuizRegStep("form_opened");
+          }
+        }
+        params.delete("auth");
+        const nextQs = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQs ? `?${nextQs}` : ""}${window.location.hash}`;
+        window.history.replaceState({}, "", nextUrl);
+      }
+    } catch {}
+
     return () => {
       window.removeEventListener('openAuth', handleOpenAuth);
       window.removeEventListener('open-auth', handleOpenAuth);
