@@ -21,6 +21,7 @@ import {
   Newspaper,
   BarChart3,
   Users,
+  ShieldCheck,
   MessageSquare,
   Bell,
   ChevronDown,
