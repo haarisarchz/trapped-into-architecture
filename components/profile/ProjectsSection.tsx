@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { FolderKanban, Plus, Pencil, Trash2, MapPin, Calendar, ExternalLink } from "lucide-react";
+import { FolderKanban, Plus, Pencil, Trash2, MapPin, Calendar, ExternalLink, Upload, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 export interface ProjectEntry {
@@ -9,11 +9,14 @@ export interface ProjectEntry {
   user_id?: string;
   title: string;
   typology?: string;
+  status?: string;
+  area?: string;
   location?: string;
   year?: string;
   role?: string;
   description?: string;
   project_url?: string;
+  image_urls?: string[];
 }
 
 interface ProjectsSectionProps {
@@ -48,20 +51,27 @@ export default function ProjectsSection({
 
   const [title, setTitle] = useState("");
   const [typology, setTypology] = useState("Residential");
+  const [status, setStatus] = useState("Completed");
+  const [area, setArea] = useState("");
   const [location, setLocation] = useState("");
   const [year, setYear] = useState("");
   const [role, setRole] = useState("");
   const [description, setDescription] = useState("");
   const [projectUrl, setProjectUrl] = useState("");
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
   const resetForm = () => {
     setTitle("");
     setTypology("Residential");
+    setStatus("Completed");
+    setArea("");
     setLocation("");
     setYear("");
     setRole("");
     setDescription("");
     setProjectUrl("");
+    setImageUrls([]);
     setEditingId(null);
   };
 
@@ -74,12 +84,51 @@ export default function ProjectsSection({
     setEditingId(entry.id || null);
     setTitle(entry.title || "");
     setTypology(entry.typology || "Residential");
+    setStatus(entry.status || "Completed");
+    setArea(entry.area || "");
     setLocation(entry.location || "");
     setYear(entry.year || "");
     setRole(entry.role || "");
     setDescription(entry.description || "");
     setProjectUrl(entry.project_url || "");
+    setImageUrls(Array.isArray(entry.image_urls) ? entry.image_urls : []);
     setModalOpen(true);
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (imageUrls.length >= 2) {
+      alert("You can upload up to 2 images per project.");
+      e.target.value = "";
+      return;
+    }
+    if (!file.type.startsWith("image/")) {
+      alert("Please select a valid image file (JPG, PNG, WebP).");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert("Image must be under 5 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "/project-images");
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || "Upload failed");
+      setImageUrls((prev) => [...prev, data.url]);
+    } catch (err: any) {
+      alert(err.message || "Failed to upload image.");
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -95,11 +144,14 @@ export default function ProjectsSection({
         user_id: userId,
         title: title.trim(),
         typology,
+        status,
+        area: area.trim() || null,
         location: location.trim() || null,
         year: year.trim() || null,
         role: role.trim() || null,
         description: description.trim() || null,
         project_url: projectUrl.trim() || null,
+        image_urls: imageUrls,
       };
 
       if (editingId) {
@@ -206,6 +258,21 @@ export default function ProjectsSection({
                 </div>
                 {proj.description && (
                   <p className="text-xs text-gray-600 leading-relaxed">{proj.description}</p>
+                )}
+                {proj.image_urls && proj.image_urls.length > 0 && (
+                  <div className="flex gap-2 mt-2.5">
+                    {proj.image_urls.slice(0, 2).map((imgUrl, idx) => (
+                      <a
+                        key={idx}
+                        href={imgUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-20 h-16 rounded-xl overflow-hidden border border-gray-200 bg-white shrink-0"
+                      >
+                        <img src={imgUrl} alt={`${proj.title} ${idx + 1}`} className="w-full h-full object-cover" />
+                      </a>
+                    ))}
+                  </div>
                 )}
                 {proj.project_url && (
                   <a
@@ -338,6 +405,68 @@ export default function ProjectsSection({
                   placeholder="https://..."
                   className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
+                    Status
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
+                  >
+                    <option value="Completed">Completed</option>
+                    <option value="Ongoing">Ongoing / Under Construction</option>
+                    <option value="Concept / Competition">Concept / Competition</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
+                    Area <span className="text-gray-400 font-normal lowercase">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    placeholder="e.g. 2,400 sq.ft."
+                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
+                  Project Images (Up to 2)
+                </label>
+                <div className="flex flex-wrap items-center gap-3">
+                  {imageUrls.map((url, idx) => (
+                    <div key={idx} className="relative w-20 h-16 rounded-xl overflow-hidden border border-gray-300">
+                      <img src={url} alt={`Upload ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== idx))}
+                        className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-0.5 cursor-pointer"
+                      >
+                        <X size={11} />
+                      </button>
+                    </div>
+                  ))}
+                  {imageUrls.length < 2 && (
+                    <label className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-dashed border-gray-300 bg-gray-50 hover:bg-gray-100 text-xs font-semibold text-gray-700 cursor-pointer">
+                      <Upload size={13} />
+                      <span>{uploadingImage ? "Uploading..." : "Add Image"}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageUpload}
+                        disabled={uploadingImage}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
               </div>
 
               <div>
