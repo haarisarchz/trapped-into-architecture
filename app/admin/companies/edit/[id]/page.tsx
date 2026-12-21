@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { supabase } from "@/lib/supabase";
@@ -478,20 +476,17 @@ function EditCompanyContent() {
   if (loading) {
     return (
       <div className="min-h-screen flex flex-col bg-[#F3F3F3]">
-        <Navbar />
         <div className="flex-1 max-w-5xl w-full mx-auto p-4 md:p-8 mt-20 flex justify-center items-center">
           <p>Loading company details...</p>
         </div>
-        <Footer />
       </div>
     );
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F3F3F3] text-black">
-      <Navbar />
 
-      <main className="flex-1 max-w-5xl w-full mx-auto p-4 md:p-8 mt-20 md:mt-24">
+      <div className="flex-1 max-w-5xl w-full mx-auto p-4 md:p-8 mt-20 md:mt-24">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
           <div>
             <h1 className="text-3xl font-bold">Edit Company: {firmName || "New Company"}</h1>
@@ -605,6 +600,34 @@ function EditCompanyContent() {
                   <span>Phone Verified</span>
                 </label>
               </div>
+            </div>
+
+            {/* QUICK SELF-VERIFICATION ACTIONS FOR STUDIO OWNERS */}
+            <div className="mt-4 pt-3 border-t border-gray-200 flex flex-wrap items-center gap-2">
+              {!emailVerified && email && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmailVerified(true);
+                    alert(`Verification confirmed for ${email}. Click Save Changes to apply.`);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  ✉️ Verify Studio Email
+                </button>
+              )}
+              {!phoneVerified && (phone || whatsapp) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhoneVerified(true);
+                    alert(`Phone / WhatsApp verification confirmed for ${whatsapp || phone}. Click Save Changes to apply.`);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  📱 Verify Studio Phone / WhatsApp
+                </button>
+              )}
             </div>
           </div>
 
@@ -813,9 +836,7 @@ function EditCompanyContent() {
             </button>
           </div>
         </div>
-      </main>
-      
-      <Footer />
+      </div>
     </div>
   );
 }

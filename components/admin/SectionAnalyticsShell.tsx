@@ -1,35 +1,250 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowLeft, Monitor, Smartphone, Users, Globe, Eye, Search, ExternalLink, ChevronDown, ChevronUp } from "lucide-react";
 
-export function HelpTip({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+/**
+ * Unified Information Tooltip with true mobile tap-to-toggle + outside-tap dismiss,
+ * desktop fine-pointer hover, single-active-tooltip coordination, and body portal
+ * rendering so sticky table headers and overflow-hidden cards never clip it.
+ */
+export function InfoTooltip({
+  text,
+  position = "top",
+}: {
+  text: string;
+  position?: "top" | "bottom" | "left" | "right";
+}) {
+  const tooltipId = useId();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [coords, setCoords] = useState<{
+    top: number;
+    left: number;
+    placement: "top" | "bottom" | "left" | "right";
+    arrowOffset: number;
+  } | null>(null);
+
+  const containerRef = useRef<HTMLSpanElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLSpanElement>(null);
+
+  const visible = isOpen || isHovered;
+
+  const canHover = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  // Coordinate: opening one tooltip closes any other open tooltip
+  useEffect(() => {
+    const onOtherOpen = (e: Event) => {
+      const custom = e as CustomEvent<string>;
+      if (custom.detail !== tooltipId) {
+        setIsOpen(false);
+        setIsHovered(false);
+      }
+    };
+    window.addEventListener("analytics-tooltip-open", onOtherOpen);
+    return () => window.removeEventListener("analytics-tooltip-open", onOtherOpen);
+  }, [tooltipId]);
+
+  // Outside tap / click / Escape dismiss when toggled open
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutside = (e: Event) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (containerRef.current?.contains(target) || popupRef.current?.contains(target)) {
+        return;
+      }
+      setIsOpen(false);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+
+    document.addEventListener("pointerdown", handleOutside, true);
+    document.addEventListener("touchstart", handleOutside, { passive: true, capture: true });
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside, true);
+      document.removeEventListener("touchstart", handleOutside, true);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen]);
+
+  // Compute viewport-safe fixed coordinates and keep aligned on scroll/resize
+  useIsomorphicLayoutEffect(() => {
+    if (!visible) {
+      setCoords(null);
+      return;
+    }
+
+    const updatePosition = () => {
+      const trigger = buttonRef.current;
+      const popup = popupRef.current;
+      if (!trigger || !popup) return;
+
+      const btn = trigger.getBoundingClientRect();
+      const tip = popup.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const gap = 8;
+      const pad = 12;
+
+      let placement: "top" | "bottom" | "left" | "right" = position;
+      if (placement === "top" && btn.top - tip.height - gap < pad && btn.bottom + tip.height + gap <= vh - pad) {
+        placement = "bottom";
+      } else if (placement === "bottom" && btn.bottom + tip.height + gap > vh - pad && btn.top - tip.height - gap >= pad) {
+        placement = "top";
+      } else if (
+        (placement === "left" || placement === "right") &&
+        (vw < 640 ||
+          (placement === "left" && btn.left - tip.width - gap < pad) ||
+          (placement === "right" && btn.right + tip.width + gap > vw - pad))
+      ) {
+        placement = btn.top - tip.height - gap >= pad ? "top" : "bottom";
+      }
+
+      let top = 0;
+      let left = 0;
+      if (placement === "top") {
+        top = Math.max(pad, btn.top - tip.height - gap);
+        left = btn.left + btn.width / 2 - tip.width / 2;
+        left = Math.max(pad, Math.min(vw - pad - tip.width, left));
+      } else if (placement === "bottom") {
+        top = Math.min(vh - pad - tip.height, btn.bottom + gap);
+        left = btn.left + btn.width / 2 - tip.width / 2;
+        left = Math.max(pad, Math.min(vw - pad - tip.width, left));
+      } else if (placement === "left") {
+        top = Math.max(pad, Math.min(vh - pad - tip.height, btn.top + btn.height / 2 - tip.height / 2));
+        left = Math.max(pad, btn.left - tip.width - gap);
+      } else {
+        top = Math.max(pad, Math.min(vh - pad - tip.height, btn.top + btn.height / 2 - tip.height / 2));
+        left = Math.min(vw - pad - tip.width, btn.right + gap);
+      }
+
+      const arrowOffset =
+        placement === "top" || placement === "bottom"
+          ? Math.max(12, Math.min(tip.width - 12, btn.left + btn.width / 2 - left))
+          : Math.max(10, Math.min(tip.height - 10, btn.top + btn.height / 2 - top));
+
+      setCoords({ top, left, placement, arrowOffset });
+    };
+
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [visible, position, text]);
+
+  const activePlacement = coords?.placement || position;
+
   return (
-    <span className="relative inline-flex items-center ml-1.5 align-middle group/tip select-none">
+    <span
+      ref={containerRef}
+      onMouseEnter={() => {
+        if (canHover()) setIsHovered(true);
+      }}
+      onMouseLeave={() => {
+        setIsHovered(false);
+      }}
+      className="relative inline-flex items-center select-none ml-1.5 align-middle"
+    >
       <button
+        ref={buttonRef}
         type="button"
-        aria-label="What this means"
+        aria-label="More information"
+        aria-expanded={isOpen}
         onClick={(e) => {
           e.stopPropagation();
           e.preventDefault();
-          setOpen((v) => !v);
+          setIsOpen((prev) => {
+            const next = !prev;
+            if (next && typeof window !== "undefined") {
+              window.dispatchEvent(new CustomEvent("analytics-tooltip-open", { detail: tooltipId }));
+            } else if (!next) {
+              setIsHovered(false);
+            }
+            return next;
+          });
         }}
-        className="w-4 h-4 rounded-full bg-gray-200 text-gray-600 hover:bg-gray-900 hover:text-white text-[10px] font-bold flex items-center justify-center cursor-pointer transition"
+        className={`relative w-4 h-4 sm:w-3.5 sm:h-3.5 rounded-full flex items-center justify-center text-[10px] sm:text-[9px] font-bold transition-all cursor-pointer before:content-[''] before:absolute before:-inset-1.5 ${
+          isOpen
+            ? "bg-black text-white ring-2 ring-black/20"
+            : "bg-gray-200/90 text-gray-600 hover:bg-black hover:text-white active:scale-95"
+        }`}
       >
         ?
       </button>
-      <span
-        role="tooltip"
-        className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-50 w-56 p-2 rounded-lg bg-gray-900 text-white text-[11px] font-normal leading-snug shadow-xl ${
-          open ? "block" : "hidden group-hover/tip:block"
-        }`}
-      >
-        {text}
-      </span>
+
+      {visible &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <span
+            ref={popupRef}
+            role="tooltip"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              top: coords ? `${coords.top}px` : "-9999px",
+              left: coords ? `${coords.left}px` : "-9999px",
+              visibility: coords ? "visible" : "hidden",
+            }}
+            className={`z-[9999] w-56 sm:w-64 max-w-[85vw] p-2.5 bg-gray-900/95 text-white text-[11px] font-normal normal-case tracking-normal rounded-xl shadow-2xl backdrop-blur-xs text-left leading-relaxed ${
+              isOpen ? "pointer-events-auto" : "pointer-events-none"
+            }`}
+          >
+            <span className={`block ${isOpen ? "pr-4 sm:pr-0" : ""}`}>{text}</span>
+            {isOpen && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsOpen(false);
+                  setIsHovered(false);
+                }}
+                className="absolute top-1.5 right-1.5 text-gray-400 hover:text-white text-[10px] w-4 h-4 flex items-center justify-center rounded-full hover:bg-white/10 sm:hidden cursor-pointer"
+                aria-label="Close tooltip"
+              >
+                ✕
+              </button>
+            )}
+            {coords && (
+              <span
+                style={
+                  activePlacement === "top" || activePlacement === "bottom"
+                    ? { left: `${coords.arrowOffset}px`, transform: "translateX(-50%)" }
+                    : { top: `${coords.arrowOffset}px`, transform: "translateY(-50%)" }
+                }
+                className={`absolute border-4 border-transparent ${
+                  activePlacement === "bottom"
+                    ? "bottom-full border-b-gray-900/95"
+                    : activePlacement === "right"
+                    ? "right-full border-r-gray-900/95"
+                    : activePlacement === "left"
+                    ? "left-full border-l-gray-900/95"
+                    : "top-full border-t-gray-900/95"
+                }`}
+              />
+            )}
+          </span>,
+          document.body
+        )}
     </span>
   );
 }
+
+export const HelpTip = InfoTooltip;
 
 export const formatTimeSec = (sec: number) => {
   const s = Number(sec || 0);

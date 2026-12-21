@@ -50,6 +50,8 @@ interface WhatsAppStudio {
   logoUrl?: string | null;
   inviteText: string;
   waUrl: string;
+  allPhones?: string[];
+  whatsappMessage?: string;
 }
 
 interface DispatchedRecord {
@@ -961,28 +963,6 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                 <span>+ Compose Email</span>
               </button>
             )}
-
-            {channelMode === "whatsapp" && (
-              <button
-                disabled={loading || (waStats?.pendingCount || 0) === 0 || waNextBatch.length === 0}
-                onClick={() => {
-                  setWaCurrentIndex(0);
-                  setWaModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition shadow-xs cursor-pointer disabled:opacity-50"
-              >
-                <MessageCircle size={14} />
-                <span>Start Rapid Batch Dispatch ({waNextBatch.length})</span>
-              </button>
-            )}
-
-            <Link
-              href="/admin/contact"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-xl text-xs font-bold transition shadow-2xs"
-            >
-              <MessageSquare size={13} />
-              <span>Contact &amp; Suggestions →</span>
-            </Link>
           </div>
         </div>
 
@@ -2360,7 +2340,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                       <button
                         type="button"
                         onClick={() => {
-                          currentStudio.allPhones.forEach((ph: string, i: number) => {
+                          (currentStudio.allPhones || []).forEach((ph: string, i: number) => {
                             setTimeout(() => {
                               const url = `https://wa.me/${ph}?text=${encodeURIComponent(currentStudio.whatsappMessage || currentStudio.inviteText || "")}`;
                               window.open(url, "_blank");

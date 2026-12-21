@@ -24,6 +24,7 @@ export default function Navbar() {
   const [showFeedBubble, setShowFeedBubble] = useState(false);
 
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [claimedCompany, setClaimedCompany] = useState<{ slug: string; firm_name: string } | null>(null);
 
   const [showAuthPopup, setShowAuthPopup] =
     useState(false);
@@ -37,6 +38,23 @@ export default function Navbar() {
 
     const [currentUser, setCurrentUser] =
   useState<any>(null);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setClaimedCompany(null);
+      return;
+    }
+    supabase
+      .from("companies")
+      .select("slug, firm_name")
+      .eq("claimed_by", currentUser.id)
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.slug) setClaimedCompany(data);
+        else setClaimedCompany(null);
+      });
+  }, [currentUser?.id]);
   const [showCompanyAdminModal, setShowCompanyAdminModal] = useState(false);
   const [isCompanyAdmin, setIsCompanyAdmin] = useState(false);
 
@@ -1861,6 +1879,28 @@ useEffect(() => {
     };
     window.addEventListener('openAuth', handleOpenAuth);
     window.addEventListener('open-auth', handleOpenAuth);
+
+    // Auto-open Register/Login modal when arriving via ?auth=register or ?auth=login (e.g. /register or /login)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const authParam = (params.get("auth") || "").toLowerCase();
+      if (authParam === "register" || authParam === "login") {
+        const storedUser = localStorage.getItem("currentUser");
+        if (!storedUser) {
+          setAuthTab(authParam);
+          setShowAuthPopup(true);
+          if (authParam === "register") {
+            lastQuizRegFieldRef.current = null;
+            trackQuizRegStep("form_opened");
+          }
+        }
+        params.delete("auth");
+        const nextQs = params.toString();
+        const nextUrl = `${window.location.pathname}${nextQs ? `?${nextQs}` : ""}${window.location.hash}`;
+        window.history.replaceState({}, "", nextUrl);
+      }
+    } catch {}
+
     return () => {
       window.removeEventListener('openAuth', handleOpenAuth);
       window.removeEventListener('open-auth', handleOpenAuth);
@@ -2064,6 +2104,20 @@ useEffect(() => {
         >
           My Profile
         </button>
+
+        {claimedCompany && (
+          <button
+            onClick={() => {
+              trackNavClick("Visit My Company", "navbar_desktop", `/companies/${claimedCompany.slug}`);
+              router.push(`/companies/${claimedCompany.slug}`);
+              setShowUserMenu(false);
+            }}
+            className="w-full text-left px-5 py-3.5 hover:bg-emerald-50 text-emerald-700 font-bold border-t border-gray-100 flex items-center justify-between"
+          >
+            <span>Visit My Company</span>
+            <span className="text-[10px] font-semibold text-emerald-600 truncate max-w-[110px]">{claimedCompany.firm_name}</span>
+          </button>
+        )}
 
         {/* Internal Admins (Super Admin, CEO, Job Admin) */}
         {isInternalAdmin && (
@@ -2354,6 +2408,20 @@ useEffect(() => {
         >
           My Profile
         </button>
+
+        {claimedCompany && (
+          <button
+            onClick={() => {
+              trackNavClick("Visit My Company", "navbar_desktop", `/companies/${claimedCompany.slug}`);
+              router.push(`/companies/${claimedCompany.slug}`);
+              setShowUserMenu(false);
+            }}
+            className="w-full text-left px-5 py-3.5 hover:bg-emerald-50 text-emerald-700 font-bold border-t border-gray-100 flex items-center justify-between"
+          >
+            <span>Visit My Company</span>
+            <span className="text-[10px] font-semibold text-emerald-600 truncate max-w-[110px]">{claimedCompany.firm_name}</span>
+          </button>
+        )}
 
         {/* Internal Admins (Super Admin, CEO, Job Admin) */}
         {isInternalAdmin && (

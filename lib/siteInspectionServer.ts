@@ -32,42 +32,43 @@ export async function buildSiteInspectionAnalytics(
   untilDate: string | null,
   periodCompaniesCreated = 0
 ) {
-  // 1. Fetch site_events
+  // 1-3. Fetch site_events, exam_attempts, and page_visits concurrently with explicit column projections
   let eventsQuery = sb
     .from("site_events")
-    .select("*")
+    .select("event_category, event_action, event_label, source, target_path, meta")
     .order("created_at", { ascending: false })
     .limit(20000);
   if (sinceDate) eventsQuery = eventsQuery.gte("created_at", sinceDate);
   if (untilDate) eventsQuery = eventsQuery.lte("created_at", untilDate);
 
-  const { data: eventsData, error: eventsErr } = await eventsQuery;
-  const siteEventsReady = !isMissingTableError(eventsErr);
-  const events = siteEventsReady && Array.isArray(eventsData) ? eventsData : [];
-
-  // 2. Fetch exam_attempts
   let examQuery = sb
     .from("exam_attempts")
-    .select("*")
+    .select("id, attempt_token, exam_slug, exam_title, mode, player_type, user_id, display_name, status, total_questions, questions_answered, correct_count, accuracy, time_taken_seconds, timed_out, origin_channel, device_type, browser_name, entry_trigger, previous_path, started_at, completed_at")
     .order("started_at", { ascending: false })
     .limit(5000);
   if (sinceDate) examQuery = examQuery.gte("started_at", sinceDate);
   if (untilDate) examQuery = examQuery.lte("started_at", untilDate);
 
-  const { data: examData, error: examErr } = await examQuery;
-  const examAttemptsReady = !isMissingTableError(examErr);
-  const examRows = examAttemptsReady && Array.isArray(examData) ? examData : [];
-
-  // 3. Fetch universal page_visits (Who + Where From + How + Why + Which Area)
   let pvQuery = sb
     .from("page_visits")
-    .select("*")
+    .select("id, user_id, visitor_id, session_id, visitor_type, visitor_name, user_profession, page_path, page_area, origin_channel, session_entry_channel, session_landing_path, previous_path, entry_trigger, referrer_domain, utm_source, utm_campaign, device_type, browser_name, os_name, is_entry_page, created_at")
     .order("created_at", { ascending: false })
     .limit(20000);
   if (sinceDate) pvQuery = pvQuery.gte("created_at", sinceDate);
   if (untilDate) pvQuery = pvQuery.lte("created_at", untilDate);
 
-  const { data: pvData, error: pvErr } = await pvQuery;
+  const [
+    { data: eventsData, error: eventsErr },
+    { data: examData, error: examErr },
+    { data: pvData, error: pvErr },
+  ] = await Promise.all([eventsQuery, examQuery, pvQuery]);
+
+  const siteEventsReady = !isMissingTableError(eventsErr);
+  const events = siteEventsReady && Array.isArray(eventsData) ? eventsData : [];
+
+  const examAttemptsReady = !isMissingTableError(examErr);
+  const examRows = examAttemptsReady && Array.isArray(examData) ? examData : [];
+
   const pageVisitsReady = !isMissingTableError(pvErr);
   const pvRows = pageVisitsReady && Array.isArray(pvData) ? pvData : [];
 

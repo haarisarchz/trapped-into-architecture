@@ -218,6 +218,7 @@ export default function CompanyHeaderAndTabs({
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"overview" | "jobs" | "team" | "projects" | "awards">("overview");
   const [isBadgeModalOpen, setIsBadgeModalOpen] = useState(false);
+  const [viewAsVisitor, setViewAsVisitor] = useState(false);
   const [isLogoZoomOpen, setIsLogoZoomOpen] = useState(false);
   const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
   const [isAuthChoiceModalOpen, setIsAuthChoiceModalOpen] = useState(false);
@@ -396,10 +397,10 @@ export default function CompanyHeaderAndTabs({
                 <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${currentTierBadge.bg} ${currentTierBadge.text} ${currentTierBadge.border}`}>
                   <span>{currentTierBadge.icon}</span>
                   <span>{currentTierBadge.label}</span>
-                  {(isCompanyOwner || isAdmin) && (
+                  {(isCompanyOwner || isAdmin) && !viewAsVisitor && (
                     <span className="text-[11px] font-extrabold opacity-80">({levelInfo.score}%)</span>
                   )}
-                  {(isCompanyOwner || isAdmin) && levelInfo.capReason && (
+                  {(isCompanyOwner || isAdmin) && !viewAsVisitor && levelInfo.capReason && (
                     <span className="text-[10px] font-bold text-amber-800 bg-amber-100 border border-amber-200 px-2 py-0.5 rounded-full ml-1">
                       ⚠️ {levelInfo.capReason}
                     </span>
@@ -445,13 +446,26 @@ export default function CompanyHeaderAndTabs({
                 ) : null}
 
                 {/* 2. EDIT / ADD DETAILS BUTTON: Available to Admins (Superadmin, Admin, CEO, Jobadmin) or Verified Owner */}
-                {canEditCompany && (
+                {canEditCompany && !viewAsVisitor && (
                   <button
                     onClick={handleEditClick}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-lg shadow-xs transition cursor-pointer"
                   >
                     <Edit size={13} />
                     <span>{isCompanyOwner && !isAdmin ? "Edit Studio Profile" : "Edit / Add Company Details"}</span>
+                  </button>
+                )}
+
+                {canEditCompany && (
+                  <button
+                    onClick={() => setViewAsVisitor((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 font-bold text-xs rounded-lg border transition cursor-pointer ${
+                      viewAsVisitor
+                        ? "bg-amber-100 text-amber-900 border-amber-300"
+                        : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span>{viewAsVisitor ? "👁️ Exit Visitor View" : "👁️ View as Visitor"}</span>
                   </button>
                 )}
 

@@ -628,6 +628,17 @@ export default function AdminUsersPage() {
   const [levelFilter, setLevelFilter] = useState("all");
   const [professionFilter, setProfessionFilter] = useState("all");
   const [sortOption, setSortOption] = useState("recent");
+  const [colSortField, setColSortField] = useState<string>("");
+  const [colSortOrder, setColSortOrder] = useState<"asc" | "desc">("asc");
+
+  const handleColSort = (field: string) => {
+    if (colSortField === field) {
+      setColSortOrder(colSortOrder === "asc" ? "desc" : "asc");
+    } else {
+      setColSortField(field);
+      setColSortOrder("asc");
+    }
+  };
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -1154,6 +1165,13 @@ export default function AdminUsersPage() {
         const pB = (b.profession || "").toLowerCase();
         return pA.localeCompare(pB);
       }
+      if (colSortField) {
+        const valA = String(a[colSortField] || "").toLowerCase();
+        const valB = String(b[colSortField] || "").toLowerCase();
+        if (valA < valB) return colSortOrder === "asc" ? -1 : 1;
+        if (valA > valB) return colSortOrder === "asc" ? 1 : -1;
+        return 0;
+      }
       if (sortOption === "oldest") {
         return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
       }
@@ -1162,7 +1180,7 @@ export default function AdminUsersPage() {
     });
 
     return result;
-  }, [users, searchQuery, roleFilter, levelFilter, professionFilter, sortOption]);
+  }, [users, searchQuery, roleFilter, levelFilter, professionFilter, sortOption, colSortField, colSortOrder]);
 
   // Reset to first page when search or filters change
   useEffect(() => {
@@ -1612,13 +1630,25 @@ export default function AdminUsersPage() {
                 <thead>
                   <tr className="bg-gray-50/90 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                     <th className="px-4 py-3.5 text-center w-12">#</th>
-                    <th className="px-4 py-3.5 min-w-[180px]">Full Name</th>
-                    <th className="px-4 py-3.5 min-w-[140px]">Display Name</th>
-                    <th className="px-4 py-3.5 min-w-[140px]">Username</th>
-                    <th className="px-4 py-3.5 min-w-[200px]">Email</th>
+                    <th className="px-4 py-3.5 min-w-[180px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("full_name")}>
+                      Full Name {colSortField === "full_name" && (colSortOrder === "asc" ? "↑" : "↓")}
+                    </th>
+                    <th className="px-4 py-3.5 min-w-[140px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("display_name")}>
+                      Display Name {colSortField === "display_name" && (colSortOrder === "asc" ? "↑" : "↓")}
+                    </th>
+                    <th className="px-4 py-3.5 min-w-[140px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("username")}>
+                      Username {colSortField === "username" && (colSortOrder === "asc" ? "↑" : "↓")}
+                    </th>
+                    <th className="px-4 py-3.5 min-w-[200px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("email")}>
+                      Email {colSortField === "email" && (colSortOrder === "asc" ? "↑" : "↓")}
+                    </th>
                     <th className="px-4 py-3.5 min-w-[160px]">Phone</th>
-                    <th className="px-4 py-3.5 min-w-[150px]">Role</th>
-                    <th className="px-4 py-3.5 min-w-[180px]">Profession</th>
+                    <th className="px-4 py-3.5 min-w-[150px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("role")}>
+                      Role {colSortField === "role" && (colSortOrder === "asc" ? "↑" : "↓")}
+                    </th>
+                    <th className="px-4 py-3.5 min-w-[180px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("profession")}>
+                      Profession {colSortField === "profession" && (colSortOrder === "asc" ? "↑" : "↓")}
+                    </th>
                     <th className="px-4 py-3.5 min-w-[160px]">Education</th>
                     <th className="px-4 py-3.5 min-w-[120px]">DOB</th>
                     <th className="px-4 py-3.5 min-w-[100px] text-center">Verified</th>

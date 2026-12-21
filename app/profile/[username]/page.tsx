@@ -40,6 +40,7 @@ import CompletionMeter from "@/components/profile/CompletionMeter";
 import PersonalInfoTab from "@/components/profile/PersonalInfoTab";
 import EducationSection from "@/components/profile/EducationSection";
 import ExperienceSection from "@/components/profile/ExperienceSection";
+import ProjectsSection, { ProjectEntry } from "@/components/profile/ProjectsSection";
 import ProfileSettingsTab from "@/components/profile/ProfileSettingsTab";
 import SmartApplyDocumentsCard from "@/components/profile/SmartApplyDocumentsCard";
 import AutomaticMailContentEditor from "@/components/profile/AutomaticMailContentEditor";
@@ -71,6 +72,7 @@ export default function ProfilePage() {
   // Related Sub-data
   const [educations, setEducations] = useState<EducationEntry[]>([]);
   const [experiences, setExperiences] = useState<ExperienceEntry[]>([]);
+  const [projects, setProjects] = useState<ProjectEntry[]>([]);
   const [savedJobsData, setSavedJobsData] = useState<any[]>([]);
   const [savedShortlists, setSavedShortlists] = useState<any[]>([]);
   const [savedSubTab, setSavedSubTab] = useState<"jobs" | "colleges">("jobs");
@@ -217,6 +219,16 @@ export default function ProfilePage() {
         if (expData) {
           setExperiences(expData);
         }
+
+        // Fetch Projects (Freelance / Independent Works)
+        try {
+          const { data: projData } = await supabase
+            .from("profile_projects")
+            .select("*")
+            .eq("user_id", profile.id)
+            .order("created_at", { ascending: false });
+          if (projData) setProjects(projData);
+        } catch {}
 
         // Fetch Saved Jobs
         const { data: savedEntries } = await supabase
@@ -673,6 +685,14 @@ export default function ProfilePage() {
                     onEducationsChange={setEducations}
                   />
                 )}
+
+                {/* Projects & Freelance Works */}
+                <ProjectsSection
+                  userId={user.id}
+                  isOwner={isOwner}
+                  projects={projects}
+                  onProjectsChange={setProjects}
+                />
               </div>
 
               {/* RIGHT COLUMN ON DESKTOP (7 cols), FIRST ON MOBILE: Personal & Credentials + Automatic Mail Content */}
