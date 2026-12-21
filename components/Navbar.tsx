@@ -38,6 +38,23 @@ export default function Navbar() {
 
     const [currentUser, setCurrentUser] =
   useState<any>(null);
+
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setClaimedCompany(null);
+      return;
+    }
+    supabase
+      .from("companies")
+      .select("slug, firm_name")
+      .eq("claimed_by", currentUser.id)
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.slug) setClaimedCompany(data);
+        else setClaimedCompany(null);
+      });
+  }, [currentUser?.id]);
   const [showCompanyAdminModal, setShowCompanyAdminModal] = useState(false);
   const [isCompanyAdmin, setIsCompanyAdmin] = useState(false);
 
