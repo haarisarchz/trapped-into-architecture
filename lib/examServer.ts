@@ -1,0 +1,193 @@
+import { createClient } from "@supabase/supabase-js";
+
+export type UserTier = "guest" | "registered_free" | "paid";
+
+export function getServerSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+  return createClient(url, key);
+}
+
+export async function resolveUserTier(req: Request, examId: string): Promise<{ tier: UserTier; userId: string | null }> {
+  const supabase = getServerSupabase();
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const headerUserId = req.headers.get("x-user-id")?.trim() || null;
+
+  let userId: string | null = null;
+  if (token) {
+    const { data } = await supabase.auth.getUser(token);
+    if (data?.user?.id) userId = data.user.id;
+  }
+  if (!userId && headerUserId) {
+    userId = headerUserId;
+  }
+
+  if (!userId) return { tier: "guest", userId: null };
+
+  // Check active entitlement
+  const { data: ents } = await supabase
+    .from("exam_entitlements")
+    .select("scope, exam_id, status, expires_at")
+    .eq("user_id", userId)
+    .eq("status", "active");
+
+  const now = Date.now();
+  const hasPaid = (ents || []).some((e) => {
+    const notExpired = !e.expires_at || new Date(e.expires_at).getTime() > now;
+    return notExpired && (e.scope === "all_access" || e.exam_id === examId);
+  });
+
+  return { tier: hasPaid ? "paid" : "registered_free", userId };
+}
+
+export function canAccessPaper(userTier: UserTier, paperTier: string): boolean {
+  if (paperTier === "free_guest") return true;
+  if (paperTier === "free_registered") return userTier === "registered_free" || userTier === "paid";
+  if (paperTier === "paid") return userTier === "paid";
+  return false;
+}
+
+export function isCorrectAnswer(
+  q: { question_type: string; answer_json: { correct?: string; correct_set?: string[]; exact?: number; min?: number; max?: number } },
+  userAns: { single?: string; multi?: string[]; nat?: string } | undefined
+): boolean {
+  if (!userAns) return false;
+  if (q.question_type === "mcq" || q.question_type === "spatial_svg") {
+    return Boolean(userAns.single) && userAns.single === q.answer_json?.correct;
+  }
+  if (q.question_type === "msq") {
+    const expected = [...(q.answer_json?.correct_set || [])].sort().join(",");
+    const actual = [...(userAns.multi || [])].sort().join(",");
+    return expected.length > 0 && expected === actual;
+  }
+  if (q.question_type === "nat") {
+    if (!userAns.nat || !String(userAns.nat).trim()) return false;
+    const num = Number(userAns.nat);
+    const min = Number(q.answer_json?.min ?? q.answer_json?.exact);
+    const max = Number(q.answer_json?.max ?? q.answer_json?.exact);
+    return Number.isFinite(num) && num >= min && num <= max;
+  }
+  return false;
+}
+
+/**
+ * Deterministic fallback builder when `exam_papers` SQL migration hasn't been run yet.
+ */
+export async function buildFallbackPapers(examId: string) {
+  const supabase = getServerSupabase();
+  const [{ data: nodes }, { data: qs }] = await Promise.all([
+    supabase
+      .from("exam_syllabus_nodes")
+      .select("id, node_type, title")
+      .eq("exam_id", examId)
+      .neq("node_type", "part_a")
+      .order("sort_order", { ascending: true }),
+    supabase
+      .from("exam_questions")
+      .select("*")
+      .eq("exam_id", examId)
+      .eq("verification_status", "verified")
+      .neq("question_type", "drawing_prompt")
+      .order("created_at", { ascending: true }),
+  ]);
+
+  const all = qs || [];
+  const freeNcqs = all.filter((q) => q.access_tier === "free" && q.question_type === "nat");
+  const freeMcqs = all.filter((q) => q.access_tier === "free" && q.question_type !== "nat");
+  const paidNcqs = all.filter((q) => q.access_tier === "paid" && q.question_type === "nat");
+  const paidMcqs = all.filter((q) => q.access_tier === "paid" && q.question_type !== "nat");
+
+  const papers: {
+    id: string;
+    slug: string;
+    title: string;
+    paper_type: "full_mock" | "section_paper";
+    access_tier: "free_guest" | "free_registered" | "paid";
+    duration_mins: number;
+    total_marks: number;
+    question_count: number;
+    price_inr: number;
+    syllabus_node_id: string | null;
+    questions: typeof all;
+  }[] = [];
+
+  for (let m = 0; m < 4; m++) {
+    const mcqs = freeMcqs.slice(m * 42, (m + 1) * 42);
+    const ncqs = freeNcqs.slice(m * 8, (m + 1) * 8);
+    const list = [...mcqs, ...ncqs];
+    if (list.length >= 20) {
+      papers.push({
+        id: `nata-full-mock-${m + 1}`,
+        slug: `nata-full-mock-${m + 1}`,
+        title: `NATA Part B Full Mock Paper ${m + 1}`,
+        paper_type: "full_mock",
+        access_tier: m === 0 ? "free_guest" : "free_registered",
+        duration_mins: 90,
+        total_marks: 120,
+        question_count: list.length,
+        price_inr: 0,
+        syllabus_node_id: null,
+        questions: list,
+      });
+    }
+  }
+
+  for (let m = 0; m < 4; m++) {
+    const mcqs = paidMcqs.slice(m * 42, (m + 1) * 42);
+    const ncqs = paidNcqs.slice(m * 8, (m + 1) * 8);
+    const list = [...mcqs, ...ncqs];
+    if (list.length >= 20) {
+      papers.push({
+        id: `nata-full-mock-${m + 5}`,
+        slug: `nata-full-mock-${m + 5}`,
+        title: `NATA Part B Full Mock Paper ${m + 5} (Advanced)`,
+        paper_type: "full_mock",
+        access_tier: "paid",
+        duration_mins: 90,
+        total_marks: 120,
+        question_count: list.length,
+        price_inr: 49,
+        syllabus_node_id: null,
+        questions: list,
+      });
+    }
+  }
+
+  for (const node of nodes || []) {
+    const topicFree = all.filter((q) => q.syllabus_node_id === node.id && q.access_tier === "free").slice(0, 25);
+    const topicPaid = all.filter((q) => q.syllabus_node_id === node.id && q.access_tier === "paid").slice(0, 25);
+    if (topicFree.length > 0) {
+      papers.push({
+        id: `section-${node.id.slice(0, 8)}-free`,
+        slug: `section-${node.id.slice(0, 8)}-free`,
+        title: `${node.title} — Practice Paper 1`,
+        paper_type: "section_paper",
+        access_tier: "free_registered",
+        duration_mins: 25,
+        total_marks: topicFree.length * 2,
+        question_count: topicFree.length,
+        price_inr: 0,
+        syllabus_node_id: node.id,
+        questions: topicFree,
+      });
+    }
+    if (topicPaid.length > 0) {
+      papers.push({
+        id: `section-${node.id.slice(0, 8)}-paid`,
+        slug: `section-${node.id.slice(0, 8)}-paid`,
+        title: `${node.title} — Advanced Paper 2`,
+        paper_type: "section_paper",
+        access_tier: "paid",
+        duration_mins: 25,
+        total_marks: topicPaid.length * 2,
+        question_count: topicPaid.length,
+        price_inr: 29,
+        syllabus_node_id: node.id,
+        questions: topicPaid,
+      });
+    }
+  }
+
+  return papers;
+}
