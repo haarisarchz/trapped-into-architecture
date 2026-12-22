@@ -2381,6 +2381,15 @@ useEffect(() => {
         Quizzes
       </Link>
 
+      {/* EXAMS & CERTIFICATIONS */}
+      <Link
+        href="/exams"
+        onClick={() => trackNavClick("Exams", "navbar_desktop", "/exams")}
+        className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
+      >
+        Exams
+      </Link>
+
           {/* LOGIN REGISTER BUTTON */}
 
 
@@ -2605,6 +2614,7 @@ useEffect(() => {
 
     <Link href="/institutions" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Institutions", "navbar_mobile", "/institutions"); setMobileMenuOpen(false); }}>Institutions</Link>
     <Link href="/quizzes" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Quizzes", "navbar_mobile", "/quizzes"); setMobileMenuOpen(false); }}>Quizzes</Link>
+    <Link href="/exams" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Exams", "navbar_mobile", "/exams"); setMobileMenuOpen(false); }}>Exams &amp; Certifications</Link>
   </div>
 )}
 </nav>

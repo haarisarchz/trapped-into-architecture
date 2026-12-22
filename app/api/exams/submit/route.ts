@@ -30,6 +30,10 @@ export async function POST(req: Request) {
 
     let correctCount = 0;
     let attemptedCount = 0;
+    let rawMarks = 0;
+    let rawMaxMarks = 0;
+    let negativeDeduction = 0;
+    const isGate = slug === "gate-ar";
     const topicStats: Record<string, { title: string; correct: number; total: number }> = {};
     const review: Record<string, unknown>[] = [];
 
@@ -43,8 +47,19 @@ export async function POST(req: Request) {
         Boolean(ans?.nat && String(ans.nat).trim());
       if (hasVal) attemptedCount++;
 
+      const qMarks = Number(q.marks) || 1;
+      rawMaxMarks += qMarks;
+
       const ok = isCorrectAnswer(q, ans);
-      if (ok) correctCount++;
+      if (ok) {
+        correctCount++;
+        rawMarks += qMarks;
+      } else if (hasVal && isGate && q.question_type === "mcq") {
+        // GATE AR official negative marking: -1/3 for 1-mark MCQ, -2/3 for 2-mark MCQ; 0 for MSQ/NAT
+        const pen = qMarks / 3;
+        rawMarks -= pen;
+        negativeDeduction += pen;
+      }
 
       const tId = q.syllabus_node_id || "general";
       if (!topicStats[tId]) {
@@ -67,8 +82,10 @@ export async function POST(req: Request) {
       });
     }
 
-    const totalQ = review.length || 1;
-    const scaledMarks = Number(((correctCount / totalQ) * totalMarks).toFixed(1));
+    const scaledMarks =
+      rawMaxMarks > 0
+        ? Number(Math.max(0, (rawMarks / rawMaxMarks) * totalMarks).toFixed(1))
+        : 0;
 
     await supabase.from("exam_attempts").insert({
       exam_id: exam.id,
@@ -78,7 +95,7 @@ export async function POST(req: Request) {
       max_score: totalMarks,
       total_questions: review.length,
       time_taken_seconds: timeTakenSeconds,
-      details_json: { paperId, correctCount, attemptedCount, topicStats },
+      details_json: { paperId, correctCount, attemptedCount, negativeDeduction: Number(negativeDeduction.toFixed(2)), topicStats },
     });
 
     return NextResponse.json({
@@ -87,6 +104,7 @@ export async function POST(req: Request) {
       totalQuestions: review.length,
       scaledMarks,
       maxMarks: totalMarks,
+      negativeDeduction: Number(negativeDeduction.toFixed(2)),
       topicBreakdown: Object.values(topicStats),
       review,
     });

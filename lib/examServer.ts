@@ -12,15 +12,11 @@ export async function resolveUserTier(req: Request, examId: string): Promise<{ t
   const supabase = getServerSupabase();
   const authHeader = req.headers.get("authorization") || "";
   const token = authHeader.replace(/^Bearer\s+/i, "").trim();
-  const headerUserId = req.headers.get("x-user-id")?.trim() || null;
 
   let userId: string | null = null;
   if (token) {
     const { data } = await supabase.auth.getUser(token);
     if (data?.user?.id) userId = data.user.id;
-  }
-  if (!userId && headerUserId) {
-    userId = headerUserId;
   }
 
   if (!userId) return { tier: "guest", userId: null };

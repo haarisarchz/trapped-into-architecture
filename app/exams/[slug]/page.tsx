@@ -121,6 +121,7 @@ type SubmitResult = {
   totalQuestions: number;
   scaledMarks: number;
   maxMarks: number;
+  negativeDeduction?: number;
   topicBreakdown: { title: string; correct: number; total: number }[];
   review: {
     id: string;
@@ -132,6 +133,17 @@ type SubmitResult = {
     explanation_md: string;
     isCorrect: boolean;
   }[];
+};
+
+type AttemptHistoryItem = {
+  id: string;
+  mode: string;
+  score: number;
+  max_score: number;
+  total_questions: number;
+  time_taken_seconds: number;
+  created_at: string;
+  details_json?: { paperId?: string; correctCount?: number };
 };
 
 const TOPIC_ACCENTS = [
@@ -257,6 +269,8 @@ export default function ExamSubPage() {
   const [syllabus, setSyllabus] = useState<SyllabusNode[]>([]);
   const [pyqs, setPyqs] = useState<PyqPaper[]>([]);
   const [questions, setQuestions] = useState<PracticeQuestion[]>([]);
+  const [practiceLockedCount, setPracticeLockedCount] = useState<number>(0);
+  const [attempts, setAttempts] = useState<AttemptHistoryItem[]>([]);
   const [papers, setPapers] = useState<ExamPaperMeta[]>([]);
   const [userTier, setUserTier] = useState<"guest" | "registered_free" | "paid">("guest");
 
@@ -299,10 +313,8 @@ export default function ExamSubPage() {
       if (data?.session?.access_token) {
         headers["Authorization"] = `Bearer ${data.session.access_token}`;
       }
-      const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-      if (stored?.id) headers["x-user-id"] = stored.id;
     } catch {
-      // ignore localStorage errors
+      // ignore auth session errors
     }
     return headers;
   }, []);
@@ -325,7 +337,7 @@ export default function ExamSubPage() {
       setExam(examData as ExamDetail);
       const authHeaders = await getAuthHeaders();
 
-      const [sylRes, pyqRes, qRes, papersRes] = await Promise.all([
+      const [sylRes, pyqRes, partARes, practiceRes, papersRes, attemptsRes] = await Promise.all([
         supabase
           .from("exam_syllabus_nodes")
           .select("*")
@@ -340,19 +352,31 @@ export default function ExamSubPage() {
           .from("exam_questions")
           .select("*")
           .eq("exam_id", examData.id)
-          .eq("verification_status", "verified")
+          .eq("question_type", "drawing_prompt")
           .order("created_at", { ascending: true }),
+        fetch(`/api/exams/practice?slug=${encodeURIComponent(slug)}&topicId=all`, { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
         fetch(`/api/exams/papers?slug=${encodeURIComponent(slug)}`, { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch(`/api/exams/attempts?slug=${encodeURIComponent(slug)}`, { headers: authHeaders })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
       ]);
 
       setSyllabus((sylRes.data || []) as SyllabusNode[]);
       setPyqs((pyqRes.data || []) as PyqPaper[]);
-      setQuestions((qRes.data || []) as PracticeQuestion[]);
+      const partAItems = (partARes.data || []) as PracticeQuestion[];
+      const practiceItems = (practiceRes?.questions || []) as PracticeQuestion[];
+      setQuestions([...partAItems, ...practiceItems]);
+      setPracticeLockedCount(practiceRes?.lockedCount || 0);
       if (papersRes) {
         setPapers(papersRes.papers || []);
         setUserTier(papersRes.userTier || "guest");
+      }
+      if (attemptsRes?.attempts) {
+        setAttempts(attemptsRes.attempts);
       }
       setLoading(false);
     };
@@ -371,7 +395,7 @@ export default function ExamSubPage() {
 
   const currentQuestion = filteredQuestions[currentIdx] || null;
   const isGuestLockedTopicQ =
-    userTier === "guest" && currentIdx >= 3 && currentQuestion?.access_tier === "free";
+    userTier === "guest" && currentIdx >= 3 && selectedTopicId !== "all";
 
   const hasCurrentTopicAnswer = useMemo(() => {
     if (!currentQuestion) return false;
@@ -1117,12 +1141,20 @@ export default function ExamSubPage() {
                       <p className="text-sm text-gray-600 max-w-md mx-auto">
                         Guests can try the first 3 questions per topic. Create a free account to unlock 50% of the entire question bank and 4 full mock papers!
                       </p>
-                      <Link
-                        href="/profile"
-                        className="inline-block px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
-                      >
-                        Sign In / Register Free →
-                      </Link>
+                      <div className="flex justify-center gap-2">
+                        <Link
+                          href="/login"
+                          className="inline-block px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
+                        >
+                          Sign In Free →
+                        </Link>
+                        <Link
+                          href="/register"
+                          className="inline-block px-5 py-2.5 rounded-xl border border-gray-300 text-xs font-bold"
+                        >
+                          Create Free Account
+                        </Link>
+                      </div>
                     </div>
                   ) : currentQuestion.access_tier === "paid" && userTier !== "paid" ? (
                     <div className="bg-white rounded-2xl border border-amber-200 p-10 text-center space-y-3">
@@ -1132,6 +1164,12 @@ export default function ExamSubPage() {
                         This advanced question is part of the Paid 50% bank. Unlock all Hard-tier questions and full mocks with the NATA Complete Pass.
                       </p>
                       <div className="flex justify-center gap-2 pt-1">
+                        <Link
+                          href="/subscriptions"
+                          className="px-5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                        >
+                          Upgrade to Pro Pass →
+                        </Link>
                         {currentIdx > 0 && (
                           <button
                             onClick={() => {
@@ -1319,6 +1357,44 @@ export default function ExamSubPage() {
                       </div>
                     )}
 
+                    {practiceLockedCount > 0 && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs sm:text-sm font-semibold text-amber-950">
+                          <Lock size={14} className="inline mr-1.5" />
+                          <strong>{practiceLockedCount} more questions</strong> are locked in this bank for{" "}
+                          {userTier === "guest" ? "registered / Pro members." : "Pro Pass holders."}
+                        </div>
+                        <Link
+                          href={userTier === "guest" ? "/login" : "/subscriptions"}
+                          className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                        >
+                          {userTier === "guest" ? "Sign In Free →" : "Unlock Full Bank →"}
+                        </Link>
+                      </div>
+                    )}
+
+                    {/* My Attempt History */}
+                    {attempts.length > 0 && (
+                      <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
+                        <h3 className="text-sm font-black text-gray-900">Your Recent Attempts</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {attempts.slice(0, 6).map((a) => (
+                            <div key={a.id} className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
+                              <div className="font-bold text-gray-900">
+                                {a.details_json?.paperId || a.mode}
+                              </div>
+                              <div className="text-emerald-700 font-black mt-0.5">
+                                {a.score} / {a.max_score} Marks ({a.details_json?.correctCount ?? 0}/{a.total_questions} Qs)
+                              </div>
+                              <div className="text-gray-400 text-[11px] mt-0.5">
+                                {new Date(a.created_at).toLocaleDateString()}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Full-Length Part B Mocks */}
                     <div className="space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1462,7 +1538,19 @@ export default function ExamSubPage() {
                       <p className="text-sm text-gray-600">
                         {submitResult.correctCount} / {submitResult.totalQuestions} Correct • Attempted:{" "}
                         {submitResult.attemptedCount}
+                        {submitResult.negativeDeduction ? ` • Negative Marking: -${submitResult.negativeDeduction}` : ""}
                       </p>
+
+                      {userTier !== "paid" && (
+                        <div className="max-w-xl mx-auto p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-amber-950">
+                            Unlock all Advanced Hard Mocks &amp; Full Question Bank to push your score higher.
+                          </span>
+                          <Link href="/subscriptions" className="px-3 py-1.5 rounded-lg bg-black text-white font-bold">
+                            View Pro Pass →
+                          </Link>
+                        </div>
+                      )}
 
                       {submitResult.topicBreakdown.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-w-3xl mx-auto pt-3 text-left">
