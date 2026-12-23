@@ -52,7 +52,7 @@ INSERT INTO catalog_columns (id, title, type, order_index, is_core) VALUES
 ('puzzle_clues', 'Puzzle Clues & Trivia', 'text', 16, false)
 ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, type = EXCLUDED.type, order_index = EXCLUDED.order_index;`;
 
-export const ARCHITECT_PORTRAIT_MAP: Record<string, string> = {
+const ARCHITECT_PORTRAIT_MAP: Record<string, string> = {
   "frank lloyd wright": "/architect-photos/frank-lloyd-wright.jpg",
   "le corbusier": "/architect-photos/le-corbusier.jpg",
   "ludwig mies van der rohe": "/architect-photos/ludwig-mies-van-der-rohe.jpg",
@@ -130,7 +130,7 @@ export const ARCHITECT_PORTRAIT_MAP: Record<string, string> = {
   "anant raje": "/architect-photos/anant-raje.jpg"
 };
 
-export const getArchitectPhotoByName = (name?: string): string => {
+const getArchitectPhotoByName = (name?: string): string => {
   if (!name) return "";
   const clean = name.toLowerCase().trim();
   for (const [key, photo] of Object.entries(ARCHITECT_PORTRAIT_MAP)) {
@@ -143,7 +143,7 @@ export const getArchitectPhotoByName = (name?: string): string => {
   return "";
 };
 
-export const getStandardizedArchitect = (rawArchitect?: string): string => {
+const getStandardizedArchitect = (rawArchitect?: string): string => {
   if (!rawArchitect) return "";
   let clean = rawArchitect.trim();
   const mapping: Record<string, string> = {
@@ -166,7 +166,7 @@ export const getStandardizedArchitect = (rawArchitect?: string): string => {
   return clean;
 };
 
-export const CATALOG_LOCATION_MAP: Record<string, { city: string; state_region: string; country?: string }> = {
+const CATALOG_LOCATION_MAP: Record<string, { city: string; state_region: string; country?: string }> = {
   "the getty center, united states": { city: "Los Angeles", state_region: "California", country: "United States" },
   "paimio sanatorium, finland": { city: "Paimio", state_region: "Southwest Finland", country: "Finland" },
   "villa mairea, finland": { city: "Noormarkku", state_region: "Satakunta", country: "Finland" },
@@ -234,7 +234,7 @@ export const CATALOG_LOCATION_MAP: Record<string, { city: string; state_region: 
   "sydney opera house, australia": { city: "Sydney", state_region: "New South Wales", country: "Australia" }
 };
 
-export const getCleanCityAndState = (buildingName?: string, rawCity?: string, rawState?: string) => {
+const getCleanCityAndState = (buildingName?: string, rawCity?: string, rawState?: string) => {
   if (buildingName) {
     const cleanName = buildingName.toLowerCase().trim();
     for (const [key, val] of Object.entries(CATALOG_LOCATION_MAP)) {
