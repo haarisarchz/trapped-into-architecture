@@ -2192,7 +2192,25 @@ useEffect(() => {
         )}
 
         <button
-          onClick={() => {
+          onClick={async () => {
+            try {
+              const storedUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+              if (storedUser?.id) {
+                const meta = getDeviceMetadata();
+                await fetch("/api/auth/sessions", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "revoke",
+                    userId: storedUser.id,
+                    deviceId: meta.deviceId,
+                  }),
+                });
+              }
+            } catch {}
+            try {
+              await supabase.auth.signOut({ scope: "local" });
+            } catch {}
             localStorage.removeItem("currentUser");
             window.location.href = "/";
           }}
@@ -2596,7 +2614,25 @@ useEffect(() => {
         )}
 
         <button
-          onClick={() => {
+          onClick={async () => {
+            try {
+              const storedUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+              if (storedUser?.id) {
+                const meta = getDeviceMetadata();
+                await fetch("/api/auth/sessions", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "revoke",
+                    userId: storedUser.id,
+                    deviceId: meta.deviceId,
+                  }),
+                });
+              }
+            } catch {}
+            try {
+              await supabase.auth.signOut({ scope: "local" });
+            } catch {}
             localStorage.removeItem("currentUser");
             window.location.href = "/";
           }}
