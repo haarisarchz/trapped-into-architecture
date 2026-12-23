@@ -17,8 +17,10 @@ export default function Navbar() {
   const router = useRouter();
 
   const [showVacanciesMenu, setShowVacanciesMenu] = useState(false);
+  const [showExamsMenu, setShowExamsMenu] = useState(false);
   const [showProfilesMenu, setShowProfilesMenu] = useState(false);
   const [mobileVacanciesOpen, setMobileVacanciesOpen] = useState(false);
+  const [mobileExamsOpen, setMobileExamsOpen] = useState(false);
   const [mobileProfilesOpen, setMobileProfilesOpen] = useState(false);
   const [hasUnreadFeed, setHasUnreadFeed] = useState(false);
   const [showFeedBubble, setShowFeedBubble] = useState(false);
@@ -136,6 +138,9 @@ export default function Navbar() {
       if (!(event.target).closest('.vacancies-menu-container')) {
         setShowVacanciesMenu(false);
       }
+      if (!(event.target).closest('.exams-menu-container')) {
+        setShowExamsMenu(false);
+      }
       if (!(event.target).closest('.profiles-menu-container')) {
         setShowProfilesMenu(false);
       }
@@ -143,13 +148,13 @@ export default function Navbar() {
         setShowUserMenu(false);
       }
     };
-    if (showNotif) {
+    if (showNotif || showVacanciesMenu || showExamsMenu || showUserMenu) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [showNotif]);
+  }, [showNotif, showVacanciesMenu, showExamsMenu, showUserMenu]);
 
   // Check for unseen News Feed posts (red dot + 5-second "New Posts" bubble)
   useEffect(() => {
@@ -2323,6 +2328,7 @@ useEffect(() => {
           onClick={() => {
             if (!showVacanciesMenu) trackNavClick("Vacancies Dropdown", "navbar_desktop");
             setShowVacanciesMenu(!showVacanciesMenu);
+            setShowExamsMenu(false);
             setShowProfilesMenu(false);
           }}
           className="text-sm font-semibold text-gray-200 hover:text-white transition flex items-center gap-1 cursor-pointer whitespace-nowrap py-1"
@@ -2380,6 +2386,108 @@ useEffect(() => {
       >
         Quizzes
       </Link>
+
+      {/* EXAMS & CERTIFICATIONS DROPDOWN */}
+      <div className="relative exams-menu-container">
+        <button
+          type="button"
+          onClick={() => {
+            if (!showExamsMenu) trackNavClick("Exams Dropdown", "navbar_desktop");
+            setShowExamsMenu(!showExamsMenu);
+            setShowVacanciesMenu(false);
+            setShowProfilesMenu(false);
+          }}
+          className="text-sm font-semibold text-gray-200 hover:text-white transition flex items-center gap-1 cursor-pointer whitespace-nowrap py-1"
+          aria-expanded={showExamsMenu}
+        >
+          <span>Exams</span>
+          <ChevronDown size={14} className={`transition-transform duration-200 opacity-80 ${showExamsMenu ? "rotate-180" : ""}`} />
+        </button>
+
+        {showExamsMenu && (
+          <div className="absolute right-0 mt-2.5 w-64 rounded-2xl bg-white text-black shadow-2xl overflow-hidden z-50 border border-gray-200 animate-in fade-in zoom-in-95 duration-100 divide-y divide-gray-100">
+            <Link
+              href="/exams"
+              onClick={() => {
+                trackNavClick("All Exams", "navbar_desktop", "/exams");
+                setShowExamsMenu(false);
+              }}
+              className="w-full text-left px-4 py-3 bg-gray-50 hover:bg-gray-100 text-sm font-extrabold text-gray-900 flex items-center justify-between transition group"
+            >
+              <span>All Exams &amp; Certifications</span>
+              <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+            </Link>
+
+            <div className="py-1.5">
+              <div className="px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                Entrance Exams
+              </div>
+              <Link
+                href="/exams/nata"
+                onClick={() => { trackNavClick("NATA", "navbar_desktop", "/exams/nata"); setShowExamsMenu(false); }}
+                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+              >
+                <span>NATA (B.Arch)</span>
+                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+              </Link>
+              <Link
+                href="/exams/jee-paper-2"
+                onClick={() => { trackNavClick("JEE Paper 2", "navbar_desktop", "/exams/jee-paper-2"); setShowExamsMenu(false); }}
+                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+              >
+                <span>JEE Main Paper 2</span>
+                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+              </Link>
+              <Link
+                href="/exams/gate-ar"
+                onClick={() => { trackNavClick("GATE AR", "navbar_desktop", "/exams/gate-ar"); setShowExamsMenu(false); }}
+                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+              >
+                <span>GATE AR (M.Arch)</span>
+                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+              </Link>
+              <Link
+                href="/exams/pg-nata"
+                onClick={() => { trackNavClick("PG NATA", "navbar_desktop", "/exams/pg-nata"); setShowExamsMenu(false); }}
+                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+              >
+                <span>PG NATA</span>
+                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+              </Link>
+            </div>
+
+            <div className="py-1.5">
+              <div className="px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                Green Certifications
+              </div>
+              <Link
+                href="/exams/igbc-ap"
+                onClick={() => { trackNavClick("IGBC", "navbar_desktop", "/exams/igbc-ap"); setShowExamsMenu(false); }}
+                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+              >
+                <span>IGBC AP &amp; Associate</span>
+                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+              </Link>
+              <Link
+                href="/exams/leed-ga-ap"
+                onClick={() => { trackNavClick("LEED", "navbar_desktop", "/exams/leed-ga-ap"); setShowExamsMenu(false); }}
+                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+              >
+                <span>LEED GA &amp; AP</span>
+                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+              </Link>
+              <Link
+                href="/exams/well-ap"
+                onClick={() => { trackNavClick("WELL AP", "navbar_desktop", "/exams/well-ap"); setShowExamsMenu(false); }}
+                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+              >
+                <span>WELL AP</span>
+                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
 
           {/* LOGIN REGISTER BUTTON */}
 
@@ -2605,6 +2713,32 @@ useEffect(() => {
 
     <Link href="/institutions" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Institutions", "navbar_mobile", "/institutions"); setMobileMenuOpen(false); }}>Institutions</Link>
     <Link href="/quizzes" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Quizzes", "navbar_mobile", "/quizzes"); setMobileMenuOpen(false); }}>Quizzes</Link>
+    {/* MOBILE EXAMS DROPDOWN */}
+    <div className="border-b border-gray-800">
+      <button
+        type="button"
+        onClick={() => {
+          if (!mobileExamsOpen) trackNavClick("Exams Dropdown", "navbar_mobile");
+          setMobileExamsOpen(!mobileExamsOpen);
+        }}
+        className="w-full flex items-center justify-between px-6 py-2.5 text-lg hover:bg-gray-900 transition text-left cursor-pointer"
+      >
+        <span>Exams</span>
+        <ChevronDown size={18} className={`transition-transform duration-200 opacity-80 ${mobileExamsOpen ? "rotate-180" : ""}`} />
+      </button>
+      {mobileExamsOpen && (
+        <div className="bg-gray-900 pl-10 pr-6 py-1 divide-y divide-gray-800">
+          <Link href="/exams" className="block py-2.5 text-base font-bold text-amber-400 hover:text-amber-300 transition" onClick={() => { trackNavClick("All Exams", "navbar_mobile", "/exams"); setMobileMenuOpen(false); }}>All Exams &amp; Certifications</Link>
+          <Link href="/exams/nata" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("NATA", "navbar_mobile", "/exams/nata"); setMobileMenuOpen(false); }}>NATA (B.Arch)</Link>
+          <Link href="/exams/jee-paper-2" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("JEE Paper 2", "navbar_mobile", "/exams/jee-paper-2"); setMobileMenuOpen(false); }}>JEE Main Paper 2</Link>
+          <Link href="/exams/gate-ar" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("GATE AR", "navbar_mobile", "/exams/gate-ar"); setMobileMenuOpen(false); }}>GATE AR (M.Arch)</Link>
+          <Link href="/exams/pg-nata" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("PG NATA", "navbar_mobile", "/exams/pg-nata"); setMobileMenuOpen(false); }}>PG NATA</Link>
+          <Link href="/exams/igbc-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("IGBC", "navbar_mobile", "/exams/igbc-ap"); setMobileMenuOpen(false); }}>IGBC AP &amp; Associate</Link>
+          <Link href="/exams/leed-ga-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("LEED", "navbar_mobile", "/exams/leed-ga-ap"); setMobileMenuOpen(false); }}>LEED GA &amp; AP</Link>
+          <Link href="/exams/well-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("WELL AP", "navbar_mobile", "/exams/well-ap"); setMobileMenuOpen(false); }}>WELL AP</Link>
+        </div>
+      )}
+    </div>
   </div>
 )}
 </nav>

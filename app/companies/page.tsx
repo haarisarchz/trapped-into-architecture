@@ -178,7 +178,7 @@ function CompaniesPageContent() {
       grouped[name].totalJobs += 1;
     });
 
-    return Object.values(grouped).filter((c: any) => c.totalJobs > 0);
+    return Object.values(grouped);
   }, [jobs, realCompanies, favoritesCount]);
 
   const categories = useMemo(() => [...new Set(companies.map((c: any) => c.organizationType))].filter(Boolean).sort(), [companies]);

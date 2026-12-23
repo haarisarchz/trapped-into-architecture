@@ -604,24 +604,24 @@ function EditCompanyContent() {
 
             {/* QUICK SELF-VERIFICATION ACTIONS FOR STUDIO OWNERS */}
             <div className="mt-4 pt-3 border-t border-gray-200 flex flex-wrap items-center gap-2">
-              {!emailVerified && email && (
+              {!emailVerified && companyEmail && (
                 <button
                   type="button"
                   onClick={() => {
                     setEmailVerified(true);
-                    alert(`Verification confirmed for ${email}. Click Save Changes to apply.`);
+                    alert(`Verification confirmed for ${companyEmail}. Click Save Changes to apply.`);
                   }}
                   className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition cursor-pointer"
                 >
                   ✉️ Verify Studio Email
                 </button>
               )}
-              {!phoneVerified && (phone || whatsapp) && (
+              {!phoneVerified && (companyPhone || companyWhatsapp) && (
                 <button
                   type="button"
                   onClick={() => {
                     setPhoneVerified(true);
-                    alert(`Phone / WhatsApp verification confirmed for ${whatsapp || phone}. Click Save Changes to apply.`);
+                    alert(`Phone / WhatsApp verification confirmed for ${companyWhatsapp || companyPhone}. Click Save Changes to apply.`);
                   }}
                   className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
                 >

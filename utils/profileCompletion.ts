@@ -5,6 +5,7 @@ export interface ProfileCompletionResult {
   badgeTier: BadgeTier;
   missingFields: { label: string; points: number }[];
   isVip: boolean;
+  capReason?: string | null;
 }
 
 export interface EducationEntry {

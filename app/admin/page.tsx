@@ -126,10 +126,10 @@ export default function AdminOverviewPage() {
           isCEO
             ? supabase.from("quizzes").select("id", { count: "exact", head: true })
             : Promise.resolve({ count: 0 }),
-          isCeoOrSuper
+          isCEO
             ? supabase.from("institutions").select("id", { count: "exact", head: true })
             : Promise.resolve({ count: 0 }),
-          isCeoOrSuper
+          isCEO
             ? supabase.from("exam_resources").select("id", { count: "exact", head: true })
             : Promise.resolve({ count: 0 }),
           isCeoOrSuper
@@ -697,33 +697,27 @@ export default function AdminOverviewPage() {
         ...(isGeneralAdmin ? [{ label: "Contact & Messages", href: "/admin/contact", redDotKey: "contact" as AdminSectionKey }] : []),
       ],
     },
-    ...(isCeoOrSuper
+    ...(isCEO
       ? [
           {
             id: "database",
-            title: "Quizzes, Institutions, Exam Resources & Catalog",
-            subtitle: isCEO
-              ? "Monitor quizzes, COA institutions, exam study resources & architecture catalog"
-              : "Monitor COA institutions & exam study resources",
+            title: "Database (Catalog, Quizzes, Exam Resources & Institutions)",
+            subtitle: "Monitor architecture catalog, quizzes, exam study resources & COA institutions",
             badge: "Directory Live",
             badgeClass: "bg-[#d1fae5] text-[#065f46] border border-[#6ee7b7]",
             metrics: [
-              ...(isCEO
-                ? [
-                    {
-                      label: "Quizzes",
-                      value: stats.quizzesCount,
-                      numClass: "text-[#4338ca]",
-                      sub: "Practice Quizzes",
-                    },
-                    {
-                      label: "Catalog",
-                      value: stats.catalogCount,
-                      numClass: "text-[#0f172a]",
-                      sub: "Materials & Entries",
-                    },
-                  ]
-                : []),
+              {
+                label: "Quizzes",
+                value: stats.quizzesCount,
+                numClass: "text-[#4338ca]",
+                sub: "Practice Quizzes",
+              },
+              {
+                label: "Catalog",
+                value: stats.catalogCount,
+                numClass: "text-[#0f172a]",
+                sub: "Materials & Entries",
+              },
               {
                 label: "Institutions",
                 value: stats.institutionsCount,
@@ -738,13 +732,9 @@ export default function AdminOverviewPage() {
               },
             ],
             actions: [
-              ...(isCEO
-                ? [
-                    { label: "Manage Quizzes", href: "/admin/quizzes", primary: true },
-                    { label: "Architecture Catalog", href: "/admin/catalog" },
-                  ]
-                : []),
-              { label: "Institutions", href: "/admin/institutions", primary: !isCEO },
+              { label: "Manage Quizzes", href: "/admin/quizzes", primary: true },
+              { label: "Architecture Catalog", href: "/admin/catalog" },
+              { label: "Institutions", href: "/admin/institutions" },
               { label: "Exam Resources", href: "/admin/resources" },
             ],
           },

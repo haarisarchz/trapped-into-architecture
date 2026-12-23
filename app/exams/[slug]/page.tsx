@@ -1,27 +1,26 @@
 ﻿"use client";
 
-import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
-import { getAnalyticsActor, sendExamAnalytics, trackSiteEvent } from "@/utils/analytics";
-import { generateTrackingToken } from "@/utils/quizAnalytics";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
   Clock,
+  Eye,
   FileText,
   Flag,
   HelpCircle,
   Layers,
   Loader2,
   Lock,
-  Palette,
   Play,
   RotateCcw,
   ShieldCheck,
@@ -51,6 +50,11 @@ type ExamDetail = {
     total_marks?: number;
     negative_marking?: string;
     sections?: { name: string; marks: number; question_types?: string[] }[];
+    comparison?: {
+      title: string;
+      columns: string[];
+      rows: string[][];
+    };
   };
 };
 
@@ -82,7 +86,7 @@ type PracticeQuestion = {
   svg_spec: string | null;
   media_url: string | null;
   options_json: { id: string; text: string }[];
-  answer_json: {
+  answer_json?: {
     correct?: string;
     correct_set?: string[];
     exact?: number;
@@ -90,12 +94,56 @@ type PracticeQuestion = {
     max?: number;
     unit?: string;
   };
-  explanation_md: string;
+  explanation_md?: string;
   marks: number;
   negative_marks: number;
   difficulty: string;
   access_tier: "free" | "paid";
   verification_notes?: string;
+};
+
+type ExamPaperMeta = {
+  id: string;
+  slug: string;
+  title: string;
+  paper_type: "full_mock" | "section_paper";
+  access_tier: "free_guest" | "free_registered" | "paid";
+  duration_mins: number;
+  total_marks: number;
+  question_count: number;
+  price_inr: number;
+  unlocked: boolean;
+};
+
+type SubmitResult = {
+  correctCount: number;
+  attemptedCount: number;
+  totalQuestions: number;
+  scaledMarks: number;
+  maxMarks: number;
+  negativeDeduction?: number;
+  topicBreakdown: { title: string; correct: number; total: number }[];
+  review: {
+    id: string;
+    stem: string;
+    question_type: string;
+    svg_spec: string | null;
+    media_url: string | null;
+    answer_json: Record<string, unknown>;
+    explanation_md: string;
+    isCorrect: boolean;
+  }[];
+};
+
+type AttemptHistoryItem = {
+  id: string;
+  mode: string;
+  score: number;
+  max_score: number;
+  total_questions: number;
+  time_taken_seconds: number;
+  created_at: string;
+  details_json?: { paperId?: string; correctCount?: number };
 };
 
 const TOPIC_ACCENTS = [
@@ -188,15 +236,6 @@ function QuestionMedia({ svgSpec, mediaUrl }: { svgSpec: string | null; mediaUrl
   );
 }
 
-function shuffleSlice<T>(arr: T[], count: number): T[] {
-  const copy = [...arr];
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy.slice(0, count);
-}
-
 function isAnswerCorrect(
   q: PracticeQuestion,
   singleVal: string,
@@ -230,8 +269,13 @@ export default function ExamSubPage() {
   const [syllabus, setSyllabus] = useState<SyllabusNode[]>([]);
   const [pyqs, setPyqs] = useState<PyqPaper[]>([]);
   const [questions, setQuestions] = useState<PracticeQuestion[]>([]);
+  const [practiceLockedCount, setPracticeLockedCount] = useState<number>(0);
+  const [attempts, setAttempts] = useState<AttemptHistoryItem[]>([]);
+  const [papers, setPapers] = useState<ExamPaperMeta[]>([]);
+  const [userTier, setUserTier] = useState<"guest" | "registered_free" | "paid">("guest");
+
   const [activeTab, setActiveTab] = useState<"overview" | "syllabus" | "examples" | "practice">("overview");
-  const [practiceMode, setPracticeMode] = useState<"topic" | "mock">("topic");
+  const [practiceMode, setPracticeMode] = useState<"topic" | "papers">("topic");
 
   // Topic Practice state
   const [selectedTopicId, setSelectedTopicId] = useState<string>("all");
@@ -241,33 +285,39 @@ export default function ExamSubPage() {
   const [natInput, setNatInput] = useState<string>("");
   const [submitted, setSubmitted] = useState(false);
   const [score, setScore] = useState({ correct: 0, attempted: 0 });
+  const [flaggedNotice, setFlaggedNotice] = useState<string | null>(null);
 
-  // Part A Prompt drawer inside Syllabus
+  // Part A Prompt drawer
   const [openPartAPrompts, setOpenPartAPrompts] = useState<Record<string, boolean>>({});
   const [openRubrics, setOpenRubrics] = useState<Record<string, boolean>>({});
 
-  // Timed Mock Test state
-  const [mockStarted, setMockStarted] = useState(false);
-  const [mockFinished, setMockFinished] = useState(false);
-  const [mockQuestions, setMockQuestions] = useState<PracticeQuestion[]>([]);
-  const [mockIdx, setMockIdx] = useState(0);
-  const [mockAnswers, setMockAnswers] = useState<
+  // Structured Paper Runner state (Exam Mode vs Study Mode)
+  const [activePaper, setActivePaper] = useState<ExamPaperMeta | null>(null);
+  const [paperRunMode, setPaperRunMode] = useState<"exam" | "study">("exam");
+  const [paperLoading, setPaperLoading] = useState(false);
+  const [paperQuestions, setPaperQuestions] = useState<PracticeQuestion[]>([]);
+  const [paperIdx, setPaperIdx] = useState(0);
+  const [paperAnswers, setPaperAnswers] = useState<
     Record<string, { single?: string; multi?: string[]; nat?: string }>
   >({});
-  const [mockFlagged, setMockFlagged] = useState<Record<string, boolean>>({});
+  const [paperFlagged, setPaperFlagged] = useState<Record<string, boolean>>({});
+  const [revealStudyAnswer, setRevealStudyAnswer] = useState<Record<string, boolean>>({});
   const [secondsLeft, setSecondsLeft] = useState(90 * 60);
-  const mockAttemptTokenRef = useRef<string | null>(null);
-  const mockCompletedTrackedRef = useRef<boolean>(false);
+  const [submitResult, setSubmitResult] = useState<SubmitResult | null>(null);
+  const [submittingPaper, setSubmittingPaper] = useState(false);
 
-  const handleSelectExamTab = (tab: "overview" | "syllabus" | "examples" | "practice") => {
-    setActiveTab(tab);
-    if (exam) {
-      trackSiteEvent("exam_ui", "tab_switch", `tab_${tab}`, {
-        source: `exam_${exam.slug}`,
-        meta: { slug: exam.slug, tab },
-      });
+  const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = {};
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        headers["Authorization"] = `Bearer ${data.session.access_token}`;
+      }
+    } catch {
+      // ignore auth session errors
     }
-  };
+    return headers;
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -285,12 +335,9 @@ export default function ExamSubPage() {
       }
 
       setExam(examData as ExamDetail);
-      trackSiteEvent("exam_ui", "view", "exam_detail_view", {
-        source: `exam_${examData.slug}`,
-        meta: { slug: examData.slug, title: examData.short_name || examData.title },
-      });
+      const authHeaders = await getAuthHeaders();
 
-      const [sylRes, pyqRes, qRes] = await Promise.all([
+      const [sylRes, pyqRes, partARes, practiceRes, papersRes, attemptsRes] = await Promise.all([
         supabase
           .from("exam_syllabus_nodes")
           .select("*")
@@ -305,30 +352,41 @@ export default function ExamSubPage() {
           .from("exam_questions")
           .select("*")
           .eq("exam_id", examData.id)
-          .eq("verification_status", "verified")
+          .eq("question_type", "drawing_prompt")
           .order("created_at", { ascending: true }),
+        fetch(`/api/exams/practice?slug=${encodeURIComponent(slug)}&topicId=all`, { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch(`/api/exams/papers?slug=${encodeURIComponent(slug)}`, { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch(`/api/exams/attempts?slug=${encodeURIComponent(slug)}`, { headers: authHeaders })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
       ]);
 
       setSyllabus((sylRes.data || []) as SyllabusNode[]);
       setPyqs((pyqRes.data || []) as PyqPaper[]);
-      setQuestions((qRes.data || []) as PracticeQuestion[]);
+      const partAItems = (partARes.data || []) as PracticeQuestion[];
+      const practiceItems = (practiceRes?.questions || []) as PracticeQuestion[];
+      setQuestions([...partAItems, ...practiceItems]);
+      setPracticeLockedCount(practiceRes?.lockedCount || 0);
+      if (papersRes) {
+        setPapers(papersRes.papers || []);
+        setUserTier(papersRes.userTier || "guest");
+      }
+      if (attemptsRes?.attempts) {
+        setAttempts(attemptsRes.attempts);
+      }
       setLoading(false);
     };
     if (slug) load();
-  }, [slug]);
+  }, [slug, getAuthHeaders]);
 
   const partANodes = useMemo(() => syllabus.filter((s) => s.node_type === "part_a"), [syllabus]);
   const partBNodes = useMemo(() => syllabus.filter((s) => s.node_type !== "part_a"), [syllabus]);
-
-  const partAPrompts = useMemo(
-    () => questions.filter((q) => q.question_type === "drawing_prompt"),
-    [questions]
-  );
-
-  const objectiveQuestions = useMemo(
-    () => questions.filter((q) => q.question_type !== "drawing_prompt"),
-    [questions]
-  );
+  const partAPrompts = useMemo(() => questions.filter((q) => q.question_type === "drawing_prompt"), [questions]);
+  const objectiveQuestions = useMemo(() => questions.filter((q) => q.question_type !== "drawing_prompt"), [questions]);
 
   const filteredQuestions = useMemo(() => {
     if (selectedTopicId === "all") return objectiveQuestions;
@@ -336,85 +394,106 @@ export default function ExamSubPage() {
   }, [objectiveQuestions, selectedTopicId]);
 
   const currentQuestion = filteredQuestions[currentIdx] || null;
+  const isGuestLockedTopicQ =
+    userTier === "guest" && currentIdx >= 3 && selectedTopicId !== "all";
+
+  const hasCurrentTopicAnswer = useMemo(() => {
+    if (!currentQuestion) return false;
+    if (currentQuestion.question_type === "nat") return Boolean(natInput.trim());
+    if (currentQuestion.question_type === "msq") return selectedMulti.length > 0;
+    return Boolean(selectedOption);
+  }, [currentQuestion, natInput, selectedMulti, selectedOption]);
 
   const resetQuestionState = () => {
     setSelectedOption("");
     setSelectedMulti([]);
     setNatInput("");
     setSubmitted(false);
+    setFlaggedNotice(null);
   };
 
   const handleSubmitAnswer = () => {
-    if (!currentQuestion || submitted) return;
+    if (!currentQuestion || submitted || !hasCurrentTopicAnswer) return;
     const ok = isAnswerCorrect(currentQuestion, selectedOption, selectedMulti, natInput);
     setSubmitted(true);
     setScore((prev) => ({
       correct: prev.correct + (ok ? 1 : 0),
       attempted: prev.attempted + 1,
     }));
-    if (exam) {
-      trackSiteEvent("exam_ui", "click", "topic_answer_submit", {
-        source: `exam_${exam.slug}`,
-        meta: { slug: exam.slug, correct: ok, questionType: currentQuestion.question_type },
-      });
-    }
   };
 
-  const startMockTest = useCallback(() => {
-    const freePool = objectiveQuestions.filter((q) => q.access_tier === "free");
-    const ncqPool = freePool.filter((q) => q.question_type === "nat");
-    const mcqPool = freePool.filter((q) => q.question_type !== "nat");
+  const handleFlagQuestion = async (questionId: string) => {
+    await fetch("/api/exams/flag", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ questionId, reason: "Flagged by student for review" }),
+    });
+    setFlaggedNotice("Question flagged for verification. Thank you!");
+  };
 
-    const pickedNcq = shuffleSlice(ncqPool, 8);
-    const pickedMcq = shuffleSlice(mcqPool, Math.min(42, 50 - pickedNcq.length));
-    const combined = [...pickedMcq, ...pickedNcq];
+  const launchPaper = async (paper: ExamPaperMeta, mode: "exam" | "study") => {
+    setPaperLoading(true);
+    setSubmitResult(null);
+    const headers = await getAuthHeaders();
+    const res = await fetch(
+      `/api/exams/paper/${encodeURIComponent(paper.id)}?slug=${encodeURIComponent(slug)}&mode=${mode}`,
+      { headers }
+    );
+    const data = await res.json();
+    setPaperLoading(false);
 
-    setMockQuestions(combined);
-    setMockIdx(0);
-    setMockAnswers({});
-    setMockFlagged({});
-    setSecondsLeft(90 * 60);
-    setMockFinished(false);
-    setMockStarted(true);
-
-    if (exam) {
-      const token = generateTrackingToken("exam");
-      mockAttemptTokenRef.current = token;
-      mockCompletedTrackedRef.current = false;
-      const actor = getAnalyticsActor();
-      sendExamAnalytics({
-        kind: "exam_start",
-        attemptToken: token,
-        examSlug: exam.slug,
-        examTitle: exam.title || exam.short_name,
-        userId: actor.userId,
-        guestSessionId: actor.guestSessionId,
-        playerType: actor.visitorType,
-        displayName: actor.displayName,
-        userRole: actor.userRole,
-        mode: "mock",
-        totalQuestions: combined.length,
-      });
-      trackSiteEvent("exam_ui", "click", "mock_test_start", {
-        source: `exam_${exam.slug}`,
-        meta: { slug: exam.slug, totalQuestions: combined.length },
-      });
+    if (!res.ok) {
+      alert(data.locked ? `This paper requires ${data.requiredTier.replace("_", " ")} access.` : data.error);
+      return;
     }
-  }, [objectiveQuestions, exam]);
+
+    setActivePaper(paper);
+    setPaperRunMode(mode);
+    setPaperQuestions(data.questions || []);
+    setPaperIdx(0);
+    setPaperAnswers({});
+    setPaperFlagged({});
+    setRevealStudyAnswer({});
+    setSecondsLeft(paper.duration_mins * 60);
+  };
+
+  const submitPaper = useCallback(async () => {
+    if (!activePaper || submittingPaper || submitResult) return;
+    setSubmittingPaper(true);
+    const headers = await getAuthHeaders();
+    const res = await fetch("/api/exams/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({
+        slug,
+        paperId: activePaper.id,
+        mode: paperRunMode === "study" ? "topic_practice" : "mock_test",
+        questionIds: paperQuestions.map((q) => q.id),
+        answers: paperAnswers,
+        timeTakenSeconds: activePaper.duration_mins * 60 - secondsLeft,
+        totalMarks: activePaper.total_marks,
+      }),
+    });
+    const data = await res.json();
+    setSubmittingPaper(false);
+    if (res.ok) {
+      setSubmitResult(data as SubmitResult);
+    }
+  }, [activePaper, getAuthHeaders, paperAnswers, paperQuestions, paperRunMode, secondsLeft, slug, submitResult, submittingPaper]);
 
   useEffect(() => {
-    if (!mockStarted || mockFinished) return;
+    if (!activePaper || paperRunMode !== "exam" || submitResult) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
-          setMockFinished(true);
+          submitPaper();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [mockStarted, mockFinished]);
+  }, [activePaper, paperRunMode, submitPaper, submitResult]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -422,73 +501,6 @@ export default function ExamSubPage() {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
-  const mockSummary = useMemo(() => {
-    let correct = 0;
-    let attempted = 0;
-    for (const q of mockQuestions) {
-      const ans = mockAnswers[q.id];
-      const hasVal =
-        Boolean(ans?.single) ||
-        Boolean(ans?.multi && ans.multi.length > 0) ||
-        Boolean(ans?.nat && ans.nat.trim());
-      if (hasVal) {
-        attempted++;
-        if (isAnswerCorrect(q, ans?.single || "", ans?.multi || [], ans?.nat || "")) {
-          correct++;
-        }
-      }
-    }
-    return { correct, attempted, total: mockQuestions.length };
-  }, [mockQuestions, mockAnswers]);
-
-  // Persist timed mock completion into exam_attempts & site_events
-  useEffect(() => {
-    if (!mockFinished || !mockStarted || mockCompletedTrackedRef.current || !exam || !mockAttemptTokenRef.current) return;
-    mockCompletedTrackedRef.current = true;
-    const accuracy = mockSummary.attempted > 0 ? Math.round((mockSummary.correct / mockSummary.attempted) * 1000) / 10 : 0;
-    const timeTakenSeconds = Math.max(0, 90 * 60 - secondsLeft);
-    const actor = getAnalyticsActor();
-
-    sendExamAnalytics({
-      kind: "exam_complete",
-      attemptToken: mockAttemptTokenRef.current,
-      userId: actor.userId,
-      displayName: actor.displayName,
-      userRole: actor.userRole,
-      questionsAnswered: mockSummary.attempted,
-      totalQuestions: mockSummary.total,
-      correctCount: mockSummary.correct,
-      accuracy,
-      timeTakenSeconds,
-      timedOut: secondsLeft <= 1,
-    });
-    trackSiteEvent("exam_ui", "submit", "mock_test_finish", {
-      source: `exam_${exam.slug}`,
-      meta: { slug: exam.slug, score: mockSummary.correct, attempted: mockSummary.attempted, total: mockSummary.total, accuracy },
-    });
-  }, [mockFinished, mockStarted, exam, mockSummary, secondsLeft]);
-
-  // Persist abandonment if user leaves during an active mock test
-  useEffect(() => {
-    if (!mockStarted || mockFinished) return;
-    const handleUnload = () => {
-      if (mockCompletedTrackedRef.current || !mockAttemptTokenRef.current) return;
-      sendExamAnalytics(
-        {
-          kind: "exam_abandon",
-          attemptToken: mockAttemptTokenRef.current,
-          questionsAnswered: mockSummary.attempted,
-          correctCount: mockSummary.correct,
-          timeTakenSeconds: Math.max(0, 90 * 60 - secondsLeft),
-        },
-        true
-      );
-    };
-    window.addEventListener("beforeunload", handleUnload);
-    return () => window.removeEventListener("beforeunload", handleUnload);
-  }, [mockStarted, mockFinished, mockSummary, secondsLeft]);
-
-  // Curated on-site sample examples across all question types (no external redirect needed)
   const sampleGallery = useMemo(() => {
     const photoEx = objectiveQuestions.find((q) => Boolean(q.media_url));
     const svgEx = objectiveQuestions.find((q) => q.question_type === "spatial_svg");
@@ -497,7 +509,9 @@ export default function ExamSubPage() {
     return [photoEx, svgEx, natEx, mcqEx].filter(Boolean) as PracticeQuestion[];
   }, [objectiveQuestions]);
 
-  const currentMockQ = mockQuestions[mockIdx] || null;
+  const currentPaperQ = paperQuestions[paperIdx] || null;
+  const fullMocks = papers.filter((p) => p.paper_type === "full_mock");
+  const sectionPapers = papers.filter((p) => p.paper_type === "section_paper");
 
   const UNDEVELOPED_TITLES: Record<string, string> = {
     "jee-paper-2": "JEE Main Paper 2 (B.Arch / B.Plan)",
@@ -508,7 +522,6 @@ export default function ExamSubPage() {
     "well-ap": "WELL Accredited Professional (AP)",
   };
   const fallbackTitle = UNDEVELOPED_TITLES[slug] || slug.toUpperCase().replace(/-/g, " ");
-
   const historyMilestones = useMemo(() => parseBulletItems(exam?.history || ""), [exam]);
   const benefitCards = useMemo(() => parseBulletItems(exam?.benefits || ""), [exam]);
 
@@ -555,7 +568,7 @@ export default function ExamSubPage() {
         </div>
       ) : (
         <>
-          {/* Compact Light Header — cleanly separated from black Navbar, keeps content visible immediately */}
+          {/* Compact Light Header */}
           <section
             className="pt-20 pb-5 px-4 sm:px-6 lg:px-8 bg-white border-b border-gray-200"
             style={{
@@ -567,10 +580,7 @@ export default function ExamSubPage() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                    <Link
-                      href="/exams"
-                      className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-black"
-                    >
+                    <Link href="/exams" className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-black">
                       <ArrowLeft size={13} /> Exams &amp; Certifications
                     </Link>
                     <span className="text-gray-300">/</span>
@@ -578,9 +588,7 @@ export default function ExamSubPage() {
                       {exam.version_label}
                     </span>
                     {exam.conducting_body && (
-                      <span className="text-xs text-gray-500 font-medium hidden sm:inline">
-                        {exam.conducting_body}
-                      </span>
+                      <span className="text-xs text-gray-500 font-medium hidden sm:inline">{exam.conducting_body}</span>
                     )}
                   </div>
                   <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-950">{exam.title}</h1>
@@ -588,7 +596,7 @@ export default function ExamSubPage() {
 
                 <div className="flex flex-wrap gap-2">
                   <button
-                    onClick={() => handleSelectExamTab("syllabus")}
+                    onClick={() => setActiveTab("syllabus")}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold text-xs hover:border-black transition cursor-pointer"
                   >
                     <Layers size={14} />
@@ -596,13 +604,13 @@ export default function ExamSubPage() {
                   </button>
                   <button
                     onClick={() => {
-                      setPracticeMode("topic");
-                      handleSelectExamTab("practice");
+                      setPracticeMode("papers");
+                      setActiveTab("practice");
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer"
                   >
                     <Play size={14} />
-                    Practice ({objectiveQuestions.length} Qs)
+                    Mock Papers ({papers.length})
                   </button>
                 </div>
               </div>
@@ -623,7 +631,7 @@ export default function ExamSubPage() {
                 return (
                   <button
                     key={t.id}
-                    onClick={() => handleSelectExamTab(t.id as typeof activeTab)}
+                    onClick={() => setActiveTab(t.id as typeof activeTab)}
                     className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${
                       active ? "bg-black text-white" : "text-gray-600 hover:bg-gray-100"
                     }`}
@@ -641,27 +649,19 @@ export default function ExamSubPage() {
             {activeTab === "overview" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 space-y-6">
-                  {/* What is NATA */}
                   <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-indigo-600 overflow-hidden shadow-xs">
                     <div className="px-6 py-3.5 bg-indigo-100 border-b border-indigo-200">
-                      <h2 className="text-base sm:text-lg font-black text-indigo-950">
-                        What is {exam.short_name}?
-                      </h2>
+                      <h2 className="text-base sm:text-lg font-black text-indigo-950">What is {exam.short_name}?</h2>
                     </div>
                     <div className="p-6">
                       <SimpleMarkdown text={exam.what_is_it} />
                     </div>
                   </div>
 
-                  {/* History & Evolution — Visual Connected Timeline */}
                   <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-sky-600 overflow-hidden shadow-xs">
                     <div className="px-6 py-3.5 bg-sky-100 border-b border-sky-200 flex items-center justify-between">
-                      <h2 className="text-base sm:text-lg font-black text-sky-950">
-                        How {exam.short_name} Evolved (Timeline)
-                      </h2>
-                      <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-sky-700 text-white">
-                        Milestones
-                      </span>
+                      <h2 className="text-base sm:text-lg font-black text-sky-950">How {exam.short_name} Evolved (Timeline)</h2>
+                      <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-sky-700 text-white">Milestones</span>
                     </div>
                     <div className="p-6">
                       {historyMilestones.length > 0 ? (
@@ -670,9 +670,7 @@ export default function ExamSubPage() {
                             <div key={idx} className="relative">
                               <span className="absolute -left-[31px] top-1 w-4 h-4 rounded-full bg-sky-600 ring-4 ring-sky-100" />
                               <div className="bg-sky-50/60 border border-sky-200 rounded-xl p-4">
-                                <div className="text-xs font-black text-sky-900 uppercase tracking-wide">
-                                  {m.title}
-                                </div>
+                                <div className="text-xs font-black text-sky-900 uppercase tracking-wide">{m.title}</div>
                                 <p className="text-sm text-gray-700 mt-1 leading-relaxed">{m.detail}</p>
                               </div>
                             </div>
@@ -684,7 +682,6 @@ export default function ExamSubPage() {
                     </div>
                   </div>
 
-                  {/* Benefits — Visual Cards */}
                   <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-emerald-600 overflow-hidden shadow-xs">
                     <div className="px-6 py-3.5 bg-emerald-100 border-b border-emerald-200">
                       <h2 className="text-base sm:text-lg font-black text-emerald-950">
@@ -708,32 +705,62 @@ export default function ExamSubPage() {
                     </div>
                   </div>
 
-                  {/* Who Can Write */}
                   <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-violet-600 overflow-hidden shadow-xs">
                     <div className="px-6 py-3.5 bg-violet-100 border-b border-violet-200">
-                      <h2 className="text-base sm:text-lg font-black text-violet-950">
-                        Who Can Write? (Eligibility Criteria)
-                      </h2>
+                      <h2 className="text-base sm:text-lg font-black text-violet-950">Who Can Write? (Eligibility Criteria)</h2>
                     </div>
                     <div className="p-6">
                       <SimpleMarkdown text={exam.eligibility} />
                     </div>
                   </div>
 
-                  {/* Rules & Regulations */}
                   <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-amber-600 overflow-hidden shadow-xs">
                     <div className="px-6 py-3.5 bg-amber-100 border-b border-amber-200">
-                      <h2 className="text-base sm:text-lg font-black text-amber-950">
-                        Rules &amp; Exam Guidelines
-                      </h2>
+                      <h2 className="text-base sm:text-lg font-black text-amber-950">Rules &amp; Exam Guidelines</h2>
                     </div>
                     <div className="p-6">
                       <SimpleMarkdown text={exam.rules_and_regulations} />
                     </div>
                   </div>
+
+                  {exam.exam_pattern_json?.comparison && (
+                    <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-teal-600 overflow-hidden shadow-xs">
+                      <div className="px-6 py-3.5 bg-teal-100 border-b border-teal-200">
+                        <h2 className="text-base sm:text-lg font-black text-teal-950">
+                          {exam.exam_pattern_json.comparison.title}
+                        </h2>
+                      </div>
+                      <div className="p-4 sm:p-6 overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                          <thead>
+                            <tr className="border-b-2 border-gray-200 bg-gray-50">
+                              {exam.exam_pattern_json.comparison.columns.map((col) => (
+                                <th key={col} className="p-3 font-black text-gray-900">
+                                  {col}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {exam.exam_pattern_json.comparison.rows.map((row, rIdx) => (
+                              <tr key={rIdx} className="hover:bg-gray-50/70">
+                                {row.map((cell, cIdx) => (
+                                  <td
+                                    key={cIdx}
+                                    className={`p-3 ${cIdx === 0 ? "font-bold text-gray-900" : "text-gray-700"}`}
+                                  >
+                                    {cell}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Right Sidebar: Exam Pattern & Official Reference */}
                 <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-32">
                   <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
                     <div className="px-5 py-3.5 bg-black text-white">
@@ -783,7 +810,7 @@ export default function ExamSubPage() {
                       Verified Official Data
                     </div>
                     <p className="text-xs text-gray-600 leading-relaxed">
-                      All syllabus topics, eligibility rules, and sample questions on this page follow the official{" "}
+                      All syllabus topics, eligibility rules, and sample questions follow the official{" "}
                       <strong>{exam.conducting_body}</strong> guidelines.
                     </p>
                   </div>
@@ -791,24 +818,21 @@ export default function ExamSubPage() {
               </div>
             )}
 
-            {/* TAB 2: SYLLABUS & STUDY GUIDE (Part A unified + Part B 6 topics, text left / sketches right) */}
+            {/* TAB 2: SYLLABUS & STUDY GUIDE */}
             {activeTab === "syllabus" && (
               <div className="space-y-10">
-                {/* PART A UNIFIED SECTION */}
                 {partANodes.length > 0 && (
                   <div className="space-y-5">
-                    <div className="bg-amber-100 border border-amber-300 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-800 text-white">
-                          Part A • Offline Drawing &amp; 3D Test (80 Marks)
-                        </span>
-                        <h2 className="text-xl font-black text-amber-950 mt-1.5">
-                          Part A: Drawing, Sketching &amp; 3D Composition
-                        </h2>
-                        <p className="text-xs sm:text-sm text-amber-900 mt-0.5">
-                          Learn the core rules for each of the 3 offline tasks below, study the diagram on the right, and open the built-in practice prompts &amp; rubrics.
-                        </p>
-                      </div>
+                    <div className="bg-amber-100 border border-amber-300 rounded-2xl p-5">
+                      <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-800 text-white">
+                        Part A • Offline Drawing &amp; 3D Test (80 Marks)
+                      </span>
+                      <h2 className="text-xl font-black text-amber-950 mt-1.5">
+                        Part A: Drawing, Sketching &amp; 3D Composition
+                      </h2>
+                      <p className="text-xs sm:text-sm text-amber-900 mt-0.5">
+                        Learn the core rules for each offline task, study the reference sketch on the right, and practice with the built-in rubrics.
+                      </p>
                     </div>
 
                     <div className="space-y-5">
@@ -843,7 +867,6 @@ export default function ExamSubPage() {
                               )}
                             </div>
 
-                            {/* Text on Left, Sketch on Right */}
                             <div className="p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
                               <div className={svgs.length > 0 ? "md:col-span-7 space-y-4" : "md:col-span-12 space-y-4"}>
                                 <SimpleMarkdown text={textOnly} />
@@ -871,7 +894,6 @@ export default function ExamSubPage() {
                               )}
                             </div>
 
-                            {/* Expandable Practice Prompts & Rubrics right inside Part A */}
                             {promptsOpen && nodePrompts.length > 0 && (
                               <div className="px-6 pb-6 pt-2 border-t border-gray-100 bg-gray-50/70">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
@@ -897,7 +919,7 @@ export default function ExamSubPage() {
                                         >
                                           {rOpen ? "Hide Self-Check Rubric" : "View Self-Check Rubric"}
                                         </button>
-                                        {rOpen && (
+                                        {rOpen && pr.explanation_md && (
                                           <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-200">
                                             <SimpleMarkdown text={pr.explanation_md} />
                                           </div>
@@ -915,14 +937,13 @@ export default function ExamSubPage() {
                   </div>
                 )}
 
-                {/* CLEAR PART B DIVIDER */}
                 <div className="space-y-5">
                   <div className="bg-indigo-100 border border-indigo-300 rounded-2xl p-5">
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-indigo-800 text-white">
                       Part B • Computer-Based Aptitude Test (120 Marks • 50 Qs)
                     </span>
                     <h2 className="text-xl font-black text-indigo-950 mt-1.5">
-                      Part B: Core Topics &amp; Study Portions
+                      Part B: Core Topics &amp; Teaching Sheets
                     </h2>
                     <p className="text-xs sm:text-sm text-indigo-900 mt-0.5">
                       Master each of the 6 Part B topics below (42 MCQs + 8 Numerical NCQs in the exam) and jump directly into topic practice.
@@ -993,7 +1014,7 @@ export default function ExamSubPage() {
               </div>
             )}
 
-            {/* TAB 3: SAMPLE PAPERS & EXAMPLES (Everything stays ON our website!) */}
+            {/* TAB 3: SAMPLE PAPERS & EXAMPLES */}
             {activeTab === "examples" && (
               <div className="space-y-6">
                 <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-indigo-600 overflow-hidden shadow-xs">
@@ -1013,12 +1034,12 @@ export default function ExamSubPage() {
                         </div>
                         <button
                           onClick={() => {
-                            setPracticeMode("mock");
+                            setPracticeMode("papers");
                             setActiveTab("practice");
                           }}
                           className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
                         >
-                          Try Pattern in Mock Mode →
+                          Try Full Mock Papers →
                         </button>
                       </div>
                     ))}
@@ -1029,7 +1050,7 @@ export default function ExamSubPage() {
                   <div>
                     <h2 className="text-lg font-black text-gray-900">Solved Exam Examples (All Question Formats)</h2>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      Study real {exam.short_name} question formats—Photo Identification, Spatial SVGs, Numerical (NCQ), and MCQs—right here without leaving the site.
+                      Study real {exam.short_name} question formats—Photo Identification, Spatial SVGs, Numerical (NCQ), and MCQs—right here on our site.
                     </p>
                   </div>
 
@@ -1044,9 +1065,11 @@ export default function ExamSubPage() {
                           <p className="text-sm font-bold text-gray-900">{q.stem}</p>
                           <QuestionMedia svgSpec={q.svg_spec} mediaUrl={q.media_url} />
                         </div>
-                        <div className="text-xs text-emerald-950 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
-                          <strong>Solution:</strong> <SimpleMarkdown text={q.explanation_md} />
-                        </div>
+                        {q.explanation_md && (
+                          <div className="text-xs text-emerald-950 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                            <strong>Solution:</strong> <SimpleMarkdown text={q.explanation_md} />
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -1061,7 +1084,10 @@ export default function ExamSubPage() {
                 <div className="bg-white rounded-2xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex gap-2">
                     <button
-                      onClick={() => setPracticeMode("topic")}
+                      onClick={() => {
+                        setActivePaper(null);
+                        setPracticeMode("topic");
+                      }}
                       className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
                         practiceMode === "topic" ? "bg-black text-white" : "bg-gray-100 text-gray-700"
                       }`}
@@ -1069,12 +1095,12 @@ export default function ExamSubPage() {
                       Topic-Wise Practice ({objectiveQuestions.length} Qs)
                     </button>
                     <button
-                      onClick={() => setPracticeMode("mock")}
+                      onClick={() => setPracticeMode("papers")}
                       className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                        practiceMode === "mock" ? "bg-black text-white" : "bg-gray-100 text-gray-700"
+                        practiceMode === "papers" ? "bg-black text-white" : "bg-gray-100 text-gray-700"
                       }`}
                     >
-                      90-Minute Timed Mock (50 Qs)
+                      Mock &amp; Section Papers ({papers.length})
                     </button>
                   </div>
 
@@ -1089,7 +1115,7 @@ export default function ExamSubPage() {
                         }}
                         className="px-3 py-1.5 text-xs font-bold border border-gray-300 rounded-xl bg-white"
                       >
-                        <option value="all">All Part B Topics ({objectiveQuestions.length})</option>
+                        <option value="all">All Topics ({objectiveQuestions.length})</option>
                         {partBNodes.map((s) => (
                           <option key={s.id} value={s.id}>
                             {s.title}
@@ -1108,29 +1134,83 @@ export default function ExamSubPage() {
                     <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center text-sm text-gray-500">
                       No verified questions found for this filter yet.
                     </div>
-                  ) : currentQuestion.access_tier === "paid" ? (
+                  ) : isGuestLockedTopicQ ? (
+                    <div className="bg-white rounded-2xl border border-indigo-200 p-10 text-center space-y-3">
+                      <Lock className="mx-auto text-indigo-600" size={32} />
+                      <h3 className="text-lg font-black text-gray-900">Sign Up Free to Unlock 220+ Questions</h3>
+                      <p className="text-sm text-gray-600 max-w-md mx-auto">
+                        Guests can try the first 3 questions per topic. Create a free account to unlock 50% of the entire question bank and 4 full mock papers!
+                      </p>
+                      <div className="flex justify-center gap-2">
+                        <Link
+                          href="/login"
+                          className="inline-block px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
+                        >
+                          Sign In Free →
+                        </Link>
+                        <Link
+                          href="/register"
+                          className="inline-block px-5 py-2.5 rounded-xl border border-gray-300 text-xs font-bold"
+                        >
+                          Create Free Account
+                        </Link>
+                      </div>
+                    </div>
+                  ) : currentQuestion.access_tier === "paid" && userTier !== "paid" ? (
                     <div className="bg-white rounded-2xl border border-amber-200 p-10 text-center space-y-3">
                       <Lock className="mx-auto text-amber-600" size={32} />
                       <h3 className="text-lg font-black text-gray-900">Pro Practice Question</h3>
                       <p className="text-sm text-gray-600 max-w-md mx-auto">
-                        Unlock the full {exam.short_name} practice bank with our upcoming Exam Pass.
+                        This advanced question is part of the Paid 50% bank. Unlock all Hard-tier questions and full mocks with the NATA Complete Pass.
                       </p>
+                      <div className="flex justify-center gap-2 pt-1">
+                        <Link
+                          href="/subscriptions"
+                          className="px-5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                        >
+                          Upgrade to Pro Pass →
+                        </Link>
+                        {currentIdx > 0 && (
+                          <button
+                            onClick={() => {
+                              setCurrentIdx((i) => i - 1);
+                              resetQuestionState();
+                            }}
+                            className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold cursor-pointer"
+                          >
+                            Previous
+                          </button>
+                        )}
+                      </div>
                     </div>
                   ) : (
                     <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-bold text-gray-500">
                           Question {currentIdx + 1} of {filteredQuestions.length} •{" "}
-                          <span className="uppercase">{currentQuestion.question_type}</span> ({currentQuestion.marks} mark)
+                          <span className="uppercase">{currentQuestion.question_type}</span> •{" "}
+                          <span className="capitalize">{currentQuestion.difficulty}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                          <Sparkles size={11} /> {currentQuestion.verification_notes || "Verified"}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                            <Sparkles size={11} /> {currentQuestion.verification_notes || "Verified"}
+                          </span>
+                          <button
+                            onClick={() => handleFlagQuestion(currentQuestion.id)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gray-100 text-gray-600 hover:bg-amber-100 hover:text-amber-900 text-[10px] font-bold cursor-pointer"
+                          >
+                            <AlertTriangle size={11} /> Report
+                          </button>
+                        </div>
                       </div>
 
-                      <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-snug">
-                        {currentQuestion.stem}
-                      </h3>
+                      {flaggedNotice && (
+                        <div className="text-xs font-bold text-amber-900 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                          {flaggedNotice}
+                        </div>
+                      )}
+
+                      <h3 className="text-base sm:text-lg font-bold text-gray-900 leading-snug">{currentQuestion.stem}</h3>
 
                       <QuestionMedia svgSpec={currentQuestion.svg_spec} mediaUrl={currentQuestion.media_url} />
 
@@ -1161,6 +1241,9 @@ export default function ExamSubPage() {
 
                       {currentQuestion.question_type === "msq" && (
                         <div className="space-y-2.5">
+                          <div className="text-xs font-bold text-indigo-700">
+                            Multiple Select Question — Select all correct options:
+                          </div>
                           {currentQuestion.options_json.map((opt) => {
                             const checked = selectedMulti.includes(opt.id);
                             return (
@@ -1223,7 +1306,7 @@ export default function ExamSubPage() {
                               </>
                             )}
                           </div>
-                          <SimpleMarkdown text={currentQuestion.explanation_md} />
+                          {currentQuestion.explanation_md && <SimpleMarkdown text={currentQuestion.explanation_md} />}
                         </div>
                       )}
 
@@ -1242,8 +1325,9 @@ export default function ExamSubPage() {
                         <div className="flex items-center gap-2">
                           {!submitted ? (
                             <button
+                              disabled={!hasCurrentTopicAnswer}
                               onClick={handleSubmitAnswer}
-                              className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                              className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 disabled:opacity-40 cursor-pointer"
                             >
                               Check Answer
                             </button>
@@ -1264,202 +1348,289 @@ export default function ExamSubPage() {
                       </div>
                     </div>
                   )
-                ) : !mockStarted ? (
-                  <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center space-y-4">
-                    <Clock className="mx-auto text-emerald-700" size={36} />
-                    <h2 className="text-2xl font-black text-gray-900">
-                      {exam.short_name} Timed Mock Test (50 Questions / 90 Minutes)
-                    </h2>
-                    <p className="text-sm text-gray-600 max-w-lg mx-auto">
-                      Simulates the official CBT structure: <strong>42 MCQs / Visual Spatial</strong> +{" "}
-                      <strong>8 Numerical (NCQ)</strong> questions with a 90-minute countdown timer and full answer review.
-                    </p>
-                    <button
-                      onClick={startMockTest}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-black text-white font-bold text-sm hover:bg-gray-800 cursor-pointer"
-                    >
-                      <Play size={16} /> Start 90-Minute Mock Test
-                    </button>
+                ) : !activePaper ? (
+                  /* Structured Papers Catalog (50% Free / 50% Paid) */
+                  <div className="space-y-8">
+                    {paperLoading && (
+                      <div className="p-6 bg-white rounded-2xl border border-gray-200 flex items-center justify-center gap-2 text-sm font-bold">
+                        <Loader2 className="animate-spin" size={18} /> Loading paper...
+                      </div>
+                    )}
+
+                    {practiceLockedCount > 0 && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs sm:text-sm font-semibold text-amber-950">
+                          <Lock size={14} className="inline mr-1.5" />
+                          <strong>{practiceLockedCount} more questions</strong> are locked in this bank for{" "}
+                          {userTier === "guest" ? "registered / Pro members." : "Pro Pass holders."}
+                        </div>
+                        <Link
+                          href={userTier === "guest" ? "/login" : "/subscriptions"}
+                          className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                        >
+                          {userTier === "guest" ? "Sign In Free →" : "Unlock Full Bank →"}
+                        </Link>
+                      </div>
+                    )}
+
+                    {/* My Attempt History */}
+                    {attempts.length > 0 && (
+                      <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-3">
+                        <h3 className="text-sm font-black text-gray-900">Your Recent Attempts</h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {attempts.slice(0, 6).map((a) => (
+                            <div key={a.id} className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
+                              <div className="font-bold text-gray-900">
+                                {a.details_json?.paperId || a.mode}
+                              </div>
+                              <div className="text-emerald-700 font-black mt-0.5">
+                                {a.score} / {a.max_score} Marks ({a.details_json?.correctCount ?? 0}/{a.total_questions} Qs)
+                              </div>
+                              <div className="text-gray-400 text-[11px] mt-0.5">
+                                {new Date(a.created_at).toLocaleDateString()}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Full-Length Part B Mocks */}
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h2 className="text-lg font-black text-gray-900">
+                            Full-Length Mock Papers ({fullMocks.length} Papers)
+                          </h2>
+                          <p className="text-xs text-gray-500">
+                            50% Free for Traffic &amp; Trust · 50% Paid Advanced Series (Exam Mode &amp; Study Mode)
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {fullMocks.map((p) => (
+                          <div
+                            key={p.id}
+                            className={`bg-white rounded-2xl border p-5 flex flex-col justify-between space-y-4 ${
+                              p.unlocked ? "border-gray-200" : "border-amber-200 bg-amber-50/20"
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-2">
+                                <span className="text-[11px] font-bold uppercase text-gray-500">
+                                  {p.question_count} Qs • {p.duration_mins} Mins • {p.total_marks} Marks
+                                </span>
+                                <span
+                                  className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${
+                                    p.access_tier === "paid"
+                                      ? "bg-amber-100 text-amber-900"
+                                      : "bg-emerald-100 text-emerald-800"
+                                  }`}
+                                >
+                                  {p.access_tier === "free_guest"
+                                    ? "Free (Open)"
+                                    : p.access_tier === "free_registered"
+                                    ? "Free (Login)"
+                                    : `Pro • ₹${p.price_inr}`}
+                                </span>
+                              </div>
+                              <h3 className="text-base font-black text-gray-900">{p.title}</h3>
+                            </div>
+
+                            {p.unlocked ? (
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  onClick={() => launchPaper(p, "exam")}
+                                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                                >
+                                  <Clock size={13} /> Exam Mode
+                                </button>
+                                {userTier !== "guest" && (
+                                  <button
+                                    onClick={() => launchPaper(p, "study")}
+                                    className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-gray-300 text-xs font-bold hover:bg-gray-50 cursor-pointer"
+                                  >
+                                    <Eye size={13} /> Study Mode
+                                  </button>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                                <Lock size={13} />
+                                {p.access_tier === "free_registered"
+                                  ? "Sign in free to unlock this paper"
+                                  : "Unlock with NATA Pro Pass"}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Section-Wise Papers */}
+                    <div className="space-y-4">
+                      <div>
+                        <h2 className="text-lg font-black text-gray-900">
+                          Section-Wise Practice Papers ({sectionPapers.length} Papers)
+                        </h2>
+                        <p className="text-xs text-gray-500">
+                          Focused 25-minute papers targeting individual Part B topics (50% Free + 50% Paid).
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {sectionPapers.map((p) => (
+                          <div key={p.id} className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-col justify-between space-y-3">
+                            <div>
+                              <div className="flex items-center justify-between gap-2 mb-1.5">
+                                <span className="text-[10px] font-bold text-gray-500">
+                                  {p.question_count} Qs • {p.duration_mins}m
+                                </span>
+                                <span
+                                  className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
+                                    p.access_tier === "paid"
+                                      ? "bg-amber-100 text-amber-900"
+                                      : "bg-emerald-100 text-emerald-800"
+                                  }`}
+                                >
+                                  {p.access_tier === "paid" ? `Pro • ₹${p.price_inr}` : "Free (Login)"}
+                                </span>
+                              </div>
+                              <h3 className="text-sm font-black text-gray-900 leading-snug">{p.title}</h3>
+                            </div>
+
+                            {p.unlocked ? (
+                              <div className="flex gap-2">
+                                <button
+                                  onClick={() => launchPaper(p, "exam")}
+                                  className="flex-1 py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer"
+                                >
+                                  Exam
+                                </button>
+                                <button
+                                  onClick={() => launchPaper(p, "study")}
+                                  className="flex-1 py-2 rounded-lg border border-gray-300 text-xs font-bold cursor-pointer"
+                                >
+                                  Study
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="text-[11px] font-bold text-amber-900 flex items-center gap-1">
+                                <Lock size={12} />{" "}
+                                {p.access_tier === "free_registered" ? "Login Free to Unlock" : "Pro Pass Required"}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                ) : mockFinished ? (
+                ) : submitResult ? (
+                  /* Scorecard + Topic Breakdown + Full Review WITH IMAGES! */
                   <div className="space-y-6">
                     <div className="bg-white rounded-2xl border border-emerald-200 p-8 text-center space-y-3">
                       <Trophy className="mx-auto text-emerald-600" size={38} />
-                      <h2 className="text-2xl font-black text-gray-900">Mock Test Completed!</h2>
+                      <h2 className="text-2xl font-black text-gray-900">{activePaper.title} — Results</h2>
                       <div className="text-3xl font-black text-emerald-700">
-                        {mockSummary.correct} / {mockSummary.total} Correct
+                        {submitResult.scaledMarks} / {submitResult.maxMarks} Marks
                       </div>
-                      <p className="text-sm text-gray-500">
-                        Attempted: {mockSummary.attempted} of {mockSummary.total} • Accuracy:{" "}
-                        {mockSummary.attempted > 0
-                          ? Math.round((mockSummary.correct / mockSummary.attempted) * 100)
-                          : 0}
-                        %
+                      <p className="text-sm text-gray-600">
+                        {submitResult.correctCount} / {submitResult.totalQuestions} Correct • Attempted:{" "}
+                        {submitResult.attemptedCount}
+                        {submitResult.negativeDeduction ? ` • Negative Marking: -${submitResult.negativeDeduction}` : ""}
                       </p>
-                      <button
-                        onClick={startMockTest}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
-                      >
-                        <RotateCcw size={14} /> Retake New Mock Set
-                      </button>
+
+                      {userTier !== "paid" && (
+                        <div className="max-w-xl mx-auto p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-amber-950">
+                            Unlock all Advanced Hard Mocks &amp; Full Question Bank to push your score higher.
+                          </span>
+                          <Link href="/subscriptions" className="px-3 py-1.5 rounded-lg bg-black text-white font-bold">
+                            View Pro Pass →
+                          </Link>
+                        </div>
+                      )}
+
+                      {submitResult.topicBreakdown.length > 0 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 max-w-3xl mx-auto pt-3 text-left">
+                          {submitResult.topicBreakdown.map((tb) => (
+                            <div key={tb.title} className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
+                              <div className="font-bold text-gray-900 line-clamp-1">{tb.title}</div>
+                              <div className="text-emerald-700 font-black mt-0.5">
+                                {tb.correct} / {tb.total} ({Math.round((tb.correct / tb.total) * 100)}%)
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="pt-3 flex justify-center gap-2">
+                        <button
+                          onClick={() => setActivePaper(null)}
+                          className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold cursor-pointer"
+                        >
+                          ← Back to All Papers
+                        </button>
+                        <button
+                          onClick={() => launchPaper(activePaper, paperRunMode)}
+                          className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-black text-white text-xs font-bold cursor-pointer"
+                        >
+                          <RotateCcw size={13} /> Retake Paper
+                        </button>
+                      </div>
                     </div>
 
                     <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4">
-                      <h3 className="text-lg font-black">Answer Review</h3>
-                      {mockQuestions.map((q, i) => {
-                        const ans = mockAnswers[q.id];
-                        const ok = isAnswerCorrect(q, ans?.single || "", ans?.multi || [], ans?.nat || "");
-                        return (
-                          <div
-                            key={q.id}
-                            className={`p-4 rounded-xl border space-y-2 ${
-                              ok ? "border-emerald-200 bg-emerald-50/40" : "border-red-200 bg-red-50/40"
-                            }`}
-                          >
-                            <div className="text-xs font-bold flex items-center justify-between">
-                              <span>
-                                Q{i + 1} • {q.question_type.toUpperCase()}
-                              </span>
-                              <span className={ok ? "text-emerald-700" : "text-red-700"}>
-                                {ok ? "✓ Correct" : `✗ Expected: ${JSON.stringify(q.answer_json)}`}
-                              </span>
-                            </div>
-                            <p className="text-sm font-bold text-gray-900">{q.stem}</p>
-                            <SimpleMarkdown text={q.explanation_md} />
+                      <h3 className="text-lg font-black">Detailed Answer Review</h3>
+                      {submitResult.review.map((r, i) => (
+                        <div
+                          key={r.id}
+                          className={`p-4 rounded-xl border space-y-3 ${
+                            r.isCorrect ? "border-emerald-200 bg-emerald-50/40" : "border-red-200 bg-red-50/40"
+                          }`}
+                        >
+                          <div className="text-xs font-bold flex items-center justify-between">
+                            <span>
+                              Q{i + 1} • {r.question_type.toUpperCase()}
+                            </span>
+                            <span className={r.isCorrect ? "text-emerald-700" : "text-red-700"}>
+                              {r.isCorrect ? "✓ Correct" : `✗ Expected: ${JSON.stringify(r.answer_json)}`}
+                            </span>
                           </div>
-                        );
-                      })}
+                          <p className="text-sm font-bold text-gray-900">{r.stem}</p>
+                          <QuestionMedia svgSpec={r.svg_spec} mediaUrl={r.media_url} />
+                          <SimpleMarkdown text={r.explanation_md} />
+                        </div>
+                      ))}
                     </div>
                   </div>
                 ) : (
-                  currentMockQ && (
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                      <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
-                        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                          <span className="text-xs font-bold text-gray-500">
-                            Question {mockIdx + 1} of {mockQuestions.length} •{" "}
-                            <span className="uppercase">{currentMockQ.question_type}</span>
-                          </span>
-                          <div className="flex items-center gap-3">
-                            <button
-                              onClick={() =>
-                                setMockFlagged((prev) => ({
-                                  ...prev,
-                                  [currentMockQ.id]: !prev[currentMockQ.id],
-                                }))
-                              }
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-                                mockFlagged[currentMockQ.id]
-                                  ? "bg-amber-100 text-amber-900"
-                                  : "bg-gray-100 text-gray-600"
-                              }`}
-                            >
-                              <Flag size={12} /> Review
-                            </button>
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black text-white text-xs font-mono font-bold">
-                              <Clock size={13} /> {formatTimer(secondsLeft)}
-                            </span>
-                          </div>
-                        </div>
-
-                        <h3 className="text-base font-bold text-gray-900">{currentMockQ.stem}</h3>
-                        <QuestionMedia svgSpec={currentMockQ.svg_spec} mediaUrl={currentMockQ.media_url} />
-
-                        {(currentMockQ.question_type === "mcq" || currentMockQ.question_type === "spatial_svg") && (
-                          <div className="space-y-2">
-                            {currentMockQ.options_json.map((opt) => {
-                              const picked = mockAnswers[currentMockQ.id]?.single === opt.id;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  onClick={() =>
-                                    setMockAnswers((prev) => ({
-                                      ...prev,
-                                      [currentMockQ.id]: { ...prev[currentMockQ.id], single: opt.id },
-                                    }))
-                                  }
-                                  className={`w-full text-left p-3 rounded-xl border text-sm font-medium cursor-pointer ${
-                                    picked
-                                      ? "border-black bg-gray-900 text-white"
-                                      : "border-gray-200 hover:border-gray-400"
-                                  }`}
-                                >
-                                  <strong className="mr-2">{opt.id}.</strong> {opt.text}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        {currentMockQ.question_type === "nat" && (
-                          <input
-                            type="number"
-                            step="any"
-                            value={mockAnswers[currentMockQ.id]?.nat || ""}
-                            onChange={(e) =>
-                              setMockAnswers((prev) => ({
-                                ...prev,
-                                [currentMockQ.id]: { ...prev[currentMockQ.id], nat: e.target.value },
-                              }))
-                            }
-                            placeholder="Enter numerical answer..."
-                            className="w-full max-w-xs px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm font-bold"
-                          />
-                        )}
-
-                        <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                  /* Active Paper Runner (Exam Mode OR Study Mode + Mobile Palette!) */
+                  currentPaperQ && (
+                    <div className="space-y-4">
+                      {/* Compact Mobile Question Palette */}
+                      <div className="lg:hidden bg-white rounded-2xl border border-gray-200 p-3">
+                        <div className="flex items-center justify-between text-xs font-bold mb-2">
+                          <span>Jump to Question ({paperQuestions.length})</span>
                           <button
-                            disabled={mockIdx === 0}
-                            onClick={() => setMockIdx((i) => i - 1)}
-                            className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                            onClick={submitPaper}
+                            className="text-red-600 font-black cursor-pointer"
                           >
-                            Previous
-                          </button>
-                          <div className="flex gap-2">
-                            {mockIdx < mockQuestions.length - 1 ? (
-                              <button
-                                onClick={() => setMockIdx((i) => i + 1)}
-                                className="px-5 py-2 rounded-xl bg-black text-white text-xs font-bold cursor-pointer"
-                              >
-                                Save &amp; Next
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => setMockFinished(true)}
-                                className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-                              >
-                                Submit Mock Test
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="lg:col-span-4 bg-white rounded-2xl border border-gray-200 p-5 space-y-4 h-fit">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-black uppercase text-gray-500">Question Palette</h4>
-                          <button
-                            onClick={() => setMockFinished(true)}
-                            className="text-xs font-bold text-red-600 hover:underline cursor-pointer"
-                          >
-                            Finish Early
+                            Submit Paper
                           </button>
                         </div>
-                        <div className="grid grid-cols-5 gap-2">
-                          {mockQuestions.map((mq, idx) => {
-                            const ans = mockAnswers[mq.id];
-                            const answered = Boolean(ans?.single || ans?.nat?.trim() || ans?.multi?.length);
-                            const flagged = Boolean(mockFlagged[mq.id]);
-                            const active = idx === mockIdx;
+                        <div className="flex overflow-x-auto gap-1.5 pb-1">
+                          {paperQuestions.map((mq, idx) => {
+                            const ans = paperAnswers[mq.id];
+                            const answered = Boolean(ans?.single || ans?.nat?.trim());
                             return (
                               <button
                                 key={mq.id}
-                                onClick={() => setMockIdx(idx)}
-                                className={`h-9 rounded-lg text-xs font-bold border cursor-pointer ${
-                                  active
-                                    ? "ring-2 ring-black bg-black text-white border-black"
-                                    : flagged
-                                    ? "bg-amber-100 text-amber-900 border-amber-300"
+                                onClick={() => setPaperIdx(idx)}
+                                className={`w-8 h-8 shrink-0 rounded-lg text-xs font-bold border cursor-pointer ${
+                                  idx === paperIdx
+                                    ? "bg-black text-white border-black"
                                     : answered
                                     ? "bg-emerald-100 text-emerald-900 border-emerald-300"
                                     : "bg-gray-50 text-gray-700 border-gray-200"
@@ -1469,6 +1640,214 @@ export default function ExamSubPage() {
                               </button>
                             );
                           })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                            <div>
+                              <div className="text-[11px] font-black uppercase text-indigo-700">
+                                {activePaper.title} ({paperRunMode === "study" ? "Study Mode" : "Exam Mode"})
+                              </div>
+                              <span className="text-xs font-bold text-gray-500">
+                                Question {paperIdx + 1} of {paperQuestions.length} •{" "}
+                                <span className="uppercase">{currentPaperQ.question_type}</span>
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() =>
+                                  setPaperFlagged((prev) => ({
+                                    ...prev,
+                                    [currentPaperQ.id]: !prev[currentPaperQ.id],
+                                  }))
+                                }
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                                  paperFlagged[currentPaperQ.id]
+                                    ? "bg-amber-100 text-amber-900"
+                                    : "bg-gray-100 text-gray-600"
+                                }`}
+                              >
+                                <Flag size={12} /> Review
+                              </button>
+                              {paperRunMode === "exam" && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-black text-white text-xs font-mono font-bold">
+                                  <Clock size={13} /> {formatTimer(secondsLeft)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <h3 className="text-base font-bold text-gray-900">{currentPaperQ.stem}</h3>
+                          <QuestionMedia svgSpec={currentPaperQ.svg_spec} mediaUrl={currentPaperQ.media_url} />
+
+                          {(currentPaperQ.question_type === "mcq" || currentPaperQ.question_type === "spatial_svg") && (
+                            <div className="space-y-2">
+                              {currentPaperQ.options_json.map((opt) => {
+                                const picked = paperAnswers[currentPaperQ.id]?.single === opt.id;
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    onClick={() =>
+                                      setPaperAnswers((prev) => ({
+                                        ...prev,
+                                        [currentPaperQ.id]: { ...prev[currentPaperQ.id], single: opt.id },
+                                      }))
+                                    }
+                                    className={`w-full text-left p-3 rounded-xl border text-sm font-medium cursor-pointer ${
+                                      picked
+                                        ? "border-black bg-gray-900 text-white"
+                                        : "border-gray-200 hover:border-gray-400"
+                                    }`}
+                                  >
+                                    <strong className="mr-2">{opt.id}.</strong> {opt.text}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {currentPaperQ.question_type === "msq" && (
+                            <div className="space-y-2">
+                              <div className="text-xs font-bold text-indigo-700">
+                                Multiple Select — choose all correct options:
+                              </div>
+                              {currentPaperQ.options_json.map((opt) => {
+                                const currentSet = paperAnswers[currentPaperQ.id]?.multi || [];
+                                const checked = currentSet.includes(opt.id);
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    onClick={() => {
+                                      const next = checked
+                                        ? currentSet.filter((x) => x !== opt.id)
+                                        : [...currentSet, opt.id];
+                                      setPaperAnswers((prev) => ({
+                                        ...prev,
+                                        [currentPaperQ.id]: { ...prev[currentPaperQ.id], multi: next },
+                                      }));
+                                    }}
+                                    className={`w-full text-left p-3 rounded-xl border text-sm font-medium cursor-pointer ${
+                                      checked
+                                        ? "border-black bg-gray-900 text-white"
+                                        : "border-gray-200 hover:border-gray-400"
+                                    }`}
+                                  >
+                                    <strong className="mr-2">[{checked ? "✓" : " "}] {opt.id}.</strong> {opt.text}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {currentPaperQ.question_type === "nat" && (
+                            <input
+                              type="number"
+                              step="any"
+                              value={paperAnswers[currentPaperQ.id]?.nat || ""}
+                              onChange={(e) =>
+                                setPaperAnswers((prev) => ({
+                                  ...prev,
+                                  [currentPaperQ.id]: { ...prev[currentPaperQ.id], nat: e.target.value },
+                                }))
+                              }
+                              placeholder="Enter numerical answer..."
+                              className="w-full max-w-xs px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm font-bold"
+                            />
+                          )}
+
+                          {/* Study Mode: Instant Answer Reveal */}
+                          {paperRunMode === "study" && currentPaperQ.answer_json && (
+                            <div className="pt-1">
+                              <button
+                                onClick={() =>
+                                  setRevealStudyAnswer((prev) => ({
+                                    ...prev,
+                                    [currentPaperQ.id]: !prev[currentPaperQ.id],
+                                  }))
+                                }
+                                className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 hover:underline cursor-pointer"
+                              >
+                                <Eye size={13} />{" "}
+                                {revealStudyAnswer[currentPaperQ.id] ? "Hide Answer & Solution" : "Show Answer & Solution"}
+                              </button>
+                              {revealStudyAnswer[currentPaperQ.id] && (
+                                <div className="mt-2 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs space-y-1">
+                                  <div className="font-black text-emerald-900">
+                                    Answer: <code>{JSON.stringify(currentPaperQ.answer_json)}</code>
+                                  </div>
+                                  {currentPaperQ.explanation_md && <SimpleMarkdown text={currentPaperQ.explanation_md} />}
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                            <button
+                              disabled={paperIdx === 0}
+                              onClick={() => setPaperIdx((i) => i - 1)}
+                              className="px-4 py-2 rounded-xl border border-gray-300 text-xs font-bold disabled:opacity-40 cursor-pointer"
+                            >
+                              Previous
+                            </button>
+                            <div className="flex gap-2">
+                              {paperIdx < paperQuestions.length - 1 ? (
+                                <button
+                                  onClick={() => setPaperIdx((i) => i + 1)}
+                                  className="px-5 py-2 rounded-xl bg-black text-white text-xs font-bold cursor-pointer"
+                                >
+                                  Save &amp; Next
+                                </button>
+                              ) : (
+                                <button
+                                  disabled={submittingPaper}
+                                  onClick={submitPaper}
+                                  className="px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                                >
+                                  {submittingPaper ? "Grading..." : "Submit Paper"}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Desktop Palette */}
+                        <div className="hidden lg:block lg:col-span-4 bg-white rounded-2xl border border-gray-200 p-5 space-y-4 h-fit">
+                          <div className="flex items-center justify-between">
+                            <h4 className="text-xs font-black uppercase text-gray-500">Question Palette</h4>
+                            <button
+                              onClick={submitPaper}
+                              className="text-xs font-bold text-red-600 hover:underline cursor-pointer"
+                            >
+                              Submit Early
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-5 gap-2">
+                            {paperQuestions.map((mq, idx) => {
+                              const ans = paperAnswers[mq.id];
+                              const answered = Boolean(ans?.single || ans?.nat?.trim() || ans?.multi?.length);
+                              const flagged = Boolean(paperFlagged[mq.id]);
+                              const active = idx === paperIdx;
+                              return (
+                                <button
+                                  key={mq.id}
+                                  onClick={() => setPaperIdx(idx)}
+                                  className={`h-9 rounded-lg text-xs font-bold border cursor-pointer ${
+                                    active
+                                      ? "ring-2 ring-black bg-black text-white border-black"
+                                      : flagged
+                                      ? "bg-amber-100 text-amber-900 border-amber-300"
+                                      : answered
+                                      ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                      : "bg-gray-50 text-gray-700 border-gray-200"
+                                  }`}
+                                >
+                                  {idx + 1}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
                       </div>
                     </div>
