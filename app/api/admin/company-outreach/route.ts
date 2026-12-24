@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
+import { appendUtm } from "@/utils/utm";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.trappedintoarchitecture.com";
@@ -97,7 +98,7 @@ export async function GET() {
         })),
         positions: f.jobs.map((j: any) => j.position).slice(0, 3),
         slug: f.slug,
-        claimUrl: `${siteUrl}/companies/${f.slug}?claim=true`,
+        claimUrl: appendUtm(`${siteUrl}/companies/${f.slug}?claim=true`, "email", "outreach", "company_outreach"),
       })),
       recentlyNotified: completedFirms.slice(-5).map((f) => ({
         firmName: f.firmName,
@@ -188,7 +189,7 @@ export async function POST(req: Request) {
     const sentList: any[] = [];
 
     for (const item of batch) {
-      const claimUrl = `${siteUrl}/companies/${item.slug}?claim=true`;
+      const claimUrl = appendUtm(`${siteUrl}/companies/${item.slug}?claim=true`, "email", "outreach", "company_outreach");
       const isMulti = item.jobs.length > 1;
 
       const jobsCardsHtml = item.jobs

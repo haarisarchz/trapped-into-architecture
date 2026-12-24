@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { appendUtm } from "@/utils/utm";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.trappedintoarchitecture.com";
 
@@ -68,7 +69,7 @@ export async function GET() {
       const raw = (c.effectivePhone || "").replace(/\D/g, "");
       const fullPhone = raw.length === 10 ? `91${raw}` : raw;
       const slug = c.slug || c.firm_name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      const claimUrl = `${siteUrl}/companies/${slug}?claim=true`;
+      const claimUrl = appendUtm(`${siteUrl}/companies/${slug}?claim=true`, "whatsapp", "outreach", "whatsapp_outreach");
       const inviteText = `Hi *${c.firm_name}* team 👋\n\nYour studio listing is live on *Trapped Into Architecture (Ti2A)* — _India's architecture careers & studio directory_ 🏛️\n\n✨ *Claim your studio (free, 30 sec)* to manage vacancies, showcase projects & hire verified architects:\n👉 ${claimUrl}\n\n_(Reply *CLAIM* if you'd like our team to help set it up!)_`;
 
       return {
