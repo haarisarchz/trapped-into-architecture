@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { appendUtm } from "@/utils/utm";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export async function POST(req: Request) {
   try {
-    const { companyId, studioName, email, subject, body, claimUrl } = await req.json();
+    const { companyId, studioName, email, subject, body, claimUrl: rawClaimUrl } = await req.json();
+    const claimUrl = rawClaimUrl ? appendUtm(rawClaimUrl, "email", "outreach", "claim_invite") : rawClaimUrl;
 
     const cleanEmail = (email || "").trim();
     if (!cleanEmail || !cleanEmail.includes("@")) {

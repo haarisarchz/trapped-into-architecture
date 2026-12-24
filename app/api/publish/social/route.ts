@@ -44,6 +44,7 @@ function getTwitterOAuthHeader(
 }
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { generateJobUrl } from "@/utils/jobUrl";
+import { appendUtm } from "@/utils/utm";
 import { generateSocialHashtags } from "@/utils/socialHashtags";
 import { formatWhatsAppPost, formatInstagramCaption, sanitizeInstagramHandle } from "@/utils/socialFormats";
 
@@ -236,7 +237,8 @@ export async function POST(req: Request) {
 
       try {
         // Generate the post text, passing the companyData so it can pull the username handle
-        const postText = await generatePostText(batchJobs, platform, jobUrl, companyData);
+        const platformUrl = platform === "telegram" ? jobUrl : appendUtm(jobUrl, platform, "social", "job_publish");
+        const postText = await generatePostText(batchJobs, platform, platformUrl, companyData);
 
         switch (platform) {
           case "x": {
@@ -295,7 +297,7 @@ export async function POST(req: Request) {
             const fbRes = await fetch(`https://graph.facebook.com/v19.0/${pageId}/feed`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ message: fbMessage, link: jobUrl, access_token: token })
+              body: JSON.stringify({ message: fbMessage, link: platformUrl, access_token: token })
             });
             if (!fbRes.ok) throw new Error(await fbRes.text());
             success = true;
@@ -451,7 +453,7 @@ export async function POST(req: Request) {
                   "com.linkedin.ugc.ShareContent": {
                     shareCommentary: { text: postText },
                     shareMediaCategory: "ARTICLE",
-                    media: [{ status: "READY", description: { text: titleText }, originalUrl: jobUrl, title: { text: titleText } }]
+                    media: [{ status: "READY", description: { text: titleText }, originalUrl: platformUrl, title: { text: titleText } }]
                   }
                 },
                 visibility: { "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC" }

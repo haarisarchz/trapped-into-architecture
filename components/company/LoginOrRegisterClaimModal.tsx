@@ -3,6 +3,7 @@
 import React, { useEffect } from "react";
 import { X, LogIn, UserPlus, Building2, ShieldCheck, ArrowRight } from "lucide-react";
 import { trackSiteEvent } from "@/utils/analytics";
+import { supabase } from "@/lib/supabase";
 
 interface LoginOrRegisterClaimModalProps {
   isOpen: boolean;
@@ -25,7 +26,19 @@ export default function LoginOrRegisterClaimModal({
     } else {
       document.body.style.overflow = "unset";
     }
-    return () => {
+    const handleGoogleClaimAuth = async () => {
+    trackSiteEvent("claim_studio", "click", "logged_out_google_click", {
+      source: "claim_auth_modal",
+      meta: { companyName },
+    });
+    const redirectTo = typeof window !== "undefined" ? window.location.href : undefined;
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo },
+    });
+  };
+
+  return () => {
       document.body.style.overflow = "unset";
     };
   }, [isOpen, companyName]);
@@ -48,6 +61,18 @@ export default function LoginOrRegisterClaimModal({
     });
     onClose();
     window.dispatchEvent(new CustomEvent("openAuth", { detail: "register" }));
+  };
+
+  const handleGoogleClaimAuth = async () => {
+    trackSiteEvent("claim_studio", "click", "logged_out_google_click", {
+      source: "claim_auth_modal",
+      meta: { companyName },
+    });
+    const redirectTo = typeof window !== "undefined" ? window.location.href : undefined;
+    await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo },
+    });
   };
 
   return (
@@ -83,9 +108,24 @@ export default function LoginOrRegisterClaimModal({
           </div>
         </div>
 
-        <p className="text-sm text-gray-600 mb-6 leading-relaxed">
+        <p className="text-sm text-gray-600 mb-5 leading-relaxed">
           Claiming this studio allows you to edit studio statements, showcase built architectural projects, post career openings, and maintain your practice profile. Please choose how you want to proceed:
         </p>
+
+        {/* 1-TAP GOOGLE SIGN UP */}
+        <button
+          type="button"
+          onClick={handleGoogleClaimAuth}
+          className="w-full mb-5 flex items-center justify-center gap-2.5 bg-white hover:bg-gray-50 text-gray-900 border-2 border-gray-200 hover:border-black font-extrabold py-3 px-4 rounded-2xl shadow-2xs transition cursor-pointer text-sm"
+        >
+          <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+          </svg>
+          <span>Continue with Google (Fastest)</span>
+        </button>
 
         {/* TWO INTERACTIVE BOXES: LOGIN & REGISTER */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { appendUtm } from "@/utils/utm";
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
 
@@ -152,7 +153,7 @@ async function handleWeeklyDigest(req: Request) {
         const loc = [j.city, j.state].filter(Boolean).join(", ") || "India";
         const firm = j.firm_name || "Practice";
         const role = j.position || "Role";
-        const jobUrl = `${siteUrl}/jobs/${j.id}`;
+        const jobUrl = appendUtm(`${siteUrl}/jobs/${j.id}`, "email", "digest", "weekly_digest");
 
         return `
           <div style="padding: 10px 0; border-bottom: 1px solid #f1f5f9;">
