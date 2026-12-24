@@ -2087,7 +2087,7 @@ useEffect(() => {
 
           {currentUser ? (
           
-            <div className="relative">
+            <div className="relative user-menu-container">
               <button 
                 onClick={() => setShowUserMenu(!showUserMenu)} 
                 className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm transition flex items-center gap-1.5 ${getDisplayNameTierStyles(userTier)}`}
