@@ -633,7 +633,7 @@ export default function AnalyticsPage() {
                 { id: "companies" as const, icon: "🏢", label: "Companies" },
                 { id: "directory" as const, icon: "🧭", label: "Colleges, Exams & Feed" },
                 { id: "quizzes" as const, icon: "🧩", label: "Quizzes" },
-                { id: "buttons" as const, icon: "🖱️", label: "Actions & Funnels" },
+                { id: "buttons" as const, icon: "🖱️", label: "Clicks & UTMs" },
                 { id: "seo" as const, icon: "🔎", label: "SEO & Audience" },
               ].map((t) => (
                 <button
@@ -798,6 +798,7 @@ export default function AnalyticsPage() {
                 siteInspection={data.siteInspection}
                 conversions={data.conversions}
                 verificationStats={data.verificationStats}
+                utmCampaigns={data.utmCampaigns || []}
                 onBackToOverview={() => handleSwitchMainTab("overview")}
               />
             ) : activeMainTab === "seo" ? (

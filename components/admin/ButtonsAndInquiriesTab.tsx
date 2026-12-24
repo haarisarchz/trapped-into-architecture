@@ -8,6 +8,7 @@ export default function ButtonsAndInquiriesTab({
   siteInspection,
   conversions,
   verificationStats,
+  utmCampaigns = [],
   onBackToOverview,
 }: {
   siteInspection: any;
@@ -18,6 +19,7 @@ export default function ButtonsAndInquiriesTab({
     phonesVerifiedPeriod?: number;
     emailsVerifiedPeriod?: number;
   };
+  utmCampaigns?: Array<{ source: string; medium: string; campaign: string; clicks: number }>;
   onBackToOverview: () => void;
 }) {
   const [navFilter, setNavFilter] = useState<"all" | "desktop" | "mobile">("all");
@@ -372,6 +374,37 @@ export default function ButtonsAndInquiriesTab({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Campaigns & Outreach (Mail, WhatsApp & Social) */}
+      <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden mt-4">
+        <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-900">
+              📣 Campaigns &amp; Outreach Links ({utmCampaigns.reduce((acc, c) => acc + (c.clicks || 0), 0)})
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Tracked clicks from Mail, WhatsApp, Weekly Digest &amp; Social links
+            </p>
+          </div>
+        </div>
+        <div className="p-4">
+          <StatBarList
+            items={utmCampaigns.map((c) => ({
+              ...c,
+              label: `${c.source || "direct"} · ${c.campaign || c.medium || "outreach"}`,
+            }))}
+            labelKey="label"
+            countKey="clicks"
+            emptyText="No UTM-tagged outreach clicks recorded in this timeframe yet."
+            barColor="bg-black"
+            renderSub={(item) => (
+              <span className="text-[11px] text-gray-500">
+                source: {item.source} · medium: {item.medium}
+              </span>
+            )}
+          />
+        </div>
       </div>
     </SectionAnalyticsShell>
   );
