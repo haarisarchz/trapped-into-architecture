@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { BetaAnalyticsDataClient } from "@google-analytics/data";
 import { createClient } from "@supabase/supabase-js";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
 import { buildSiteInspectionAnalytics } from "@/lib/siteInspectionServer";
 import { decodeUuid, encodeShortUuid, generateCompanySlug } from "@/utils/jobUrl";
@@ -50,28 +51,7 @@ export async function GET(request: Request) {
   try {
     const auth = await verifyAdminRequest(request);
     if (!auth.ok) {
-      let utmCampaigns: Array<{ source: string; medium: string; campaign: string; clicks: number }> = [];
-    try {
-      const { data: utmRows } = await sb
-        .from("page_visits")
-        .select("utm_source, utm_medium, utm_campaign")
-        .not("utm_source", "is", null)
-        .limit(5000);
-      if (Array.isArray(utmRows)) {
-        const utmMap: Record<string, { source: string; medium: string; campaign: string; clicks: number }> = {};
-        for (const row of utmRows) {
-          const source = row.utm_source || "direct";
-          const medium = row.utm_medium || "outreach";
-          const campaign = row.utm_campaign || "general";
-          const key = `${source}|${medium}|${campaign}`;
-          if (!utmMap[key]) utmMap[key] = { source, medium, campaign, clicks: 0 };
-          utmMap[key].clicks += 1;
-        }
-        utmCampaigns = Object.values(utmMap).sort((a, b) => b.clicks - a.clicks);
-      }
-    } catch {}
-
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
     const { searchParams } = new URL(request.url);
@@ -185,28 +165,7 @@ export async function GET(request: Request) {
     const credentialsEnv = process.env.GA_SERVICE_ACCOUNT;
 
     if (!propertyId || !credentialsEnv) {
-      let utmCampaigns: Array<{ source: string; medium: string; campaign: string; clicks: number }> = [];
-    try {
-      const { data: utmRows } = await sb
-        .from("page_visits")
-        .select("utm_source, utm_medium, utm_campaign")
-        .not("utm_source", "is", null)
-        .limit(5000);
-      if (Array.isArray(utmRows)) {
-        const utmMap: Record<string, { source: string; medium: string; campaign: string; clicks: number }> = {};
-        for (const row of utmRows) {
-          const source = row.utm_source || "direct";
-          const medium = row.utm_medium || "outreach";
-          const campaign = row.utm_campaign || "general";
-          const key = `${source}|${medium}|${campaign}`;
-          if (!utmMap[key]) utmMap[key] = { source, medium, campaign, clicks: 0 };
-          utmMap[key].clicks += 1;
-        }
-        utmCampaigns = Object.values(utmMap).sort((a, b) => b.clicks - a.clicks);
-      }
-    } catch {}
-
-    return NextResponse.json({ error: "Analytics credentials not configured." }, { status: 400 });
+      return NextResponse.json({ error: "Analytics credentials not configured." }, { status: 400 });
     }
 
     let credentials;
@@ -217,28 +176,7 @@ export async function GET(request: Request) {
         const decoded = Buffer.from(credentialsEnv, "base64").toString("utf-8");
         credentials = JSON.parse(decoded);
       } catch (err) {
-        let utmCampaigns: Array<{ source: string; medium: string; campaign: string; clicks: number }> = [];
-    try {
-      const { data: utmRows } = await sb
-        .from("page_visits")
-        .select("utm_source, utm_medium, utm_campaign")
-        .not("utm_source", "is", null)
-        .limit(5000);
-      if (Array.isArray(utmRows)) {
-        const utmMap: Record<string, { source: string; medium: string; campaign: string; clicks: number }> = {};
-        for (const row of utmRows) {
-          const source = row.utm_source || "direct";
-          const medium = row.utm_medium || "outreach";
-          const campaign = row.utm_campaign || "general";
-          const key = `${source}|${medium}|${campaign}`;
-          if (!utmMap[key]) utmMap[key] = { source, medium, campaign, clicks: 0 };
-          utmMap[key].clicks += 1;
-        }
-        utmCampaigns = Object.values(utmMap).sort((a, b) => b.clicks - a.clicks);
-      }
-    } catch {}
-
-    return NextResponse.json({ error: "GA_SERVICE_ACCOUNT is invalid." }, { status: 400 });
+        return NextResponse.json({ error: "GA_SERVICE_ACCOUNT is invalid." }, { status: 400 });
       }
     }
 
@@ -3156,7 +3094,7 @@ export async function GET(request: Request) {
 
     let utmCampaigns: Array<{ source: string; medium: string; campaign: string; clicks: number }> = [];
     try {
-      const { data: utmRows } = await sb
+      const { data: utmRows } = await supabaseAdmin
         .from("page_visits")
         .select("utm_source, utm_medium, utm_campaign")
         .not("utm_source", "is", null)
@@ -3234,7 +3172,7 @@ export async function GET(request: Request) {
     console.error("GA API error:", error.message);
     let utmCampaigns: Array<{ source: string; medium: string; campaign: string; clicks: number }> = [];
     try {
-      const { data: utmRows } = await sb
+      const { data: utmRows } = await supabaseAdmin
         .from("page_visits")
         .select("utm_source, utm_medium, utm_campaign")
         .not("utm_source", "is", null)
