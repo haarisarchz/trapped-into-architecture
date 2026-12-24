@@ -651,7 +651,7 @@ export default function PersonalInfoTab({
         {/* TAGLINE / HEADLINE */}
         <div className="md:col-span-2">
           <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 flex items-center">
-            <span>Professional Tagline / Headline (LinkedIn Style)</span>
+            <span>Professional Tagline / Headline</span>
             <FieldInfoTooltip
               title="Professional Tagline"
               text="A one-line professional headline highlighting your primary expertise or dual roles (e.g. Principal Architect at Studio X | Associate Professor at College Y)."
