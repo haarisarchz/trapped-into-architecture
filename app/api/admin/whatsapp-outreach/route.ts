@@ -68,8 +68,8 @@ export async function GET() {
       const raw = (c.effectivePhone || "").replace(/\D/g, "");
       const fullPhone = raw.length === 10 ? `91${raw}` : raw;
       const slug = c.slug || c.firm_name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-      const claimUrl = `${siteUrl}/companies/${slug}`;
-      const inviteText = `Hello ${c.firm_name} Team! 👋\n\nYour studio directory listing is live on Trapped Into Architecture (Ti2A):\n👉 ${claimUrl}\n\nYou can claim your studio profile for free to publish vacancies, showcase your latest architectural projects, and hire verified architects directly.\n\nClaim your studio profile here:\n👉 ${claimUrl}\n\nWarm regards,\nTrapped Into Architecture Team`;
+      const claimUrl = `${siteUrl}/companies/${slug}?claim=true`;
+      const inviteText = `Hi *${c.firm_name}* team 👋\n\nYour studio listing is live on *Trapped Into Architecture (Ti2A)* — _India's architecture careers & studio directory_ 🏛️\n\n✨ *Claim your studio (free, 30 sec)* to manage vacancies, showcase projects & hire verified architects:\n👉 ${claimUrl}\n\n_(Reply *CLAIM* if you'd like our team to help set it up!)_`;
 
       return {
         id: c.id,
