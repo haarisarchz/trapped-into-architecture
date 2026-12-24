@@ -224,19 +224,50 @@ export default function CompanyHeaderAndTabs({
   const [isAuthChoiceModalOpen, setIsAuthChoiceModalOpen] = useState(false);
   const [showEditConfirmModal, setShowEditConfirmModal] = useState(false);
   const [connectedTeam, setConnectedTeam] = useState<any[]>([]);
+  const [claimedOwnerProfile, setClaimedOwnerProfile] = useState<any>(null);
   const [loadingTeam, setLoadingTeam] = useState(false);
+  const [teamUsernameInput, setTeamUsernameInput] = useState("");
+  const [teamRoleInput, setTeamRoleInput] = useState("Architect");
+  const [linkingMember, setLinkingMember] = useState(false);
+  const [teamLinkMsg, setTeamLinkMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
     if (activeTab === "team" && company?.id) {
       setLoadingTeam(true);
       (async () => {
         try {
-          const { data } = await supabase
-            .from("profile_experiences")
-            .select("id, position, is_current, start_date, end_date, user_id, profiles(id, full_name, username, avatar_url, role, headline, badge_tier)")
-            .eq("company_id", company.id)
-            .order("is_current", { ascending: false });
-          setConnectedTeam(data || []);
+          const [{ data: byId }, { data: byName }, ownerRes] = await Promise.all([
+            supabase
+              .from("profile_experiences")
+              .select("id, position, is_current, start_date, end_date, user_id, profiles(id, full_name, username, avatar_url, role, headline, badge_tier)")
+              .eq("company_id", company.id)
+              .order("is_current", { ascending: false }),
+            company.firm_name
+              ? supabase
+                  .from("profile_experiences")
+                  .select("id, position, is_current, start_date, end_date, user_id, profiles(id, full_name, username, avatar_url, role, headline, badge_tier)")
+                  .is("company_id", null)
+                  .ilike("firm_name", company.firm_name.trim())
+              : Promise.resolve({ data: [] as any[] }),
+            company.claimed_by
+              ? supabase
+                  .from("profiles")
+                  .select("id, full_name, username, avatar_url")
+                  .eq("id", company.claimed_by)
+                  .maybeSingle()
+              : Promise.resolve({ data: null }),
+          ]);
+
+          const merged = [...(byId || [])];
+          const seenUserIds = new Set(merged.map((m: any) => m.user_id).filter(Boolean));
+          for (const m of byName || []) {
+            if (m.user_id && !seenUserIds.has(m.user_id)) {
+              seenUserIds.add(m.user_id);
+              merged.push(m);
+            }
+          }
+          setConnectedTeam(merged);
+          setClaimedOwnerProfile(ownerRes?.data || null);
         } catch (e) {
           // ignore
         } finally {
@@ -244,7 +275,7 @@ export default function CompanyHeaderAndTabs({
         }
       })();
     }
-  }, [activeTab, company?.id]);
+  }, [activeTab, company?.id, company?.firm_name, company?.claimed_by]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isMobile, setIsMobile] = useState(false);
@@ -282,7 +313,29 @@ export default function CompanyHeaderAndTabs({
         }, 500);
       }
     }
-    return () => window.removeEventListener("resize", checkMobile);
+    const handleStorageSync = () => {
+      try {
+        const userStr = localStorage.getItem("currentUser");
+        if (userStr) {
+          const user = JSON.parse(userStr);
+          setCurrentUser(user);
+          const role = (user.role || "").toLowerCase().replace(/[\s_]+/g, "");
+          if (role === "admin" || role === "superadmin" || role === "ceo" || role === "jobadmin") {
+            setIsAdmin(true);
+          }
+          const urlParams = new URLSearchParams(window.location.search);
+          if (urlParams.get("claim") === "true" && !company.is_claimed) {
+            setIsAuthChoiceModalOpen(false);
+            setIsClaimModalOpen(true);
+          }
+        }
+      } catch {}
+    };
+    window.addEventListener("storage", handleStorageSync);
+    return () => {
+      window.removeEventListener("resize", checkMobile);
+      window.removeEventListener("storage", handleStorageSync);
+    };
   }, []);
 
   const handleClaimClick = () => {
@@ -964,26 +1017,127 @@ export default function CompanyHeaderAndTabs({
             </p>
 
             {/* 1. Official Studio Leadership & Connected Members */}
+            {canEditCompany && !viewAsVisitor && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!teamUsernameInput.trim() || !currentUser?.id) return;
+                  setLinkingMember(true);
+                  setTeamLinkMsg(null);
+                  try {
+                    const res = await fetch("/api/companies/team/link", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        companyId: company.id,
+                        companyName: company.firm_name,
+                        requesterUserId: currentUser.id,
+                        memberUsername: teamUsernameInput.trim(),
+                        position: teamRoleInput.trim() || "Architect",
+                      }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.error || "Could not link member.");
+                    if (data.member) {
+                      setConnectedTeam((prev) => {
+                        const filtered = prev.filter((m) => m.user_id !== data.member.user_id);
+                        return [data.member, ...filtered];
+                      });
+                    }
+                    setTeamUsernameInput("");
+                    setTeamLinkMsg({ type: "ok", text: "Team member linked to your studio!" });
+                  } catch (err: any) {
+                    setTeamLinkMsg({ type: "err", text: err?.message || "Failed to link team member." });
+                  } finally {
+                    setLinkingMember(false);
+                  }
+                }}
+                className="mb-5 p-4 rounded-2xl bg-gray-50 border border-gray-200 space-y-2.5"
+              >
+                <div className="text-xs font-bold text-gray-900">
+                  Link a Registered Team Member by @username
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={teamUsernameInput}
+                    onChange={(e) => setTeamUsernameInput(e.target.value)}
+                    placeholder="@username (e.g. ar.kavya)"
+                    className="flex-1 px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs focus:outline-none focus:border-black"
+                  />
+                  <input
+                    type="text"
+                    value={teamRoleInput}
+                    onChange={(e) => setTeamRoleInput(e.target.value)}
+                    placeholder="Role (e.g. Senior Architect)"
+                    className="sm:w-48 px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs focus:outline-none focus:border-black"
+                  />
+                  <button
+                    type="submit"
+                    disabled={linkingMember || !teamUsernameInput.trim()}
+                    className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {linkingMember ? "Linking..." : "Add Member"}
+                  </button>
+                </div>
+                {teamLinkMsg && (
+                  <p className={`text-xs font-semibold ${teamLinkMsg.type === "ok" ? "text-emerald-700" : "text-red-600"}`}>
+                    {teamLinkMsg.text}
+                  </p>
+                )}
+              </form>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6">
               {company.principal_architect &&
                 String(company.principal_architect)
                   .split(/[,&]/)
                   .map((n) => n.trim())
                   .filter(Boolean)
-                  .map((founderName, idx) => (
-                    <div key={`founder-${idx}`} className="p-4 rounded-2xl border border-gray-200 bg-gradient-to-br from-amber-50/50 to-orange-50/30 flex items-center gap-3.5">
-                      <div className="w-12 h-12 rounded-full bg-amber-200 text-amber-900 flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
-                        {founderName.charAt(0).toUpperCase()}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="font-bold text-gray-900 text-sm truncate">{founderName}</h4>
-                          <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded">CEO / Head</span>
+                  .map((founderName, idx) => {
+                    const matchedMember = connectedTeam.find(
+                      (m) =>
+                        m.profiles?.full_name?.toLowerCase().trim() === founderName.toLowerCase()
+                    );
+                    const leaderHref = matchedMember?.profiles?.username
+                      ? `/profile/${matchedMember.profiles.username}`
+                      : idx === 0 && claimedOwnerProfile?.username
+                      ? `/profile/${claimedOwnerProfile.username}`
+                      : null;
+
+                    const cardInner = (
+                      <>
+                        <div className="w-12 h-12 rounded-full bg-amber-200 text-amber-900 flex items-center justify-center font-extrabold text-base shrink-0 shadow-xs">
+                          {founderName.charAt(0).toUpperCase()}
                         </div>
-                        <p className="text-xs text-gray-500 truncate">Principal Architect</p>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className={`font-bold text-gray-900 text-sm truncate ${leaderHref ? "group-hover:text-blue-600 transition" : ""}`}>
+                              {founderName}
+                            </h4>
+                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded shrink-0">CEO / Head</span>
+                          </div>
+                          <p className="text-xs text-gray-500 truncate">
+                            Principal Architect{leaderHref ? " • View Profile →" : ""}
+                          </p>
+                        </div>
+                      </>
+                    );
+
+                    return leaderHref ? (
+                      <Link
+                        key={`founder-${idx}`}
+                        href={leaderHref}
+                        className="p-4 rounded-2xl border border-gray-200 bg-gradient-to-br from-amber-50/50 to-orange-50/30 hover:border-black hover:shadow-md transition flex items-center gap-3.5 group"
+                      >
+                        {cardInner}
+                      </Link>
+                    ) : (
+                      <div key={`founder-${idx}`} className="p-4 rounded-2xl border border-gray-200 bg-gradient-to-br from-amber-50/50 to-orange-50/30 flex items-center gap-3.5">
+                        {cardInner}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
               {connectedTeam.map((mem: any) => {
                 const prof = mem.profiles;

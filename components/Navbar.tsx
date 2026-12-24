@@ -1872,6 +1872,109 @@ useEffect(() => {
     }
   }, [showAuthPopup]);
 
+  const handleGoogleSignUp = async () => {
+    try {
+      const redirectTo = typeof window !== "undefined" ? window.location.href : undefined;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) {
+        alert(error.message || "Google sign-up failed.");
+      }
+    } catch (err: any) {
+      alert(err?.message || "Could not start Google sign-up.");
+    }
+  };
+
+  // Auto-sync Google OAuth session into profiles + localStorage currentUser
+  useEffect(() => {
+    const syncOAuthUser = async (authUser: any) => {
+      if (!authUser?.id) return;
+      try {
+        const storedRaw = localStorage.getItem("currentUser");
+        if (storedRaw) {
+          const parsed = JSON.parse(storedRaw);
+          if (parsed?.id === authUser.id) return;
+        }
+
+        let { data: prof } = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", authUser.id)
+          .maybeSingle();
+
+        if (!prof) {
+          const baseName =
+            authUser.user_metadata?.full_name ||
+            authUser.user_metadata?.name ||
+            authUser.email?.split("@")[0] ||
+            "Architect";
+          const rawSlug = (authUser.email?.split("@")[0] || "user")
+            .toLowerCase()
+            .replace(/[^a-z0-9._]/g, "")
+            .slice(0, 18);
+          const candidateUsername = `${rawSlug || "user"}${Math.floor(100 + Math.random() * 900)}`;
+
+          const res = await fetch("/api/auth/create-profile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              userId: authUser.id,
+              email: authUser.email,
+              username: candidateUsername,
+              fullName: baseName,
+              displayName: baseName,
+              profession: "Architect",
+              role: "user",
+            }),
+          });
+          const data = await res.json();
+          if (data?.profile) {
+            prof = data.profile;
+          }
+          // Google accounts have verified email
+          await supabase
+            .from("profiles")
+            .update({
+              is_email_verified: true,
+              avatar_url: authUser.user_metadata?.avatar_url || null,
+            })
+            .eq("id", authUser.id);
+        }
+
+        const sessionObj = {
+          id: authUser.id,
+          fullName: prof?.full_name || authUser.user_metadata?.full_name || authUser.email?.split("@")[0],
+          displayName: prof?.display_name || prof?.full_name || authUser.user_metadata?.full_name || authUser.email?.split("@")[0],
+          email: authUser.email,
+          username: prof?.username || authUser.email?.split("@")[0],
+          role: prof?.role || "user",
+          profession: prof?.profession || "Architect",
+        };
+        localStorage.setItem("currentUser", JSON.stringify(sessionObj));
+        localStorage.setItem("ti2a_user_registered", "true");
+        setCurrentUser(sessionObj);
+        setShowAuthPopup(false);
+        window.dispatchEvent(new Event("storage"));
+      } catch (e) {
+        console.warn("OAuth profile sync error:", e);
+      }
+    };
+
+    supabase.auth.getUser().then(({ data }) => {
+      if (data?.user) syncOAuthUser(data.user);
+    });
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) syncOAuthUser(session.user);
+    });
+
+    return () => {
+      authSub?.subscription?.unsubscribe();
+    };
+  }, []);
+
   useEffect(() => {
     const handleOpenAuth = (e: any) => {
       const tab = e?.detail === "login" ? "login" : "register";
@@ -3413,6 +3516,27 @@ if (!window.location.pathname.startsWith("/quizzes")) {
     <h2 className="text-3xl font-bold text-center">
       Create Account
     </h2>
+
+    {/* Quick Google Sign-Up */}
+    <button
+      type="button"
+      onClick={handleGoogleSignUp}
+      className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 font-bold py-3 px-4 rounded-xl shadow-2xs transition cursor-pointer"
+    >
+      <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+      </svg>
+      <span>Sign up with Google (Quickest)</span>
+    </button>
+
+    <div className="relative flex items-center py-1">
+      <div className="flex-grow border-t border-gray-200" />
+      <span className="shrink mx-3 text-xs font-semibold text-gray-400 uppercase">or enter details manually</span>
+      <div className="flex-grow border-t border-gray-200" />
+    </div>
 
     {/* FULL NAME */}
 

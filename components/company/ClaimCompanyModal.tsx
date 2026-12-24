@@ -42,7 +42,14 @@ export default function ClaimCompanyModal({
   const [otpCode, setOtpCode] = useState("");
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resendingOtp, setResendingOtp] = useState(false);
+  const [submittingManual, setSubmittingManual] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
+  const [pendingAccountVerification, setPendingAccountVerification] = useState(false);
+  const [accountChecks, setAccountChecks] = useState<{
+    completionPercentage: number;
+    isEmailVerified: boolean;
+    isPhoneVerified: boolean;
+  } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -50,6 +57,8 @@ export default function ClaimCompanyModal({
       setStep("form");
       setOtpCode("");
       setErrorMsg("");
+      setPendingAccountVerification(false);
+      setAccountChecks(null);
       const userStr = localStorage.getItem("currentUser");
       if (userStr) {
         try {
@@ -127,25 +136,31 @@ export default function ClaimCompanyModal({
       const data = await res.json();
 
       if (!res.ok) {
-        // Fallback: If no official studio email is found on file, save standard manual claim request
+        // Fallback: If no official studio email is found on file, save standard manual claim request via API
         if (data.error && data.error.includes("does not have an official email")) {
-          const { error: manualErr } = await supabase.from("company_claim_requests").insert([
-            {
-              company_id: companyId || null,
-              company_slug: companySlug,
-              company_name: companyName,
-              user_id: userId,
-              requester_name: fullName,
-              work_email: workEmail,
-              phone_number: phoneNumber,
+          const manualRes = await fetch("/api/companies/claim-manual", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              companyId,
+              companySlug,
+              companyName,
+              userId,
+              fullName,
+              workEmail,
+              phoneNumber,
               designation,
-              verification_notes: verificationNotes,
-              status: "pending",
-            },
-          ]);
-          if (manualErr) throw manualErr;
+              verificationNotes: verificationNotes || "No official studio email on file",
+            }),
+          });
+          const manualData = await manualRes.json();
+          if (!manualRes.ok) throw new Error(manualData.error || "Failed to submit manual claim.");
+          setPendingAccountVerification(true);
+          if (manualData.checks) setAccountChecks(manualData.checks);
           setStep("success");
-          setSuccessMsg("Claim request submitted! Our admin team will verify and activate your studio access.");
+          setSuccessMsg(
+            "Claim request submitted for WhatsApp / Admin review! Complete the personal account checklist below so studio access can activate."
+          );
           return;
         }
         throw new Error(data.error || "Failed to dispatch verification code.");
@@ -158,6 +173,58 @@ export default function ClaimCompanyModal({
       setErrorMsg(err.message || "Failed to initiate verification.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSubmitManualClaim = async () => {
+    if (!fullName.trim() || !phoneNumber.trim()) {
+      setErrorMsg("Please enter your Full Name and WhatsApp / Phone Number for manual verification.");
+      return;
+    }
+    setSubmittingManual(true);
+    setErrorMsg("");
+    try {
+      const userStr = localStorage.getItem("currentUser");
+      let userId: string | null = null;
+      if (userStr) {
+        try {
+          userId = JSON.parse(userStr)?.id || null;
+        } catch {}
+      }
+
+      const res = await fetch("/api/companies/claim-manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId,
+          companySlug,
+          companyName,
+          userId,
+          fullName,
+          workEmail,
+          phoneNumber,
+          designation,
+          verificationNotes: verificationNotes || "Requested WhatsApp / Admin verification",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to submit manual claim.");
+
+      setPendingAccountVerification(true);
+      if (data.checks) setAccountChecks(data.checks);
+      setStep("success");
+      setSuccessMsg(
+        "Claim request submitted for WhatsApp / Admin review! Ownership will activate once reviewed and your personal account meets the verification checklist."
+      );
+      trackSiteEvent("claim_studio", "submitted", "claim_manual_submitted", {
+        source: "claim_company_modal",
+        targetPath: `/companies/${companySlug}`,
+        meta: { company_id: companyId || null, company_name: companyName },
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to submit manual claim.");
+    } finally {
+      setSubmittingManual(false);
     }
   };
 
@@ -200,11 +267,17 @@ export default function ClaimCompanyModal({
         throw new Error(data.error || "Failed to verify code.");
       }
 
+      if (data.pendingAccountVerification) {
+        setPendingAccountVerification(true);
+        if (data.checks) setAccountChecks(data.checks);
+      } else {
+        setPendingAccountVerification(false);
+        if (onClaimSuccess && companyId) {
+          onClaimSuccess(companyId);
+        }
+      }
       setStep("success");
       setSuccessMsg(data.message || `Ownership of ${companyName} has been verified and linked to your profile!`);
-      if (onClaimSuccess && companyId) {
-        onClaimSuccess(companyId);
-      }
       trackEvent("claim_studio_verified", {
         company_id: companyId || null,
         company_slug: companySlug,
@@ -261,50 +334,64 @@ export default function ClaimCompanyModal({
           </button>
         </div>
 
-        {isLoggedIn && userCompletion !== null && userCompletion < 45 ? (
-          <div className="py-4 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center mx-auto mb-3 border border-amber-200">
-              <ShieldCheck size={28} />
+        {step === "success" ? (
+          <div className="py-6 text-center flex flex-col items-center">
+            <div className={`w-16 h-16 rounded-full flex items-center justify-center mb-4 ${pendingAccountVerification ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-600"}`}>
+              {pendingAccountVerification ? <ShieldCheck size={34} /> : <CheckCircle2 size={36} />}
             </div>
-            <span className="text-xs font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-3 py-1 rounded-full mb-2 inline-block">
-              Silver Member (45%) Required
-            </span>
-            <h4 className="text-xl font-extrabold text-gray-900 mb-2">
-              Silver Status Required to Claim Practice
+            <h4 className="text-xl font-bold text-gray-900 mb-2">
+              {pendingAccountVerification ? "Claim Request Saved — Activation Pending" : "Studio Ownership Confirmed! 🎉"}
             </h4>
-            <p className="text-xs text-gray-600 mb-5 leading-relaxed max-w-sm mx-auto">
-              Your profile is currently at <strong>{userCompletion}%</strong>. To protect architectural practices from false claims, only members at <strong>Silver Tier (45%)</strong> or above can claim studio profiles.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-2.5 justify-center max-w-sm mx-auto">
-              <Link
-                href={`/profile/${userUsername || ""}?tab=details`}
-                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs"
-              >
-                <span>Complete Profile (+{45 - userCompletion}% needed)</span>
-                <ArrowRight size={14} />
-              </Link>
-            </div>
-          </div>
-        ) : step === "success" ? (
-          <div className="py-8 text-center flex flex-col items-center">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mb-4">
-              <CheckCircle2 size={36} />
-            </div>
-            <h4 className="text-xl font-bold text-gray-900 mb-2">Studio Ownership Confirmed! 🎉</h4>
-            <p className="text-gray-600 text-sm max-w-sm mb-6 leading-relaxed">
+            <p className="text-gray-600 text-sm max-w-sm mb-5 leading-relaxed">
               {successMsg || `You are now the verified administrator of ${companyName}. You can post vacancies, update studio portfolio, and verify team members.`}
             </p>
+
+            {pendingAccountVerification && accountChecks && (
+              <div className="w-full max-w-sm bg-gray-50 border border-gray-200 rounded-2xl p-4 mb-5 text-left space-y-2 text-xs">
+                <div className="font-bold text-gray-900 uppercase tracking-wider text-[10px] mb-1">
+                  Personal Account Requirements to Activate
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-700">1. Email Verified</span>
+                  <span className={`font-bold ${accountChecks.isEmailVerified ? "text-emerald-700" : "text-amber-700"}`}>
+                    {accountChecks.isEmailVerified ? "✓ Done" : "Pending"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-700">2. WhatsApp / Phone Verified</span>
+                  <span className={`font-bold ${accountChecks.isPhoneVerified ? "text-emerald-700" : "text-amber-700"}`}>
+                    {accountChecks.isPhoneVerified ? "✓ Done" : "Pending"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-700">3. Profile Completion (45%+)</span>
+                  <span className={`font-bold ${accountChecks.completionPercentage >= 45 ? "text-emerald-700" : "text-amber-700"}`}>
+                    {accountChecks.completionPercentage >= 45 ? `✓ ${accountChecks.completionPercentage}%` : `${accountChecks.completionPercentage}% / 45%`}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full max-w-sm">
-              <Link
-                href="/post-job"
-                className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition text-center shadow-xs"
-              >
-                Post a Job Now ↗
-              </Link>
+              {pendingAccountVerification ? (
+                <Link
+                  href={`/profile/${userUsername || ""}?tab=details`}
+                  className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition text-center shadow-xs"
+                >
+                  Complete Personal Account →
+                </Link>
+              ) : (
+                <Link
+                  href="/post-a-job"
+                  className="w-full py-3 px-5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition text-center shadow-xs"
+                >
+                  Post a Job Now ↗
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold transition"
+                className="w-full py-3 px-4 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold transition cursor-pointer"
               >
                 Close
               </button>
@@ -437,10 +524,10 @@ export default function ClaimCompanyModal({
               </select>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-2 space-y-2.5">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || submittingManual}
                 className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold py-3 rounded-2xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {submitting ? (
@@ -452,6 +539,26 @@ export default function ClaimCompanyModal({
                   </>
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={handleSubmitManualClaim}
+                disabled={submitting || submittingManual}
+                className="w-full bg-gray-50 hover:bg-gray-100 text-gray-800 border border-gray-200 font-bold py-2.5 px-4 rounded-2xl text-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <Send size={14} />
+                <span>
+                  {submittingManual
+                    ? "Submitting for Admin / WhatsApp Review..."
+                    : "No access to studio email? Request WhatsApp / Admin Review"}
+                </span>
+              </button>
+
+              {isLoggedIn && userCompletion !== null && userCompletion < 45 && (
+                <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-center">
+                  You can submit your claim now! Ownership activates once your personal account reaches <strong>45% + Email &amp; WhatsApp verified</strong>.
+                </p>
+              )}
             </div>
           </form>
         )}

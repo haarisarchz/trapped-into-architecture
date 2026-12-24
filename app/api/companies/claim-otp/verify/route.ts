@@ -45,6 +45,59 @@ export async function POST(req: Request) {
     const resolvedCompanyId = claimReq.company_id || companyId;
     const resolvedUserId = userId || claimReq.user_id;
 
+    // 2.5 Check personal account readiness (45% + Email + Phone/WhatsApp verified)
+    let checks = {
+      completionPercentage: 20,
+      isEmailVerified: false,
+      isPhoneVerified: false,
+    };
+    let isAccountReady = false;
+
+    if (resolvedUserId) {
+      const { data: profCheck } = await supabase
+        .from("profiles")
+        .select("completion_percentage, badge_tier, is_email_verified, is_phone_verified")
+        .eq("id", resolvedUserId)
+        .maybeSingle();
+
+      if (profCheck) {
+        const tier = String(profCheck.badge_tier || "").toLowerCase();
+        const isHighTier = ["silver", "gold", "platinum", "diamond"].includes(tier);
+        const pct = isHighTier
+          ? Math.max(profCheck.completion_percentage || 0, 45)
+          : profCheck.completion_percentage || 20;
+        checks = {
+          completionPercentage: pct,
+          isEmailVerified: Boolean(profCheck.is_email_verified),
+          isPhoneVerified: Boolean(profCheck.is_phone_verified),
+        };
+        isAccountReady =
+          checks.isEmailVerified &&
+          checks.isPhoneVerified &&
+          checks.completionPercentage >= 45;
+      }
+    }
+
+    if (!isAccountReady) {
+      // Save OTP-verified state, but hold activation until personal account hits 45% + Email + WhatsApp verified
+      await supabase
+        .from("company_claim_requests")
+        .update({
+          status: "pending_account_verification",
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", claimReq.id);
+
+      return NextResponse.json({
+        success: true,
+        activated: false,
+        pendingAccountVerification: true,
+        checks,
+        message:
+          "Studio email verified! Complete your personal account (45% + Email & WhatsApp verification) to activate studio ownership.",
+      });
+    }
+
     // 3. Update company record: set claimed_by and is_claimed = true
     if (resolvedCompanyId) {
       const { error: updateCompErr } = await supabase.from("companies").update({
