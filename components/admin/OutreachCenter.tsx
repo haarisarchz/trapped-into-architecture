@@ -707,8 +707,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     const raw = (item.email || "").replace("@whatsapp", "").replace(/\D/g, "");
     const cleanPhone = raw.length === 10 ? `91${raw}` : raw;
     const firmSlug = (item.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
-    const claimUrl = `${siteUrl}/companies/${firmSlug}`;
-    const inviteText = `Hello ${item.name} Team! 👋\n\nYour studio directory listing is live on Trapped Into Architecture (Ti2A):\n👉 ${claimUrl}\n\nYou can claim your studio profile for free to publish vacancies, showcase your latest architectural projects, and hire verified architects directly.\n\nClaim your studio profile here:\n👉 ${claimUrl}\n\nWarm regards,\nTrapped Into Architecture Team`;
+    const claimUrl = `${siteUrl}/companies/${firmSlug}?claim=true`;
+    const inviteText = `Hi *${item.name}* team 👋\n\nYour studio listing is live on *Trapped Into Architecture (Ti2A)* — _India's architecture careers & studio directory_ 🏛️\n\n✨ *Claim your studio (free, 30 sec)* to manage vacancies, showcase projects & hire verified architects:\n👉 ${claimUrl}\n\n_(Reply *CLAIM* if you'd like our team to help set it up!)_`;
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(inviteText)}`;
   };
 

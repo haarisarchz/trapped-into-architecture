@@ -88,6 +88,7 @@ export default function EducationSection({
   // Form State
   const [level, setLevel] = useState<EducationEntry["level"]>("ug");
   const [degreeName, setDegreeName] = useState("");
+  const [specialization, setSpecialization] = useState("");
   const [universityName, setUniversityName] = useState("");
   const [collegeName, setCollegeName] = useState("");
   const [schoolBoard, setSchoolBoard] = useState(SCHOOL_BOARDS[0]);
@@ -102,6 +103,7 @@ export default function EducationSection({
   const resetForm = () => {
     setLevel("ug");
     setDegreeName("");
+    setSpecialization("");
     setUniversityName("");
     setCollegeName("");
     setSchoolBoard(SCHOOL_BOARDS[0]);
@@ -125,6 +127,7 @@ export default function EducationSection({
     setEditingId(entry.id || null);
     setLevel(entry.level);
     setDegreeName(entry.degree_name || "");
+    setSpecialization((entry as any).specialization || "");
     setUniversityName(entry.university_name || "");
     setCollegeName(entry.college_name || "");
     setSchoolBoard(entry.school_board || SCHOOL_BOARDS[0]);
@@ -152,6 +155,7 @@ export default function EducationSection({
         user_id: userId,
         level,
         degree_name: degreeName.trim() || (level === "high_school" ? "12th / High School" : ""),
+        specialization: level === "pg" || level === "phd" ? specialization.trim() || null : null,
         university_name: level === "high_school" ? null : universityName.trim() || null,
         college_name: level === "high_school" ? null : collegeName.trim() || null,
         school_board: level === "high_school" ? schoolBoard : null,
@@ -319,6 +323,11 @@ export default function EducationSection({
                     {/* Separate University & College display */}
                     {!isHighSchool ? (
                       <div className="mt-1.5 space-y-0.5 text-sm">
+                        {(entry as any).specialization && (
+                          <p className="font-semibold text-gray-800">
+                            🎯 Specialization: <span className="font-normal">{(entry as any).specialization}</span>
+                          </p>
+                        )}
                         {entry.college_name && (
                           <p className="font-semibold text-gray-800">
                             🏛️ College: <span className="font-normal">{entry.college_name}</span>
@@ -482,6 +491,39 @@ export default function EducationSection({
                       ))}
                     </datalist>
                   </div>
+
+                  {/* Specialization (for Masters / PG & PhD) */}
+                  {(level === "pg" || level === "phd") && (
+                    <div>
+                      <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
+                        Specialization
+                      </label>
+                      <input
+                        type="text"
+                        list="specialization-suggestions"
+                        value={specialization}
+                        onChange={(e) => setSpecialization(e.target.value)}
+                        placeholder="e.g. Urban Design, Landscape Architecture, Sustainable Architecture"
+                        className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
+                      />
+                      <datalist id="specialization-suggestions">
+                        {[
+                          "Urban Design",
+                          "Landscape Architecture",
+                          "Sustainable Architecture",
+                          "Interior Architecture",
+                          "Architectural Conservation & Heritage",
+                          "Construction Management",
+                          "Housing",
+                          "Digital Architecture",
+                          "Environmental Planning",
+                          "Urban & Regional Planning",
+                        ].map((s) => (
+                          <option key={s} value={s} />
+                        ))}
+                      </datalist>
+                    </div>
+                  )}
 
                   {/* College / Institution Name with Case-Insensitive Autocomplete */}
                   <div className="relative">
