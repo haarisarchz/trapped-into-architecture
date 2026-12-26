@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { Menu, X, ChevronDown, ChevronRight } from "lucide-react";
+import { MoreVertical, X, ChevronDown, ChevronRight } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -27,7 +27,6 @@ export default function AdminQuickMenu() {
     pathname === "/admin/quizzes" ||
     pathname === "/admin/resources" ||
     pathname === "/admin/institutions";
-  const isAnalyticsActive = pathname?.startsWith("/admin/analytics");
   const isOthersActive =
     pathname === "/admin/news-feed" ||
     pathname === "/admin/contact" ||
@@ -38,16 +37,14 @@ export default function AdminQuickMenu() {
 
   const [jobOpen, setJobOpen] = useState(isJobActive);
   const [dbOpen, setDbOpen] = useState(isDbActive);
-  const [analyticsOpen, setAnalyticsOpen] = useState(Boolean(isAnalyticsActive));
   const [othersOpen, setOthersOpen] = useState(isOthersActive);
 
   // Keep accordion open if user is currently on a child route
   useEffect(() => {
     if (isJobActive) setJobOpen(true);
     if (isDbActive) setDbOpen(true);
-    if (isAnalyticsActive) setAnalyticsOpen(true);
     if (isOthersActive) setOthersOpen(true);
-  }, [pathname, isJobActive, isDbActive, isAnalyticsActive, isOthersActive]);
+  }, [pathname, isJobActive, isDbActive, isOthersActive]);
 
   useEffect(() => {
     const checkAccess = async () => {
@@ -166,6 +163,7 @@ export default function AdminQuickMenu() {
       const baseHref = href.split("?")[0];
       const isActive =
         pathname === href ||
+        (href === "/admin/analytics" && pathname?.startsWith("/admin/analytics")) ||
         (baseHref !== "/admin" && pathname === baseHref && !href.includes("?"));
       return (
         <button
@@ -205,28 +203,7 @@ export default function AdminQuickMenu() {
         {/* 1. Core Admin */}
         {navItem("/admin", "Dashboard")}
         {navItem("/admin/activity", "Activity")}
-
-        {/* 2. Analytics Section */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setAnalyticsOpen(!analyticsOpen)}
-            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
-              isAnalyticsActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
-            }`}
-          >
-            <span>Analytics</span>
-            {analyticsOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
-          </button>
-          {analyticsOpen && (
-            <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
-              {navItem("/admin/analytics", "Traffic & General", true)}
-              {navItem("/admin/analytics/colleges", "Colleges Analytics", true)}
-              {navItem("/admin/analytics/exams", "Exams Analytics", true)}
-              {navItem("/admin/analytics/feeds", "Feeds Analytics", true)}
-            </div>
-          )}
-        </div>
+        {navItem("/admin/analytics", "Analytics")}
 
         {/* 3. Jobs & Companies (Expandable) */}
         <div>
@@ -321,11 +298,10 @@ export default function AdminQuickMenu() {
         }}
         aria-expanded={isOpen}
         aria-label="Toggle Admin Menu"
-        className="inline-flex items-center gap-1.5 bg-gray-900 hover:bg-black text-white px-2.5 py-2 rounded-xl transition shrink-0 shadow-xs cursor-pointer text-xs font-semibold"
+        title="Admin Menu"
+        className="w-10 h-10 bg-gray-900 hover:bg-black text-white rounded-xl flex items-center justify-center transition shrink-0 shadow-xs cursor-pointer"
       >
-        {isOpen ? <X size={16} /> : <Menu size={16} />}
-        <span className="hidden sm:inline">Admin Menu</span>
-        <ChevronDown size={13} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
+        {isOpen ? <X size={20} /> : <MoreVertical size={22} />}
       </button>
       {renderMenu()}
     </>
