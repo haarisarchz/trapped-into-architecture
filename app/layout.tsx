@@ -131,8 +131,8 @@ export default function RootLayout({
                     var userStr = localStorage.getItem('currentUser');
                     if (userStr) {
                       var user = JSON.parse(userStr);
-                      var role = user.role ? user.role.toLowerCase().replace(/[\s_]+/g, "") : '';
-                      if (role === 'admin' || role === 'superadmin' || role === 'ceo' || role === 'jobadmin') {
+                      var role = user.role ? user.role.toLowerCase().replace(/[\s_-]+/g, "") : '';
+                      if (role === 'admin' || role === 'superadmin' || role === 'ceo' || role === 'jobadmin' || role.indexOf('admin') !== -1) {
                         window['ga-disable-${process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID}'] = true;
                       }
                     }

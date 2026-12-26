@@ -1,5 +1,5 @@
 // Shared Client Telemetry Helper for Quiz Attempts & Quiz-to-Registration Funnel
-import { getSessionAttribution } from "./analytics";
+import { getSessionAttribution, isExcludedAdminVisitor } from "./analytics";
 
 export interface QuizRegContext {
   funnelToken: string;
@@ -20,6 +20,7 @@ export function generateTrackingToken(prefix = "trk"): string {
 
 export function sendQuizAnalytics(payload: Record<string, any>, useBeacon = false): void {
   if (typeof window === "undefined") return;
+  if (isExcludedAdminVisitor()) return;
   try {
     let enriched = payload;
     if (payload?.kind === "attempt_start") {

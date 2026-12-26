@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { matchesPosition } from "@/utils/positionNormalize";
 import SearchWithSuggestions from "@/components/SearchWithSuggestions";
 import { isActiveFeatured, isFilterBypassFeatured } from "@/utils/featured";
+import { isExcludedAdminVisitor } from "@/utils/analytics";
 
 import {
   LayoutGrid,
@@ -266,6 +267,7 @@ function InternshipsPageContent() {
     const state = selectedStates[0] || null;
 
     if (!q && !city && !state) return;
+    if (isExcludedAdminVisitor()) return;
 
     const timer = setTimeout(() => {
       try {

@@ -1,5 +1,7 @@
 "use client";
 
+import { trackEvent } from "@/utils/analytics";
+
 interface JobContactLinksProps {
   jobId: string;
   firmName: string;
@@ -18,23 +20,19 @@ export default function JobContactLinks({
   website,
 }: JobContactLinksProps) {
   const handleEmailClick = () => {
-    if (typeof window !== "undefined" && (window as any).gtag) {
-      (window as any).gtag("event", "email_click", {
-        job_id: jobId,
-        firm_name: firmName,
-        position: position,
-      });
-    }
+    trackEvent("email_click", {
+      job_id: jobId,
+      firm_name: firmName,
+      position: position,
+    });
   };
 
   const handlePhoneClick = () => {
-    if (typeof window !== "undefined" && (window as any).gtag) {
-      (window as any).gtag("event", "contact_click", {
-        job_id: jobId,
-        firm_name: firmName,
-        channel: "phone",
-      });
-    }
+    trackEvent("contact_click", {
+      job_id: jobId,
+      firm_name: firmName,
+      channel: "phone",
+    });
   };
 
   return (

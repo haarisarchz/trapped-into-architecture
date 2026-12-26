@@ -1,8 +1,18 @@
 // Centralized Analytics Event Tracking & Universal Visitor Attribution Helpers
+import { isInternalAdminRole, isPreservedEngagementAction } from "@/lib/analyticsRoles";
+
+export { isInternalAdminRole, isPreservedEngagementAction };
 
 export function trackEvent(eventName: string, params: Record<string, any> = {}) {
   if (typeof window !== "undefined") {
     try {
+      const lower = String(eventName || "").toLowerCase();
+      const preserve =
+        lower === "save_click" ||
+        lower.includes("bookmark") ||
+        lower.includes("favorite") ||
+        lower.includes("like");
+      if (!preserve && isExcludedAdminVisitor()) return;
       if ((window as any).gtag) {
         (window as any).gtag("event", eventName, params);
       }
@@ -80,8 +90,7 @@ export function isExcludedAdminVisitor(): boolean {
     const rawUser = localStorage.getItem("currentUser");
     if (rawUser && rawUser !== "null") {
       const user = JSON.parse(rawUser);
-      const role = String(user?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (["admin", "superadmin", "ceo", "jobadmin"].includes(role)) return true;
+      if (isInternalAdminRole(user?.role)) return true;
     }
   } catch {}
   return false;
@@ -372,7 +381,10 @@ export function getSessionAttribution(overridePath?: string): SessionAttribution
 
 function postAnalyticsPayload(payload: Record<string, any>, useBeacon = false): void {
   if (typeof window === "undefined") return;
-  if (isExcludedAdminVisitor()) return;
+  const preserve =
+    payload?.kind === "site_event" &&
+    isPreservedEngagementAction(payload.eventCategory, payload.eventAction, payload.eventLabel);
+  if (!preserve && isExcludedAdminVisitor()) return;
   try {
     const json = JSON.stringify(payload);
     if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
@@ -462,7 +474,8 @@ export function trackSiteEvent(
   options: SiteEventOptions = {}
 ): void {
   if (typeof window === "undefined") return;
-  if (isExcludedAdminVisitor()) return;
+  const preserve = isPreservedEngagementAction(eventCategory, eventAction, eventLabel);
+  if (!preserve && isExcludedAdminVisitor()) return;
 
   const actor = getAnalyticsActor();
   const pagePath = window.location.pathname || "/";

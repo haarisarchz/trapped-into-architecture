@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
 import { buildSiteInspectionAnalytics } from "@/lib/siteInspectionServer";
+import { fetchInternalAdminUserIds, isInternalAdminRole } from "@/lib/adminAnalyticsExclusion";
 import { decodeUuid, encodeShortUuid, generateCompanySlug } from "@/utils/jobUrl";
 import { verifyAdminRequest } from "@/lib/adminAuth";
 
@@ -800,6 +801,7 @@ export async function GET(request: Request) {
     let allJobsCount = 0;
     let allSharesList: any[] = [];
     let allSavesList: any[] = [];
+    let adminUserIds = new Set<string>();
     let periodProfilesCount = 0;
     let totalProfilesCount = 0;
     let periodBriefingSubscribers = 0;
@@ -847,7 +849,10 @@ export async function GET(request: Request) {
         if (sinceDate) sCountQuery = sCountQuery.gte("created_at", sinceDate);
         if (untilDate) sCountQuery = sCountQuery.lte("created_at", untilDate);
 
-        let sQuery = sb.from("site_searches").select("id, search_query, city, state, position, results_count, created_at");
+        let sQuery = sb
+          .from("site_searches")
+          .select("id, user_id, search_query, city, state, position, results_count, created_at")
+          .limit(10000);
         if (sinceDate) sQuery = sQuery.gte("created_at", sinceDate);
         if (untilDate) sQuery = sQuery.lte("created_at", untilDate);
 
@@ -917,6 +922,7 @@ export async function GET(request: Request) {
           audienceProfilesRes,
           quizRes,
           siteInspectionRes,
+          fetchedAdminUserIds,
         ] = await Promise.all([
           sharesQuery.order("created_at", { ascending: false }),
           savesQuery.order("created_at", { ascending: false }),
@@ -956,10 +962,18 @@ export async function GET(request: Request) {
             console.warn("Site inspection analytics query error:", err);
             return null;
           }),
+          fetchInternalAdminUserIds(sb),
         ]);
 
+        if (fetchedAdminUserIds instanceof Set) {
+          adminUserIds = fetchedAdminUserIds;
+        }
+
+        const isShareByAdmin = (s: any) =>
+          isInternalAdminRole(s?.user_role) || Boolean(s?.user_id && adminUserIds.has(String(s.user_id)));
+
         const sharesData = sharesRes.data;
-        if (sharesData) allSharesList = sharesData;
+        if (sharesData) allSharesList = sharesData.filter((s: any) => !isShareByAdmin(s));
 
         const savesData = savesRes.data;
         if (savesData) allSavesList = savesData;
@@ -978,11 +992,8 @@ export async function GET(request: Request) {
 
         if (sharesData && sharesData.length > 0) {
           sharesData.forEach((s: any) => {
-            const normRole = (s.user_role || "guest").toLowerCase().replace(/[\s_-]+/g, "");
-            const isAdmin = ["superadmin", "admin", "jobadmin", "ceo"].includes(normRole) || normRole.includes("admin") || normRole === "ceo";
-
             // STRICTLY EXCLUDE ADMIN SHARES - do not count towards periodShares or stats
-            if (isAdmin) {
+            if (isShareByAdmin(s)) {
               adminSharesCount++;
               return;
             }
@@ -1154,8 +1165,12 @@ export async function GET(request: Request) {
         }
 
         const exactSearchCount = sCountRes.count;
-        const sData = sDataRes.data;
-        totalSearchesCount = exactSearchCount ?? (sData ? sData.length : 0);
+        const rawSData = sDataRes.data;
+        const sData = (rawSData || []).filter(
+          (row: any) => !(row.user_id && adminUserIds.has(String(row.user_id)))
+        );
+        const adminSearchFiltered = (rawSData?.length || 0) - sData.length;
+        totalSearchesCount = Math.max(0, (exactSearchCount ?? sData.length) - adminSearchFiltered);
 
         if (sData && sData.length > 0) {
           const kwMap: Record<string, { count: number; totalResults: number }> = {};
@@ -3160,7 +3175,7 @@ export async function GET(request: Request) {
     try {
       let utmQuery = supabaseAdmin
         .from("page_visits")
-        .select("utm_source, utm_medium, utm_campaign, referrer_domain, session_id, is_entry_page, page_path, created_at")
+        .select("user_id, utm_source, utm_medium, utm_campaign, referrer_domain, session_id, is_entry_page, page_path, created_at")
         .or("utm_source.not.is.null,referrer_domain.ilike.%chatgpt%,referrer_domain.ilike.%openai%,referrer_domain.ilike.%perplexity%,referrer_domain.ilike.%claude%")
         .order("created_at", { ascending: false })
         .limit(5000);
@@ -3175,6 +3190,8 @@ export async function GET(request: Request) {
         > = {};
 
         for (const row of utmRows) {
+          if (String(row.page_path || "").startsWith("/admin")) continue;
+          if (row.user_id && adminUserIds.has(String(row.user_id))) continue;
           const refDom = String(row.referrer_domain || "").trim();
           const rawSource = String(row.utm_source || refDom || "direct").trim();
           const rawMedium = row.utm_medium ? String(row.utm_medium).trim() : "";
