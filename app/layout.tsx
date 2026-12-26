@@ -19,10 +19,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL("https://trappedintoarchitecture.com"),
   title: {
-    default: "Trapped Into Architecture | Architecture Jobs, Internships and Top Design Firms",
+    default: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
     template: "%s | Trapped Into Architecture",
   },
-  description: "Find verified architecture jobs, internships, junior and senior architect vacancies, and top architectural firms across Chennai, Bangalore, Mumbai, and India.",
+  description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
   keywords: [
     "Architecture jobs",
     "Architect jobs in Chennai",
@@ -58,14 +58,14 @@ export const metadata: Metadata = {
     locale: "en_IN",
     url: "https://trappedintoarchitecture.com",
     siteName: "Trapped Into Architecture",
-    title: "Trapped Into Architecture | Architecture Jobs, Internships and Top Design Firms",
-    description: "Find verified architecture jobs, internships, and top architectural firms across India.",
+    title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
+    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     images: ["https://trappedintoarchitecture.com/og-image.png"]
   },
   twitter: {
     card: "summary_large_image",
-    title: "Trapped Into Architecture | Architecture Jobs and Internships",
-    description: "Find verified architecture jobs, internships, and top architectural firms across India.",
+    title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
+    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     images: ["https://trappedintoarchitecture.com/og-image.png"]
   },
   icons: {

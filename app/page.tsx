@@ -8,22 +8,22 @@ import { getLifetimePageViews } from "@/lib/analytics";
 import { isHomeLockedFeatured, mergeHomeLockedItems } from "@/utils/featured";
 
 export const metadata: Metadata = {
-  title: "Architecture Jobs, Internships & Top Design Firms in India | Trapped Into Architecture",
-  description: "Discover verified architecture jobs, internships, junior & senior architect vacancies, and top design studios across Chennai, Bangalore, Mumbai, and Delhi.",
+  title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
+  description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
   alternates: {
     canonical: "https://trappedintoarchitecture.com",
   },
   openGraph: {
-    title: "Architecture Jobs, Internships & Top Design Firms in India | Trapped Into Architecture",
-    description: "Discover verified architecture jobs, internships, junior & senior architect vacancies, and top design studios across India.",
+    title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
+    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     type: "website",
     url: "https://trappedintoarchitecture.com",
     images: ["https://trappedintoarchitecture.com/og-image.png"],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Architecture Jobs, Internships & Top Design Firms in India",
-    description: "Discover verified architecture jobs, internships, junior & senior architect vacancies, and top design studios across India.",
+    title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
+    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     images: ["https://trappedintoarchitecture.com/og-image.png"],
   },
 };
