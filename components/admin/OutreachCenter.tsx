@@ -1061,7 +1061,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                   </div>
 
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                    {(["all", "outreach", "claim", "verification", "studio_verification", "direct"] as const).map((cat) => (
+                    {(["all", "outreach", "claim", "verification", "studio_verification", "action_needed", "direct"] as const).map((cat) => (
                       <button
                         key={cat}
                         onClick={() => setSentFilter(cat)}
@@ -1081,6 +1081,8 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                           ? "User Verification"
                           : cat === "studio_verification"
                           ? "Studio Verification"
+                          : cat === "action_needed"
+                          ? "Action Needed"
                           : "Admin Direct"}
                       </button>
                     ))}
