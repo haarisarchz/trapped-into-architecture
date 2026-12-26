@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { X, Sparkles, ArrowRight } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { isExcludedAdminVisitor } from "@/utils/analytics";
 
 const SLIDER_STORAGE_KEY = "ti2a_guest_slider_state_v2";
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,6 +26,7 @@ export default function GuestEngagementSlider() {
   // Helper to safely dispatch Google Analytics events
   const trackGaEvent = (eventName: string, params: Record<string, any>) => {
     try {
+      if (isExcludedAdminVisitor()) return;
       if (typeof window !== "undefined") {
         if (typeof (window as any).gtag === "function") {
           (window as any).gtag("event", eventName, params);

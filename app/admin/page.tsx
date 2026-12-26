@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { RefreshCw, ExternalLink, PlusCircle } from "lucide-react";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 
 interface TopicMetric {
   label: string;
@@ -746,11 +747,14 @@ export default function AdminOverviewPage() {
     <div className="p-5 md:p-8 max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-[#cbd5e1]">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[#0f172a]">Admin Overview</h1>
-          <p className="text-sm text-[#475569] mt-1">
-            Monitor every accessible platform section in one place. Buttons open each workspace in a new tab.
-          </p>
+        <div className="flex items-center gap-3">
+          <AdminQuickMenu />
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0f172a]">Admin Dashboard</h1>
+            <p className="text-sm text-[#475569] mt-1">
+              Monitor every accessible platform section in one place. Buttons open each workspace in a new tab.
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2.5">

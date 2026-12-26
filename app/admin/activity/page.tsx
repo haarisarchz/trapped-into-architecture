@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/utils/formatDate";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   ChevronDown,
   ChevronUp,
@@ -593,12 +594,15 @@ export default function AdminActivityPage() {
   return (
     <div className="text-black flex flex-col">
       <section className="flex-1 w-full px-6 lg:px-12 py-10 max-w-[1400px] mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-4xl font-bold">Admin Activity</h1>
-            <p className="text-gray-600 mt-2">
-              {currentUser?.display_name || currentUser?.full_name || currentUser?.username}
-            </p>
+        <div className="flex justify-between items-center mb-8 gap-3">
+          <div className="flex items-center gap-3">
+            <AdminQuickMenu />
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-bold">Admin Activity</h1>
+              <p className="text-gray-600 mt-1">
+                {currentUser?.display_name || currentUser?.full_name || currentUser?.username}
+              </p>
+            </div>
           </div>
         </div>
 

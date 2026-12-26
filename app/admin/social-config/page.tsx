@@ -1,6 +1,7 @@
 import Link from "next/link";
 import TestFacebookButton from "@/components/admin/TestFacebookButton";
 import TestLinkedInButton from "@/components/admin/TestLinkedInButton";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 
 export default function SocialConfigPage() {
   const platforms = [
@@ -34,8 +35,11 @@ export default function SocialConfigPage() {
   return (
     <div className="text-black">
       <div className="max-w-4xl mx-auto py-12 px-6">
-        <div className="flex justify-between items-center mb-8">
-          <h1 className="text-3xl font-bold">Social Media Configuration</h1>
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-8">
+          <div className="flex items-center gap-3">
+            <AdminQuickMenu />
+            <h1 className="text-2xl sm:text-3xl font-bold">Social Media Configuration</h1>
+          </div>
           <div className="flex gap-2"><Link href="/admin" className="bg-black text-white px-5 py-2 rounded-xl text-sm font-medium flex items-center">Dashboard</Link></div>
         </div>
 

@@ -4,6 +4,7 @@ import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   Mail,
   Send,
@@ -930,6 +931,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
         {/* TOP LEVEL CHANNEL SWITCHER */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
+            <AdminQuickMenu />
             <div>
               <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight flex items-center gap-2">
                 <span>{channelMode === "email" ? "Dispatched Mails" : "Dispatched WhatsApp"}</span>
@@ -1059,7 +1061,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                   </div>
 
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                    {(["all", "outreach", "claim", "verification", "direct"] as const).map((cat) => (
+                    {(["all", "outreach", "claim", "verification", "studio_verification", "action_needed", "direct"] as const).map((cat) => (
                       <button
                         key={cat}
                         onClick={() => setSentFilter(cat)}
@@ -1077,6 +1079,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
                           ? "Claim Studio"
                           : cat === "verification"
                           ? "User Verification"
+                          : cat === "studio_verification"
+                          ? "Studio Verification"
+                          : cat === "action_needed"
+                          ? "Action Needed"
                           : "Admin Direct"}
                       </button>
                     ))}

@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { isAdminActor } from "@/lib/adminAnalyticsExclusion";
 
 export async function POST(req: Request) {
   try {
     const { query, city, state, position, resultsCount, userId } = await req.json();
+
+    if (await isAdminActor(supabase, userId)) {
+      return NextResponse.json({ success: true, skipped: "admin" });
+    }
 
     // Only log if there's actual search intent (query or a filter selected)
     const cleanQuery = (query || "").trim();

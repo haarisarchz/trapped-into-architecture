@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import QuizEditor from "@/components/admin/QuizEditor";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { 
   Plus, Play, Edit2, Trash2, Eye, EyeOff, Loader2, Sparkles, 
   HelpCircle, CheckCircle2, Trophy, Clock, Users, ArrowUpRight, Flag
@@ -222,16 +223,21 @@ export default function AdminQuizzesPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           {/* Header Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-4 py-6 border-b border-gray-200">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-                🏛️ Architecture Quiz Manager
-                <span className="text-xs bg-black text-white px-2.5 py-0.5 rounded-full font-bold uppercase">
-                  Admin
-                </span>
-              </h1>
-              <p className="text-xs text-gray-500 mt-1">
-                Create multiple choice and fill-up quizzes directly linked with the Architecture Catalog.
-              </p>
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5">
+                <AdminQuickMenu />
+              </div>
+              <div>
+                <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2 flex-wrap">
+                  🏛️ Architecture Quiz Manager
+                  <span className="text-xs bg-black text-white px-2.5 py-0.5 rounded-full font-bold uppercase">
+                    Admin
+                  </span>
+                </h1>
+                <p className="text-xs text-gray-500 mt-1">
+                  Create multiple choice and fill-up quizzes directly linked with the Architecture Catalog.
+                </p>
+              </div>
             </div>
 
             {!setupRequired && !loading && (

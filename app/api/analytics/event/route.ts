@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isAdminActor, isPreservedEngagementAction } from "@/lib/adminAnalyticsExclusion";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, error: "Missing sessionId, pagePath or pageArea" }, { status: 400 });
       }
 
+      if (String(pagePath).startsWith("/admin") || (await isAdminActor(sb, userId, body.userRole))) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
+      }
+
       const { error } = await sb.from("page_visits").insert({
         session_id: String(sessionId).slice(0, 120),
         visitor_id: visitorId ? String(visitorId).slice(0, 120) : null,
@@ -118,6 +123,13 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, error: "Missing eventCategory or eventLabel" }, { status: 400 });
       }
 
+      if (
+        !isPreservedEngagementAction(eventCategory, eventAction, eventLabel) &&
+        (String(pagePath || "").startsWith("/admin") || (await isAdminActor(sb, userId, body.userRole)))
+      ) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
+      }
+
       const { error } = await sb.from("site_events").insert({
         event_category: String(eventCategory).slice(0, 80),
         event_action: String(eventAction || "click").slice(0, 60),
@@ -164,6 +176,10 @@ export async function POST(request: Request) {
 
       if (!attemptToken || !examSlug) {
         return NextResponse.json({ ok: false, error: "Missing attemptToken or examSlug" }, { status: 400 });
+      }
+
+      if (await isAdminActor(sb, userId, userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
       }
 
       const basePayload: Record<string, any> = {
@@ -219,6 +235,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false }, { status: 400 });
       }
 
+      if (await isAdminActor(sb, body.userId, body.userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
+      }
+
       const { data: existing } = await sb
         .from("exam_attempts")
         .select("status, questions_answered, correct_count")
@@ -269,6 +289,10 @@ export async function POST(request: Request) {
 
       if (!attemptToken) {
         return NextResponse.json({ ok: false }, { status: 400 });
+      }
+
+      if (await isAdminActor(sb, body.userId, body.userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
       }
 
       const updateFields: Record<string, any> = {

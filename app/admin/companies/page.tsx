@@ -1,6 +1,7 @@
 "use client";
 import React, { Suspense, useEffect, useState, useMemo } from "react";
 import PaginationControls from "@/components/PaginationControls";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
@@ -437,6 +438,11 @@ function AdminCompaniesContent() {
   // Badges & VIP Controls
   const handleToggleBadge = async (companyId: string, field: "is_claimed" | "email_verified" | "phone_verified", currentVal: boolean) => {
     const newVal = !currentVal;
+    const fieldLabel = field === "is_claimed" ? "Claimed" : field === "email_verified" ? "Email Verified" : "Phone Verified";
+    const actionWord = newVal ? "mark as" : "remove";
+    if (!window.confirm(`Are you sure you want to ${actionWord} "${fieldLabel}" for this studio?`)) {
+      return;
+    }
     try {
       let payload: any = { [field]: newVal, updated_at: new Date().toISOString() };
       if (field === "email_verified") {
@@ -742,7 +748,7 @@ function AdminCompaniesContent() {
 
   // Filtered for Tab 1 (All Companies)
   const filteredCompaniesTab1 = useMemo(() => {
-    let list = [...companies].filter((c) => c.status !== "pending_verification" && c.status !== "trash");
+    let list = [...companies].filter((c) => c.is_active !== false && c.status !== "pending_verification" && c.status !== "trash");
 
     if (contactFilter !== "all") {
       list = list.filter((c) => {
@@ -872,7 +878,7 @@ function AdminCompaniesContent() {
   // Filtered for Tab 2 (Badges)
   const filteredBadgesCompanies = useMemo(() => {
     return companies
-      .filter((c) => c.status !== "pending_verification" && c.status !== "trash")
+      .filter((c) => c.is_active !== false && c.status !== "pending_verification" && c.status !== "trash")
       .filter((c) => {
         const matchesSearch =
           !badgesSearch ||
@@ -968,13 +974,18 @@ function AdminCompaniesContent() {
       <section className="flex-1 w-full px-6 lg:px-10 py-6 max-w-[1400px] mx-auto">
         {/* HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-          <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
-              Manage Companies
-            </h1>
-            <p className="text-gray-600 mt-1 text-sm sm:text-base">
-              Oversee the architecture practice directory, assign studio levels, approve claim requests, and review new submissions.
-            </p>
+          <div className="flex items-start gap-3">
+            <div className="mt-1">
+              <AdminQuickMenu />
+            </div>
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+                Manage Companies
+              </h1>
+              <p className="text-gray-600 mt-1 text-sm sm:text-base">
+                Oversee the architecture practice directory, assign studio levels, approve claim requests, and review new submissions.
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <Link
@@ -1049,7 +1060,8 @@ function AdminCompaniesContent() {
             {/* ROW 1: STUDIO & TIER OVERVIEW (7 EVEN CARDS) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 sm:gap-2">
               {(() => {
-                const tierCounts = companies.reduce(
+                const activeCompanies = companies.filter((c: any) => c.is_active !== false && c.status !== "pending_verification" && c.status !== "trash");
+                const tierCounts = activeCompanies.reduce(
                   (acc: Record<string, number>, c: any) => {
                     const t = calculateCompanyLevel(c).tier;
                     acc[t] = (acc[t] || 0) + 1;
@@ -1058,8 +1070,8 @@ function AdminCompaniesContent() {
                   { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
                 );
                 return [
-                  { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900", mode: "contact" },
-                  { key: "claimed", label: "Claimed", value: companies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-700", mode: "contact" },
+                  { key: "all", label: "Studios", value: activeCompanies.length, sub: "Active", color: "text-slate-900", mode: "contact" },
+                  { key: "claimed", label: "Claimed", value: activeCompanies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-700", mode: "contact" },
                   { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", mode: "tier" },
                   { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", mode: "tier" },
                   { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", mode: "tier" },
@@ -2116,6 +2128,14 @@ function AdminCompaniesContent() {
                         <XCircle size={14} />
                         <span>Reject</span>
                       </button>
+
+                      <CompanyActionMenu
+                        company={comp}
+                        canFeature={canManageFeatured(callerRole || currentUser?.role)}
+                        onFeature={() => setFeaturedTargetCompany(comp)}
+                        onInviteWhatsApp={() => handleInviteStudioWhatsApp(comp)}
+                        onDelete={() => handleDeleteCompany(comp)}
+                      />
                     </div>
                   </div>
                 ))}

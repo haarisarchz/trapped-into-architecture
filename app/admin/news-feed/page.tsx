@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   Sparkles,
   ArrowLeft,
@@ -226,13 +227,16 @@ export default function AdminNewsFeedPage() {
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-black transition"
                 >
                   <ArrowLeft size={14} />
-                  <span>Back to Admin Dashboard</span>
+                  <span>Back to Dashboard</span>
                 </Link>
               </div>
-              <h1 className="text-2xl md:text-3xl font-extrabold text-gray-950 flex items-center gap-2.5">
-                <Sparkles size={24} className="text-amber-500" />
-                <span>News Feed Management & Approvals</span>
-              </h1>
+              <div className="flex items-center gap-3">
+                <AdminQuickMenu />
+                <h1 className="text-2xl md:text-3xl font-extrabold text-gray-950 flex items-center gap-2.5">
+                  <Sparkles size={24} className="text-amber-500" />
+                  <span>News Feed Management & Approvals</span>
+                </h1>
+              </div>
               <p className="text-xs text-gray-600 mt-1">
                 Approve, curate, and review user-facing feature announcements before they go live on the public feed.
               </p>

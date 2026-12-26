@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isAdminActor } from "@/lib/adminAnalyticsExclusion";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false, error: "Missing attemptToken or quizSlug" }, { status: 400 });
       }
 
+      if (await isAdminActor(sb, userId, userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
+      }
+
       const basePayload: Record<string, any> = {
         attempt_token: attemptToken,
         quiz_id: quizId || null,
@@ -121,6 +126,10 @@ export async function POST(request: Request) {
       const { attemptToken, questionsAnswered, lastQuestionIndex, timeTakenSeconds } = body;
       if (!attemptToken) {
         return NextResponse.json({ ok: false }, { status: 400 });
+      }
+
+      if (await isAdminActor(sb, body.userId, body.userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
       }
 
       const { data: existing } = await sb
@@ -180,6 +189,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: false }, { status: 400 });
       }
 
+      if (await isAdminActor(sb, userId, userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
+      }
+
       const updateFields: Record<string, any> = {
         status: "completed",
         questions_answered: Number(questionsAnswered || 0),
@@ -233,6 +246,10 @@ export async function POST(request: Request) {
 
       if (!funnelToken || !step) {
         return NextResponse.json({ ok: false }, { status: 400 });
+      }
+
+      if (await isAdminActor(sb, userId, body.userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
       }
 
       const { data: existing } = await sb

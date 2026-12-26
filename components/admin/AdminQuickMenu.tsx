@@ -1,24 +1,37 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { Menu, X, ChevronDown, ChevronRight, Activity, Briefcase, Database, BarChart3, Users, MoreHorizontal } from "lucide-react";
+import { Menu, X, ChevronDown, ChevronRight } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+
+const ADMIN_ROLES = new Set(["superadmin", "admin", "ceo", "jobadmin"]);
 
 export default function AdminQuickMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [userRole, setUserRole] = useState("");
-  const [menuStyle, setMenuStyle] = useState({});
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({});
   const router = useRouter();
   const pathname = usePathname();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Accordion state
-  const isJobActive = pathname === "/admin" || pathname === "/admin/jobs" || pathname === "/admin/add-job" || pathname === "/admin/companies";
-  const isDbActive = pathname === "/admin/catalog" || pathname === "/admin/quizzes" || pathname === "/admin/resources";
-  const isOthersActive = pathname === "/admin/news-feed" || pathname === "/admin/contact" || pathname === "/admin/mails" || pathname === "/admin/whatsapp" || pathname === "/admin/subscriptions";
+  const isJobActive =
+    pathname === "/admin/jobs" ||
+    pathname === "/admin/add-job";
+  const isDbActive =
+    pathname === "/admin/catalog" ||
+    pathname === "/admin/quizzes" ||
+    pathname === "/admin/resources" ||
+    pathname === "/admin/institutions";
+  const isOthersActive =
+    pathname === "/admin/news-feed" ||
+    pathname === "/admin/contact" ||
+    pathname === "/admin/mails" ||
+    pathname === "/admin/whatsapp" ||
+    pathname === "/admin/subscriptions";
 
   const [jobOpen, setJobOpen] = useState(isJobActive);
   const [dbOpen, setDbOpen] = useState(isDbActive);
@@ -33,33 +46,31 @@ export default function AdminQuickMenu() {
 
   useEffect(() => {
     const checkAccess = async () => {
-      // 1. Check Supabase auth session
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user?.id) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("role")
-          .eq("id", session.user.id)
-          .single();
-        if (profile?.role) {
-          setUserRole((profile.role || "").toLowerCase().replace(/[\s_]+/g, ""));
-          return;
-        }
-      }
-
-      // 2. Check localStorage currentUser (TI2A admin pattern)
       try {
         const currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
         if (currentUser?.role) {
           setUserRole(currentUser.role.toLowerCase().replace(/[\s_]+/g, ""));
-          return;
         }
         if (currentUser?.username) {
           const { data: profile } = await supabase
             .from("profiles")
             .select("role")
             .eq("username", currentUser.username)
-            .single();
+            .maybeSingle();
+          if (profile?.role) {
+            setUserRole((profile.role || "").toLowerCase().replace(/[\s_]+/g, ""));
+            return;
+          }
+        }
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("role")
+            .eq("id", session.user.id)
+            .maybeSingle();
           if (profile?.role) {
             setUserRole((profile.role || "").toLowerCase().replace(/[\s_]+/g, ""));
           }
@@ -72,63 +83,92 @@ export default function AdminQuickMenu() {
   }, []);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
+    const handleOutside = (event: Event) => {
+      const target = event.target as Node | null;
+      if (!target) return;
       if (
         menuRef.current &&
-        !menuRef.current.contains(event.target as Node) &&
+        !menuRef.current.contains(target) &&
         buttonRef.current &&
-        !buttonRef.current.contains(event.target as Node)
+        !buttonRef.current.contains(target)
       ) {
         setIsOpen(false);
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsOpen(false);
+    };
+
     function updatePosition() {
       if (isOpen && buttonRef.current) {
         const rect = buttonRef.current.getBoundingClientRect();
-        const isRightSide = rect.left > window.innerWidth / 2;
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const width = Math.min(268, vw - 24);
+        const clampedLeft = Math.max(12, Math.min(vw - width - 12, rect.left));
+        const spaceBelow = vh - rect.bottom - 16;
+        const top =
+          spaceBelow >= 220
+            ? rect.bottom + 8
+            : Math.max(12, rect.top - Math.min(460, rect.top - 16));
 
         setMenuStyle({
           position: "fixed",
-          top: rect.bottom + 8,
-          left: isRightSide ? "auto" : rect.left,
-          right: isRightSide ? window.innerWidth - rect.right : "auto",
-          width: "250px",
+          top,
+          left: clampedLeft,
+          width: `${width}px`,
+          maxHeight: `${Math.max(220, vh - top - 16)}px`,
           zIndex: 999999,
         });
       }
     }
 
     if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
+      document.addEventListener("pointerdown", handleOutside, true);
+      document.addEventListener("touchstart", handleOutside, { passive: true, capture: true });
+      document.addEventListener("keydown", handleKeyDown);
       window.addEventListener("scroll", updatePosition, true);
       window.addEventListener("resize", updatePosition);
       updatePosition();
     }
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("pointerdown", handleOutside, true);
+      document.removeEventListener("touchstart", handleOutside, true);
+      document.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("scroll", updatePosition, true);
       window.removeEventListener("resize", updatePosition);
     };
   }, [isOpen]);
+
+  if (!ADMIN_ROLES.has(userRole)) {
+    return null;
+  }
 
   const navigate = (path: string) => {
     setIsOpen(false);
     router.push(path);
   };
 
+  const isCeo = userRole === "ceo";
   const isCeoOrSuper = userRole === "ceo" || userRole === "superadmin";
+  const isGeneralAdmin = userRole === "ceo" || userRole === "superadmin" || userRole === "admin";
 
   const renderMenu = () => {
     if (!isOpen || typeof document === "undefined") return null;
 
     const navItem = (href: string, label: string, isSub: boolean = false) => {
-      const isActive = pathname === href;
+      const baseHref = href.split("?")[0];
+      const isActive =
+        pathname === href ||
+        (href === "/admin/analytics" && pathname?.startsWith("/admin/analytics")) ||
+        (baseHref !== "/admin" && pathname === baseHref && !href.includes("?"));
       return (
         <button
           key={href}
+          type="button"
           onClick={() => navigate(href)}
-          className={`w-full text-left transition flex items-center justify-between ${
+          className={`w-full text-left transition flex items-center justify-between cursor-pointer ${
             isSub ? "pl-8 pr-4 py-1.5 text-[13px]" : "px-4 py-2 text-sm font-semibold"
           } ${
             isActive
@@ -147,91 +187,89 @@ export default function AdminQuickMenu() {
     const menuContent = (
       <div
         ref={menuRef}
-        className="bg-white rounded-2xl shadow-[0_12px_45px_rgba(0,0,0,0.18)] border border-gray-100 py-2.5 overflow-hidden flex flex-col max-h-[85vh] overflow-y-auto"
+        className="bg-white rounded-2xl shadow-[0_12px_45px_rgba(0,0,0,0.18)] border border-gray-200 py-2.5 overflow-hidden flex flex-col overflow-y-auto"
         style={menuStyle}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-1 text-[11px] font-black text-gray-400 uppercase tracking-wider flex items-center justify-between border-b border-gray-100 pb-1.5 mb-1">
-          <span>Admin Quick Nav</span>
-          <span className="text-[10px] bg-gray-100 text-gray-500 font-bold px-1.5 py-0.5 rounded uppercase">
-            {userRole || "Admin"}
+        <div className="px-4 py-1 text-[11px] font-black text-gray-500 uppercase tracking-wider flex items-center justify-between border-b border-gray-100 pb-1.5 mb-1">
+          <span>Admin Menu</span>
+          <span className="text-[10px] bg-gray-100 text-gray-600 font-bold px-1.5 py-0.5 rounded uppercase">
+            {userRole}
           </span>
         </div>
 
-        {/* 1. Activity */}
-        {navItem("/admin/activity", "Activity")}
+        {/* 1. Core Admin */}
+        {navItem("/admin", "Admin Overview")}
+        {navItem("/admin/activity", "Admin Activity")}
+        {navItem("/admin/analytics", "Analytics")}
 
-        {/* 2. Job Dashboard (Expandable) */}
+        {/* 2. Jobs & Internships (Expandable) */}
         <div>
           <button
+            type="button"
             onClick={() => setJobOpen(!jobOpen)}
-            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition ${
+            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
               isJobActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
             }`}
           >
-            <span className="flex items-center gap-1.5">
-              <span>Job Dashboard</span>
-            </span>
+            <span>Jobs &amp; Internships</span>
             {jobOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
           </button>
           {jobOpen && (
             <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
-              {navItem("/admin", "Overview", true)}
               {navItem("/admin/jobs", "Manage Jobs", true)}
               {navItem("/admin/add-job", "Add New Job", true)}
-              {navItem("/admin/companies", "Manage Companies", true)}
             </div>
           )}
         </div>
 
-        {/* 3. Database Catalog (Expandable) */}
-        {isCeoOrSuper && (
+        {/* 3. Direct Links: Manage Companies & Manage Users */}
+        {navItem("/admin/companies", "Manage Companies")}
+        {isCeoOrSuper && navItem("/admin/users", "Manage Users")}
+
+        {/* 4. Database (CEO only) */}
+        {isCeo && (
           <div>
             <button
+              type="button"
               onClick={() => setDbOpen(!dbOpen)}
-              className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition ${
+              className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
                 isDbActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
               }`}
             >
-              <span>Database Catalog</span>
+              <span>Database</span>
               {dbOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
             </button>
             {dbOpen && (
               <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
                 {navItem("/admin/catalog", "Architecture Catalog", true)}
-                {navItem("/admin/quizzes", "Architecture Quizzes", true)}
+                {navItem("/admin/quizzes", "Manage Quizzes", true)}
                 {navItem("/admin/resources", "Exam Resources", true)}
+                {navItem("/admin/institutions", "Institutions (COA)", true)}
               </div>
             )}
           </div>
         )}
 
-        {/* 4. Institutions (Separate Heading) */}
-        {isCeoOrSuper && navItem("/admin/institutions", "Institutions")}
-
-        {/* 4. Analytics */}
-        {navItem("/admin/analytics", "Analytics")}
-
-        {/* 5. Users (CEO only) */}
-        {(userRole === "ceo" || userRole === "superadmin") && navItem("/admin/users", "Users")}
-
-        {/* 6. Others (Expandable) */}
+        {/* 5. Community & Growth (Expandable) */}
         <div>
           <button
+            type="button"
             onClick={() => setOthersOpen(!othersOpen)}
-            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition ${
+            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
               isOthersActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
             }`}
           >
-            <span>Others</span>
+            <span>Community &amp; Growth</span>
             {othersOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
           </button>
           {othersOpen && (
             <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
-              {navItem("/admin/news-feed", "News Feed Management", true)}
-              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO Pages", true)}
-              {navItem("/admin/contact", "Contact & Suggestions", true)}
-              {navItem("/admin/mails", "Mail & WhatsApp Center", true)}
+              {isCeoOrSuper && navItem("/admin/mails", "Dispatched Mails", true)}
+              {isCeoOrSuper && navItem("/admin/whatsapp", "Dispatched WhatsApp", true)}
+              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO", true)}
+              {navItem("/admin/news-feed", "News Feed & Approvals", true)}
+              {isCeoOrSuper && navItem("/admin/contact", "Contact & Messages", true)}
             </div>
           )}
         </div>
@@ -245,15 +283,18 @@ export default function AdminQuickMenu() {
     <>
       <button
         ref={buttonRef}
+        type="button"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setIsOpen(!isOpen);
+          setIsOpen((prev) => !prev);
         }}
-        className="bg-black text-white p-2.5 rounded-xl hover:bg-gray-800 transition flex items-center justify-center shrink-0 shadow-sm cursor-pointer"
-        aria-label="Toggle Admin Quick Menu"
+        aria-expanded={isOpen}
+        aria-label="Toggle Admin Menu"
+        title="Admin Menu"
+        className="w-10 h-10 bg-gray-900 hover:bg-black text-white rounded-xl flex items-center justify-center transition shrink-0 shadow-xs cursor-pointer"
       >
-        {isOpen ? <X size={18} /> : <Menu size={18} />}
+        {isOpen ? <X size={20} /> : <Menu size={22} />}
       </button>
       {renderMenu()}
     </>

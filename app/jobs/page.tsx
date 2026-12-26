@@ -11,6 +11,7 @@ import { EXPERIENCE_OPTIONS } from "@/app/constants/jobFilters";
 import { normalizePosition, matchesPosition, getClubbedPositionInfo } from "@/utils/positionNormalize";
 import SearchWithSuggestions from "@/components/SearchWithSuggestions";
 import { isActiveFeatured, isFilterBypassFeatured } from "@/utils/featured";
+import { isExcludedAdminVisitor } from "@/utils/analytics";
 
 import {
   LayoutGrid,
@@ -874,6 +875,7 @@ const [showFilters, setShowFilters] = useState(false);
     const pos = selectedPositions[0] || null;
 
     if (!q && !city && !state && !pos) return;
+    if (isExcludedAdminVisitor()) return;
 
     const timer = setTimeout(() => {
       try {

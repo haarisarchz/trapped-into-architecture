@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { 
   X, 
   Mail, 
@@ -895,6 +896,7 @@ export default function ContactSettingsPage() {
         {/* HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
+            <AdminQuickMenu />
             <div>
               <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900 tracking-tight">
                 Contact &amp; Messages

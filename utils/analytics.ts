@@ -1,8 +1,18 @@
 // Centralized Analytics Event Tracking & Universal Visitor Attribution Helpers
+import { isInternalAdminRole, isPreservedEngagementAction } from "@/lib/analyticsRoles";
+
+export { isInternalAdminRole, isPreservedEngagementAction };
 
 export function trackEvent(eventName: string, params: Record<string, any> = {}) {
   if (typeof window !== "undefined") {
     try {
+      const lower = String(eventName || "").toLowerCase();
+      const preserve =
+        lower === "save_click" ||
+        lower.includes("bookmark") ||
+        lower.includes("favorite") ||
+        lower.includes("like");
+      if (!preserve && isExcludedAdminVisitor()) return;
       if ((window as any).gtag) {
         (window as any).gtag("event", eventName, params);
       }
@@ -80,8 +90,7 @@ export function isExcludedAdminVisitor(): boolean {
     const rawUser = localStorage.getItem("currentUser");
     if (rawUser && rawUser !== "null") {
       const user = JSON.parse(rawUser);
-      const role = String(user?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (["admin", "superadmin", "ceo", "jobadmin"].includes(role)) return true;
+      if (isInternalAdminRole(user?.role)) return true;
     }
   } catch {}
   return false;
@@ -162,6 +171,17 @@ export function parseDeviceInfo(): {
   return { deviceType, browserName, osName };
 }
 
+function classifyAiEngine(raw: string): string | null {
+  const s = (raw || "").toLowerCase();
+  if (!s) return null;
+  if (s.includes("chatgpt") || s.includes("openai.com")) return "ChatGPT";
+  if (s.includes("perplexity")) return "Perplexity AI";
+  if (s.includes("claude.ai") || s.includes("anthropic")) return "Claude AI";
+  if (s.includes("gemini.google") || s.includes("bard.google")) return "Google Gemini";
+  if (s.includes("copilot.microsoft")) return "Microsoft Copilot";
+  return null;
+}
+
 export function resolveTrafficChannel(
   referrerUrl: string,
   utmSource: string | null,
@@ -180,11 +200,14 @@ export function resolveTrafficChannel(
 
   if (utmSource) {
     const s = utmSource.toLowerCase();
+    const aiName = classifyAiEngine(s);
+    if (aiName) return { channel: `AI Referral (${aiName})`, referrerDomain: refDomain };
     if (s.includes("whatsapp") || s === "wa") return { channel: "WhatsApp", referrerDomain: refDomain };
     if (s.includes("instagram") || s === "ig") return { channel: "Instagram", referrerDomain: refDomain };
     if (s.includes("linkedin") || s === "li") return { channel: "LinkedIn", referrerDomain: refDomain };
     if (s.includes("facebook") || s === "fb") return { channel: "Facebook", referrerDomain: refDomain };
     if (s.includes("telegram") || s === "tg") return { channel: "Telegram", referrerDomain: refDomain };
+    if (s.includes("google_jobs")) return { channel: "Google Jobs", referrerDomain: refDomain };
     if (s.includes("google")) return { channel: "Google Search", referrerDomain: refDomain };
     if (s.includes("twitter") || s === "x") return { channel: "X / Twitter", referrerDomain: refDomain };
     if (s.includes("email") || s.includes("newsletter")) return { channel: "Email / Newsletter", referrerDomain: refDomain };
@@ -200,6 +223,8 @@ export function resolveTrafficChannel(
     if (currentHost && (refDomain === currentHost || refDomain.endsWith(`.${currentHost}`))) {
       return { channel: "Internal Navigation", referrerDomain: refDomain };
     }
+    const aiFromRef = classifyAiEngine(refDomain);
+    if (aiFromRef) return { channel: `AI Referral (${aiFromRef})`, referrerDomain: refDomain };
     if (refDomain.includes("whatsapp") || refDomain === "wa.me") return { channel: "WhatsApp", referrerDomain: refDomain };
     if (refDomain.includes("instagram")) return { channel: "Instagram", referrerDomain: refDomain };
     if (refDomain.includes("google")) return { channel: "Google Search", referrerDomain: refDomain };
@@ -342,9 +367,10 @@ export function getSessionAttribution(overridePath?: string): SessionAttribution
     sessionLandingPath,
     originChannel: stored ? (utmSource ? resolved.channel : previousPath ? "Internal Navigation" : resolved.channel) : resolved.channel,
     referrerDomain: resolved.referrerDomain,
-    utmSource: nextStored.utmSource,
-    utmMedium: nextStored.utmMedium,
-    utmCampaign: nextStored.utmCampaign,
+    // Record raw UTM tags only on hits that actually carried UTM query params (prevents internal clicks multiplying UTM counts)
+    utmSource: utmSource || null,
+    utmMedium: utmMedium || null,
+    utmCampaign: utmCampaign || null,
     previousPath,
     entryTrigger,
     deviceType,
@@ -355,7 +381,10 @@ export function getSessionAttribution(overridePath?: string): SessionAttribution
 
 function postAnalyticsPayload(payload: Record<string, any>, useBeacon = false): void {
   if (typeof window === "undefined") return;
-  if (isExcludedAdminVisitor()) return;
+  const preserve =
+    payload?.kind === "site_event" &&
+    isPreservedEngagementAction(payload.eventCategory, payload.eventAction, payload.eventLabel);
+  if (!preserve && isExcludedAdminVisitor()) return;
   try {
     const json = JSON.stringify(payload);
     if (useBeacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
@@ -445,7 +474,8 @@ export function trackSiteEvent(
   options: SiteEventOptions = {}
 ): void {
   if (typeof window === "undefined") return;
-  if (isExcludedAdminVisitor()) return;
+  const preserve = isPreservedEngagementAction(eventCategory, eventAction, eventLabel);
+  if (!preserve && isExcludedAdminVisitor()) return;
 
   const actor = getAnalyticsActor();
   const pagePath = window.location.pathname || "/";

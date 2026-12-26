@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import ApiServerManager from "@/components/ApiServerManager";
 import { AlertCircle } from "lucide-react";
 import { findMatchingCompany, MatchResult } from "@/utils/companyMatcher";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 
 
 const MAX_COMPRESSED_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB target for reliable serverless upload
@@ -2092,18 +2093,25 @@ const handleUserSubmit = async () => {
 
 <div className="flex justify-between items-start mb-6">
 
-  <div>
+  <div className="flex items-start gap-3">
+    {isAdminMode && (
+      <div className="mt-1">
+        <AdminQuickMenu />
+      </div>
+    )}
+    <div>
 
-    <h1 className="text-3xl font-bold">
-      {isAdminMode ? "Add Job Form (Admin)" : "Add Job Form (User)"}
-    </h1>
+      <h1 className="text-3xl font-bold">
+        {isAdminMode ? "Add Job Form (Admin)" : "Add Job Form (User)"}
+      </h1>
 
-    <p className="text-black mt-2">
-      {isAdminMode
-        ? "Publish and manage job opportunities."
-        : "Submit your studio & job opening(s) for Admin approval. Once approved, our team will publish and share them across TI2A channels."}
-    </p>
+      <p className="text-black mt-2">
+        {isAdminMode
+          ? "Publish and manage job opportunities."
+          : "Submit your studio & job opening(s) for Admin approval. Once approved, our team will publish and share them across TI2A channels."}
+      </p>
 
+    </div>
   </div>
 
 </div>

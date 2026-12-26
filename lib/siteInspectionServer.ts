@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { classifyPageArea } from "@/utils/analytics";
+import { isInternalAdminRole, isPreservedEngagementAction } from "./analyticsRoles";
 import { decodeUuid } from "@/utils/jobUrl";
 
 function isMissingTableError(error: any): boolean {
@@ -35,7 +36,7 @@ export async function buildSiteInspectionAnalytics(
   // 1-3. Fetch site_events, exam_attempts, and page_visits concurrently with explicit column projections
   let eventsQuery = sb
     .from("site_events")
-    .select("event_category, event_action, event_label, source, target_path, meta")
+    .select("event_category, event_action, event_label, source, target_path, page_path, user_id, meta")
     .order("created_at", { ascending: false })
     .limit(20000);
   if (sinceDate) eventsQuery = eventsQuery.gte("created_at", sinceDate);
@@ -64,20 +65,23 @@ export async function buildSiteInspectionAnalytics(
   ] = await Promise.all([eventsQuery, examQuery, pvQuery]);
 
   const siteEventsReady = !isMissingTableError(eventsErr);
-  const events = siteEventsReady && Array.isArray(eventsData) ? eventsData : [];
+  const rawEvents = siteEventsReady && Array.isArray(eventsData) ? eventsData : [];
 
   const examAttemptsReady = !isMissingTableError(examErr);
-  const examRows = examAttemptsReady && Array.isArray(examData) ? examData : [];
+  const rawExamRows = examAttemptsReady && Array.isArray(examData) ? examData : [];
 
   const pageVisitsReady = !isMissingTableError(pvErr);
-  const pvRows = pageVisitsReady && Array.isArray(pvData) ? pvData : [];
+  const rawPvRows = pageVisitsReady && Array.isArray(pvData) ? pvData : [];
 
-  // Enrich registered names/emails on exam attempts & page_visits if available
+  // Enrich registered names/emails on exam attempts & page_visits and resolve internal staff roles
   const userIds = new Set<string>();
-  examRows.forEach((r: any) => {
+  rawEvents.forEach((e: any) => {
+    if (e.user_id) userIds.add(e.user_id);
+  });
+  rawExamRows.forEach((r: any) => {
     if (r.user_id) userIds.add(r.user_id);
   });
-  pvRows.forEach((p: any) => {
+  rawPvRows.forEach((p: any) => {
     if (p.user_id) userIds.add(p.user_id);
   });
   const profileMap = new Map<string, any>();
@@ -88,6 +92,20 @@ export async function buildSiteInspectionAnalytics(
       .in("id", Array.from(userIds));
     (profilesData || []).forEach((p: any) => profileMap.set(p.id, p));
   }
+
+  const isAdminUid = (uid?: string | null) =>
+    Boolean(uid && isInternalAdminRole(profileMap.get(uid)?.role));
+
+  // Exclude logged-in admin/CEO browsing & UI inspection noise; preserve likes/favorites/bookmarks/saves
+  const events = rawEvents.filter(
+    (ev: any) =>
+      isPreservedEngagementAction(ev.event_category, ev.event_action, ev.event_label) ||
+      (!String(ev.page_path || "").startsWith("/admin") && !isAdminUid(ev.user_id))
+  );
+  const examRows = rawExamRows.filter((r: any) => !isAdminUid(r.user_id));
+  const pvRows = rawPvRows.filter(
+    (p: any) => !String(p.page_path || "").startsWith("/admin") && !isAdminUid(p.user_id)
+  );
 
   // Aggregation maps
   const navbarMap = new Map<string, { label: string; desktop: number; mobile: number; total: number }>();

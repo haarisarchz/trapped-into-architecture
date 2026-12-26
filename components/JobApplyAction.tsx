@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { X, Sparkles, Check, ArrowRight, Zap, FileText, FolderArchive, Mail, Lock, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { compileEmailTemplate, getSmartApplyDocStatus } from "@/utils/smartApply";
+import { trackEvent } from "@/utils/analytics";
 
 interface JobApplyActionProps {
   jobId: string;
@@ -58,9 +59,7 @@ export default function JobApplyAction({
 
       if (meter.count >= 2) {
         setShowLimitModal(true);
-        if (typeof window !== "undefined" && (window as any).gtag) {
-          (window as any).gtag("event", "guest_popup_view", { source: "apply_limit_modal" });
-        }
+        trackEvent("guest_popup_view", { source: "apply_limit_modal" });
         return false;
       }
 
@@ -78,14 +77,12 @@ export default function JobApplyAction({
       return;
     }
 
-    if (typeof window !== "undefined" && (window as any).gtag) {
-      (window as any).gtag("event", "job_apply_click", {
-        job_id: jobId,
-        firm_name: firmName,
-        position: position,
-        method: "apply_link",
-      });
-    }
+    trackEvent("job_apply_click", {
+      job_id: jobId,
+      firm_name: firmName,
+      position: position,
+      method: "apply_link",
+    });
   };
 
   const handleManualEmailClick = (e: React.MouseEvent) => {
@@ -94,14 +91,12 @@ export default function JobApplyAction({
       return;
     }
 
-    if (typeof window !== "undefined" && (window as any).gtag) {
-      (window as any).gtag("event", "job_apply_click", {
-        job_id: jobId,
-        firm_name: firmName,
-        position: position,
-        method: "email_manual",
-      });
-    }
+    trackEvent("job_apply_click", {
+      job_id: jobId,
+      firm_name: firmName,
+      position: position,
+      method: "email_manual",
+    });
   };
 
   // WhatsApp Application Logic
@@ -116,14 +111,12 @@ export default function JobApplyAction({
       return;
     }
 
-    if (typeof window !== "undefined" && (window as any).gtag) {
-      (window as any).gtag("event", "job_apply_click", {
-        job_id: jobId,
-        firm_name: firmName,
-        position: position,
-        method: "whatsapp",
-      });
-    }
+    trackEvent("job_apply_click", {
+      job_id: jobId,
+      firm_name: firmName,
+      position: position,
+      method: "whatsapp",
+    });
   };
   // Smart Apply Click Handler
   const handleSmartApplyClick = () => {
@@ -161,14 +154,12 @@ export default function JobApplyAction({
   const handleLaunchEmailClient = () => {
     if (!displayEmail || !compiledPreview) return;
 
-    if (typeof window !== "undefined" && (window as any).gtag) {
-      (window as any).gtag("event", "job_apply_click", {
-        job_id: jobId,
-        firm_name: firmName,
-        position: position,
-        method: "ti2a_smart_apply",
-      });
-    }
+    trackEvent("job_apply_click", {
+      job_id: jobId,
+      firm_name: firmName,
+      position: position,
+      method: "ti2a_smart_apply",
+    });
 
     const mailto = `mailto:${displayEmail}?subject=${encodeURIComponent(compiledPreview.subject)}&body=${encodeURIComponent(compiledPreview.body)}`;
     window.location.href = mailto;

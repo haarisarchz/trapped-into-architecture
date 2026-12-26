@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isInternalAdminRole } from "./analyticsRoles";
 
 export interface QuizAttemptNormalized {
   id: string;
@@ -133,6 +134,7 @@ export async function buildQuizAnalytics(
 
   (attemptsData || []).forEach((a: any) => {
     const prof = a.user_id ? profileMap.get(a.user_id) : null;
+    if (isInternalAdminRole(prof?.role || a.user_role)) return;
     const isRegistered = Boolean(a.user_id || a.player_type === "registered");
     const qMeta = (a.quiz_id && quizById.get(a.quiz_id)) || (a.quiz_slug && quizBySlug.get(a.quiz_slug));
     const startedMs = a.started_at ? new Date(a.started_at).getTime() : nowMs;
@@ -205,6 +207,8 @@ export async function buildQuizAnalytics(
 
   // 7. Merge historical quiz_scores rows that do not duplicate a quiz_attempts completion
   (scoresData || []).forEach((s: any) => {
+    const prof = s.user_id ? profileMap.get(s.user_id) : null;
+    if (isInternalAdminRole(prof?.role)) return;
     const scoreMs = s.created_at ? new Date(s.created_at).getTime() : 0;
     const identity = s.user_id ? `u:${s.user_id}` : `g:${s.guest_session_id || s.display_name}`;
     const duplicate = completedAttemptKeys.some(
@@ -216,7 +220,6 @@ export async function buildQuizAnalytics(
     );
     if (duplicate) return;
 
-    const prof = s.user_id ? profileMap.get(s.user_id) : null;
     const isRegistered = Boolean(s.user_id);
     const qMeta = s.quiz_id ? quizById.get(s.quiz_id) : null;
     const totalQ = Math.max(1, Number(s.total_questions || 20));
@@ -435,7 +438,9 @@ export async function buildQuizAnalytics(
     .sort((a, b) => (b.tried - a.tried) || (b.completed - a.completed));
 
   // 11. Quiz-to-Registration Funnel Breakdown
-  const regRows = regFunnelData || [];
+  const regRows = (regFunnelData || []).filter(
+    (r: any) => !isInternalAdminRole(r.user_id ? profileMap.get(r.user_id)?.role : null)
+  );
   const rankOf = (step: string) => REG_STEP_ORDER[step] || 0;
 
   const totalEntered = regRows.length;
