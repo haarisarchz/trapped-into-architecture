@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   UploadCloud,
   FileSpreadsheet,
@@ -864,7 +865,8 @@ export default function AdminInstitutionsPage() {
         <div className="bg-white border-b border-gray-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-black text-white rounded-xl shadow-xs">
+              <AdminQuickMenu />
+              <div className="p-2.5 bg-black text-white rounded-xl shadow-xs hidden sm:flex">
                 <GraduationCap size={22} />
               </div>
               <div>

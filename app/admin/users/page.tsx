@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import PaginationControls from "@/components/PaginationControls";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { calculateProfileCompletion, getBadgeDetails } from "@/utils/profileCompletion";
@@ -1290,16 +1291,21 @@ export default function AdminUsersPage() {
       <section className="flex-1 w-full px-4 sm:px-6 lg:px-10 py-10 max-w-[1700px] mx-auto">
         {/* Page Top Header */}
         <div className="flex flex-wrap justify-between items-start gap-4 mb-6">
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Manage Users</h1>
-              <span className="bg-black text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm">
-                {users.length} Total
-              </span>
+          <div className="flex items-start gap-3">
+            <div className="mt-1">
+              <AdminQuickMenu />
             </div>
-            <p className="text-gray-600 mt-1.5 text-sm sm:text-base max-w-2xl">
-              Complete user registry with all Supabase profile details, contact information, credentials, and administrative permissions.
-            </p>
+            <div>
+              <div className="flex items-center gap-3 flex-wrap">
+                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Manage Users</h1>
+                <span className="bg-black text-white text-xs font-bold px-3 py-1 rounded-full shadow-sm">
+                  {users.length} Total
+                </span>
+              </div>
+              <p className="text-gray-600 mt-1.5 text-sm sm:text-base max-w-2xl">
+                Complete user registry with all Supabase profile details, contact information, credentials, and administrative permissions.
+              </p>
+            </div>
           </div>
         </div>
 

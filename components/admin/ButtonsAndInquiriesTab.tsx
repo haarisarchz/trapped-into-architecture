@@ -9,6 +9,7 @@ export default function ButtonsAndInquiriesTab({
   conversions,
   verificationStats,
   utmCampaigns = [],
+  utmAttributionBreakdown,
   onBackToOverview,
 }: {
   siteInspection: any;
@@ -19,7 +20,20 @@ export default function ButtonsAndInquiriesTab({
     phonesVerifiedPeriod?: number;
     emailsVerifiedPeriod?: number;
   };
-  utmCampaigns?: Array<{ source: string; medium: string; campaign: string; clicks: number }>;
+  utmCampaigns?: Array<{
+    source: string;
+    medium: string;
+    campaign: string;
+    clicks: number;
+    rawPageViews?: number;
+    category?: string;
+    topPages?: Array<{ path: string; clicks: number }>;
+  }>;
+  utmAttributionBreakdown?: {
+    outreach?: any[];
+    aiReferrals?: any[];
+    searchPartners?: any[];
+  };
   onBackToOverview: () => void;
 }) {
   const [navFilter, setNavFilter] = useState<"all" | "desktop" | "mobile">("all");
@@ -376,36 +390,92 @@ export default function ButtonsAndInquiriesTab({
         )}
       </div>
 
-      {/* Campaigns & Outreach (Mail, WhatsApp & Social) */}
-      <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden mt-4">
-        <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-900">
-              📣 Campaigns &amp; Outreach Links ({utmCampaigns.reduce((acc, c) => acc + (c.clicks || 0), 0)})
-            </h3>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Tracked clicks from Mail, WhatsApp, Weekly Digest &amp; Social links
-            </p>
+      {/* Campaigns, Outreach & AI / Search Attribution Breakdown */}
+      {(() => {
+        const outreachList = utmAttributionBreakdown?.outreach ?? utmCampaigns;
+        const aiList = utmAttributionBreakdown?.aiReferrals ?? [];
+        const searchList = utmAttributionBreakdown?.searchPartners ?? [];
+        const outreachClicks = outreachList.reduce((acc: number, c: any) => acc + (c.clicks || 0), 0);
+        const aiClicks = aiList.reduce((acc: number, c: any) => acc + (c.clicks || 0), 0);
+        const partnerClicks = searchList.reduce((acc: number, c: any) => acc + (c.clicks || 0), 0);
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 flex items-center">
+                    <span>📣 TI2A Outreach &amp; Campaign Links ({outreachClicks})</span>
+                    <HelpTip text="Deduplicated session visits from explicit TI2A Mail, WhatsApp, Social, and Blogger redirect UTM links (excludes untagged AI referrals)." />
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Tracked visits from Mail, WhatsApp, Weekly Digest, Social &amp; Blogger links
+                  </p>
+                </div>
+              </div>
+              <div className="p-4">
+                <StatBarList
+                  items={outreachList.map((c: any) => ({
+                    ...c,
+                    label:
+                      c.campaign && c.campaign !== "(none)"
+                        ? `${c.source || "direct"} · ${c.campaign}`
+                        : `${c.source || "direct"} · ${c.medium || "untagged"}`,
+                  }))}
+                  labelKey="label"
+                  countKey="clicks"
+                  emptyText="No TI2A outreach UTM visits recorded in this timeframe."
+                  barColor="bg-black"
+                  renderSub={(item: any) => (
+                    <span className="text-[11px] text-gray-500 block">
+                      utm_source: {item.source} · utm_medium: {item.medium}
+                      {item.campaign && item.campaign !== "(none)" ? ` · campaign: ${item.campaign}` : ""}
+                      {item.rawPageViews && item.rawPageViews > item.clicks
+                        ? ` (${item.rawPageViews} total page views)`
+                        : ""}
+                    </span>
+                  )}
+                />
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-900 flex items-center">
+                    <span>🤖 AI &amp; Job Search Auto-Tagged Referrals ({aiClicks + partnerClicks})</span>
+                    <HelpTip text="Organic discovery traffic where AI tools (like ChatGPT automatically appending ?utm_source=chatgpt.com) or Google Jobs linked users to TI2A—not TI2A outreach." />
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    ChatGPT / AI assistant citations &amp; Google Jobs organic tags (original UTM preserved)
+                  </p>
+                </div>
+              </div>
+              <div className="p-4 space-y-4">
+                <StatBarList
+                  items={[...aiList, ...searchList].map((c: any) => ({
+                    ...c,
+                    label:
+                      c.category === "ai_referral"
+                        ? `AI Referral · ${c.source}`
+                        : `Search Partner · ${c.source}`,
+                  }))}
+                  labelKey="label"
+                  countKey="clicks"
+                  emptyText="No AI or Search-tagged visits recorded in this timeframe."
+                  barColor="bg-indigo-600"
+                  renderSub={(item: any) => (
+                    <span className="text-[11px] text-gray-500 block">
+                      raw source: {item.source} · medium: {item.medium}
+                      {item.topPages?.[0]?.path ? ` · top landing: ${item.topPages[0].path}` : ""}
+                    </span>
+                  )}
+                />
+              </div>
+            </div>
           </div>
-        </div>
-        <div className="p-4">
-          <StatBarList
-            items={utmCampaigns.map((c) => ({
-              ...c,
-              label: `${c.source || "direct"} · ${c.campaign || c.medium || "outreach"}`,
-            }))}
-            labelKey="label"
-            countKey="clicks"
-            emptyText="No UTM-tagged outreach clicks recorded in this timeframe yet."
-            barColor="bg-black"
-            renderSub={(item) => (
-              <span className="text-[11px] text-gray-500">
-                source: {item.source} · medium: {item.medium}
-              </span>
-            )}
-          />
-        </div>
-      </div>
+        );
+      })()}
     </SectionAnalyticsShell>
   );
 }

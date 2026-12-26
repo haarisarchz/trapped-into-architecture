@@ -407,7 +407,7 @@ export async function GET(request: Request) {
       limit: 15,
     }, true);
 
-    // 5B. Acquisition Channels
+    // 5B. Acquisition Channels (with dateRanges fallback when intraday dateHour filter returns empty)
     const channelsReq = runWithTimeFilter({
       property,
       dateRanges,
@@ -415,7 +415,23 @@ export async function GET(request: Request) {
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
       limit: 8,
-    }, true).catch(() => [{ rows: [] }]);
+    }, true)
+      .catch(() => [{ rows: [] }])
+      .then(async (res: any) => {
+        if ((!res?.[0]?.rows || res[0].rows.length === 0) && (days === "1" || days === "today")) {
+          return analyticsDataClient
+            .runReport({
+              property,
+              dateRanges,
+              dimensions: [{ name: "sessionDefaultChannelGroup" }],
+              metrics: [{ name: "sessions" }],
+              orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
+              limit: 8,
+            })
+            .catch(() => [{ rows: [] }]);
+        }
+        return res;
+      });
 
     // 5C. Referring Domains & Apps
     const referrersReq = runWithTimeFilter({
@@ -1852,6 +1868,15 @@ export async function GET(request: Request) {
           } else {
             cleanLabel = "LinkedIn (Desktop / Web)";
           }
+        } else if (lower.includes("chatgpt") || lower.includes("openai")) {
+          cleanLabel = "ChatGPT (AI Referral)";
+          category = "ai";
+        } else if (lower.includes("perplexity")) {
+          cleanLabel = "Perplexity AI (AI Referral)";
+          category = "ai";
+        } else if (lower.includes("claude.ai") || lower.includes("anthropic")) {
+          cleanLabel = "Claude AI (AI Referral)";
+          category = "ai";
         } else if (lower.includes("google")) {
           cleanLabel = "Google Organic Search";
           category = "google";
@@ -1894,6 +1919,15 @@ export async function GET(request: Request) {
         if (src === "(direct)") {
           label = "Direct / Bookmarks / Typed URL";
           category = "direct";
+        } else if (src.includes("chatgpt") || src.includes("openai")) {
+          label = "ChatGPT (AI Referral)";
+          category = "ai";
+        } else if (src.includes("perplexity")) {
+          label = "Perplexity AI (AI Referral)";
+          category = "ai";
+        } else if (src.includes("claude.ai") || src.includes("anthropic")) {
+          label = "Claude AI (AI Referral)";
+          category = "ai";
         } else if (src.includes("google")) {
           label = "Google Organic Search";
           category = "google";
@@ -3092,26 +3126,196 @@ export async function GET(request: Request) {
       countries: finalCountries,
     };
 
-    let utmCampaigns: Array<{ source: string; medium: string; campaign: string; clicks: number }> = [];
+    type UtmBucketItem = {
+      source: string;
+      medium: string;
+      campaign: string;
+      clicks: number;
+      rawPageViews: number;
+      category: "outreach" | "ai_referral" | "search_partner";
+      topPages: Array<{ path: string; clicks: number }>;
+    };
+
+    const isAiEngineSource = (src: string, refDom: string) => {
+      const combined = `${src} ${refDom}`.toLowerCase();
+      return (
+        combined.includes("chatgpt") ||
+        combined.includes("openai.com") ||
+        combined.includes("perplexity") ||
+        combined.includes("claude.ai") ||
+        combined.includes("anthropic") ||
+        combined.includes("gemini.google") ||
+        combined.includes("bard.google") ||
+        combined.includes("copilot.microsoft")
+      );
+    };
+
+    let utmCampaigns: UtmBucketItem[] = [];
+    const utmAttributionBreakdown: {
+      outreach: UtmBucketItem[];
+      aiReferrals: UtmBucketItem[];
+      searchPartners: UtmBucketItem[];
+    } = { outreach: [], aiReferrals: [], searchPartners: [] };
+
     try {
-      const { data: utmRows } = await supabaseAdmin
+      let utmQuery = supabaseAdmin
         .from("page_visits")
-        .select("utm_source, utm_medium, utm_campaign")
-        .not("utm_source", "is", null)
+        .select("utm_source, utm_medium, utm_campaign, referrer_domain, session_id, is_entry_page, page_path, created_at")
+        .or("utm_source.not.is.null,referrer_domain.ilike.%chatgpt%,referrer_domain.ilike.%openai%,referrer_domain.ilike.%perplexity%,referrer_domain.ilike.%claude%")
+        .order("created_at", { ascending: false })
         .limit(5000);
+      if (sinceDate) utmQuery = utmQuery.gte("created_at", sinceDate);
+      if (untilDate) utmQuery = utmQuery.lte("created_at", untilDate);
+
+      const { data: utmRows } = await utmQuery;
       if (Array.isArray(utmRows)) {
-        const utmMap: Record<string, { source: string; medium: string; campaign: string; clicks: number }> = {};
+        const utmMap: Record<
+          string,
+          UtmBucketItem & { pageCounts: Record<string, number>; seenSessions: Set<string> }
+        > = {};
+
         for (const row of utmRows) {
-          const source = row.utm_source || "direct";
-          const medium = row.utm_medium || "outreach";
-          const campaign = row.utm_campaign || "general";
-          const key = `${source}|${medium}|${campaign}`;
-          if (!utmMap[key]) utmMap[key] = { source, medium, campaign, clicks: 0 };
-          utmMap[key].clicks += 1;
+          const refDom = String(row.referrer_domain || "").trim();
+          const rawSource = String(row.utm_source || refDom || "direct").trim();
+          const rawMedium = row.utm_medium ? String(row.utm_medium).trim() : "";
+          const rawCampaign = row.utm_campaign ? String(row.utm_campaign).trim() : "";
+
+          const lowerSrc = rawSource.toLowerCase();
+          const lowerMed = rawMedium.toLowerCase();
+          const category: "outreach" | "ai_referral" | "search_partner" =
+            isAiEngineSource(rawSource, refDom) && !["outreach", "email", "whatsapp", "social", "cpc"].includes(lowerMed)
+              ? "ai_referral"
+              : lowerSrc.includes("google_jobs") || lowerMed === "organic"
+              ? "search_partner"
+              : "outreach";
+
+          const displayMedium =
+            rawMedium ||
+            (category === "ai_referral"
+              ? refDom
+                ? "ai-referral (auto-tagged)"
+                : "ai-link (no medium)"
+              : category === "search_partner"
+              ? "organic"
+              : "untagged");
+          const displayCampaign = rawCampaign || "(none)";
+
+          const key = `${category}|${rawSource}|${displayMedium}|${displayCampaign}`;
+          if (!utmMap[key]) {
+            utmMap[key] = {
+              source: rawSource,
+              medium: displayMedium,
+              campaign: displayCampaign,
+              clicks: 0,
+              rawPageViews: 0,
+              category,
+              topPages: [],
+              pageCounts: {},
+              seenSessions: new Set<string>(),
+            };
+          }
+
+          const entry = utmMap[key];
+          entry.rawPageViews += 1;
+
+          // Deduplicate session carryover without mutating historical DB rows
+          const sid = row.session_id ? String(row.session_id) : "";
+          const isNewVisit = sid
+            ? !entry.seenSessions.has(sid)
+            : row.is_entry_page !== false;
+
+          if (sid) entry.seenSessions.add(sid);
+          if (isNewVisit) {
+            entry.clicks += 1;
+            const cleanPath = String(row.page_path || "/").split("?")[0] || "/";
+            entry.pageCounts[cleanPath] = (entry.pageCounts[cleanPath] || 0) + 1;
+          }
         }
-        utmCampaigns = Object.values(utmMap).sort((a, b) => b.clicks - a.clicks);
+
+        const finalized = Object.values(utmMap)
+          .filter((item) => item.clicks > 0)
+          .map(({ pageCounts, seenSessions: _s, ...rest }) => ({
+            ...rest,
+            topPages: Object.entries(pageCounts)
+              .map(([path, clicks]) => ({ path, clicks }))
+              .sort((a, b) => b.clicks - a.clicks)
+              .slice(0, 5),
+          }))
+          .sort((a, b) => b.clicks - a.clicks);
+
+        utmAttributionBreakdown.outreach = finalized.filter((i) => i.category === "outreach");
+        utmAttributionBreakdown.aiReferrals = finalized.filter((i) => i.category === "ai_referral");
+        utmAttributionBreakdown.searchPartners = finalized.filter((i) => i.category === "search_partner");
+        utmCampaigns = utmAttributionBreakdown.outreach;
       }
     } catch {}
+
+    // Acquisition Channels with intraday GA4 referrer / first-party fallback so 24h/Today/1h never show empty when traffic exists
+    const gaChannels = parseRows(channelsRes, ["channel"], ["sessions"]).filter(
+      (c: any) => Number(c.sessions) > 0
+    );
+    let finalChannels = gaChannels;
+    let channelsSource: "ga4" | "referrers_fallback" | "site_logs_fallback" = "ga4";
+
+    if (finalChannels.length === 0) {
+      const chMap: Record<string, number> = {};
+      const bucketChannel = (label: string, cat?: string) => {
+        const l = (label || "").toLowerCase();
+        if (cat === "ai" || l.includes("chatgpt") || l.includes("perplexity") || l.includes("claude")) {
+          return "AI Referrals";
+        }
+        if (
+          cat === "whatsapp" ||
+          cat === "instagram" ||
+          cat === "facebook" ||
+          cat === "linkedin" ||
+          cat === "twitter" ||
+          l.includes("whatsapp") ||
+          l.includes("instagram") ||
+          l.includes("facebook") ||
+          l.includes("linkedin") ||
+          l.includes("telegram") ||
+          l.includes("twitter") ||
+          l.includes("x / twitter")
+        ) {
+          return "Organic Social";
+        }
+        if (cat === "google" || l.includes("google") || l.includes("search engine") || l.includes("bing")) {
+          return "Organic Search";
+        }
+        if (cat === "direct" || l.includes("direct")) {
+          return "Direct";
+        }
+        return "Referral";
+      };
+
+      outsideReferrers.forEach((r: any) => {
+        const val = Number(r.users || 0);
+        if (val <= 0) return;
+        const ch = bucketChannel(r.label || r.referrer || "", r.category);
+        chMap[ch] = (chMap[ch] || 0) + val;
+      });
+
+      if (Object.keys(chMap).length > 0) {
+        finalChannels = Object.entries(chMap)
+          .map(([channel, sessions]) => ({ channel, sessions }))
+          .sort((a, b) => b.sessions - a.sessions);
+        channelsSource = "referrers_fallback";
+      } else if (Array.isArray(siteInspection?.channelToAreaBreakdown) && siteInspection.channelToAreaBreakdown.length > 0) {
+        siteInspection.channelToAreaBreakdown.forEach((c: any) => {
+          const val = Number(c.totalVisits || 0);
+          if (val <= 0) return;
+          const ch = bucketChannel(c.channel || "");
+          chMap[ch] = (chMap[ch] || 0) + val;
+        });
+        if (Object.keys(chMap).length > 0) {
+          finalChannels = Object.entries(chMap)
+            .map(([channel, sessions]) => ({ channel, sessions }))
+            .sort((a, b) => b.sessions - a.sessions);
+          channelsSource = "site_logs_fallback";
+        }
+      }
+    }
 
     return NextResponse.json({
       overview: {
@@ -3141,7 +3345,8 @@ export async function GET(request: Request) {
       browsers: parseRows(browserRes, ["browser"], ["users"]),
       pages: finalPages,
       sources: parseRows(sourcesRes, ["source"], ["sessions"]),
-      channels: parseRows(channelsRes, ["channel"], ["sessions"]),
+      channels: finalChannels,
+      channelsSource,
       referrers: outsideReferrers,
       outsideReferrers,
       insideReferrers,
@@ -3166,31 +3371,11 @@ export async function GET(request: Request) {
       quizAnalytics,
       siteInspection,
       utmCampaigns,
+      utmAttributionBreakdown,
     });
 
   } catch (error: any) {
     console.error("GA API error:", error.message);
-    let utmCampaigns: Array<{ source: string; medium: string; campaign: string; clicks: number }> = [];
-    try {
-      const { data: utmRows } = await supabaseAdmin
-        .from("page_visits")
-        .select("utm_source, utm_medium, utm_campaign")
-        .not("utm_source", "is", null)
-        .limit(5000);
-      if (Array.isArray(utmRows)) {
-        const utmMap: Record<string, { source: string; medium: string; campaign: string; clicks: number }> = {};
-        for (const row of utmRows) {
-          const source = row.utm_source || "direct";
-          const medium = row.utm_medium || "outreach";
-          const campaign = row.utm_campaign || "general";
-          const key = `${source}|${medium}|${campaign}`;
-          if (!utmMap[key]) utmMap[key] = { source, medium, campaign, clicks: 0 };
-          utmMap[key].clicks += 1;
-        }
-        utmCampaigns = Object.values(utmMap).sort((a, b) => b.clicks - a.clicks);
-      }
-    } catch {}
-
     return NextResponse.json({ error: "Google Analytics API Error: " + error.message }, { status: 500 });
   }
 }

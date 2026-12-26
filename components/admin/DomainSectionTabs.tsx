@@ -299,44 +299,51 @@ export function InstitutionsSectionTab({
   const siteInspection = data?.siteInspection || {};
   const institutions = siteInspection.institutionsStats || {};
   const institutionPages = data?.institutionPagesAnalytics || [];
-  const gaViews = useMemo(() => {
-    if (institutionPages.length > 0) {
-      return institutionPages.reduce((sum: number, p: any) => sum + (Number(p.views) || 0), 0);
-    }
-    const pages: any[] = data?.pages || [];
-    return pages
-      .filter((p) => String(p.path || "").includes("institution"))
-      .reduce((sum, p) => sum + (Number(p.views) || 0), 0);
-  }, [data?.pages, institutionPages]);
+
+  const instViews = useMemo(
+    () => institutionPages.reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
+    [institutionPages]
+  );
 
   return (
     <SectionAnalyticsShell
       emoji="🏛️"
-      title="Institutions & Compare Colleges"
-      subtitle="Architecture colleges directory, NIRF & State filters, Map mode & Compare Colleges tool"
+      title="Colleges &amp; Institutions"
+      subtitle="Architecture college directory traffic, state/rank filters, side-by-side Compare &amp; Map interactions"
       areaName="Institutions"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: gaViews }}
+      gaSectionStats={{ views: instViews }}
       onBackToOverview={onBackToOverview}
     >
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-        <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-900">🏛️ Directory Filters, Compare &amp; Map Actions</h3>
-          <span className="text-xs font-mono text-gray-600">{siteInspection.summary?.institutionsActions || 0} total actions</span>
+        <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-gray-900 flex items-center">
+            <span>🏛️ Directory Filters, Compare &amp; Map Actions</span>
+            <HelpTip text="Clicks inside the 583+ architecture colleges catalog, side-by-side Compare tool, and Map mode." />
+          </h3>
+          <span className="text-xs font-mono text-gray-600 shrink-0">
+            {siteInspection.summary?.institutionsActions || 0} total actions
+          </span>
         </div>
         <div className="p-4 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">Directory Views</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{institutions.directoryViews || 0}</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
+                {institutions.directoryViews || 0}
+              </p>
             </div>
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">College Detail Views</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{institutions.detailViews || 0}</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
+                {institutions.detailViews || 0}
+              </p>
             </div>
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">Compare Adds</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{institutions.compareAdds || 0}</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
+                {institutions.compareAdds || 0}
+              </p>
             </div>
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">Compare Page / Map</p>
@@ -351,7 +358,10 @@ export function InstitutionsSectionTab({
               <p className="text-xs font-semibold text-gray-700 mb-2">🔍 Top State &amp; Ranking Filters Used</p>
               <div className="flex flex-wrap gap-2">
                 {institutions.topFilters.map((f: any, idx: number) => (
-                  <span key={idx} className="text-xs bg-gray-100 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg font-mono">
+                  <span
+                    key={idx}
+                    className="text-xs bg-gray-100 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg font-mono"
+                  >
                     {f.label}: {f.total}
                   </span>
                 ))}
@@ -364,8 +374,8 @@ export function InstitutionsSectionTab({
       <SectionPagesBreakdownCard
         rows={institutionPages}
         emoji="🏛️"
-        title="Individual Institutions & Compare Pages — View Counts"
-        subtitle={`College detail pages, directory & compare-institutions views in ${daysLabel}`}
+        title="Individual Institutions &amp; Compare Pages — View Counts"
+        subtitle={`College profiles &amp; compare-institutions views in ${daysLabel}`}
         entityLabel="institution pages"
         searchPlaceholder="Search architecture college, city, or URL..."
         daysLabel={daysLabel}
@@ -375,7 +385,7 @@ export function InstitutionsSectionTab({
   );
 }
 
-export function ExamResourcesSectionTab({
+export function ExamsSectionTab({
   data,
   daysLabel = "Selected Period",
   onBackToOverview,
@@ -400,37 +410,35 @@ export function ExamResourcesSectionTab({
     recentAttempts: [],
   };
 
+  const examViews = useMemo(
+    () => examPages.reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
+    [examPages]
+  );
+
   const filteredAttempts = useMemo(() => {
     const list: any[] = examAnalytics.recentAttempts || [];
     if (examFilter === "all") return list;
     return list.filter((a) => a.status === examFilter);
   }, [examAnalytics.recentAttempts, examFilter]);
 
-  const gaExamViews = useMemo(() => {
-    if (examPages.length > 0) {
-      return examPages.reduce((sum: number, p: any) => sum + (Number(p.views) || 0), 0);
-    }
-    const pages: any[] = data?.pages || [];
-    return pages
-      .filter((p) => String(p.path || "").startsWith("/exams") || String(p.path || "").startsWith("/practice-exams"))
-      .reduce((sum, p) => sum + (Number(p.views) || 0), 0);
-  }, [data?.pages, examPages]);
-
   return (
     <SectionAnalyticsShell
       emoji="📝"
-      title="Exam Resources (NATA & Prep)"
-      subtitle="NATA prep hub, Topic Practice answers, Timed Mock completions, Accuracy & Origin channels"
+      title="Exams (NATA, JEE, GATE &amp; IGBC)"
+      subtitle="Exam prep hub traffic, topic practice answers, timed mock completions &amp; page breakdown"
       areaName="Exam Resources"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: gaExamViews }}
+      gaSectionStats={{ views: examViews }}
       onBackToOverview={onBackToOverview}
     >
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
         <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-gray-900">📐 NATA &amp; Entrance Mock Test Funnel</h3>
-            <p className="text-xs text-gray-500 mt-0.5">Topic practice interactions vs timed mock completions &amp; scores</p>
+            <h3 className="text-sm font-semibold text-gray-900 flex items-center">
+              <span>📐 NATA, JEE Paper 2, GATE AR &amp; IGBC Mock Funnel</span>
+              <HelpTip text="Topic practice answers and 90-minute timed mock test starts, completions, and scores." />
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">Exam prep hub activity &amp; timed mock completions</p>
           </div>
           <span className="text-xs font-mono bg-white border border-gray-300 px-2.5 py-1 rounded-lg">
             {examAnalytics.uiStats?.topicAnswers || 0} Topic Answers
@@ -441,29 +449,41 @@ export function ExamResourcesSectionTab({
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">Exam Hub Views</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{examAnalytics.uiStats?.examListViews || 0}</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
+                {examAnalytics.uiStats?.examListViews || 0}
+              </p>
             </div>
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">Tab Switches</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{examAnalytics.uiStats?.tabSwitches || 0}</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
+                {examAnalytics.uiStats?.tabSwitches || 0}
+              </p>
             </div>
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">Mocks Started</p>
               <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{examAnalytics.totalTried || 0}</p>
-              <p className="text-[11px] text-gray-500">{examAnalytics.registeredCount || 0} reg · {examAnalytics.guestCount || 0} guest</p>
+              <p className="text-[11px] text-gray-500">
+                {examAnalytics.registeredCount || 0} reg · {examAnalytics.guestCount || 0} guest
+              </p>
             </div>
             <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200">
               <p className="text-emerald-800">Mocks Completed</p>
-              <p className="text-xl font-semibold font-mono text-emerald-950 mt-0.5">{examAnalytics.totalCompleted || 0}</p>
+              <p className="text-xl font-semibold font-mono text-emerald-950 mt-0.5">
+                {examAnalytics.totalCompleted || 0}
+              </p>
               <p className="text-[11px] text-emerald-700">{examAnalytics.completionRate || 0}% finished</p>
             </div>
             <div className="bg-rose-50/70 p-3 rounded-xl border border-rose-200">
               <p className="text-rose-800">Stopped Early</p>
-              <p className="text-xl font-semibold font-mono text-rose-950 mt-0.5">{examAnalytics.abandoned || 0}</p>
+              <p className="text-xl font-semibold font-mono text-rose-950 mt-0.5">
+                {examAnalytics.abandoned || 0}
+              </p>
             </div>
             <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
               <p className="text-gray-500">Avg Mock Accuracy</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{examAnalytics.avgAccuracy || 0}%</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
+                {examAnalytics.avgAccuracy || 0}%
+              </p>
             </div>
           </div>
 
@@ -478,58 +498,49 @@ export function ExamResourcesSectionTab({
             </div>
           )}
 
-          <div className="pt-3 border-t border-gray-200">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <h4 className="text-xs font-semibold uppercase text-gray-700">
-                Recent Mock Test Attempts ({filteredAttempts.length})
-              </h4>
-              <div className="flex bg-gray-100 border border-gray-300 p-0.5 rounded-lg text-xs">
-                {(["all", "completed", "abandoned"] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setExamFilter(f)}
-                    className={`px-2.5 py-1 rounded capitalize cursor-pointer ${
-                      examFilter === f ? "bg-gray-900 text-white" : "text-gray-600 hover:text-black"
-                    }`}
-                  >
-                    {f}
-                  </button>
-                ))}
+          {filteredAttempts.length > 0 && (
+            <div className="pt-3 border-t border-gray-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h4 className="text-xs font-semibold uppercase text-gray-700">
+                  Recent Mock Test Attempts ({filteredAttempts.length})
+                </h4>
+                <div className="flex bg-gray-100 border border-gray-300 p-0.5 rounded-lg text-xs">
+                  {(["all", "completed", "abandoned"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setExamFilter(f)}
+                      className={`px-2.5 py-1 rounded capitalize cursor-pointer ${
+                        examFilter === f ? "bg-gray-900 text-white" : "text-gray-600 hover:text-black"
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-
-            {filteredAttempts.length === 0 ? (
-              <p className="text-xs text-gray-500 py-5 text-center bg-gray-50 rounded-xl border border-dashed border-gray-300">
-                No timed exam mock attempts recorded in this period yet — ready for NATA &amp; upcoming exams.
-              </p>
-            ) : (
-              <div className="overflow-x-auto max-h-72 overflow-y-auto">
+              <div className="overflow-x-auto max-h-64 overflow-y-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-gray-100 border-b border-gray-300 text-gray-700 font-semibold">
                     <tr>
                       <th className="py-2 px-3">Candidate</th>
                       <th className="py-2 px-3">Exam</th>
-                      <th className="py-2 px-3">From Where · Device</th>
+                      <th className="py-2 px-3">From Where</th>
                       <th className="py-2 px-3">Status</th>
                       <th className="py-2 px-3 text-right">Score</th>
-                      <th className="py-2 px-3 text-right">Accuracy</th>
                       <th className="py-2 px-3 text-right">Duration</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
                     {filteredAttempts.map((a: any) => (
                       <tr key={a.id} className="hover:bg-gray-50">
-                        <td className="py-2.5 px-3">
+                        <td className="py-2 px-3">
                           <span className="font-medium text-gray-900 block">{a.displayName}</span>
                           <span className="text-[11px] text-gray-500">{a.playerType}</span>
                         </td>
-                        <td className="py-2.5 px-3 text-gray-800">{a.examTitle}</td>
-                        <td className="py-2.5 px-3">
-                          <span className="font-medium text-gray-900 block">{a.originChannel || "Direct"}</span>
-                          <span className="text-[11px] text-gray-500">{a.deviceType || "Unknown"}</span>
-                        </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2 px-3 text-gray-800">{a.examTitle}</td>
+                        <td className="py-2 px-3 text-gray-700">{a.originChannel || "Direct"}</td>
+                        <td className="py-2 px-3">
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] ${
                               a.status === "completed" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
@@ -539,26 +550,29 @@ export function ExamResourcesSectionTab({
                             {a.status}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono">{a.correctCount}/{a.totalQuestions || a.questionsAnswered}</td>
-                        <td className="py-2.5 px-3 text-right font-mono">{a.accuracy}%</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-gray-500">{formatTimeSec(a.timeTakenSeconds)}</td>
+                        <td className="py-2 px-3 text-right font-mono">
+                          {a.correctCount}/{a.totalQuestions || a.questionsAnswered} ({a.accuracy}%)
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono text-gray-500">
+                          {formatTimeSec(a.timeTakenSeconds)}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
       <SectionPagesBreakdownCard
         rows={examPages}
         emoji="📝"
-        title="Individual Exam Prep & Practice Pages — View Counts"
+        title="Individual Exam Prep &amp; Practice Pages — View Counts"
         subtitle={`All /exams and /practice-exams sub-pages visited in ${daysLabel}`}
         entityLabel="exam pages"
-        searchPlaceholder="Search NATA, mock test, or exam page URL..."
+        searchPlaceholder="Search NATA, JEE, GATE, or exam page URL..."
         daysLabel={daysLabel}
         emptyText="No individual exam page visits recorded in this period yet."
       />
@@ -566,7 +580,7 @@ export function ExamResourcesSectionTab({
   );
 }
 
-export function ResourcesCommunitySectionTab({
+export function FeedsSectionTab({
   data,
   daysLabel = "Selected Period",
   onBackToOverview,
@@ -576,158 +590,14 @@ export function ResourcesCommunitySectionTab({
   onBackToOverview: () => void;
 }) {
   const siteInspection = data?.siteInspection || {};
-  const landmarks = siteInspection.landmarksStats || {};
-  const community = siteInspection.chatAndCommunity || {};
-  const summary = siteInspection.summary || {};
-  const resourcesPages = data?.resourcesPagesAnalytics || [];
-
-  const gaViews = useMemo(() => {
-    if (resourcesPages.length > 0) {
-      return resourcesPages.reduce((sum: number, p: any) => sum + (Number(p.views) || 0), 0);
-    }
-    const pages: any[] = data?.pages || [];
-    return pages
-      .filter((p) => {
-        const path = String(p.path || "");
-        return (
-          path.startsWith("/resources") ||
-          path.startsWith("/landmarks") ||
-          path.startsWith("/news-feed") ||
-          path.startsWith("/leaderboard") ||
-          path.startsWith("/badges-and-perks") ||
-          path.startsWith("/career-advice") ||
-          path.startsWith("/resume-tips") ||
-          path.startsWith("/about") ||
-          path.startsWith("/individuals")
-        );
-      })
-      .reduce((sum, p) => sum + (Number(p.views) || 0), 0);
-  }, [data?.pages, resourcesPages]);
-
-  return (
-    <SectionAnalyticsShell
-      emoji="📚"
-      title="Resources, Guides & Community"
-      subtitle="Landmarks Directory, Career Advice, Resume Tips, News Feed, Leaderboard, Badges & Public Profiles"
-      areaName="Resources & Community"
-      siteInspection={siteInspection}
-      gaSectionStats={{ views: gaViews }}
-      onBackToOverview={onBackToOverview}
-    >
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex justify-between items-center">
-            <h3 className="text-sm font-semibold text-gray-900">🗺️ Landmarks &amp; Evergreen Content</h3>
-            <span className="text-xs font-mono text-gray-600">{summary.landmarksActions || 0} actions</span>
-          </div>
-          <div className="p-4 grid grid-cols-2 gap-3 text-xs">
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-              <p className="text-gray-500">Landmarks Directory</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{landmarks.catalogViews || 0}</p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-              <p className="text-gray-500">Landmark Detail Views</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{landmarks.detailViews || 0}</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300">
-            <h3 className="text-sm font-semibold text-gray-900">📰 News Feed, Leaderboard &amp; Perks</h3>
-          </div>
-          <div className="p-4 grid grid-cols-3 gap-2.5 text-xs">
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-              <p className="text-gray-500">News Feed</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.newsFeedViews || 0}</p>
-              <p className="text-[11px] text-gray-500">{community.newsFeedClicks || 0} clicks</p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-              <p className="text-gray-500">Leaderboard</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.leaderboardViews || 0}</p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-              <p className="text-gray-500">Badges &amp; Perks</p>
-              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.badgesViews || 0}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <SectionPagesBreakdownCard
-        rows={resourcesPages}
-        emoji="📚"
-        title="Individual Guides, Landmarks, News & Profile Pages — View Counts"
-        subtitle={`Individual sub-pages across /resources, /landmarks, /news-feed, /career-advice, /resume-tips, /leaderboard & /profile in ${daysLabel}`}
-        entityLabel="resource pages"
-        searchPlaceholder="Search landmark, guide, profile, or URL..."
-        daysLabel={daysLabel}
-        emptyText="No individual resources or community sub-page visits recorded in this period yet."
-      />
-    </SectionAnalyticsShell>
-  );
-}
-
-export function CollegesExamsCommunityTab({
-  data,
-  daysLabel = "Selected Period",
-  onBackToOverview,
-}: {
-  data: any;
-  daysLabel?: string;
-  onBackToOverview: () => void;
-}) {
-  const [subTab, setSubTab] = useState<"institutions" | "exams" | "community">("institutions");
-  const [examFilter, setExamFilter] = useState<"all" | "completed" | "abandoned">("all");
-
-  const siteInspection = data?.siteInspection || {};
-  const institutions = siteInspection.institutionsStats || {};
-  const institutionPages = data?.institutionPagesAnalytics || [];
-  const examPages = data?.examPagesAnalytics || [];
   const resourcesPages = data?.resourcesPagesAnalytics || [];
   const landmarks = siteInspection.landmarksStats || {};
   const community = siteInspection.chatAndCommunity || {};
-  const examAnalytics = siteInspection.examAnalytics || {
-    totalTried: 0,
-    totalCompleted: 0,
-    abandoned: 0,
-    registeredCount: 0,
-    guestCount: 0,
-    avgAccuracy: 0,
-    completionRate: 0,
-    uiStats: {},
-    byOriginChannel: [],
-    recentAttempts: [],
-  };
 
-  const instViews = useMemo(
-    () => institutionPages.reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
-    [institutionPages]
-  );
-  const examViews = useMemo(
-    () => examPages.reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
-    [examPages]
-  );
   const commViews = useMemo(
     () => resourcesPages.reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
     [resourcesPages]
   );
-
-  const areaForSub =
-    subTab === "institutions"
-      ? "Institutions"
-      : subTab === "exams"
-      ? "Exam Resources"
-      : "Resources & Community";
-
-  const gaViewsForSub =
-    subTab === "institutions" ? instViews : subTab === "exams" ? examViews : commViews;
-
-  const filteredAttempts = useMemo(() => {
-    const list: any[] = examAnalytics.recentAttempts || [];
-    if (examFilter === "all") return list;
-    return list.filter((a) => a.status === examFilter);
-  }, [examAnalytics.recentAttempts, examFilter]);
 
   const comingSoonDemand = useMemo(() => {
     const wantPaths = [
@@ -747,321 +617,75 @@ export function CollegesExamsCommunityTab({
 
   return (
     <SectionAnalyticsShell
-      emoji="🧭"
-      title="Colleges, Exams (NATA) & Community"
-      subtitle="Focused sub-views for Institutions Directory, NATA / Exam Prep, and Feed · Landmarks · Public Profiles"
-      areaName={areaForSub}
+      emoji="📰"
+      title="Feeds, Landmarks &amp; Community"
+      subtitle="Architecture News Feed, 60+ Landmark Study Guides, Public Profiles Leaderboard, Badges &amp; Upcoming Demand"
+      areaName="Resources & Community"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: gaViewsForSub }}
+      gaSectionStats={{ views: commViews }}
       onBackToOverview={onBackToOverview}
     >
-      {/* 3 CLEAN SUB-TAB SWITCHERS */}
-      <div className="bg-white rounded-2xl border border-gray-300 shadow-xs p-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5 text-xs">
-          {[
-            { id: "institutions" as const, label: "🏛️ Institutions", count: instViews },
-            { id: "exams" as const, label: "📝 Exams (NATA & Prep)", count: examViews },
-            { id: "community" as const, label: "📰 Feed, Landmarks & Profiles", count: commViews },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setSubTab(t.id)}
-              className={`px-3 py-1.5 rounded-xl font-medium transition cursor-pointer flex items-center gap-1.5 ${
-                subTab === t.id
-                  ? "bg-gray-900 text-white shadow-2xs"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              <span>{t.label}</span>
-              <span
-                className={`text-[10px] font-mono px-1.5 py-0.2 rounded ${
-                  subTab === t.id ? "bg-white/20 text-white" : "bg-white text-gray-700 border border-gray-200"
-                }`}
-              >
-                {t.count}
-              </span>
-            </button>
-          ))}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+          <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex justify-between items-center">
+            <h3 className="text-sm font-semibold text-gray-900 flex items-center">
+              <span>🗺️ Feed, Landmarks &amp; Profiles</span>
+              <HelpTip text="Clicks on Architecture Feed (/news-feed), 60+ Landmark Study Guides, Public Profiles Leaderboard & Badges." />
+            </h3>
+          </div>
+          <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
+              <p className="text-gray-500">Feed Views</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.newsFeedViews || 0}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
+              <p className="text-gray-500">Landmarks</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
+                {(landmarks.catalogViews || 0) + (landmarks.detailViews || 0)}
+              </p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
+              <p className="text-gray-500">Profile Rank</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.leaderboardViews || 0}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
+              <p className="text-gray-500">Badges</p>
+              <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.badgesViews || 0}</p>
+            </div>
+          </div>
         </div>
-        <span className="text-[11px] text-gray-500 px-2">Showing {daysLabel}</span>
+
+        <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
+          <div className="bg-amber-50/80 px-4 py-3 border-b border-amber-200 flex justify-between items-center">
+            <h3 className="text-sm font-semibold text-amber-950 flex items-center">
+              <span>⏳ Coming Soon Pages — Visitor Demand</span>
+              <HelpTip text="Measures how many people tried opening unbuilt features so you know what to build next." />
+            </h3>
+          </div>
+          <div className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            {comingSoonDemand.map((cs) => (
+              <div key={cs.path} className="bg-amber-50/40 p-3 rounded-xl border border-amber-200/80">
+                <p className="font-semibold text-gray-900 truncate" title={cs.label}>
+                  {cs.label}
+                </p>
+                <p className="text-xl font-semibold font-mono text-gray-900 mt-1">{cs.views}</p>
+                <p className="text-[11px] text-gray-500">{cs.people} people wanted this</p>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {subTab === "institutions" && (
-        <>
-          <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-            <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-gray-900 flex items-center">
-                <span>🏛️ Directory Filters, Compare &amp; Map Actions</span>
-                <HelpTip text="Clicks inside the 583+ architecture colleges catalog, side-by-side Compare tool, and Map mode." />
-              </h3>
-              <span className="text-xs font-mono text-gray-600">
-                {siteInspection.summary?.institutionsActions || 0} total actions
-              </span>
-            </div>
-            <div className="p-4 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Directory Views</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {institutions.directoryViews || 0}
-                  </p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">College Detail Views</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {institutions.detailViews || 0}
-                  </p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Compare Adds</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {institutions.compareAdds || 0}
-                  </p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Compare Page / Map</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {(institutions.comparePageViews || 0) + (institutions.mapToggles || 0)}
-                  </p>
-                </div>
-              </div>
-
-              {(institutions.topFilters || []).length > 0 && (
-                <div className="pt-3 border-t border-gray-200">
-                  <p className="text-xs font-semibold text-gray-700 mb-2">🔍 Top State &amp; Ranking Filters Used</p>
-                  <div className="flex flex-wrap gap-2">
-                    {institutions.topFilters.map((f: any, idx: number) => (
-                      <span
-                        key={idx}
-                        className="text-xs bg-gray-100 text-gray-800 border border-gray-300 px-2.5 py-1 rounded-lg font-mono"
-                      >
-                        {f.label}: {f.total}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <SectionPagesBreakdownCard
-            rows={institutionPages}
-            emoji="🏛️"
-            title="Individual Institutions & Compare Pages — View Counts"
-            subtitle={`College profiles & compare-institutions views in ${daysLabel}`}
-            entityLabel="institution pages"
-            searchPlaceholder="Search architecture college, city, or URL..."
-            daysLabel={daysLabel}
-            emptyText="No individual institution page visits recorded in this period yet."
-          />
-        </>
-      )}
-
-      {subTab === "exams" && (
-        <>
-          <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-            <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center">
-                  <span>📐 NATA, JEE Paper 2, GATE AR &amp; IGBC Mock Funnel</span>
-                  <HelpTip text="Topic practice answers and 90-minute timed mock test starts, completions, and scores." />
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">Exam prep hub activity &amp; timed mock completions</p>
-              </div>
-              <span className="text-xs font-mono bg-white border border-gray-300 px-2.5 py-1 rounded-lg">
-                {examAnalytics.uiStats?.topicAnswers || 0} Topic Answers
-              </span>
-            </div>
-
-            <div className="p-4 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Exam Hub Views</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {examAnalytics.uiStats?.examListViews || 0}
-                  </p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Tab Switches</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {examAnalytics.uiStats?.tabSwitches || 0}
-                  </p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Mocks Started</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{examAnalytics.totalTried || 0}</p>
-                  <p className="text-[11px] text-gray-500">
-                    {examAnalytics.registeredCount || 0} reg · {examAnalytics.guestCount || 0} guest
-                  </p>
-                </div>
-                <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200">
-                  <p className="text-emerald-800">Mocks Completed</p>
-                  <p className="text-xl font-semibold font-mono text-emerald-950 mt-0.5">
-                    {examAnalytics.totalCompleted || 0}
-                  </p>
-                  <p className="text-[11px] text-emerald-700">{examAnalytics.completionRate || 0}% finished</p>
-                </div>
-                <div className="bg-rose-50/70 p-3 rounded-xl border border-rose-200">
-                  <p className="text-rose-800">Stopped Early</p>
-                  <p className="text-xl font-semibold font-mono text-rose-950 mt-0.5">
-                    {examAnalytics.abandoned || 0}
-                  </p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Avg Mock Accuracy</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {examAnalytics.avgAccuracy || 0}%
-                  </p>
-                </div>
-              </div>
-
-              {filteredAttempts.length > 0 && (
-                <div className="pt-3 border-t border-gray-200">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <h4 className="text-xs font-semibold uppercase text-gray-700">
-                      Recent Mock Test Attempts ({filteredAttempts.length})
-                    </h4>
-                    <div className="flex bg-gray-100 border border-gray-300 p-0.5 rounded-lg text-xs">
-                      {(["all", "completed", "abandoned"] as const).map((f) => (
-                        <button
-                          key={f}
-                          type="button"
-                          onClick={() => setExamFilter(f)}
-                          className={`px-2.5 py-1 rounded capitalize cursor-pointer ${
-                            examFilter === f ? "bg-gray-900 text-white" : "text-gray-600 hover:text-black"
-                          }`}
-                        >
-                          {f}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="overflow-x-auto max-h-64 overflow-y-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-gray-100 border-b border-gray-300 text-gray-700 font-semibold">
-                        <tr>
-                          <th className="py-2 px-3">Candidate</th>
-                          <th className="py-2 px-3">Exam</th>
-                          <th className="py-2 px-3">From Where</th>
-                          <th className="py-2 px-3">Status</th>
-                          <th className="py-2 px-3 text-right">Score</th>
-                          <th className="py-2 px-3 text-right">Duration</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-200">
-                        {filteredAttempts.map((a: any) => (
-                          <tr key={a.id} className="hover:bg-gray-50">
-                            <td className="py-2 px-3">
-                              <span className="font-medium text-gray-900 block">{a.displayName}</span>
-                              <span className="text-[11px] text-gray-500">{a.playerType}</span>
-                            </td>
-                            <td className="py-2 px-3 text-gray-800">{a.examTitle}</td>
-                            <td className="py-2 px-3 text-gray-700">{a.originChannel || "Direct"}</td>
-                            <td className="py-2 px-3">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] ${
-                                  a.status === "completed" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
-                                }`}
-                              >
-                                {a.status === "completed" ? <CheckCircle2 size={11} /> : <Clock size={11} />}
-                                {a.status}
-                              </span>
-                            </td>
-                            <td className="py-2 px-3 text-right font-mono">
-                              {a.correctCount}/{a.totalQuestions || a.questionsAnswered} ({a.accuracy}%)
-                            </td>
-                            <td className="py-2 px-3 text-right font-mono text-gray-500">
-                              {formatTimeSec(a.timeTakenSeconds)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <SectionPagesBreakdownCard
-            rows={examPages}
-            emoji="📝"
-            title="Individual Exam Prep & Practice Pages — View Counts"
-            subtitle={`All /exams and /practice-exams sub-pages visited in ${daysLabel}`}
-            entityLabel="exam pages"
-            searchPlaceholder="Search NATA, JEE, GATE, or exam page URL..."
-            daysLabel={daysLabel}
-            emptyText="No individual exam page visits recorded in this period yet."
-          />
-        </>
-      )}
-
-      {subTab === "community" && (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-              <div className="bg-gray-100/90 px-4 py-3 border-b border-gray-300 flex justify-between items-center">
-                <h3 className="text-sm font-semibold text-gray-900 flex items-center">
-                  <span>🗺️ Feed, Landmarks &amp; Profiles</span>
-                  <HelpTip text="Clicks on Architecture Feed (/news-feed), 60+ Landmark Study Guides, Public Profiles Leaderboard & Badges." />
-                </h3>
-              </div>
-              <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Feed Views</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.newsFeedViews || 0}</p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Landmarks</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">
-                    {(landmarks.catalogViews || 0) + (landmarks.detailViews || 0)}
-                  </p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Profile Rank</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.leaderboardViews || 0}</p>
-                </div>
-                <div className="bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-gray-500">Badges</p>
-                  <p className="text-xl font-semibold font-mono text-gray-900 mt-0.5">{community.badgesViews || 0}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
-              <div className="bg-amber-50/80 px-4 py-3 border-b border-amber-200 flex justify-between items-center">
-                <h3 className="text-sm font-semibold text-amber-950 flex items-center">
-                  <span>⏳ Coming Soon Pages — Visitor Demand</span>
-                  <HelpTip text="Measures how many people tried opening unbuilt features so you know what to build next." />
-                </h3>
-              </div>
-              <div className="p-4 grid grid-cols-3 gap-2.5 text-xs">
-                {comingSoonDemand.map((cs) => (
-                  <div key={cs.path} className="bg-amber-50/40 p-3 rounded-xl border border-amber-200/80">
-                    <p className="font-semibold text-gray-900 truncate" title={cs.label}>
-                      {cs.label}
-                    </p>
-                    <p className="text-xl font-semibold font-mono text-gray-900 mt-1">{cs.views}</p>
-                    <p className="text-[11px] text-gray-500">{cs.people} people wanted this</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <SectionPagesBreakdownCard
-            rows={resourcesPages}
-            emoji="📰"
-            title="Feed, Landmarks, Profiles & Coming-Soon Pages — View Counts"
-            subtitle={`Individual views across /news-feed, /resources/landmarks, /profile/[username], /leaderboard/profiles, /career-advice, /resume-tips & /individuals in ${daysLabel}`}
-            entityLabel="pages"
-            searchPlaceholder="Search landmark, profile, feed, or upcoming feature..."
-            daysLabel={daysLabel}
-            emptyText="No Feed, Landmark, Profile, or Guide page visits recorded in this period yet."
-          />
-        </>
-      )}
+      <SectionPagesBreakdownCard
+        rows={resourcesPages}
+        emoji="📰"
+        title="Feed, Landmarks, Profiles &amp; Coming-Soon Pages — View Counts"
+        subtitle={`Individual views across /news-feed, /resources/landmarks, /profile/[username], /leaderboard/profiles, /career-advice, /resume-tips &amp; /individuals in ${daysLabel}`}
+        entityLabel="pages"
+        searchPlaceholder="Search landmark, profile, feed, or upcoming feature..."
+        daysLabel={daysLabel}
+        emptyText="No Feed, Landmark, Profile, or Guide page visits recorded in this period yet."
+      />
     </SectionAnalyticsShell>
   );
 }

@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/utils/formatDate";
 import { generateJobUrl } from "@/utils/jobUrl";
 import PaginationControls from "@/components/PaginationControls";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 
 
 import { Share, Check, Copy, Settings, Eye, Edit2, Trash2, ChevronRight, RefreshCw, CheckCircle2, XCircle, Clock, Building2, User, ExternalLink, AlertCircle, Briefcase, FileText, Star } from "lucide-react";
@@ -585,9 +586,12 @@ return (
 
   <div className="flex-1 min-w-0">
 
-    <h1 className="text-4xl font-bold">
-      Manage Jobs
-    </h1>
+    <div className="flex items-center gap-3">
+      <AdminQuickMenu />
+      <h1 className="text-3xl sm:text-4xl font-bold">
+        Manage Jobs
+      </h1>
+    </div>
 
     <p className="text-gray-600 mt-2">
       View, verify, and manage all architectural job listings and employer submissions.

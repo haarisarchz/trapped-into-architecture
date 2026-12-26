@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { 
   Save, Lock, Unlock, Plus, Image as ImageIcon, Trash2, Edit2, Link as LinkIcon, 
   EyeOff, ChevronDown, ArrowLeftToLine, ArrowRightToLine, UploadCloud, Loader2,
@@ -1088,18 +1089,21 @@ export default function CatalogPage() {
       <div className="min-h-screen bg-gray-50 flex flex-col pt-[80px]" onClick={() => setActiveColMenu(null)}>
         
         {/* HEADER TOOLBAR (Sticky at top, solid white) */}
-        <div className="sticky top-[80px] z-40 bg-white border-b border-gray-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xs">
-          <div>
-            <h1 className="text-xl font-bold flex items-center gap-2 text-gray-900">
-              🏛️ Architecture Catalog 
-              <span className="bg-blue-100 text-blue-800 text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                {rows.length} Projects
-              </span>
-              <span className="bg-emerald-100 text-emerald-800 text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                {columns.length} Columns
-              </span>
-            </h1>
-            <p className="text-xs text-gray-500 mt-0.5">Excel-style architecture database. Sort by clicking any header, filter individual columns, and slide horizontally.</p>
+        <div className="sticky top-0 z-40 bg-white border-b border-gray-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-xs">
+          <div className="flex items-center gap-3">
+            <AdminQuickMenu />
+            <div>
+              <h1 className="text-xl font-bold flex items-center gap-2 text-gray-900 flex-wrap">
+                🏛️ Architecture Catalog 
+                <span className="bg-blue-100 text-blue-800 text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                  {rows.length} Projects
+                </span>
+                <span className="bg-emerald-100 text-emerald-800 text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                  {columns.length} Columns
+                </span>
+              </h1>
+              <p className="text-xs text-gray-500 mt-0.5">Excel-style architecture database. Sort by clicking any header, filter individual columns, and slide horizontally.</p>
+            </div>
           </div>
 
           {!setupRequired && !loading && (

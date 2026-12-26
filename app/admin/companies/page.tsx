@@ -1,6 +1,7 @@
 "use client";
 import React, { Suspense, useEffect, useState, useMemo } from "react";
 import PaginationControls from "@/components/PaginationControls";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
@@ -968,13 +969,18 @@ function AdminCompaniesContent() {
       <section className="flex-1 w-full px-6 lg:px-10 py-6 max-w-[1400px] mx-auto">
         {/* HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
-          <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
-              Manage Companies
-            </h1>
-            <p className="text-gray-600 mt-1 text-sm sm:text-base">
-              Oversee the architecture practice directory, assign studio levels, approve claim requests, and review new submissions.
-            </p>
+          <div className="flex items-start gap-3">
+            <div className="mt-1">
+              <AdminQuickMenu />
+            </div>
+            <div>
+              <h1 className="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+                Manage Companies
+              </h1>
+              <p className="text-gray-600 mt-1 text-sm sm:text-base">
+                Oversee the architecture practice directory, assign studio levels, approve claim requests, and review new submissions.
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <Link

@@ -162,6 +162,17 @@ export function parseDeviceInfo(): {
   return { deviceType, browserName, osName };
 }
 
+function classifyAiEngine(raw: string): string | null {
+  const s = (raw || "").toLowerCase();
+  if (!s) return null;
+  if (s.includes("chatgpt") || s.includes("openai.com")) return "ChatGPT";
+  if (s.includes("perplexity")) return "Perplexity AI";
+  if (s.includes("claude.ai") || s.includes("anthropic")) return "Claude AI";
+  if (s.includes("gemini.google") || s.includes("bard.google")) return "Google Gemini";
+  if (s.includes("copilot.microsoft")) return "Microsoft Copilot";
+  return null;
+}
+
 export function resolveTrafficChannel(
   referrerUrl: string,
   utmSource: string | null,
@@ -180,11 +191,14 @@ export function resolveTrafficChannel(
 
   if (utmSource) {
     const s = utmSource.toLowerCase();
+    const aiName = classifyAiEngine(s);
+    if (aiName) return { channel: `AI Referral (${aiName})`, referrerDomain: refDomain };
     if (s.includes("whatsapp") || s === "wa") return { channel: "WhatsApp", referrerDomain: refDomain };
     if (s.includes("instagram") || s === "ig") return { channel: "Instagram", referrerDomain: refDomain };
     if (s.includes("linkedin") || s === "li") return { channel: "LinkedIn", referrerDomain: refDomain };
     if (s.includes("facebook") || s === "fb") return { channel: "Facebook", referrerDomain: refDomain };
     if (s.includes("telegram") || s === "tg") return { channel: "Telegram", referrerDomain: refDomain };
+    if (s.includes("google_jobs")) return { channel: "Google Jobs", referrerDomain: refDomain };
     if (s.includes("google")) return { channel: "Google Search", referrerDomain: refDomain };
     if (s.includes("twitter") || s === "x") return { channel: "X / Twitter", referrerDomain: refDomain };
     if (s.includes("email") || s.includes("newsletter")) return { channel: "Email / Newsletter", referrerDomain: refDomain };
@@ -200,6 +214,8 @@ export function resolveTrafficChannel(
     if (currentHost && (refDomain === currentHost || refDomain.endsWith(`.${currentHost}`))) {
       return { channel: "Internal Navigation", referrerDomain: refDomain };
     }
+    const aiFromRef = classifyAiEngine(refDomain);
+    if (aiFromRef) return { channel: `AI Referral (${aiFromRef})`, referrerDomain: refDomain };
     if (refDomain.includes("whatsapp") || refDomain === "wa.me") return { channel: "WhatsApp", referrerDomain: refDomain };
     if (refDomain.includes("instagram")) return { channel: "Instagram", referrerDomain: refDomain };
     if (refDomain.includes("google")) return { channel: "Google Search", referrerDomain: refDomain };
@@ -342,9 +358,10 @@ export function getSessionAttribution(overridePath?: string): SessionAttribution
     sessionLandingPath,
     originChannel: stored ? (utmSource ? resolved.channel : previousPath ? "Internal Navigation" : resolved.channel) : resolved.channel,
     referrerDomain: resolved.referrerDomain,
-    utmSource: nextStored.utmSource,
-    utmMedium: nextStored.utmMedium,
-    utmCampaign: nextStored.utmCampaign,
+    // Record raw UTM tags only on hits that actually carried UTM query params (prevents internal clicks multiplying UTM counts)
+    utmSource: utmSource || null,
+    utmMedium: utmMedium || null,
+    utmCampaign: utmCampaign || null,
     previousPath,
     entryTrigger,
     deviceType,

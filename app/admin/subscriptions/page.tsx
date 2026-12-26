@@ -5,6 +5,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { isCoreMetro, isCoreState } from "@/lib/channels";
 import { 
   Bell, 
@@ -503,6 +504,7 @@ export default function SubscriptionsHubPage() {
         {/* HEADER SECTION */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
           <div className="flex items-center gap-3">
+            <AdminQuickMenu />
             <div>
               <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/60 mb-1">
                 <Bell size={12} className="text-emerald-600" />
