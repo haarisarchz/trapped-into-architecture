@@ -111,6 +111,15 @@ export async function POST(req: Request) {
           </div>
         `
       });
+
+      await supabaseAdmin.from("email_logs").insert({
+        recipient_email: targetEmail,
+        subject: `Studio Ownership Verification Code: ${code} - Trapped Into Architecture`,
+        email_type: "studio_verification",
+        status: "sent",
+        company_name: company.firm_name,
+        company_slug: company.slug || null,
+      });
     }
 
     return NextResponse.json({
