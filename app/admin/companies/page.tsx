@@ -100,6 +100,7 @@ function AdminCompaniesContent() {
   // Tab 2 (Badges) Filters & Pagination
   const [badgesSearch, setBadgesSearch] = useState("");
   const [tierFilter, setTierFilter] = useState("all");
+  const [creatorVerifiedMap, setCreatorVerifiedMap] = useState<Record<string, boolean>>({});
   const [statusFilter, setStatusFilter] = useState("all");
   const [badgesPage, setBadgesPage] = useState(1);
   const [badgesPerPage, setBadgesPerPage] = useState(20);
@@ -621,6 +622,23 @@ function AdminCompaniesContent() {
       alert("Error rejecting claim: " + err.message);
     }
   };
+
+  useEffect(() => {
+    const ids = Array.from(new Set(companies.filter((c) => c.is_active === false && c.created_by).map((c) => c.created_by)));
+    if (ids.length === 0) return;
+    supabase
+      .from("profiles")
+      .select("id, email_verified, phone_verified")
+      .in("id", ids)
+      .then(({ data }) => {
+        if (!data) return;
+        const map: Record<string, boolean> = {};
+        data.forEach((p: any) => {
+          map[p.id] = Boolean(p.email_verified && p.phone_verified);
+        });
+        setCreatorVerifiedMap(map);
+      });
+  }, [companies]);
 
   // New Studio Submission Verification (2-Tier Approve / Reject)
   const handleApproveSubmission = async (comp: any) => {
@@ -2086,6 +2104,16 @@ function AdminCompaniesContent() {
                           <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
                             Pending Verification
                           </span>
+                          {comp.created_by && creatorVerifiedMap[comp.created_by] === false && (
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                              ⚠️ Personal Profile Unverified (Bronze)
+                            </span>
+                          )}
+                          {comp.created_by && creatorVerifiedMap[comp.created_by] === true && (
+                            <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              ✅ Personal Profile Verified (Silver+)
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600">
