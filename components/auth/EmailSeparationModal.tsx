@@ -14,6 +14,7 @@ export default function EmailSeparationModal({
   const [conflictCompany, setConflictCompany] = useState<string | null>(null);
   const [newEmail, setNewEmail] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmRelease, setConfirmRelease] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -82,14 +83,29 @@ export default function EmailSeparationModal({
     }
   };
 
+  const handleReleaseAndLogout = async () => {
+    setSaving(true);
+    try {
+      if (currentUser?.id) {
+        await supabase
+          .from("companies")
+          .update({ is_claimed: false, claimed_by: null, claimed_at: null })
+          .eq("claimed_by", currentUser.id);
+      }
+    } finally {
+      setSaving(false);
+      onLogout();
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white text-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-red-200 relative">
         <button
           type="button"
-          onClick={onLogout}
+          onClick={() => setConfirmRelease(true)}
           className="absolute top-4 right-4 p-2 rounded-full hover:bg-stone-100 text-stone-500 hover:text-slate-900 transition cursor-pointer"
-          title="Close and log out"
+          title="Close"
         >
           <X size={18} />
         </button>
@@ -119,6 +135,31 @@ export default function EmailSeparationModal({
           </div>
         )}
 
+        {confirmRelease ? (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs font-semibold leading-relaxed">
+              Are you sure? If you don&apos;t update your personal email, you will <strong>lose your company&apos;s claim</strong> for <strong>{conflictCompany}</strong> and your account will be logged out.
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmRelease(false)}
+                disabled={saving}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-extrabold transition cursor-pointer"
+              >
+                Go Back
+              </button>
+              <button
+                type="button"
+                onClick={handleReleaseAndLogout}
+                disabled={saving}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition cursor-pointer disabled:opacity-50"
+              >
+                {saving ? "Releasing..." : "Yes, Release & Log Out"}
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleUpdateEmail} className="space-y-3">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -147,13 +188,14 @@ export default function EmailSeparationModal({
             </button>
             <button
               type="button"
-              onClick={onLogout}
+              onClick={() => setConfirmRelease(true)}
               className="py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition cursor-pointer"
             >
-              Close
+              Cancel
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );
