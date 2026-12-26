@@ -748,7 +748,7 @@ function AdminCompaniesContent() {
 
   // Filtered for Tab 1 (All Companies)
   const filteredCompaniesTab1 = useMemo(() => {
-    let list = [...companies].filter((c) => c.status !== "pending_verification" && c.status !== "trash");
+    let list = [...companies].filter((c) => c.is_active !== false && c.status !== "pending_verification" && c.status !== "trash");
 
     if (contactFilter !== "all") {
       list = list.filter((c) => {
