@@ -662,6 +662,7 @@ function AdminCompaniesContent() {
           .from("companies")
           .update({
             is_active: false,
+            is_verified: true,
             updated_at: new Date().toISOString(),
           })
           .eq("id", comp.id);
@@ -2102,8 +2103,12 @@ function AdminCompaniesContent() {
                           <h3 className="text-lg font-extrabold text-gray-900 leading-tight">
                             {comp.firm_name}
                           </h3>
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                            Pending Verification
+                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                            comp.is_verified
+                              ? "bg-purple-100 text-purple-800 border-purple-200"
+                              : "bg-blue-100 text-blue-800 border-blue-200"
+                          }`}>
+                            {comp.is_verified ? "✓ Tier 1 Approved (Waiting User)" : "Pending Verification"}
                           </span>
                           {comp.created_by && creatorVerifiedMap[comp.created_by] === false && (
                             <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
@@ -2178,10 +2183,15 @@ function AdminCompaniesContent() {
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         onClick={() => handleApproveSubmission(comp)}
-                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                        disabled={Boolean(comp.is_verified && comp.created_by && creatorVerifiedMap[comp.created_by] === false)}
+                        className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-300 disabled:text-gray-600 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer"
                       >
                         <CheckCircle2 size={14} />
-                        <span>Approve & Publish</span>
+                        <span>
+                          {comp.is_verified && comp.created_by && creatorVerifiedMap[comp.created_by] === false
+                            ? "Waiting User Verification"
+                            : "Approve & Publish"}
+                        </span>
                       </button>
 
                       <Link
