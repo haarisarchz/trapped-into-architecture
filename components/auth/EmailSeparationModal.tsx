@@ -1,0 +1,160 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { AlertTriangle, Mail, X } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+
+export default function EmailSeparationModal({
+  currentUser,
+  onLogout,
+}: {
+  currentUser: any;
+  onLogout: () => void;
+}) {
+  const [conflictCompany, setConflictCompany] = useState<string | null>(null);
+  const [newEmail, setNewEmail] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!currentUser?.email) {
+      setConflictCompany(null);
+      return;
+    }
+    const emailLower = String(currentUser.email).trim().toLowerCase();
+    supabase
+      .from("companies")
+      .select("firm_name")
+      .ilike("email", emailLower)
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.firm_name) setConflictCompany(data.firm_name);
+        else setConflictCompany(null);
+      });
+  }, [currentUser?.email]);
+
+  if (!conflictCompany) return null;
+
+  const handleUpdateEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes("@")) {
+      setErrorMsg("Please enter a valid personal email address.");
+      return;
+    }
+    if (trimmed === String(currentUser.email).trim().toLowerCase()) {
+      setErrorMsg("Please enter a different personal email address.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      // Ensure new email is not already used by another user or company
+      const [{ data: existingUser }, { data: existingComp }] = await Promise.all([
+        supabase.from("profiles").select("id").ilike("email", trimmed).limit(1).maybeSingle(),
+        supabase.from("companies").select("id").ilike("email", trimmed).limit(1).maybeSingle(),
+      ]);
+      if (existingUser || existingComp) {
+        setErrorMsg("This email is already registered on the website. Please use another personal email.");
+        setSaving(false);
+        return;
+      }
+
+      const { error } = await supabase
+        .from("profiles")
+        .update({ email: trimmed, email_verified: false })
+        .eq("id", currentUser.id);
+      if (error) throw error;
+
+      const updated = { ...currentUser, email: trimmed, email_verified: false };
+      localStorage.setItem("currentUser", JSON.stringify(updated));
+      setSuccessMsg("Personal email updated! Please verify it from your profile or inbox.");
+      setTimeout(() => {
+        window.location.reload();
+      }, 1500);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to update email.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white text-slate-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-red-200 relative">
+        <button
+          type="button"
+          onClick={onLogout}
+          className="absolute top-4 right-4 p-2 rounded-full hover:bg-stone-100 text-stone-500 hover:text-slate-900 transition cursor-pointer"
+          title="Close and log out"
+        >
+          <X size={18} />
+        </button>
+
+        <div className="w-12 h-12 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
+          <AlertTriangle size={24} />
+        </div>
+
+        <h2 className="text-lg font-extrabold text-slate-900 mb-2">
+          Personal Email Required
+        </h2>
+        <p className="text-xs text-stone-600 leading-relaxed mb-3">
+          Your user account is currently using <strong>{currentUser.email}</strong>, which is registered as the official email for <strong>{conflictCompany}</strong>.
+        </p>
+        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold mb-4">
+          ⚠️ If you do not update to a separate personal email and verify it, you will lose your studio&apos;s claim.
+        </div>
+
+        {errorMsg && (
+          <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold mb-3">
+            {errorMsg}
+          </div>
+        )}
+        {successMsg && (
+          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold mb-3">
+            {successMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleUpdateEmail} className="space-y-3">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              New Personal Email Address
+            </label>
+            <div className="relative">
+              <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+              <input
+                type="email"
+                required
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="you@gmail.com"
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-black"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 py-2.5 px-4 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-extrabold transition cursor-pointer disabled:opacity-50"
+            >
+              {saving ? "Updating..." : "Okay — Update Email"}
+            </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold transition cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

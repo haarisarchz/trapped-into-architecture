@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import EmailSeparationModal from "@/components/auth/EmailSeparationModal";
 import { Eye, EyeOff, Bell, Menu, X, ChevronDown, Check, ArrowRight, Mail, MailOpen, ShieldCheck, RefreshCw, AlertCircle, ExternalLink, Maximize2, Search } from "lucide-react";
 import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
@@ -4701,6 +4702,15 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           </div>
         </div>
       )}
+      <EmailSeparationModal
+        currentUser={currentUser}
+        onLogout={async () => {
+          localStorage.removeItem("currentUser");
+          setCurrentUser(null);
+          await supabase.auth.signOut().catch(() => {});
+          window.location.href = "/";
+        }}
+      />
 </>
 );
 }
