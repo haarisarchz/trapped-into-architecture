@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     default: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
     template: "%s | Trapped Into Architecture",
   },
-  description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
+  description: "Architecture Career, Studio & Learning Ecosystem: explore verified jobs, internships, studios, COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
   keywords: [
     "Architecture jobs",
     "Architect jobs in Chennai",
@@ -59,13 +59,13 @@ export const metadata: Metadata = {
     url: "https://trappedintoarchitecture.com",
     siteName: "Trapped Into Architecture",
     title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
-    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
+    description: "Architecture Career, Studio & Learning Ecosystem: explore verified jobs, internships, studios, COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     images: ["https://trappedintoarchitecture.com/og-image.png"]
   },
   twitter: {
     card: "summary_large_image",
     title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
-    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
+    description: "Architecture Career, Studio & Learning Ecosystem: explore verified jobs, internships, studios, COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     images: ["https://trappedintoarchitecture.com/og-image.png"]
   },
   icons: {

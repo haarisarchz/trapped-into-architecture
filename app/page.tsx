@@ -9,13 +9,13 @@ import { isHomeLockedFeatured, mergeHomeLockedItems } from "@/utils/featured";
 
 export const metadata: Metadata = {
   title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
-  description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
+  description: "Architecture Career, Studio & Learning Ecosystem: explore verified jobs, internships, studios, COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
   alternates: {
     canonical: "https://trappedintoarchitecture.com",
   },
   openGraph: {
     title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
-    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
+    description: "Architecture Career, Studio & Learning Ecosystem: explore verified jobs, internships, studios, COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     type: "website",
     url: "https://trappedintoarchitecture.com",
     images: ["https://trappedintoarchitecture.com/og-image.png"],
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Trapped Into Architecture (TI2A) | Jobs, Studios, Colleges, Quizzes & Exams",
-    description: "India's architecture ecosystem: explore verified jobs, internships, studios, 583+ COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
+    description: "Architecture Career, Studio & Learning Ecosystem: explore verified jobs, internships, studios, COA colleges & NIRF comparisons, visual quizzes, and NATA/GATE/LEED prep.",
     images: ["https://trappedintoarchitecture.com/og-image.png"],
   },
 };
