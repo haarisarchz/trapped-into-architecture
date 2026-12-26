@@ -57,22 +57,52 @@ export async function POST(req: Request) {
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15 mins
 
-    // 3. Store OTP in database on company_claim_requests
-    const { data: claimReq, error: insertErr } = await supabase
+    // 3. Store or update OTP in database on company_claim_requests (prevent duplicate rows on resend)
+    const notesJson = JSON.stringify({ otp: code, expires_at: expiresAt, is_domain_match: isDomainMatch });
+    const { data: existingClaim } = await supabase
       .from("company_claim_requests")
-      .insert([
-        {
-          company_id: company.id,
-          company_slug: company.slug,
-          company_name: company.firm_name,
-          user_id: requesterUserId || null,
-          work_email: targetEmail,
-          verification_notes: JSON.stringify({ otp: code, expires_at: expiresAt, is_domain_match: isDomainMatch }),
-          status: "otp_sent",
-        }
-      ])
       .select("id")
-      .single();
+      .eq("company_id", company.id)
+      .eq("work_email", targetEmail)
+      .in("status", ["otp_sent", "pending"])
+      .limit(1)
+      .maybeSingle();
+
+    let claimReq: { id: string } | null = null;
+    let insertErr: any = null;
+
+    if (existingClaim?.id) {
+      const res = await supabase
+        .from("company_claim_requests")
+        .update({
+          user_id: requesterUserId || null,
+          verification_notes: notesJson,
+          status: "otp_sent",
+        })
+        .eq("id", existingClaim.id)
+        .select("id")
+        .single();
+      claimReq = res.data;
+      insertErr = res.error;
+    } else {
+      const res = await supabase
+        .from("company_claim_requests")
+        .insert([
+          {
+            company_id: company.id,
+            company_slug: company.slug,
+            company_name: company.firm_name,
+            user_id: requesterUserId || null,
+            work_email: targetEmail,
+            verification_notes: notesJson,
+            status: "otp_sent",
+          }
+        ])
+        .select("id")
+        .single();
+      claimReq = res.data;
+      insertErr = res.error;
+    }
 
     if (insertErr) {
       console.warn("Could not record claim OTP:", insertErr.message);

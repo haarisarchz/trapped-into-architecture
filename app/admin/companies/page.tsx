@@ -991,8 +991,16 @@ function AdminCompaniesContent() {
     );
   }, [filteredBadgesCompanies, badgesPage, badgesPerPage]);
 
-  const activeClaims = useMemo(() => claims.filter((c) => c.status !== "rejected"), [claims]);
-  const rejectedClaims = useMemo(() => claims.filter((c) => c.status === "rejected"), [claims]);
+  const activeClaims = useMemo(() => claims.filter((c) => c.status === "pending" || c.status === "otp_sent"), [claims]);
+  const rejectedClaims = useMemo(() => {
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    return claims.filter((c) => {
+      if (c.status !== "rejected") return false;
+      const ts = new Date(c.updated_at || c.created_at || 0).getTime();
+      return !ts || now - ts < sevenDaysMs;
+    });
+  }, [claims]);
 
   const totalClaimsPages = Math.ceil(activeClaims.length / claimsPerPage);
   const paginatedClaims = useMemo(() => {
