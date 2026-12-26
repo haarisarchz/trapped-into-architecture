@@ -622,9 +622,51 @@ function AdminCompaniesContent() {
     }
   };
 
-  // New Studio Submission Verification (Approve / Reject)
+  // New Studio Submission Verification (2-Tier Approve / Reject)
   const handleApproveSubmission = async (comp: any) => {
     try {
+      let isCreatorSilverPlus = true;
+      let creatorEmail = comp.email || "";
+      if (comp.created_by) {
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("email, email_verified, phone_verified")
+          .eq("id", comp.created_by)
+          .maybeSingle();
+        if (prof) {
+          isCreatorSilverPlus = Boolean(prof.email_verified && prof.phone_verified);
+          if (prof.email) creatorEmail = prof.email;
+        }
+      }
+
+      if (!isCreatorSilverPlus) {
+        await supabase
+          .from("companies")
+          .update({
+            is_active: false,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", comp.id);
+
+        if (creatorEmail) {
+          await fetch("/api/admin/send-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: creatorEmail,
+              subject: `Studio Approved (Verification Needed): ${comp.firm_name}`,
+              html: `<p>Hello,</p><p>Your studio <strong>${comp.firm_name}</strong> has been approved by our Admin Team!</p><p>However, your personal user profile is not yet verified to <strong>Silver Tier</strong>. Please verify your <strong>personal Email and Phone/WhatsApp</strong> on Trapped Into Architecture so our Admin Team can publish your studio live.</p><p>Best regards,<br/>Admin Team — Trapped Into Architecture</p>`,
+              emailType: "action_needed",
+              companyName: comp.firm_name,
+            }),
+          }).catch(() => {});
+        }
+
+        showToast(`"${comp.firm_name}" approved (Tier 1), held from public until user verifies Email & Phone.`);
+        await fetchCompaniesData();
+        return;
+      }
+
       const { error } = await supabase
         .from("companies")
         .update({
