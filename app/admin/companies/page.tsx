@@ -2128,6 +2128,14 @@ function AdminCompaniesContent() {
                         <XCircle size={14} />
                         <span>Reject</span>
                       </button>
+
+                      <CompanyActionMenu
+                        company={comp}
+                        canFeature={canManageFeatured(callerRole || currentUser?.role)}
+                        onFeature={() => setFeaturedTargetCompany(comp)}
+                        onInviteWhatsApp={() => handleInviteStudioWhatsApp(comp)}
+                        onDelete={() => handleDeleteCompany(comp)}
+                      />
                     </div>
                   </div>
                 ))}
