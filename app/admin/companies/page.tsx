@@ -681,6 +681,7 @@ function AdminCompaniesContent() {
         }
 
         showToast(`"${comp.firm_name}" approved (Tier 1), held from public until user verifies Email & Phone.`);
+        alert(`⚠️ "${comp.firm_name}" approved (Tier 1), but held from public because the creator's personal Email & Phone are not verified yet.\n\nA notification email has been sent to ${creatorEmail || "the user"}.`);
         await fetchCompaniesData();
         return;
       }
