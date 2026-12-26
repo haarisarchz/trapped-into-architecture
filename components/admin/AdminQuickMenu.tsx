@@ -20,8 +20,7 @@ export default function AdminQuickMenu() {
   // Accordion state
   const isJobActive =
     pathname === "/admin/jobs" ||
-    pathname === "/admin/add-job" ||
-    pathname === "/admin/companies";
+    pathname === "/admin/add-job";
   const isDbActive =
     pathname === "/admin/catalog" ||
     pathname === "/admin/quizzes" ||
@@ -32,8 +31,7 @@ export default function AdminQuickMenu() {
     pathname === "/admin/contact" ||
     pathname === "/admin/mails" ||
     pathname === "/admin/whatsapp" ||
-    pathname === "/admin/subscriptions" ||
-    pathname === "/admin/social-config";
+    pathname === "/admin/subscriptions";
 
   const [jobOpen, setJobOpen] = useState(isJobActive);
   const [dbOpen, setDbOpen] = useState(isDbActive);
@@ -201,11 +199,11 @@ export default function AdminQuickMenu() {
         </div>
 
         {/* 1. Core Admin */}
-        {navItem("/admin", "Dashboard")}
-        {navItem("/admin/activity", "Activity")}
+        {navItem("/admin", "Admin Overview")}
+        {navItem("/admin/activity", "Admin Activity")}
         {navItem("/admin/analytics", "Analytics")}
 
-        {/* 3. Jobs & Companies (Expandable) */}
+        {/* 2. Jobs & Internships (Expandable) */}
         <div>
           <button
             type="button"
@@ -214,25 +212,22 @@ export default function AdminQuickMenu() {
               isJobActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
             }`}
           >
-            <span>Jobs &amp; Companies</span>
+            <span>Jobs &amp; Internships</span>
             {jobOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
           </button>
           {jobOpen && (
             <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
               {navItem("/admin/jobs", "Manage Jobs", true)}
               {navItem("/admin/add-job", "Add New Job", true)}
-              {navItem("/admin/companies", "Manage Companies", true)}
             </div>
           )}
         </div>
 
-        {/* 4. Colleges, Exams & Feeds (Independent Modules) */}
-        {isCeoOrSuper && navItem("/admin/institutions", "Colleges (Institutions)")}
-        {isCeo && navItem("/admin/resources", "Exams (Resources)")}
-        {isCeo && navItem("/admin/quizzes", "Quizzes Manager")}
-        {navItem("/admin/news-feed", "Feeds (News Feed)")}
+        {/* 3. Direct Links: Manage Companies & Manage Users */}
+        {navItem("/admin/companies", "Manage Companies")}
+        {isCeoOrSuper && navItem("/admin/users", "Manage Users")}
 
-        {/* 5. Architecture Catalog (CEO) */}
+        {/* 4. Database (CEO only) */}
         {isCeo && (
           <div>
             <button
@@ -242,44 +237,42 @@ export default function AdminQuickMenu() {
                 isDbActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
               }`}
             >
-              <span>Catalog</span>
+              <span>Database</span>
               {dbOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
             </button>
             {dbOpen && (
               <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
                 {navItem("/admin/catalog", "Architecture Catalog", true)}
+                {navItem("/admin/quizzes", "Manage Quizzes", true)}
+                {navItem("/admin/resources", "Exam Resources", true)}
+                {navItem("/admin/institutions", "Institutions (COA)", true)}
               </div>
             )}
           </div>
         )}
 
-        {/* 6. Users (SuperAdmin / CEO) */}
-        {isCeoOrSuper && navItem("/admin/users", "Users")}
-
-        {/* 7. Communications & Others (Expandable) */}
-        {isGeneralAdmin && (
-          <div>
-            <button
-              type="button"
-              onClick={() => setOthersOpen(!othersOpen)}
-              className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
-                isOthersActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
-              }`}
-            >
-              <span>Outreach &amp; Settings</span>
-              {othersOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
-            </button>
-            {othersOpen && (
-              <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
-                {navItem("/admin/mails", "Mail Center", true)}
-                {navItem("/admin/whatsapp", "WhatsApp Center", true)}
-                {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO", true)}
-                {navItem("/admin/contact", "Contact & Messages", true)}
-                {isCeoOrSuper && navItem("/admin/social-config", "Social Config", true)}
-              </div>
-            )}
-          </div>
-        )}
+        {/* 5. Community & Growth (Expandable) */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setOthersOpen(!othersOpen)}
+            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
+              isOthersActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
+            }`}
+          >
+            <span>Community &amp; Growth</span>
+            {othersOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
+          </button>
+          {othersOpen && (
+            <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
+              {isCeoOrSuper && navItem("/admin/mails", "Dispatched Mails", true)}
+              {isCeoOrSuper && navItem("/admin/whatsapp", "Dispatched WhatsApp", true)}
+              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO", true)}
+              {navItem("/admin/news-feed", "News Feed & Approvals", true)}
+              {isCeoOrSuper && navItem("/admin/contact", "Contact & Messages", true)}
+            </div>
+          )}
+        </div>
       </div>
     );
 
