@@ -28,6 +28,7 @@ export default function Navbar() {
 
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [claimedCompany, setClaimedCompany] = useState<{ slug: string; firm_name: string } | null>(null);
+  const [studioNameWarning, setStudioNameWarning] = useState(false);
 
   const [showAuthPopup, setShowAuthPopup] =
     useState(false);
@@ -3554,10 +3555,18 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         id="register-name"
         type="text"
         placeholder="Enter full name"
-        onChange={() => handleQuizRegFieldTouch("Full Name")}
+        onChange={(e) => {
+          handleQuizRegFieldTouch("Full Name");
+          setStudioNameWarning(/\b(architects|studio|associates|consultants|interiors)\b/i.test(e.target.value));
+        }}
         className="w-full border rounded-xl px-4 py-3"
         required
       />
+      {studioNameWarning && (
+        <p className="mt-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          ⚠️ It looks like you entered a studio name. Please use your <strong>personal name</strong> for your user profile—you can register or claim your Studio Page separately.
+        </p>
+      )}
 
     </div>
 {/* USERNAME */}

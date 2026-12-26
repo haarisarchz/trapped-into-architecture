@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Mail, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
+const STUDIO_NAME_REGEX = /\b(architects|studio|associates|consultants|interiors)\b/i;
+
 export default function EmailSeparationModal({
   currentUser,
   onLogout,
@@ -12,14 +14,24 @@ export default function EmailSeparationModal({
   onLogout: () => void;
 }) {
   const [conflictCompany, setConflictCompany] = useState<string | null>(null);
+  const [hasStudioName, setHasStudioName] = useState(false);
   const [newEmail, setNewEmail] = useState("");
+  const [newFullName, setNewFullName] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmRelease, setConfirmRelease] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!currentUser?.email) {
+    if (!currentUser) {
+      setConflictCompany(null);
+      setHasStudioName(false);
+      return;
+    }
+    const nameStr = `${currentUser.full_name || currentUser.fullName || ""} ${currentUser.username || ""}`;
+    setHasStudioName(STUDIO_NAME_REGEX.test(nameStr));
+
+    if (!currentUser.email) {
       setConflictCompany(null);
       return;
     }
@@ -34,9 +46,9 @@ export default function EmailSeparationModal({
         if (data?.firm_name) setConflictCompany(data.firm_name);
         else setConflictCompany(null);
       });
-  }, [currentUser?.email]);
+  }, [currentUser]);
 
-  if (!conflictCompany) return null;
+  if (!conflictCompany && !hasStudioName) return null;
 
   const handleUpdateEmail = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,13 +76,22 @@ export default function EmailSeparationModal({
         return;
       }
 
+      const updatePayload: Record<string, any> = {};
+      if (conflictCompany) {
+        updatePayload.email = trimmed;
+        updatePayload.email_verified = false;
+      }
+      if (hasStudioName && newFullName.trim()) {
+        updatePayload.full_name = newFullName.trim();
+      }
+
       const { error } = await supabase
         .from("profiles")
-        .update({ email: trimmed, email_verified: false })
+        .update(updatePayload)
         .eq("id", currentUser.id);
       if (error) throw error;
 
-      const updated = { ...currentUser, email: trimmed, email_verified: false };
+      const updated = { ...currentUser, ...updatePayload };
       localStorage.setItem("currentUser", JSON.stringify(updated));
       setSuccessMsg("Personal email updated! Please verify it from your profile or inbox.");
       setTimeout(() => {
@@ -115,11 +136,18 @@ export default function EmailSeparationModal({
         </div>
 
         <h2 className="text-lg font-extrabold text-slate-900 mb-2">
-          Personal Email Required
+          Personal Profile Details Required
         </h2>
-        <p className="text-xs text-stone-600 leading-relaxed mb-3">
-          Your user account is currently using <strong>{currentUser.email}</strong>, which is registered as the official email for <strong>{conflictCompany}</strong>.
-        </p>
+        {conflictCompany && (
+          <p className="text-xs text-stone-600 leading-relaxed mb-2">
+            Your user account is currently using <strong>{currentUser.email}</strong>, which is registered as the official email for <strong>{conflictCompany}</strong>.
+          </p>
+        )}
+        {hasStudioName && (
+          <p className="text-xs text-stone-600 leading-relaxed mb-3">
+            Your profile name (<strong>{currentUser.full_name || currentUser.fullName || currentUser.username}</strong>) looks like a studio/firm name. Please use your <strong>personal name</strong> for your individual account.
+          </p>
+        )}
         <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold mb-4">
           ⚠️ If you do not update to a separate personal email and verify it, you will lose your studio&apos;s claim.
         </div>
@@ -161,10 +189,26 @@ export default function EmailSeparationModal({
           </div>
         ) : (
         <form onSubmit={handleUpdateEmail} className="space-y-3">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
-              New Personal Email Address
-            </label>
+          {hasStudioName && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Your Personal Full Name
+              </label>
+              <input
+                type="text"
+                required
+                value={newFullName}
+                onChange={(e) => setNewFullName(e.target.value)}
+                placeholder="e.g. Ar. Rahul Sharma"
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-300 text-sm focus:outline-none focus:ring-2 focus:ring-black"
+              />
+            </div>
+          )}
+          {conflictCompany && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                New Personal Email Address
+              </label>
             <div className="relative">
               <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
               <input
@@ -177,6 +221,7 @@ export default function EmailSeparationModal({
               />
             </div>
           </div>
+          )}
 
           <div className="flex items-center gap-2 pt-1">
             <button

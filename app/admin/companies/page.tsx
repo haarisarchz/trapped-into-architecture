@@ -438,6 +438,11 @@ function AdminCompaniesContent() {
   // Badges & VIP Controls
   const handleToggleBadge = async (companyId: string, field: "is_claimed" | "email_verified" | "phone_verified", currentVal: boolean) => {
     const newVal = !currentVal;
+    const fieldLabel = field === "is_claimed" ? "Claimed" : field === "email_verified" ? "Email Verified" : "Phone Verified";
+    const actionWord = newVal ? "mark as" : "remove";
+    if (!window.confirm(`Are you sure you want to ${actionWord} "${fieldLabel}" for this studio?`)) {
+      return;
+    }
     try {
       let payload: any = { [field]: newVal, updated_at: new Date().toISOString() };
       if (field === "email_verified") {
@@ -873,7 +878,7 @@ function AdminCompaniesContent() {
   // Filtered for Tab 2 (Badges)
   const filteredBadgesCompanies = useMemo(() => {
     return companies
-      .filter((c) => c.status !== "pending_verification" && c.status !== "trash")
+      .filter((c) => c.is_active !== false && c.status !== "pending_verification" && c.status !== "trash")
       .filter((c) => {
         const matchesSearch =
           !badgesSearch ||
@@ -1055,7 +1060,8 @@ function AdminCompaniesContent() {
             {/* ROW 1: STUDIO & TIER OVERVIEW (7 EVEN CARDS) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-1.5 sm:gap-2">
               {(() => {
-                const tierCounts = companies.reduce(
+                const activeCompanies = companies.filter((c: any) => c.is_active !== false && c.status !== "pending_verification" && c.status !== "trash");
+                const tierCounts = activeCompanies.reduce(
                   (acc: Record<string, number>, c: any) => {
                     const t = calculateCompanyLevel(c).tier;
                     acc[t] = (acc[t] || 0) + 1;
@@ -1064,8 +1070,8 @@ function AdminCompaniesContent() {
                   { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
                 );
                 return [
-                  { key: "all", label: "Studios", value: contactCoverage.total, sub: "Active", color: "text-slate-900", mode: "contact" },
-                  { key: "claimed", label: "Claimed", value: companies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-700", mode: "contact" },
+                  { key: "all", label: "Studios", value: activeCompanies.length, sub: "Active", color: "text-slate-900", mode: "contact" },
+                  { key: "claimed", label: "Claimed", value: activeCompanies.filter((c: any) => Boolean(c.is_claimed)).length, sub: "Studios", color: "text-emerald-700", mode: "contact" },
                   { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", mode: "tier" },
                   { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", mode: "tier" },
                   { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", mode: "tier" },
