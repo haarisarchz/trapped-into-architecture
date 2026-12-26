@@ -19,7 +19,8 @@ import {
   Zap,
   Info,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import QuizAnalyticsTab from "@/components/admin/QuizAnalyticsTab";
@@ -528,6 +529,21 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
 
   const tabBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const touchStartRef = useRef<{ x: number; y: number; time: number; skip: boolean } | null>(null);
+  const hasLoadedDataRef = useRef(false);
+  const lastErrorRef = useRef("");
+  lastErrorRef.current = error;
+  const forceRefreshRef = useRef(false);
+
+  // Module-scoped cache across tab/page navigation within the same session (2 min TTL)
+  const CACHE_TTL_MS = 2 * 60 * 1000;
+  const getClientCache = () => {
+    const w = typeof window !== "undefined" ? (window as any) : null;
+    if (!w) return null;
+    if (!w.__tiaAnalyticsCache) {
+      w.__tiaAnalyticsCache = new Map<string, { data: any; gsc: any; at: number }>();
+    }
+    return w.__tiaAnalyticsCache as Map<string, { data: any; gsc: any; at: number }>;
+  };
 
   const handleSwitchMainTab = (tab: MainAnalyticsTab) => {
     setActiveMainTab(tab);
@@ -632,7 +648,9 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
     } catch (e) {}
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+      // Supabase fires SIGNED_IN / TOKEN_REFRESHED whenever the browser tab regains focus.
+      // Only re-fetch if analytics hasn't loaded yet or previously failed auth.
+      if ((event === "SIGNED_IN" || event === "TOKEN_REFRESHED") && (!hasLoadedDataRef.current || lastErrorRef.current)) {
         setAuthTick((n) => n + 1);
       }
     });
@@ -644,6 +662,22 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
+    const cache = getClientCache();
+    const cached = !forceRefreshRef.current ? cache?.get(days) : null;
+    forceRefreshRef.current = false;
+
+    if (cached && cached.data && Date.now() - cached.at < CACHE_TTL_MS) {
+      setData(cached.data);
+      if (cached.gsc) setGscData(cached.gsc);
+      hasLoadedDataRef.current = true;
+      setError("");
+      setLoading(false);
+      setGscLoading(false);
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
+    }
 
     async function getAuthHeaders(): Promise<Record<string, string>> {
       const headers: Record<string, string> = {};
@@ -691,7 +725,10 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
         if (json.error) {
           setError(json.error);
         } else {
+          hasLoadedDataRef.current = true;
           setData(json);
+          const prev = cache?.get(days);
+          cache?.set(days, { data: json, gsc: prev?.gsc || null, at: Date.now() });
         }
       } catch (err: any) {
         if (!cancelled && err?.name !== "AbortError") {
@@ -716,6 +753,10 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
         const json = await res.json();
         if (!cancelled) {
           setGscData(json);
+          const prev = cache?.get(days);
+          if (prev) {
+            cache?.set(days, { ...prev, gsc: json });
+          }
         }
       } catch (e: any) {
         if (e?.name !== "AbortError") {
@@ -755,6 +796,19 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                       <span>{data.overview.realtimeUsers} Live</span>
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      forceRefreshRef.current = true;
+                      setAuthTick((n) => n + 1);
+                    }}
+                    disabled={loading}
+                    title="Refresh live analytics data"
+                    aria-label="Refresh analytics"
+                    className="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+                  </button>
                 </div>
                 <p className="text-xs text-gray-500 hidden sm:block">Real-time candidate traffic &amp; platform insights</p>
               </div>

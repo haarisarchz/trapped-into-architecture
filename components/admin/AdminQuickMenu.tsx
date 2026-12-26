@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { MoreVertical, X, ChevronDown, ChevronRight } from "lucide-react";
+import { Menu, X, ChevronDown, ChevronRight } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 
@@ -301,7 +301,7 @@ export default function AdminQuickMenu() {
         title="Admin Menu"
         className="w-10 h-10 bg-gray-900 hover:bg-black text-white rounded-xl flex items-center justify-center transition shrink-0 shadow-xs cursor-pointer"
       >
-        {isOpen ? <X size={20} /> : <MoreVertical size={22} />}
+        {isOpen ? <X size={20} /> : <Menu size={22} />}
       </button>
       {renderMenu()}
     </>
