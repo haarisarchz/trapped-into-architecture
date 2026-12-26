@@ -649,6 +649,9 @@ function EditCompanyContent() {
               >
                 <option value="Architecture Firm">Architecture Firm</option>
                 <option value="Interior Design Studio">Interior Design Studio</option>
+                <option value="Design Platform / Marketplace">Design Platform / Marketplace</option>
+                <option value="Architecture Media / Magazine">Architecture Media / Magazine</option>
+                <option value="Product / Material Brand">Product / Material Brand</option>
                 <option value="Architecture & Interior Design">Architecture & Interior Design</option>
                 <option value="Landscape & Urban Design">Landscape & Urban Design</option>
                 <option value="Construction & Development">Construction & Development</option>
