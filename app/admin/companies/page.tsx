@@ -735,7 +735,7 @@ function AdminCompaniesContent() {
 
   const pendingSubmissions = useMemo(() => {
     return companies.filter(
-      (c) => c.status === "pending_verification" || (c.is_verified === false && c.is_active === false && c.status !== "trash" && c.status !== "rejected")
+      (c) => c.status === "pending_verification" || (c.is_active === false && c.status !== "trash" && c.status !== "rejected")
     );
   }, [companies]);
 
