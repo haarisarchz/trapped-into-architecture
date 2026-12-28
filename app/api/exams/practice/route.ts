@@ -42,8 +42,28 @@ export async function GET(req: Request) {
     }
 
     if (userTier === "registered_free") {
-      // Cap registered free topic practice to 10 curated questions per topic (20 across all topics)
-      const freeLimit = topicId === "all" ? 20 : 10;
+      if (topicId === "all") {
+        // Return up to ~15 free questions per section (proportional to section size, ~100 total for NATA)
+        // in a single payload so switching sections in Practice is 0ms instant!
+        const byTopic = new Map<string, typeof freeList>();
+        for (const q of freeList) {
+          const key = q.syllabus_node_id || "general";
+          if (!byTopic.has(key)) byTopic.set(key, []);
+          byTopic.get(key)!.push(q);
+        }
+        const combined: typeof freeList = [];
+        for (const [, group] of byTopic) {
+          const cap = group.length >= 40 ? 18 : 15;
+          combined.push(...group.slice(0, cap));
+        }
+        return NextResponse.json({
+          userTier,
+          totalAvailable: list.length,
+          lockedCount: Math.max(0, list.length - combined.length),
+          questions: combined,
+        });
+      }
+      const freeLimit = freeList.length >= 40 ? 18 : 15;
       const freeSlice = freeList.slice(0, freeLimit);
       return NextResponse.json({
         userTier,
@@ -53,13 +73,30 @@ export async function GET(req: Request) {
       });
     }
 
-    // Guest: max 3 free questions per topic (or up to 12 across all topics)
-    const guestLimit = topicId === "all" ? 12 : 3;
-    const guestSlice = freeList.slice(0, guestLimit);
+    // Guest: max 3 free questions per topic (returned across all topics in one load for instant switching)
+    if (topicId === "all") {
+      const byTopic = new Map<string, typeof freeList>();
+      for (const q of freeList) {
+        const key = q.syllabus_node_id || "general";
+        if (!byTopic.has(key)) byTopic.set(key, []);
+        byTopic.get(key)!.push(q);
+      }
+      const combined: typeof freeList = [];
+      for (const [, group] of byTopic) {
+        combined.push(...group.slice(0, 3));
+      }
+      return NextResponse.json({
+        userTier,
+        totalAvailable: list.length,
+        lockedCount: Math.max(0, list.length - combined.length),
+        questions: combined,
+      });
+    }
+    const guestSlice = freeList.slice(0, 3);
     return NextResponse.json({
       userTier,
       totalAvailable: list.length,
-      lockedCount: list.length - guestSlice.length,
+      lockedCount: Math.max(0, list.length - guestSlice.length),
       questions: guestSlice,
     });
   } catch (err: unknown) {

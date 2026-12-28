@@ -475,11 +475,10 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
       const loadedSyllabus = (sylRes.data || []) as SyllabusNode[];
       setSyllabus(loadedSyllabus);
       if (loadedSyllabus.length > 0) {
-        const firstA = loadedSyllabus.find((n) => n.node_type === "part_a");
-        const firstB = loadedSyllabus.find((n) => n.node_type !== "part_a");
         const initExpanded: Record<string, boolean> = {};
-        if (firstA) initExpanded[firstA.id] = true;
-        if (firstB) initExpanded[firstB.id] = true;
+        loadedSyllabus.forEach((n) => {
+          initExpanded[n.id] = true;
+        });
         setExpandedNodes(initExpanded);
       }
       setPyqs((pyqRes.data || []) as PyqPaper[]);
@@ -510,32 +509,6 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
     },
     [slug]
   );
-
-  // Refetch topic-specific 10-question slice when switching topics
-  useEffect(() => {
-    if (!exam || activeTab !== "practice") return;
-    let cancelled = false;
-    const loadTopicSlice = async () => {
-      const authHeaders = await getAuthHeaders();
-      const res = await fetch(
-        `/api/exams/practice?slug=${encodeURIComponent(slug)}&topicId=${encodeURIComponent(selectedTopicId)}`,
-        { headers: authHeaders }
-      )
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null);
-      if (!cancelled && res?.questions) {
-        setQuestions((prev) => {
-          const drawings = prev.filter((q) => q.question_type === "drawing_prompt");
-          return [...drawings, ...(res.questions as PracticeQuestion[])];
-        });
-        setPracticeLockedCount(res.lockedCount || 0);
-      }
-    };
-    loadTopicSlice();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedTopicId, activeTab, exam, slug, getAuthHeaders]);
 
   const partANodes = useMemo(() => syllabus.filter((s) => s.node_type === "part_a"), [syllabus]);
   const partBNodes = useMemo(() => syllabus.filter((s) => s.node_type !== "part_a"), [syllabus]);
@@ -1372,7 +1345,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                     <div>
                       <h2 className="text-base sm:text-lg font-black text-gray-950">Section-Wise Practice</h2>
                       <p className="text-xs text-gray-500">
-                        10-question curated practice drills per section with instant explanations.
+                        Curated section-wise practice drills with instant step-by-step explanations.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">
@@ -1404,9 +1377,9 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                   ) : isGuestLockedTopicQ ? (
                     <div className="bg-white rounded-2xl border border-indigo-200 p-10 text-center space-y-3">
                       <Lock className="mx-auto text-indigo-600" size={32} />
-                      <h3 className="text-lg font-black text-gray-900">Sign Up Free to Unlock 10-Question Section Drills</h3>
+                      <h3 className="text-lg font-black text-gray-900">Sign Up Free to Unlock Full Section Practice</h3>
                       <p className="text-sm text-gray-600 max-w-md mx-auto">
-                        Guests can preview the first 3 questions per section. Create a free account to unlock 10 practice questions per section and 50% of all mock &amp; section papers!
+                        Guests can preview the first 3 questions per section. Create a free account to unlock section-wise practice drills and 50% of all mock &amp; section papers!
                       </p>
                       <div className="flex justify-center gap-2">
                         <Link
