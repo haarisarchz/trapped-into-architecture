@@ -242,9 +242,14 @@ const tabParam = searchParams.get("tab");
     setSyncingViews(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      const storedUser = JSON.parse(localStorage.getItem("currentUser") || "null");
+      const headers: Record<string, string> = {};
+      if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
+      if (storedUser?.id) headers["x-admin-id"] = String(storedUser.id);
+      if (storedUser?.email) headers["x-admin-email"] = String(storedUser.email);
       const res = await fetch("/api/admin/sync-view-counts", {
         method: "POST",
-        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+        headers,
       });
       const data = await res.json();
       if (!res.ok) {
