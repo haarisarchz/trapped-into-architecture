@@ -4,24 +4,20 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import ExplorePlatformSidebar from "@/components/exams/ExplorePlatformSidebar";
 import { supabase } from "@/lib/supabase";
 import { trackSiteEvent } from "@/utils/analytics";
 import {
   ArrowRight,
   Award,
   BookOpen,
-  Briefcase,
-  Building2,
   Clock,
   Compass,
   GraduationCap,
-  HelpCircle,
   Layers,
   Leaf,
   Loader2,
-  Newspaper,
   Palette,
-  School,
   Sparkles,
 } from "lucide-react";
 
@@ -39,8 +35,8 @@ type LiveExamRow = {
 
 type ExamStats = {
   modules: number;
-  questions: number;
-  prompts: number;
+  hasDrawingLab: boolean;
+  testsCount: number;
 };
 
 type CatalogItem = {
@@ -83,8 +79,8 @@ const CATALOG_ITEMS: CatalogItem[] = [
     badgeBg: "bg-sky-700 text-white",
   },
   {
-    slug: "gate-ar",
-    shortName: "GATE AR",
+    slug: "gate",
+    shortName: "GATE (AR)",
     title: "GATE Architecture & Planning (AR)",
     group: "entrance",
     subtitle: "IITs / IISc • PG Entrance (M.Arch / M.Plan)",
@@ -108,24 +104,24 @@ const CATALOG_ITEMS: CatalogItem[] = [
   },
   // Green Building Certifications
   {
-    slug: "igbc-ap",
-    shortName: "IGBC",
+    slug: "igbc",
+    shortName: "IGBC AP",
     title: "IGBC Certifications (IGBC AP & AP-Associate)",
     group: "green",
     subtitle: "Indian Green Building Council (CII)",
-    summary: "Complete guide comparing IGBC AP-Associate vs IGBC AP, syllabus modules, and 100+ verified practice questions.",
+    summary: "Complete guide comparing IGBC AP-Associate vs IGBC AP, syllabus modules, section drills, and timed mock tests.",
     accentBorder: "border-t-emerald-600",
     accentBg: "bg-emerald-100",
     accentText: "text-emerald-900",
     badgeBg: "bg-emerald-700 text-white",
   },
   {
-    slug: "leed-ga-ap",
-    shortName: "LEED",
+    slug: "leed",
+    shortName: "LEED GA & AP",
     title: "LEED Certifications (GA & AP Specialties)",
     group: "green",
     subtitle: "U.S. Green Building Council (USGBC / GBCI)",
-    summary: "LEED Green Associate & all 5 AP specialties (BD+C, ID+C, O+M, ND, Homes) with 120+ practice questions.",
+    summary: "LEED Green Associate & all 5 AP specialties (BD+C, ID+C, O+M, ND, Homes) with study guides and timed mocks.",
     accentBorder: "border-t-teal-600",
     accentBg: "bg-teal-100",
     accentText: "text-teal-900",
@@ -142,57 +138,6 @@ const CATALOG_ITEMS: CatalogItem[] = [
     accentBg: "bg-cyan-100",
     accentText: "text-cyan-900",
     badgeBg: "bg-cyan-700 text-white",
-  },
-];
-
-const ECOSYSTEM_CARDS = [
-  {
-    href: "/jobs",
-    title: "Architecture Jobs",
-    cta: "Browse Open Roles",
-    description: "Explore verified full-time roles at top architecture, interior, and urban design studios across India.",
-    icon: Briefcase,
-    accent: "text-indigo-700 bg-indigo-50 border-indigo-200",
-  },
-  {
-    href: "/internships",
-    title: "Studio Internships",
-    cta: "Find Internships",
-    description: "Kickstart your portfolio with hands-on practical training opportunities for B.Arch & M.Arch students.",
-    icon: GraduationCap,
-    accent: "text-amber-700 bg-amber-50 border-amber-200",
-  },
-  {
-    href: "/companies",
-    title: "Design Firms & Companies",
-    cta: "Explore Studios",
-    description: "Research leading architecture firms, view studio profiles, and discover where to apply next.",
-    icon: Building2,
-    accent: "text-sky-700 bg-sky-50 border-sky-200",
-  },
-  {
-    href: "/institutions",
-    title: "COA Institutions",
-    cta: "Compare Colleges",
-    description: "Compare COA-approved architecture colleges, intake capacity, locations, and NIRF rankings.",
-    icon: School,
-    accent: "text-violet-700 bg-violet-50 border-violet-200",
-  },
-  {
-    href: "/quizzes",
-    title: "Architecture Quizzes",
-    cta: "Play Quizzes",
-    description: "Challenge your knowledge on Pritzker laureates, iconic landmarks, and famous architectural drawings.",
-    icon: HelpCircle,
-    accent: "text-emerald-700 bg-emerald-50 border-emerald-200",
-  },
-  {
-    href: "/news-feed",
-    title: "Architecture News Feed",
-    cta: "Read Updates",
-    description: "Stay ahead with design competitions, industry announcements, and community insights.",
-    icon: Newspaper,
-    accent: "text-rose-700 bg-rose-50 border-rose-200",
   },
 ];
 
@@ -226,24 +171,21 @@ export default function ExamsPage() {
       await Promise.all(
         rows.map(async (row) => {
           map[row.slug] = row;
-          const [modRes, qRes, pRes] = await Promise.all([
+          const [modRes, pRes, papersRes] = await Promise.all([
             supabase.from("exam_syllabus_nodes").select("*", { count: "exact", head: true }).eq("exam_id", row.id),
             supabase
               .from("exam_questions")
               .select("*", { count: "exact", head: true })
               .eq("exam_id", row.id)
-              .eq("verification_status", "verified")
-              .neq("question_type", "drawing_prompt"),
-            supabase
-              .from("exam_questions")
-              .select("*", { count: "exact", head: true })
-              .eq("exam_id", row.id)
               .eq("question_type", "drawing_prompt"),
+            fetch(`/api/exams/papers?slug=${encodeURIComponent(row.slug)}`)
+              .then((r) => (r.ok ? r.json() : { papers: [] }))
+              .catch(() => ({ papers: [] })),
           ]);
           stats[row.slug] = {
             modules: modRes.count || 0,
-            questions: qRes.count || 0,
-            prompts: pRes.count || 0,
+            hasDrawingLab: (pRes.count || 0) > 0,
+            testsCount: Array.isArray(papersRes?.papers) ? papersRes.papers.length : 0,
           };
         })
       );
@@ -303,22 +245,20 @@ export default function ExamsPage() {
                   </span>
                 </div>
                 <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
-                  <BookOpen size={13} className="text-gray-500 shrink-0" />
+                  <Clock size={13} className="text-gray-500 shrink-0" />
                   <span>
-                    <strong>{stats.questions}</strong> Questions
+                    <strong>{stats.testsCount > 0 ? stats.testsCount : "Timed"}</strong> {stats.testsCount > 0 ? "Tests" : "Mocks"}
                   </span>
                 </div>
-                {stats.prompts > 0 && (
+                {stats.hasDrawingLab && (
                   <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
                     <Palette size={13} className="text-gray-500 shrink-0" />
-                    <span>
-                      <strong>{stats.prompts}</strong> Drawing Lab
-                    </span>
+                    <span>Drawing &amp; 3D Lab</span>
                   </div>
                 )}
                 <div className="px-3 py-2 rounded-xl bg-gray-50 border border-gray-100 text-xs flex items-center gap-1.5">
-                  <Clock size={13} className="text-gray-500 shrink-0" />
-                  <span>Timed Mocks</span>
+                  <BookOpen size={13} className="text-gray-500 shrink-0" />
+                  <span>PYQs &amp; Guide</span>
                 </div>
               </div>
             )}
@@ -341,32 +281,32 @@ export default function ExamsPage() {
     <main className="min-h-screen text-gray-900 flex flex-col" style={{ backgroundColor: "#F4F3EF" }}>
       <Navbar />
 
-      {/* Light Architectural Blueprint Hero (Cleanly separated from black Navbar) */}
+      {/* Compact Architectural Blueprint Hero */}
       <section
-        className="pt-28 pb-10 px-4 sm:px-6 lg:px-8 bg-white border-b border-gray-200"
+        className="pt-6 pb-6 px-4 sm:px-6 lg:px-8 bg-white border-b border-gray-200"
         style={{
           backgroundImage: "radial-gradient(#e5e7eb 1px, transparent 1px)",
           backgroundSize: "20px 20px",
         }}
       >
-        <div className="max-w-7xl mx-auto space-y-6">
+        <div className="max-w-7xl mx-auto space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-2.5 max-w-2xl">
+            <div className="space-y-1.5 max-w-2xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold uppercase tracking-wider">
                 <GraduationCap size={14} />
                 Architecture Prep Hub
               </div>
-              <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-gray-950">
+              <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-gray-950">
                 Exams &amp; Certifications
               </h1>
-              <p className="text-gray-600 text-sm sm:text-base leading-relaxed">
+              <p className="text-gray-600 text-sm leading-relaxed">
                 Structured preparation for <strong className="text-gray-900">Architecture Entrance Exams</strong> and{" "}
                 <strong className="text-gray-900">Green Building Certifications</strong>—official syllabi, eligibility rules,
                 past papers, and timed mocks.
               </p>
             </div>
 
-            {/* Category Switcher */}
+            {/* Category Switcher aligned with bottom of header */}
             <div className="flex flex-wrap gap-2">
               {[
                 { id: "all", label: "All Categories" },
@@ -394,31 +334,6 @@ export default function ExamsPage() {
               Admin Preview Mode — draft exams are also marked active
             </div>
           )}
-
-          {/* Clean 3-Column Feature Strip */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="p-4 rounded-2xl bg-white border border-gray-200 shadow-sm">
-              <div className="text-[11px] font-black uppercase tracking-wider text-indigo-600">01. Learn</div>
-              <div className="text-sm font-bold text-gray-900 mt-0.5">Official Syllabus &amp; Rules</div>
-              <p className="text-xs text-gray-500 mt-1">
-                Eligibility, exam pattern, topic weightage, and Part A drawing/perspective sketches.
-              </p>
-            </div>
-            <div className="p-4 rounded-2xl bg-white border border-gray-200 shadow-sm">
-              <div className="text-[11px] font-black uppercase tracking-wider text-emerald-600">02. Practice</div>
-              <div className="text-sm font-bold text-gray-900 mt-0.5">Topic-Wise Visual Bank</div>
-              <p className="text-xs text-gray-500 mt-1">
-                Photo-identification, Spatial SVG puzzles, and NCQ numericals with step-by-step solutions.
-              </p>
-            </div>
-            <div className="p-4 rounded-2xl bg-white border border-gray-200 shadow-sm">
-              <div className="text-[11px] font-black uppercase tracking-wider text-amber-600">03. Test</div>
-              <div className="text-sm font-bold text-gray-900 mt-0.5">Timed Mock Simulator</div>
-              <p className="text-xs text-gray-500 mt-1">
-                Real 90-minute countdown timer, question palette, and end-of-test scorecard review.
-              </p>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -468,43 +383,10 @@ export default function ExamsPage() {
               )}
             </div>
 
-            {/* Right 4 Columns: Separate Compelling Ecosystem Cards */}
-            <aside className="lg:col-span-4 space-y-4">
-              <div className="px-1">
-                <div className="text-[11px] font-black uppercase tracking-wider text-gray-400">
-                  More on Trapped Into Architecture
-                </div>
-                <h2 className="text-lg font-black text-gray-900">Explore Our Ecosystem</h2>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3.5">
-                {ECOSYSTEM_CARDS.map((card) => {
-                  const Icon = card.icon;
-                  return (
-                    <Link
-                      key={card.href}
-                      href={card.href}
-                      className="group bg-white rounded-2xl border border-gray-200 p-4 hover:border-gray-900 hover:shadow-md transition flex items-start gap-3.5"
-                    >
-                      <div className={`p-2.5 rounded-xl border shrink-0 ${card.accent}`}>
-                        <Icon size={18} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-sm font-black text-gray-900 group-hover:underline">
-                          {card.title}
-                        </h3>
-                        <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                          {card.description}
-                        </p>
-                        <div className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-black">
-                          {card.cta} <ArrowRight size={12} className="group-hover:translate-x-0.5 transition" />
-                        </div>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </aside>
+            {/* Right 4 Columns: Shared Sticky Platform Sidebar */}
+            <div className="lg:col-span-4">
+              <ExplorePlatformSidebar stickyClass="lg:sticky lg:top-6" />
+            </div>
           </div>
         )}
       </section>

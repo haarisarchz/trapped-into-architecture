@@ -2510,8 +2510,20 @@ useEffect(() => {
         Quizzes
       </Link>
 
-      {/* EXAMS & CERTIFICATIONS DROPDOWN */}
-      <div className="relative exams-menu-container">
+      {/* EXAMS & CERTIFICATIONS SPLIT NAV */}
+      <div className="relative exams-menu-container flex items-center">
+        <Link
+          href="/exams"
+          onClick={() => {
+            trackNavClick("Exams", "navbar_desktop", "/exams");
+            setShowExamsMenu(false);
+            setShowVacanciesMenu(false);
+            setShowProfilesMenu(false);
+          }}
+          className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1 pr-1"
+        >
+          Exams
+        </Link>
         <button
           type="button"
           onClick={() => {
@@ -2520,27 +2532,15 @@ useEffect(() => {
             setShowVacanciesMenu(false);
             setShowProfilesMenu(false);
           }}
-          className="text-sm font-semibold text-gray-200 hover:text-white transition flex items-center gap-1 cursor-pointer whitespace-nowrap py-1"
+          className="text-gray-200 hover:text-white transition flex items-center cursor-pointer py-1 pl-0.5"
           aria-expanded={showExamsMenu}
+          aria-label="Toggle Exams submenu"
         >
-          <span>Exams</span>
           <ChevronDown size={14} className={`transition-transform duration-200 opacity-80 ${showExamsMenu ? "rotate-180" : ""}`} />
         </button>
 
         {showExamsMenu && (
-          <div className="absolute right-0 mt-2.5 w-72 rounded-2xl bg-white text-black shadow-2xl overflow-hidden z-50 border border-gray-200 animate-in fade-in zoom-in-95 duration-100 divide-y divide-gray-100">
-            <Link
-              href="/exams"
-              onClick={() => {
-                trackNavClick("All Exams", "navbar_desktop", "/exams");
-                setShowExamsMenu(false);
-              }}
-              className="w-full text-left px-4 py-3 bg-gray-50 hover:bg-gray-100 text-sm font-extrabold text-gray-900 flex items-center justify-between transition group"
-            >
-              <span>All Exams &amp; Certifications</span>
-              <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
-            </Link>
-
+          <div className="absolute right-0 top-full mt-2.5 w-72 rounded-2xl bg-white text-black shadow-2xl overflow-hidden z-50 border border-gray-200 animate-in fade-in zoom-in-95 duration-100 divide-y divide-gray-100">
             <div className="py-1.5">
               <div className="px-4 py-1 text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
                 Entrance Exams
@@ -2557,8 +2557,8 @@ useEffect(() => {
                 <span className="text-xs text-gray-400 group-hover:text-indigo-700 transition">&rarr;</span>
               </Link>
               <Link
-                href="/exams/gate-ar"
-                onClick={() => { trackNavClick("GATE AR", "navbar_desktop", "/exams/gate-ar"); setShowExamsMenu(false); }}
+                href="/exams/gate"
+                onClick={() => { trackNavClick("GATE AR", "navbar_desktop", "/exams/gate"); setShowExamsMenu(false); }}
                 className="w-full text-left px-4 py-2.5 hover:bg-indigo-50 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
               >
                 <span className="flex items-center gap-2">
@@ -2574,8 +2574,8 @@ useEffect(() => {
                 Green Certifications
               </div>
               <Link
-                href="/exams/igbc-ap"
-                onClick={() => { trackNavClick("IGBC", "navbar_desktop", "/exams/igbc-ap"); setShowExamsMenu(false); }}
+                href="/exams/igbc"
+                onClick={() => { trackNavClick("IGBC", "navbar_desktop", "/exams/igbc"); setShowExamsMenu(false); }}
                 className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
               >
                 <span className="flex items-center gap-2">
@@ -2585,8 +2585,8 @@ useEffect(() => {
                 <span className="text-xs text-gray-400 group-hover:text-emerald-700 transition">&rarr;</span>
               </Link>
               <Link
-                href="/exams/leed-ga-ap"
-                onClick={() => { trackNavClick("LEED", "navbar_desktop", "/exams/leed-ga-ap"); setShowExamsMenu(false); }}
+                href="/exams/leed"
+                onClick={() => { trackNavClick("LEED", "navbar_desktop", "/exams/leed"); setShowExamsMenu(false); }}
                 className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
               >
                 <span className="flex items-center gap-2">
@@ -2859,9 +2859,9 @@ useEffect(() => {
         <div className="bg-gray-900 pl-10 pr-6 py-1 divide-y divide-gray-800">
           <Link href="/exams" className="block py-2.5 text-base font-bold text-amber-400 hover:text-amber-300 transition" onClick={() => { trackNavClick("All Exams", "navbar_mobile", "/exams"); setMobileMenuOpen(false); }}>All Exams &amp; Certifications</Link>
           <Link href="/exams/nata" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("NATA", "navbar_mobile", "/exams/nata"); setMobileMenuOpen(false); }}>NATA</Link>
-          <Link href="/exams/gate-ar" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("GATE AR", "navbar_mobile", "/exams/gate-ar"); setMobileMenuOpen(false); }}>GATE (AR)</Link>
-          <Link href="/exams/igbc-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("IGBC", "navbar_mobile", "/exams/igbc-ap"); setMobileMenuOpen(false); }}>IGBC AP &amp; Associate</Link>
-          <Link href="/exams/leed-ga-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("LEED", "navbar_mobile", "/exams/leed-ga-ap"); setMobileMenuOpen(false); }}>LEED GA &amp; AP</Link>
+          <Link href="/exams/gate" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("GATE AR", "navbar_mobile", "/exams/gate"); setMobileMenuOpen(false); }}>GATE (AR)</Link>
+          <Link href="/exams/igbc" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("IGBC", "navbar_mobile", "/exams/igbc"); setMobileMenuOpen(false); }}>IGBC AP &amp; Associate</Link>
+          <Link href="/exams/leed" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("LEED", "navbar_mobile", "/exams/leed"); setMobileMenuOpen(false); }}>LEED GA &amp; AP</Link>
         </div>
       )}
     </div>

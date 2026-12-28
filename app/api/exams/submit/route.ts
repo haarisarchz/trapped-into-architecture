@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     let rawMarks = 0;
     let rawMaxMarks = 0;
     let negativeDeduction = 0;
-    const isGate = slug === "gate-ar";
+    const isGate = slug === "gate" || slug === "gate-ar";
     const topicStats: Record<string, { title: string; correct: number; total: number }> = {};
     const review: Record<string, unknown>[] = [];
 

@@ -42,11 +42,14 @@ export async function GET(req: Request) {
     }
 
     if (userTier === "registered_free") {
+      // Cap registered free topic practice to 10 curated questions per topic (20 across all topics)
+      const freeLimit = topicId === "all" ? 20 : 10;
+      const freeSlice = freeList.slice(0, freeLimit);
       return NextResponse.json({
         userTier,
         totalAvailable: list.length,
-        lockedCount: paidList.length,
-        questions: freeList,
+        lockedCount: Math.max(0, list.length - freeSlice.length),
+        questions: freeSlice,
       });
     }
 

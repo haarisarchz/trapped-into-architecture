@@ -27,6 +27,21 @@ const nextConfig = {
         destination: "/resources/landmarks/:slug",
         permanent: false,
       },
+      {
+        source: "/exams/gate-ar",
+        destination: "/exams/gate",
+        permanent: true,
+      },
+      {
+        source: "/exams/igbc-ap",
+        destination: "/exams/igbc",
+        permanent: true,
+      },
+      {
+        source: "/exams/leed-ga-ap",
+        destination: "/exams/leed",
+        permanent: true,
+      },
     ];
   },
   async headers() {

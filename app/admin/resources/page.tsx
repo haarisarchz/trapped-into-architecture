@@ -964,7 +964,7 @@ export default function AdminExamResourcesPage() {
                 <label className="block text-xs font-bold text-gray-600 mb-1">Slug</label>
                 <input
                   type="text"
-                  placeholder="e.g. nata, gate-ar, igbc-ap"
+                  placeholder="e.g. nata, gate, igbc, leed"
                   value={newExam.slug}
                   onChange={(e) => setNewExam({ ...newExam, slug: e.target.value })}
                   className="w-full px-3 py-2 text-sm border border-gray-300 rounded-xl"
