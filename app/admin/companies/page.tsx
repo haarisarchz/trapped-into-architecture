@@ -96,54 +96,6 @@ function AdminCompaniesContent() {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(20);
-  const [syncingViews, setSyncingViews] = useState(false);
-
-  const handleSyncHistoricalViews = async () => {
-    if (syncingViews) return;
-    setSyncingViews(true);
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const storedUser = JSON.parse(localStorage.getItem("currentUser") || "null");
-      const headers: Record<string, string> = {};
-      if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-      if (storedUser?.id) headers["x-admin-id"] = String(storedUser.id);
-      if (storedUser?.email) headers["x-admin-email"] = String(storedUser.email);
-
-      let totalJobsUpdated = 0;
-      let totalCompaniesUpdated = 0;
-      let gaConnected = false;
-
-      for (let pass = 0; pass < 15; pass++) {
-        const res = await fetch("/api/admin/sync-view-counts", {
-          method: "POST",
-          headers,
-        });
-        const rawText = await res.text();
-        let data: any = null;
-        try {
-          data = JSON.parse(rawText);
-        } catch {
-          throw new Error(`Server returned status ${res.status}: ${rawText.slice(0, 140)}`);
-        }
-        if (!res.ok) {
-          throw new Error(data?.error || `Sync failed (status ${res.status})`);
-        }
-        totalJobsUpdated += Number(data.jobsUpdated || 0);
-        totalCompaniesUpdated += Number(data.companiesUpdated || 0);
-        gaConnected = Boolean(data.gaConnected);
-        if (!data.remaining || data.remaining <= 0) break;
-      }
-
-      alert(
-        `Synced historical views!\nCompanies updated: ${totalCompaniesUpdated}\nJobs updated: ${totalJobsUpdated}\nGA4 connected: ${gaConnected ? "Yes" : "No (used page_visits only)"}`
-      );
-      await fetchAllData();
-    } catch (e: any) {
-      alert(e?.message || "Failed to sync historical views.");
-    } finally {
-      setSyncingViews(false);
-    }
-  };
 
   // Tab 2 (Badges) Filters & Pagination
   const [badgesSearch, setBadgesSearch] = useState("");
@@ -1105,16 +1057,7 @@ function AdminCompaniesContent() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={handleSyncHistoricalViews}
-              disabled={syncingViews}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap disabled:opacity-60"
-              title="Backfill past view counts from Google Analytics & page_visits"
-            >
-              <span>{syncingViews ? "Syncing Views..." : "🔄 Sync Historical Views"}</span>
-            </button>
+          <div className="flex items-center gap-3 shrink-0">
             <Link
               href="/companies/new"
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs whitespace-nowrap"
