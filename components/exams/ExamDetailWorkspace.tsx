@@ -420,6 +420,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
   const [submitResult, setSubmitResult] = useState<SubmitResult | null>(null);
   const [submittingPaper, setSubmittingPaper] = useState(false);
   const [showWrongOnly, setShowWrongOnly] = useState(false);
+  const [mobilePaletteOpen, setMobilePaletteOpen] = useState(false);
 
   const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const headers: Record<string, string> = {};
@@ -747,8 +748,8 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
         </div>
       ) : (
         <>
-          {/* Unified Sticky Top Header + 5 Sub-Page Link Tabs */}
-          <div className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-xs">
+          {/* Header + Sticky Sub-Page Tabs (Compact on mobile; hidden in active Exam Mode on mobile) */}
+          <div className={`sm:sticky sm:top-0 sm:z-30 bg-white border-b border-gray-200 shadow-xs ${activeTab === "mocks" && activePaper ? "hidden sm:block" : ""}`}>
             <section
               className="pt-4 pb-3.5 px-4 sm:px-6 lg:px-8 border-b border-gray-100"
               style={{
@@ -797,7 +798,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
               </div>
             </section>
 
-            <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-2 py-2 bg-white">
+            <nav className="sticky top-0 z-30 sm:static max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-1.5 sm:gap-2 py-2 bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {navTabs.map((t) => {
                 const Icon = t.icon;
                 const active = activeTab === t.id;
@@ -834,11 +835,11 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
 
                   {/* Exam Pattern at a Glance (With Full Section Split-Up) */}
                   <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
-                    <div className={`px-6 py-3.5 border-b ${neutral.headerBg} flex items-center justify-between`}>
+                    <div className={`px-6 py-3.5 border-b ${neutral.headerBg} flex items-center justify-between gap-2`}>
                       <h2 className={`text-base sm:text-lg font-black ${neutral.headerText}`}>Exam Pattern at a Glance</h2>
                       <button
                         onClick={() => switchTab("syllabus")}
-                        className="text-xs font-bold text-gray-700 hover:underline cursor-pointer"
+                        className="text-xs font-bold text-gray-700 hover:underline cursor-pointer whitespace-nowrap shrink-0"
                       >
                         Detailed Syllabus &rarr;
                       </button>
@@ -1151,11 +1152,14 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                     </div>
 
                                     {svgs.length > 0 && (
-                                      <div className="md:col-span-5 flex flex-col items-center justify-center bg-gray-50 border border-gray-200 rounded-2xl p-4">
+                                      <div className="md:col-span-5 flex flex-col items-center justify-center bg-gray-50 border border-gray-200 rounded-2xl p-3 sm:p-4 overflow-hidden">
                                         <div className="text-[11px] font-black uppercase text-gray-500 mb-2">
                                           Visual Reference Sketch
                                         </div>
-                                        <div dangerouslySetInnerHTML={{ __html: svgs[0] }} />
+                                        <div
+                                          className="w-full max-w-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:mx-auto"
+                                          dangerouslySetInnerHTML={{ __html: svgs[0] }}
+                                        />
                                       </div>
                                     )}
                                   </div>
@@ -1245,12 +1249,12 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                 onClick={() =>
                                   setExpandedNodes((prev) => ({ ...prev, [node.id]: !isOpen }))
                                 }
-                                className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
+                                className="flex items-center gap-2 text-left flex-1 min-w-0 cursor-pointer"
                               >
                                 <span className={`px-2.5 py-0.5 rounded-full text-xs font-black shrink-0 ${neutral.pill}`}>
                                   Topic {idx + 1}
                                 </span>
-                                <span className="text-sm sm:text-base font-black text-zinc-950 truncate">
+                                <span className="text-sm sm:text-base font-black text-zinc-950 leading-snug">
                                   {node.title}
                                 </span>
                                 {node.weightage_pct !== null && (
@@ -2011,38 +2015,55 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                   /* Active Paper Runner (Exam Mode OR Study Mode + Mobile Palette!) */
                   currentPaperQ && (
                     <div className="space-y-4">
-                      {/* Compact Mobile Question Palette */}
-                      <div className="lg:hidden bg-white rounded-2xl border border-gray-200 p-3">
-                        <div className="flex items-center justify-between text-xs font-bold mb-2">
-                          <span>Jump to Question ({paperQuestions.length})</span>
+                      {/* Compact Collapsible Mobile Question Palette */}
+                      <div className="lg:hidden bg-white rounded-2xl border border-gray-200 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs font-bold gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setMobilePaletteOpen((v) => !v)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 text-zinc-900 font-black cursor-pointer"
+                          >
+                            <span>
+                              Question Palette ({paperIdx + 1}/{paperQuestions.length})
+                            </span>
+                            <ChevronDown
+                              size={14}
+                              className={`transition-transform ${mobilePaletteOpen ? "rotate-180" : ""}`}
+                            />
+                          </button>
                           <button
                             onClick={submitPaper}
-                            className="text-red-600 font-black cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 font-black cursor-pointer"
                           >
                             Submit Paper
                           </button>
                         </div>
-                        <div className="flex overflow-x-auto gap-1.5 pb-1">
-                          {paperQuestions.map((mq, idx) => {
-                            const ans = paperAnswers[mq.id];
-                            const answered = Boolean(ans?.single || ans?.nat?.trim());
-                            return (
-                              <button
-                                key={mq.id}
-                                onClick={() => setPaperIdx(idx)}
-                                className={`w-8 h-8 shrink-0 rounded-lg text-xs font-bold border cursor-pointer ${
-                                  idx === paperIdx
-                                    ? "bg-black text-white border-black"
-                                    : answered
-                                    ? "bg-emerald-100 text-emerald-900 border-emerald-300"
-                                    : "bg-gray-50 text-gray-700 border-gray-200"
-                                }`}
-                              >
-                                {idx + 1}
-                              </button>
-                            );
-                          })}
-                        </div>
+                        {mobilePaletteOpen && (
+                          <div className="grid grid-cols-10 gap-1 pt-1">
+                            {paperQuestions.map((mq, idx) => {
+                              const ans = paperAnswers[mq.id];
+                              const answered = Boolean(ans?.single || ans?.nat?.trim() || ans?.multi?.length);
+                              return (
+                                <button
+                                  key={mq.id}
+                                  onClick={() => {
+                                    setPaperIdx(idx);
+                                    setMobilePaletteOpen(false);
+                                  }}
+                                  className={`h-7 rounded text-[11px] font-bold border cursor-pointer ${
+                                    idx === paperIdx
+                                      ? "bg-black text-white border-black"
+                                      : answered
+                                      ? "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                      : "bg-gray-50 text-gray-700 border-gray-200"
+                                  }`}
+                                >
+                                  {idx + 1}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

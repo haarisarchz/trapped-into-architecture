@@ -386,8 +386,10 @@ export default function FloatingAdminChat() {
     return null;
   }
 
+  const isExamRoute = Boolean(pathname && pathname.startsWith("/exams"));
+
   return (
-    <div className={`fixed bottom-6 right-6 z-50 flex flex-col items-end print:hidden ${isGuestSliderVisible && !isOpen ? "hidden sm:flex" : "flex"}`}>
+    <div className={`fixed bottom-6 right-6 z-50 flex-col items-end print:hidden ${isExamRoute ? "hidden md:flex" : isGuestSliderVisible && !isOpen ? "hidden sm:flex" : "flex"}`}>
       
       {/* 1. FLOATING GREETING PILL (Visible when chat is closed) */}
       {!isOpen && showPromptPill && (

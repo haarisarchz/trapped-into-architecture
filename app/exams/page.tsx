@@ -355,7 +355,7 @@ export default function ExamsPage() {
                       <Compass size={22} className="text-indigo-600" />
                       Architecture Entrance Exams
                     </h2>
-                    <span className="text-xs font-bold text-gray-500 uppercase">
+                    <span className="text-xs font-bold text-gray-500 uppercase whitespace-nowrap shrink-0">
                       {entranceItems.length} Exams
                     </span>
                   </div>
@@ -372,7 +372,7 @@ export default function ExamsPage() {
                       <Leaf size={22} className="text-emerald-600" />
                       Green Building Certifications
                     </h2>
-                    <span className="text-xs font-bold text-gray-500 uppercase flex items-center gap-1">
+                    <span className="text-xs font-bold text-gray-500 uppercase flex items-center gap-1 whitespace-nowrap shrink-0">
                       <Award size={14} /> {greenItems.length} Credentials
                     </span>
                   </div>
