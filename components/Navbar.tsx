@@ -2528,7 +2528,7 @@ useEffect(() => {
         </button>
 
         {showExamsMenu && (
-          <div className="absolute right-0 mt-2.5 w-64 rounded-2xl bg-white text-black shadow-2xl overflow-hidden z-50 border border-gray-200 animate-in fade-in zoom-in-95 duration-100 divide-y divide-gray-100">
+          <div className="absolute right-0 mt-2.5 w-72 rounded-2xl bg-white text-black shadow-2xl overflow-hidden z-50 border border-gray-200 animate-in fade-in zoom-in-95 duration-100 divide-y divide-gray-100">
             <Link
               href="/exams"
               onClick={() => {
@@ -2548,34 +2548,24 @@ useEffect(() => {
               <Link
                 href="/exams/nata"
                 onClick={() => { trackNavClick("NATA", "navbar_desktop", "/exams/nata"); setShowExamsMenu(false); }}
-                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+                className="w-full text-left px-4 py-2.5 hover:bg-indigo-50 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
               >
-                <span>NATA (B.Arch)</span>
-                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
-              </Link>
-              <Link
-                href="/exams/jee-paper-2"
-                onClick={() => { trackNavClick("JEE Paper 2", "navbar_desktop", "/exams/jee-paper-2"); setShowExamsMenu(false); }}
-                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
-              >
-                <span>JEE Main Paper 2</span>
-                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+                <span className="flex items-center gap-2">
+                  <span>NATA</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">LIVE</span>
+                </span>
+                <span className="text-xs text-gray-400 group-hover:text-indigo-700 transition">&rarr;</span>
               </Link>
               <Link
                 href="/exams/gate-ar"
                 onClick={() => { trackNavClick("GATE AR", "navbar_desktop", "/exams/gate-ar"); setShowExamsMenu(false); }}
-                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+                className="w-full text-left px-4 py-2.5 hover:bg-indigo-50 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
               >
-                <span>GATE AR (M.Arch)</span>
-                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
-              </Link>
-              <Link
-                href="/exams/pg-nata"
-                onClick={() => { trackNavClick("PG NATA", "navbar_desktop", "/exams/pg-nata"); setShowExamsMenu(false); }}
-                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
-              >
-                <span>PG NATA</span>
-                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+                <span className="flex items-center gap-2">
+                  <span>GATE (AR)</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">LIVE</span>
+                </span>
+                <span className="text-xs text-gray-400 group-hover:text-indigo-700 transition">&rarr;</span>
               </Link>
             </div>
 
@@ -2586,26 +2576,24 @@ useEffect(() => {
               <Link
                 href="/exams/igbc-ap"
                 onClick={() => { trackNavClick("IGBC", "navbar_desktop", "/exams/igbc-ap"); setShowExamsMenu(false); }}
-                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+                className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
               >
-                <span>IGBC AP &amp; Associate</span>
-                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+                <span className="flex items-center gap-2">
+                  <span>IGBC AP &amp; Associate</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">LIVE</span>
+                </span>
+                <span className="text-xs text-gray-400 group-hover:text-emerald-700 transition">&rarr;</span>
               </Link>
               <Link
                 href="/exams/leed-ga-ap"
                 onClick={() => { trackNavClick("LEED", "navbar_desktop", "/exams/leed-ga-ap"); setShowExamsMenu(false); }}
-                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
+                className="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
               >
-                <span>LEED GA &amp; AP</span>
-                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
-              </Link>
-              <Link
-                href="/exams/well-ap"
-                onClick={() => { trackNavClick("WELL AP", "navbar_desktop", "/exams/well-ap"); setShowExamsMenu(false); }}
-                className="w-full text-left px-4 py-2 hover:bg-gray-100 text-sm font-bold text-gray-800 flex items-center justify-between transition group"
-              >
-                <span>WELL AP</span>
-                <span className="text-xs text-gray-400 group-hover:text-black transition">&rarr;</span>
+                <span className="flex items-center gap-2">
+                  <span>LEED GA &amp; AP</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">LIVE</span>
+                </span>
+                <span className="text-xs text-gray-400 group-hover:text-emerald-700 transition">&rarr;</span>
               </Link>
             </div>
           </div>
@@ -2870,13 +2858,10 @@ useEffect(() => {
       {mobileExamsOpen && (
         <div className="bg-gray-900 pl-10 pr-6 py-1 divide-y divide-gray-800">
           <Link href="/exams" className="block py-2.5 text-base font-bold text-amber-400 hover:text-amber-300 transition" onClick={() => { trackNavClick("All Exams", "navbar_mobile", "/exams"); setMobileMenuOpen(false); }}>All Exams &amp; Certifications</Link>
-          <Link href="/exams/nata" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("NATA", "navbar_mobile", "/exams/nata"); setMobileMenuOpen(false); }}>NATA (B.Arch)</Link>
-          <Link href="/exams/jee-paper-2" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("JEE Paper 2", "navbar_mobile", "/exams/jee-paper-2"); setMobileMenuOpen(false); }}>JEE Main Paper 2</Link>
-          <Link href="/exams/gate-ar" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("GATE AR", "navbar_mobile", "/exams/gate-ar"); setMobileMenuOpen(false); }}>GATE AR (M.Arch)</Link>
-          <Link href="/exams/pg-nata" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("PG NATA", "navbar_mobile", "/exams/pg-nata"); setMobileMenuOpen(false); }}>PG NATA</Link>
+          <Link href="/exams/nata" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("NATA", "navbar_mobile", "/exams/nata"); setMobileMenuOpen(false); }}>NATA</Link>
+          <Link href="/exams/gate-ar" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("GATE AR", "navbar_mobile", "/exams/gate-ar"); setMobileMenuOpen(false); }}>GATE (AR)</Link>
           <Link href="/exams/igbc-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("IGBC", "navbar_mobile", "/exams/igbc-ap"); setMobileMenuOpen(false); }}>IGBC AP &amp; Associate</Link>
           <Link href="/exams/leed-ga-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("LEED", "navbar_mobile", "/exams/leed-ga-ap"); setMobileMenuOpen(false); }}>LEED GA &amp; AP</Link>
-          <Link href="/exams/well-ap" className="block py-2 text-sm font-bold text-white hover:text-amber-400 transition" onClick={() => { trackNavClick("WELL AP", "navbar_mobile", "/exams/well-ap"); setMobileMenuOpen(false); }}>WELL AP</Link>
         </div>
       )}
     </div>

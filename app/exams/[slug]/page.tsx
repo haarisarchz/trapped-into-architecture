@@ -525,6 +525,38 @@ export default function ExamSubPage() {
   const historyMilestones = useMemo(() => parseBulletItems(exam?.history || ""), [exam]);
   const benefitCards = useMemo(() => parseBulletItems(exam?.benefits || ""), [exam]);
 
+  const isGreen = exam?.category === "green_rating";
+  const accent = isGreen
+    ? {
+        border: "border-t-emerald-600",
+        headerBg: "bg-emerald-50 border-emerald-200",
+        headerText: "text-emerald-950",
+        pill: "bg-emerald-700 text-white",
+        softBg: "bg-emerald-50/70 border-emerald-200",
+        line: "border-emerald-300",
+        dot: "bg-emerald-600 ring-emerald-100",
+        icon: "text-emerald-700",
+        badgeSoft: "bg-emerald-100 text-emerald-900",
+      }
+    : {
+        border: "border-t-indigo-600",
+        headerBg: "bg-indigo-50 border-indigo-200",
+        headerText: "text-indigo-950",
+        pill: "bg-indigo-700 text-white",
+        softBg: "bg-indigo-50/70 border-indigo-200",
+        line: "border-indigo-300",
+        dot: "bg-indigo-600 ring-indigo-100",
+        icon: "text-indigo-700",
+        badgeSoft: "bg-indigo-100 text-indigo-900",
+      };
+
+  const neutral = {
+    border: "border-t-zinc-900",
+    headerBg: "bg-zinc-100 border-zinc-200",
+    headerText: "text-zinc-950",
+    pill: "bg-zinc-900 text-white",
+  };
+
   return (
     <main className="min-h-screen text-gray-900 flex flex-col" style={{ backgroundColor: "#F4F3EF" }}>
       <Navbar />
@@ -568,58 +600,57 @@ export default function ExamSubPage() {
         </div>
       ) : (
         <>
-          {/* Compact Light Header */}
-          <section
-            className="pt-20 pb-5 px-4 sm:px-6 lg:px-8 bg-white border-b border-gray-200"
-            style={{
-              backgroundImage: "radial-gradient(#e5e7eb 1px, transparent 1px)",
-              backgroundSize: "18px 18px",
-            }}
-          >
-            <div className="max-w-7xl mx-auto">
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                    <Link href="/exams" className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-black">
-                      <ArrowLeft size={13} /> Exams &amp; Certifications
-                    </Link>
-                    <span className="text-gray-300">/</span>
-                    <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
-                      {exam.version_label}
-                    </span>
-                    {exam.conducting_body && (
-                      <span className="text-xs text-gray-500 font-medium hidden sm:inline">{exam.conducting_body}</span>
-                    )}
+          {/* Unified Sticky Top Header + 4 Clean Tabs */}
+          <div className="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-xs">
+            <section
+              className="pt-4 pb-3.5 px-4 sm:px-6 lg:px-8 border-b border-gray-100"
+              style={{
+                backgroundImage: "radial-gradient(#e5e7eb 1px, transparent 1px)",
+                backgroundSize: "18px 18px",
+              }}
+            >
+              <div className="max-w-7xl mx-auto">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <Link href="/exams" className="inline-flex items-center gap-1 text-xs font-bold text-gray-500 hover:text-black">
+                        <ArrowLeft size={13} /> Exams &amp; Certifications
+                      </Link>
+                      <span className="text-gray-300">/</span>
+                      <span className={`text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full ${accent.badgeSoft}`}>
+                        {exam.version_label}
+                      </span>
+                      {exam.conducting_body && (
+                        <span className="text-xs text-gray-500 font-medium hidden sm:inline">{exam.conducting_body}</span>
+                      )}
+                    </div>
+                    <h1 className="text-xl sm:text-3xl font-black tracking-tight text-gray-950">{exam.title}</h1>
                   </div>
-                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gray-950">{exam.title}</h1>
-                </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => setActiveTab("syllabus")}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold text-xs hover:border-black transition cursor-pointer"
-                  >
-                    <Layers size={14} />
-                    Study Syllabus
-                  </button>
-                  <button
-                    onClick={() => {
-                      setPracticeMode("papers");
-                      setActiveTab("practice");
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer"
-                  >
-                    <Play size={14} />
-                    Mock Papers ({papers.length})
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={() => setActiveTab("syllabus")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold text-xs hover:border-black transition cursor-pointer"
+                    >
+                      <Layers size={14} />
+                      Study Syllabus
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPracticeMode("papers");
+                        setActiveTab("practice");
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer"
+                    >
+                      <Play size={14} />
+                      Mock Papers ({papers.length})
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
 
-          {/* 4 Clean Tabs */}
-          <div className="bg-white border-b border-gray-200 sticky top-16 z-20 shadow-xs">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-2 py-2">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-2 py-2 bg-white">
               {[
                 { id: "overview", label: "Overview & Rules", icon: BookOpen },
                 { id: "syllabus", label: "Syllabus & Study Guide", icon: Layers },
@@ -645,32 +676,32 @@ export default function ExamSubPage() {
           </div>
 
           <section className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            {/* TAB 1: OVERVIEW & RULES */}
+            {/* TAB 1: OVERVIEW & RULES (Strict 2-Color Palette: Charcoal + Exam Accent) */}
             {activeTab === "overview" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 space-y-6">
-                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-indigo-600 overflow-hidden shadow-xs">
-                    <div className="px-6 py-3.5 bg-indigo-100 border-b border-indigo-200">
-                      <h2 className="text-base sm:text-lg font-black text-indigo-950">What is {exam.short_name}?</h2>
+                  <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} overflow-hidden shadow-xs`}>
+                    <div className={`px-6 py-3.5 border-b ${accent.headerBg}`}>
+                      <h2 className={`text-base sm:text-lg font-black ${accent.headerText}`}>What is {exam.short_name}?</h2>
                     </div>
                     <div className="p-6">
                       <SimpleMarkdown text={exam.what_is_it} />
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-sky-600 overflow-hidden shadow-xs">
-                    <div className="px-6 py-3.5 bg-sky-100 border-b border-sky-200 flex items-center justify-between">
-                      <h2 className="text-base sm:text-lg font-black text-sky-950">How {exam.short_name} Evolved (Timeline)</h2>
-                      <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-sky-700 text-white">Milestones</span>
+                  <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
+                    <div className={`px-6 py-3.5 border-b ${neutral.headerBg} flex items-center justify-between`}>
+                      <h2 className={`text-base sm:text-lg font-black ${neutral.headerText}`}>How {exam.short_name} Evolved (Timeline)</h2>
+                      <span className={`text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full ${neutral.pill}`}>Milestones</span>
                     </div>
                     <div className="p-6">
                       {historyMilestones.length > 0 ? (
-                        <div className="relative pl-6 border-l-2 border-sky-300 space-y-5">
+                        <div className={`relative pl-6 border-l-2 ${accent.line} space-y-5`}>
                           {historyMilestones.map((m, idx) => (
                             <div key={idx} className="relative">
-                              <span className="absolute -left-[31px] top-1 w-4 h-4 rounded-full bg-sky-600 ring-4 ring-sky-100" />
-                              <div className="bg-sky-50/60 border border-sky-200 rounded-xl p-4">
-                                <div className="text-xs font-black text-sky-900 uppercase tracking-wide">{m.title}</div>
+                              <span className={`absolute -left-[31px] top-1 w-4 h-4 rounded-full ${accent.dot} ring-4`} />
+                              <div className={`border rounded-xl p-4 ${accent.softBg}`}>
+                                <div className={`text-xs font-black uppercase tracking-wide ${accent.headerText}`}>{m.title}</div>
                                 <p className="text-sm text-gray-700 mt-1 leading-relaxed">{m.detail}</p>
                               </div>
                             </div>
@@ -682,9 +713,9 @@ export default function ExamSubPage() {
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-emerald-600 overflow-hidden shadow-xs">
-                    <div className="px-6 py-3.5 bg-emerald-100 border-b border-emerald-200">
-                      <h2 className="text-base sm:text-lg font-black text-emerald-950">
+                  <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} overflow-hidden shadow-xs`}>
+                    <div className={`px-6 py-3.5 border-b ${accent.headerBg}`}>
+                      <h2 className={`text-base sm:text-lg font-black ${accent.headerText}`}>
                         Why Write {exam.short_name}? (Benefits &amp; Scope)
                       </h2>
                     </div>
@@ -692,8 +723,8 @@ export default function ExamSubPage() {
                       {benefitCards.length > 0 ? (
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                           {benefitCards.map((b, idx) => (
-                            <div key={idx} className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
-                              <Award size={18} className="text-emerald-700" />
+                            <div key={idx} className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+                              <Award size={18} className={accent.icon} />
                               <div className="text-sm font-black text-gray-900">{b.title}</div>
                               <p className="text-xs text-gray-600 leading-relaxed">{b.detail}</p>
                             </div>
@@ -705,18 +736,18 @@ export default function ExamSubPage() {
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-violet-600 overflow-hidden shadow-xs">
-                    <div className="px-6 py-3.5 bg-violet-100 border-b border-violet-200">
-                      <h2 className="text-base sm:text-lg font-black text-violet-950">Who Can Write? (Eligibility Criteria)</h2>
+                  <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
+                    <div className={`px-6 py-3.5 border-b ${neutral.headerBg}`}>
+                      <h2 className={`text-base sm:text-lg font-black ${neutral.headerText}`}>Who Can Write? (Eligibility Criteria)</h2>
                     </div>
                     <div className="p-6">
                       <SimpleMarkdown text={exam.eligibility} />
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-amber-600 overflow-hidden shadow-xs">
-                    <div className="px-6 py-3.5 bg-amber-100 border-b border-amber-200">
-                      <h2 className="text-base sm:text-lg font-black text-amber-950">Rules &amp; Exam Guidelines</h2>
+                  <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} overflow-hidden shadow-xs`}>
+                    <div className={`px-6 py-3.5 border-b ${accent.headerBg}`}>
+                      <h2 className={`text-base sm:text-lg font-black ${accent.headerText}`}>Rules &amp; Exam Guidelines</h2>
                     </div>
                     <div className="p-6">
                       <SimpleMarkdown text={exam.rules_and_regulations} />
@@ -724,9 +755,9 @@ export default function ExamSubPage() {
                   </div>
 
                   {exam.exam_pattern_json?.comparison && (
-                    <div className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-teal-600 overflow-hidden shadow-xs">
-                      <div className="px-6 py-3.5 bg-teal-100 border-b border-teal-200">
-                        <h2 className="text-base sm:text-lg font-black text-teal-950">
+                    <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
+                      <div className={`px-6 py-3.5 border-b ${neutral.headerBg}`}>
+                        <h2 className={`text-base sm:text-lg font-black ${neutral.headerText}`}>
                           {exam.exam_pattern_json.comparison.title}
                         </h2>
                       </div>
@@ -761,7 +792,7 @@ export default function ExamSubPage() {
                   )}
                 </div>
 
-                <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-32">
+                <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-40">
                   <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
                     <div className="px-5 py-3.5 bg-black text-white">
                       <h3 className="text-sm font-black uppercase tracking-wider">Exam Pattern at a Glance</h3>
@@ -783,7 +814,7 @@ export default function ExamSubPage() {
                       </div>
 
                       {exam.exam_pattern_json?.negative_marking && (
-                        <div className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                        <div className={`text-xs border p-3 rounded-xl ${accent.softBg} ${accent.headerText}`}>
                           <strong>Marking Rule:</strong> {exam.exam_pattern_json.negative_marking}
                         </div>
                       )}
@@ -806,7 +837,7 @@ export default function ExamSubPage() {
 
                   <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-2.5 shadow-xs">
                     <div className="flex items-center gap-2 text-sm font-black text-gray-900">
-                      <ShieldCheck size={16} className="text-emerald-700" />
+                      <ShieldCheck size={16} className={accent.icon} />
                       Verified Official Data
                     </div>
                     <p className="text-xs text-gray-600 leading-relaxed">
@@ -814,23 +845,92 @@ export default function ExamSubPage() {
                       <strong>{exam.conducting_body}</strong> guidelines.
                     </p>
                   </div>
+
+                  {/* Explore Platform Sidebar Card */}
+                  <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
+                    <div className="px-5 py-3 bg-zinc-900 text-white flex items-center justify-between">
+                      <span className="text-xs font-black uppercase tracking-wider">Explore Platform</span>
+                      <span className="text-[10px] font-bold text-zinc-400">QUICK LINKS</span>
+                    </div>
+                    <div className="divide-y divide-gray-100 text-xs font-bold">
+                      {[
+                        { href: "/jobs", label: "Architectural Jobs", sub: "Full-time, contract & remote roles" },
+                        { href: "/internships", label: "Student Internships", sub: "B.Arch & M.Arch studio training" },
+                        { href: "/companies", label: "Firms & Studios", sub: "Explore practice profiles" },
+                        { href: "/institutions", label: "COA Institutions", sub: "Colleges, intake & NIRF ranks" },
+                        { href: "/quizzes", label: "Architecture Quizzes", sub: "Test your architectural eye" },
+                        { href: "/news-feed", label: "News Feed", sub: "Competitions & studio updates" },
+                      ].map((item) => (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className="flex items-center justify-between px-5 py-3 hover:bg-gray-50 transition group"
+                        >
+                          <div>
+                            <div className="text-gray-900 group-hover:underline">{item.label}</div>
+                            <div className="text-[11px] font-normal text-gray-500">{item.sub}</div>
+                          </div>
+                          <ArrowRight size={13} className="text-gray-400 group-hover:text-black shrink-0" />
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* TAB 2: SYLLABUS & STUDY GUIDE */}
+            {/* TAB 2: SYLLABUS & STUDY GUIDE (Syllabus Summary at Top + 2-Color System) */}
             {activeTab === "syllabus" && (
-              <div className="space-y-10">
+              <div className="space-y-8">
+                {/* Syllabus Summary at Top */}
+                <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} p-6 shadow-xs space-y-4`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full ${accent.pill}`}>
+                        Syllabus Overview
+                      </span>
+                      <h2 className="text-lg sm:text-xl font-black text-gray-950 mt-1.5">
+                        What You Need to Study for {exam.short_name} ({syllabus.length} Modules)
+                      </h2>
+                    </div>
+                    <span className="text-xs font-bold text-gray-500">
+                      Click any module below to jump directly to its notes
+                    </span>
+                  </div>
+
+                  <p className="text-sm text-gray-600 leading-relaxed">
+                    {partANodes.length > 0
+                      ? `The ${exam.short_name} syllabus is divided into Part A (${partANodes.length} offline drawing & 3D composition tasks worth 80 marks) and Part B (${partBNodes.length} computer-based aptitude & quantitative topics worth 120 marks).`
+                      : `The ${exam.short_name} syllabus covers ${syllabus.length} core modules weighted by exam importance. Master each module's formulas and codes below, then click "Practice" to test yourself.`}
+                  </p>
+
+                  <div className="flex flex-wrap gap-2">
+                    {syllabus.map((node, i) => (
+                      <button
+                        key={node.id}
+                        onClick={() => {
+                          const el = document.getElementById(`syllabus-node-${node.id}`);
+                          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-black hover:text-white text-xs font-bold text-zinc-900 border border-zinc-200 transition cursor-pointer"
+                      >
+                        {i + 1}. {node.title}
+                        {node.weightage_pct !== null ? ` (${node.weightage_pct}%)` : ""}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {partANodes.length > 0 && (
                   <div className="space-y-5">
-                    <div className="bg-amber-100 border border-amber-300 rounded-2xl p-5">
-                      <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-800 text-white">
+                    <div className="bg-zinc-900 text-white rounded-2xl p-5">
+                      <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-white text-black">
                         Part A • Offline Drawing &amp; 3D Test (80 Marks)
                       </span>
-                      <h2 className="text-xl font-black text-amber-950 mt-1.5">
+                      <h2 className="text-xl font-black mt-2">
                         Part A: Drawing, Sketching &amp; 3D Composition
                       </h2>
-                      <p className="text-xs sm:text-sm text-amber-900 mt-0.5">
+                      <p className="text-xs sm:text-sm text-zinc-300 mt-0.5">
                         Learn the core rules for each offline task, study the reference sketch on the right, and practice with the built-in rubrics.
                       </p>
                     </div>
@@ -843,15 +943,16 @@ export default function ExamSubPage() {
 
                         return (
                           <div
+                            id={`syllabus-node-${node.id}`}
                             key={node.id}
-                            className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-amber-600 overflow-hidden shadow-xs"
+                            className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-zinc-900 overflow-hidden shadow-xs scroll-mt-40"
                           >
-                            <div className="px-6 py-3.5 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                            <div className="px-6 py-3.5 bg-zinc-100 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2.5">
-                                <span className="w-7 h-7 rounded-lg bg-amber-800 text-white text-xs font-black flex items-center justify-center">
+                                <span className="w-7 h-7 rounded-lg bg-zinc-900 text-white text-xs font-black flex items-center justify-center">
                                   {idx + 1}
                                 </span>
-                                <h3 className="text-base sm:text-lg font-black text-amber-950">{node.title}</h3>
+                                <h3 className="text-base sm:text-lg font-black text-zinc-950">{node.title}</h3>
                               </div>
                               {nodePrompts.length > 0 && (
                                 <button
@@ -875,7 +976,7 @@ export default function ExamSubPage() {
                                     {node.key_concepts.map((c) => (
                                       <span
                                         key={c}
-                                        className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-950"
+                                        className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900"
                                       >
                                         {c}
                                       </span>
@@ -901,7 +1002,7 @@ export default function ExamSubPage() {
                                     const rOpen = Boolean(openRubrics[pr.id]);
                                     return (
                                       <div key={pr.id} className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
-                                        <div className="text-xs font-bold text-amber-800">
+                                        <div className={`text-xs font-bold ${accent.icon}`}>
                                           {pr.marks} Marks • Suggested Time: 30 mins
                                         </div>
                                         <p className="text-sm font-bold text-gray-900">{pr.stem}</p>
@@ -920,7 +1021,7 @@ export default function ExamSubPage() {
                                           {rOpen ? "Hide Self-Check Rubric" : "View Self-Check Rubric"}
                                         </button>
                                         {rOpen && pr.explanation_md && (
-                                          <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-200">
+                                          <div className={`p-3 rounded-lg border ${accent.softBg}`}>
                                             <SimpleMarkdown text={pr.explanation_md} />
                                           </div>
                                         )}
@@ -938,35 +1039,36 @@ export default function ExamSubPage() {
                 )}
 
                 <div className="space-y-5">
-                  <div className="bg-indigo-100 border border-indigo-300 rounded-2xl p-5">
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-indigo-800 text-white">
-                      Part B • Computer-Based Aptitude Test (120 Marks • 50 Qs)
+                  <div className={`rounded-2xl border p-5 ${accent.headerBg}`}>
+                    <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full ${accent.pill}`}>
+                      {partANodes.length > 0 ? "Part B • Computer-Based Aptitude Test (120 Marks • 50 Qs)" : "Core Syllabus Modules"}
                     </span>
-                    <h2 className="text-xl font-black text-indigo-950 mt-1.5">
-                      Part B: Core Topics &amp; Teaching Sheets
+                    <h2 className={`text-xl font-black mt-1.5 ${accent.headerText}`}>
+                      {partANodes.length > 0 ? "Part B: Core Topics & Teaching Sheets" : `${exam.short_name}: Core Topics & Teaching Sheets`}
                     </h2>
-                    <p className="text-xs sm:text-sm text-indigo-900 mt-0.5">
-                      Master each of the 6 Part B topics below (42 MCQs + 8 Numerical NCQs in the exam) and jump directly into topic practice.
+                    <p className={`text-xs sm:text-sm mt-0.5 ${accent.headerText} opacity-85`}>
+                      Master each topic below and jump directly into topic practice.
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 gap-5">
                     {partBNodes.map((node, idx) => {
-                      const accent = TOPIC_ACCENTS[idx % TOPIC_ACCENTS.length];
+                      const styleSet = idx % 2 === 0 ? accent : neutral;
                       const { textOnly } = extractSvgAndText(node.study_notes);
                       return (
                         <div
+                          id={`syllabus-node-${node.id}`}
                           key={node.id}
-                          className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} overflow-hidden shadow-xs`}
+                          className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${styleSet.border} overflow-hidden shadow-xs scroll-mt-40`}
                         >
-                          <div className={`px-6 py-3.5 ${accent.bg} border-b border-gray-200 flex flex-wrap items-center justify-between gap-3`}>
+                          <div className={`px-6 py-3.5 ${styleSet.headerBg} border-b flex flex-wrap items-center justify-between gap-3`}>
                             <div className="flex items-center gap-2.5">
-                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${accent.badge}`}>
+                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${styleSet.pill}`}>
                                 Topic {idx + 1}
                               </span>
-                              <h3 className={`text-base sm:text-lg font-black ${accent.text}`}>{node.title}</h3>
+                              <h3 className={`text-base sm:text-lg font-black ${styleSet.headerText}`}>{node.title}</h3>
                               {node.weightage_pct !== null && (
-                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white text-gray-800">
+                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white text-gray-800 border border-gray-200">
                                   ~{node.weightage_pct}% Weight
                                 </span>
                               )}
