@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { buildFallbackPapers, canAccessPaper, getServerSupabase, resolveUserTier } from "@/lib/examServer";
+import { buildFallbackPapers, canAccessPaper, checkSoftGuestMockGuard, getServerSupabase, resolveUserTier } from "@/lib/examServer";
 
 export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
   try {
@@ -17,6 +17,21 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     if (!exam) return NextResponse.json({ error: "Exam not found" }, { status: 404 });
 
     const { tier: userTier } = await resolveUserTier(req, exam.id);
+
+    if (userTier === "guest") {
+      const guard = checkSoftGuestMockGuard(req);
+      if (!guard.allowed) {
+        return NextResponse.json(
+          {
+            locked: true,
+            requiredTier: "bronze",
+            userTier,
+            error: "Guest preview limit reached for this network today. Sign in free to continue!",
+          },
+          { status: 429 }
+        );
+      }
+    }
 
     // Try DB exam_papers first
     let paperMeta: Record<string, unknown> | null = null;
@@ -53,7 +68,7 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     }
 
     // Study mode exposes answers only to registered/paid users; exam mode ALWAYS strips answers
-    const includeAnswers = mode === "study" && (userTier === "registered_free" || userTier === "paid");
+    const includeAnswers = mode === "study" && userTier !== "guest";
     const sanitized = rawQuestions.map((q) => {
       if (includeAnswers) return q;
       const { answer_json: _a, explanation_md: _e, ...rest } = q;

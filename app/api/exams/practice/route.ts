@@ -1,5 +1,45 @@
 import { NextResponse } from "next/server";
-import { getServerSupabase, resolveUserTier } from "@/lib/examServer";
+import { getServerSupabase, resolveUserTier, UserTier } from "@/lib/examServer";
+
+/**
+ * Returns the per-section free question cap for a given tier.
+ * For NATA (6 sections): Guest ~50 (~8/sec), Bronze ~100 (~17/sec), Silver ~150 (25/sec), Gold 200 (~33-34/sec).
+ * For smaller banks (e.g. 10 free/sec in GATE/IGBC/LEED): scales cleanly within available free items.
+ */
+function sliceFreePoolByTier<T extends { syllabus_node_id?: string | null }>(
+  freeList: T[],
+  tier: UserTier,
+  topicId: string
+): T[] {
+  const byTopic = new Map<string, T[]>();
+  for (const q of freeList) {
+    const key = q.syllabus_node_id || "general";
+    if (!byTopic.has(key)) byTopic.set(key, []);
+    byTopic.get(key)!.push(q);
+  }
+
+  const ratioByTier: Record<Exclude<UserTier, "paid">, number> = {
+    guest: 0.23,   // ~50 of 222 (~8 per section on NATA)
+    bronze: 0.45,  // ~100 of 222 (~16-17 per section on NATA)
+    silver: 0.68,  // ~150 of 222 (25 per section on NATA)
+    gold: 0.90,    // 200 of 222 (~33-34 per section on NATA)
+  };
+
+  if (tier === "paid") return freeList;
+  const ratio = ratioByTier[tier];
+
+  if (topicId !== "all") {
+    const cap = Math.max(3, Math.round(freeList.length * ratio));
+    return freeList.slice(0, cap);
+  }
+
+  const combined: T[] = [];
+  for (const [, group] of byTopic) {
+    const cap = Math.max(3, Math.round(group.length * ratio));
+    combined.push(...group.slice(0, cap));
+  }
+  return combined;
+}
 
 export async function GET(req: Request) {
   try {
@@ -29,9 +69,6 @@ export async function GET(req: Request) {
     if (error) throw error;
 
     const list = allQs || [];
-    const freeList = list.filter((q) => q.access_tier === "free");
-    const paidList = list.filter((q) => q.access_tier === "paid");
-
     if (userTier === "paid") {
       return NextResponse.json({
         userTier,
@@ -41,63 +78,14 @@ export async function GET(req: Request) {
       });
     }
 
-    if (userTier === "registered_free") {
-      if (topicId === "all") {
-        // Return up to ~15 free questions per section (proportional to section size, ~100 total for NATA)
-        // in a single payload so switching sections in Practice is 0ms instant!
-        const byTopic = new Map<string, typeof freeList>();
-        for (const q of freeList) {
-          const key = q.syllabus_node_id || "general";
-          if (!byTopic.has(key)) byTopic.set(key, []);
-          byTopic.get(key)!.push(q);
-        }
-        const combined: typeof freeList = [];
-        for (const [, group] of byTopic) {
-          const cap = group.length >= 40 ? 18 : 15;
-          combined.push(...group.slice(0, cap));
-        }
-        return NextResponse.json({
-          userTier,
-          totalAvailable: list.length,
-          lockedCount: Math.max(0, list.length - combined.length),
-          questions: combined,
-        });
-      }
-      const freeLimit = freeList.length >= 40 ? 18 : 15;
-      const freeSlice = freeList.slice(0, freeLimit);
-      return NextResponse.json({
-        userTier,
-        totalAvailable: list.length,
-        lockedCount: Math.max(0, list.length - freeSlice.length),
-        questions: freeSlice,
-      });
-    }
+    const freeList = list.filter((q) => q.access_tier === "free");
+    const allowedSlice = sliceFreePoolByTier(freeList, userTier, topicId);
 
-    // Guest: max 3 free questions per topic (returned across all topics in one load for instant switching)
-    if (topicId === "all") {
-      const byTopic = new Map<string, typeof freeList>();
-      for (const q of freeList) {
-        const key = q.syllabus_node_id || "general";
-        if (!byTopic.has(key)) byTopic.set(key, []);
-        byTopic.get(key)!.push(q);
-      }
-      const combined: typeof freeList = [];
-      for (const [, group] of byTopic) {
-        combined.push(...group.slice(0, 3));
-      }
-      return NextResponse.json({
-        userTier,
-        totalAvailable: list.length,
-        lockedCount: Math.max(0, list.length - combined.length),
-        questions: combined,
-      });
-    }
-    const guestSlice = freeList.slice(0, 3);
     return NextResponse.json({
       userTier,
       totalAvailable: list.length,
-      lockedCount: Math.max(0, list.length - guestSlice.length),
-      questions: guestSlice,
+      lockedCount: Math.max(0, list.length - allowedSlice.length),
+      questions: allowedSlice,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to load practice questions";

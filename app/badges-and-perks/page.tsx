@@ -159,7 +159,7 @@ export default function BadgesAndPerksPage() {
                 </div>
                 <div className="pt-3 border-t border-[#E8DEC9] mt-4 space-y-1.5 text-[11px] text-[#7C5A24] font-semibold">
                   <p>✓ Browse All Openings</p>
-                  <p>✓ Bookmark &amp; Like Posts</p>
+                  <p>✓ NATA: 2 Full Mocks + 1 Section Paper</p>
                   <p>✓ Architecture Quizzes</p>
                 </div>
               </div>
@@ -180,7 +180,7 @@ export default function BadgesAndPerksPage() {
                 </div>
                 <div className="pt-3 border-t border-[#CBD5E1] mt-4 space-y-1.5 text-[11px] text-slate-800 font-bold">
                   <p className="text-emerald-700">✓ Claim Architecture Firms</p>
-                  <p className="text-emerald-700">✓ Register New Studios</p>
+                  <p className="text-emerald-700">✓ NATA: 3 Full Mocks + 3 Section Papers</p>
                   <p>✓ View Direct Coordinates</p>
                 </div>
               </div>
@@ -204,7 +204,7 @@ export default function BadgesAndPerksPage() {
                 </div>
                 <div className="pt-3 border-t border-[#FACC15]/40 mt-4 space-y-1.5 text-[11px] text-yellow-950 font-bold">
                   <p className="text-yellow-900">✓ Post Architecture Jobs</p>
-                  <p className="text-yellow-900">✓ Public Profile Directory</p>
+                  <p className="text-yellow-900">✓ NATA: 4 Full Mocks + 6 Section Papers + 200 Qs</p>
                   <p>✓ Verified Recruiter Eligibility</p>
                 </div>
               </div>

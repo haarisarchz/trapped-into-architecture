@@ -111,7 +111,7 @@ type ExamPaperMeta = {
   slug: string;
   title: string;
   paper_type: "full_mock" | "section_paper";
-  access_tier: "free_guest" | "free_registered" | "paid";
+  access_tier: "free_guest" | "bronze" | "silver" | "gold" | "free_registered" | "paid";
   duration_mins: number;
   total_marks: number;
   question_count: number;
@@ -366,7 +366,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
   const [practiceLockedCount, setPracticeLockedCount] = useState<number>(0);
   const [attempts, setAttempts] = useState<AttemptHistoryItem[]>([]);
   const [papers, setPapers] = useState<ExamPaperMeta[]>([]);
-  const [userTier, setUserTier] = useState<"guest" | "registered_free" | "paid">("guest");
+  const [userTier, setUserTier] = useState<"guest" | "bronze" | "silver" | "gold" | "paid">("guest");
 
   const [activeTab, setActiveTab] = useState<ExamSection>(activeSection);
   const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
@@ -521,8 +521,6 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
   }, [objectiveQuestions, selectedTopicId]);
 
   const currentQuestion = filteredQuestions[currentIdx] || null;
-  const isGuestLockedTopicQ =
-    userTier === "guest" && currentIdx >= 3 && selectedTopicId !== "all";
 
   const hasCurrentTopicAnswer = useMemo(() => {
     if (!currentQuestion) return false;
@@ -1370,31 +1368,46 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                       </span>
                     </div>
                   </div>
+
+                  {/* Current Tier Status Strip */}
+                  {userTier !== "paid" && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="text-xs text-amber-950 space-y-0.5">
+                        <div className="font-black uppercase tracking-wider text-[10px] text-amber-800">
+                          {userTier === "guest"
+                            ? "Guest Preview Mode"
+                            : `Current Tier: ${userTier.toUpperCase()} Member`}
+                        </div>
+                        <div className="font-semibold">
+                          {userTier === "guest"
+                            ? "Sign in free to save your scores and unlock Bronze practice drills, more mocks, and section papers."
+                            : userTier === "bronze"
+                            ? "Verify Email & Phone and complete 45% profile for Silver, or 66% for Gold (200 Qs + 4 Mocks + 6 Section Papers)."
+                            : userTier === "silver"
+                            ? "Reach Gold (66%+ profile) to unlock 200 practice questions, 4 Full Mocks, and all 6 Free Section Papers."
+                            : "You have unlocked all Gold free content! Upgrade to Pro Pass for 100% access & all Advanced Mocks."}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {userTier === "guest" ? (
+                          <Link href="/login" className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800">
+                            Sign In Free &rarr;
+                          </Link>
+                        ) : userTier !== "gold" ? (
+                          <Link href="/profile" className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-950 text-xs font-bold hover:border-black">
+                            Complete Profile &rarr;
+                          </Link>
+                        ) : null}
+                        <Link href="/subscriptions" className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800">
+                          Pro Pass &rarr;
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+
                   {!currentQuestion ? (
                     <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center text-sm text-gray-500">
                       No verified practice questions found for this section yet.
-                    </div>
-                  ) : isGuestLockedTopicQ ? (
-                    <div className="bg-white rounded-2xl border border-indigo-200 p-10 text-center space-y-3">
-                      <Lock className="mx-auto text-indigo-600" size={32} />
-                      <h3 className="text-lg font-black text-gray-900">Sign Up Free to Unlock Full Section Practice</h3>
-                      <p className="text-sm text-gray-600 max-w-md mx-auto">
-                        Guests can preview the first 3 questions per section. Create a free account to unlock section-wise practice drills and 50% of all mock &amp; section papers!
-                      </p>
-                      <div className="flex justify-center gap-2">
-                        <Link
-                          href="/login"
-                          className="inline-block px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold"
-                        >
-                          Sign In Free &rarr;
-                        </Link>
-                        <Link
-                          href="/register"
-                          className="inline-block px-5 py-2.5 rounded-xl border border-gray-300 text-xs font-bold"
-                        >
-                          Create Free Account
-                        </Link>
-                      </div>
                     </div>
                   ) : currentQuestion.access_tier === "paid" && userTier !== "paid" ? (
                     <div className="bg-white rounded-2xl border border-amber-200 p-10 text-center space-y-3">
@@ -1609,21 +1622,48 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                       </div>
                     )}
 
-                    {/* Clean Free vs Exam Pass Upgrade Banner (No Raw Question Counts) */}
-                    {practiceLockedCount > 0 && userTier !== "paid" && (
+                    {/* Tier Status Strip + Upgrade Banner */}
+                    {userTier !== "paid" && (
                       <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
-                        <div className="text-xs sm:text-sm font-semibold text-amber-950">
-                          <Lock size={14} className="inline mr-1.5" />
-                          {userTier === "guest"
-                            ? "Create a free account to unlock 10-question section drills and 50% of all mock & section papers."
-                            : `Upgrade to the ${exam.short_name} Pro Pass to unlock the full practice bank and all advanced mock papers.`}
+                        <div className="text-xs text-amber-950 space-y-0.5">
+                          <div className="font-black uppercase tracking-wider text-[10px] text-amber-800">
+                            {userTier === "guest"
+                              ? "Guest Preview Mode (1 Sample Mock Unlocked)"
+                              : `Current Tier: ${userTier.toUpperCase()} Member`}
+                          </div>
+                          <div className="font-semibold">
+                            {userTier === "guest"
+                              ? "Register free for Bronze (2 Mocks + 1 Section Paper), reach Silver (45%) for 3 + 3, or Gold (66%) for 4 + 6."
+                              : userTier === "bronze"
+                              ? "Complete your profile to Silver (45%) for 3 Mocks + 3 Section Papers, or Gold (66%) for 4 Mocks + 6 Section Papers."
+                              : userTier === "silver"
+                              ? "Complete your profile to Gold (66%) to unlock all 4 Free Mocks and all 6 Free Section Papers."
+                              : `Upgrade to ${exam.short_name} Pro Pass to unlock all Advanced Mocks & Section Papers.`}
+                          </div>
                         </div>
-                        <Link
-                          href={userTier === "guest" ? "/login" : "/subscriptions"}
-                          className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
-                        >
-                          {userTier === "guest" ? "Sign In Free →" : "Unlock Pro Pass →"}
-                        </Link>
+                        <div className="flex flex-wrap gap-2">
+                          {userTier === "guest" ? (
+                            <Link
+                              href="/login"
+                              className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                            >
+                              Sign In Free &rarr;
+                            </Link>
+                          ) : userTier !== "gold" ? (
+                            <Link
+                              href="/profile"
+                              className="px-4 py-2 rounded-xl bg-white border border-amber-300 text-amber-950 text-xs font-bold hover:border-black"
+                            >
+                              Complete Profile &rarr;
+                            </Link>
+                          ) : null}
+                          <Link
+                            href="/subscriptions"
+                            className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                          >
+                            Pro Pass &rarr;
+                          </Link>
+                        </div>
                       </div>
                     )}
 
@@ -1684,8 +1724,12 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                 >
                                   {p.access_tier === "free_guest"
                                     ? "Free (Open)"
-                                    : p.access_tier === "free_registered"
-                                    ? "Free (Login)"
+                                    : p.access_tier === "bronze" || p.access_tier === "free_registered"
+                                    ? "Bronze (Free)"
+                                    : p.access_tier === "silver"
+                                    ? "Silver (45%+)"
+                                    : p.access_tier === "gold"
+                                    ? "Gold (66%+)"
                                     : `Pro • ₹${p.price_inr}`}
                                 </span>
                               </div>
@@ -1712,8 +1756,12 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                             ) : (
                               <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
                                 <Lock size={13} />
-                                {p.access_tier === "free_registered"
-                                  ? "Sign in free to unlock this paper"
+                                {p.access_tier === "bronze" || p.access_tier === "free_registered"
+                                  ? "Sign in free (Bronze) to unlock"
+                                  : p.access_tier === "silver"
+                                  ? "Complete profile to Silver (45%+) to unlock"
+                                  : p.access_tier === "gold"
+                                  ? "Complete profile to Gold (66%+) to unlock"
                                   : `Unlock with ${exam.short_name} Pro Pass`}
                               </div>
                             )}
@@ -1748,7 +1796,13 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                       : "bg-emerald-100 text-emerald-800"
                                   }`}
                                 >
-                                  {p.access_tier === "paid" ? `Pro • ₹${p.price_inr}` : "Free (Login)"}
+                                  {p.access_tier === "paid"
+                                    ? `Pro • ₹${p.price_inr}`
+                                    : p.access_tier === "gold"
+                                    ? "Gold (66%+)"
+                                    : p.access_tier === "silver"
+                                    ? "Silver (45%+)"
+                                    : "Bronze (Free)"}
                                 </span>
                               </div>
                               <h3 className="text-sm font-black text-gray-900 leading-snug">{p.title}</h3>
@@ -1772,7 +1826,13 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                             ) : (
                               <div className="text-[11px] font-bold text-amber-900 flex items-center gap-1">
                                 <Lock size={12} />{" "}
-                                {p.access_tier === "free_registered" ? "Login Free to Unlock" : "Pro Pass Required"}
+                                {p.access_tier === "paid"
+                                  ? "Pro Pass Required"
+                                  : p.access_tier === "gold"
+                                  ? "Gold (66%+) Required"
+                                  : p.access_tier === "silver"
+                                  ? "Silver (45%+) Required"
+                                  : "Sign in Free (Bronze)"}
                               </div>
                             )}
                           </div>

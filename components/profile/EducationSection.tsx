@@ -45,6 +45,10 @@ const DEGREE_SUGGESTIONS: Record<string, string[]> = {
     "Diploma in Architectural Assistantship",
     "Diploma in Interior Design",
   ],
+  high_school: [
+    "10th Standard (High School / SSLC)",
+    "12th Standard (Senior Secondary / HSC)",
+  ],
 };
 
 export default function EducationSection({

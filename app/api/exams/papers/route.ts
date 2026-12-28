@@ -30,7 +30,7 @@ export async function GET(req: Request) {
       });
     }
 
-    const fallback = await buildFallbackPapers(exam);
+    const fallback = await buildFallbackPapers(exam, true);
     return NextResponse.json({
       userTier,
       papers: fallback.map(({ questions: _q, ...meta }) => ({
