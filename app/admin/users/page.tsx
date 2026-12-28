@@ -951,6 +951,12 @@ export default function AdminUsersPage() {
         return;
       }
 
+      const storedRoleNorm = (stored.role || "").toLowerCase().replace(/[\s_]+/g, "");
+      const hasCachedAdminRole = ["ceo", "superadmin"].includes(storedRoleNorm);
+      if (hasCachedAdminRole) {
+        fetchData();
+      }
+
       const { data: profile } = await supabase
         .from("profiles")
         .select("*")
@@ -970,7 +976,9 @@ export default function AdminUsersPage() {
 
       setLoggedUser(profile);
       setIsCEO(roleNorm === "ceo");
-      fetchData();
+      if (!hasCachedAdminRole) {
+        fetchData();
+      }
     } catch (err) {
       console.error("checkAccess error:", err);
       router.push("/admin");
@@ -979,16 +987,18 @@ export default function AdminUsersPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [profilesRes, eduRes, expRes, pendingPhoneRes] = await Promise.all([
+    fetch("/api/auth/phone-verification")
+      .then((r) => r.json())
+      .then((res) => setPendingPhoneVerifications(res?.pending || []))
+      .catch(() => setPendingPhoneVerifications([]));
+
+    const [profilesRes, eduRes, expRes] = await Promise.all([
       supabase
         .from("profiles")
         .select("*")
         .order("created_at", { ascending: false }),
       supabase.from("profile_educations").select("*"),
       supabase.from("profile_experiences").select("*"),
-      fetch("/api/auth/phone-verification")
-        .then((r) => r.json())
-        .catch(() => ({ pending: [] })),
     ]);
 
     if (profilesRes.error) {
@@ -1024,7 +1034,6 @@ export default function AdminUsersPage() {
       });
       setUsers(enriched);
     }
-    setPendingPhoneVerifications(pendingPhoneRes.pending || []);
     setLoading(false);
   };
 
