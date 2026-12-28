@@ -69,12 +69,26 @@ export async function GET(req: Request) {
     if (error) throw error;
 
     const list = allQs || [];
+
+    // Fetch Part A drawing prompts server-side so the client never queries exam_questions directly
+    let drawingPrompts: Record<string, unknown>[] = [];
+    if (topicId === "all") {
+      const { data: prompts } = await supabase
+        .from("exam_questions")
+        .select("*")
+        .eq("exam_id", exam.id)
+        .eq("question_type", "drawing_prompt")
+        .order("created_at", { ascending: true });
+      drawingPrompts = prompts || [];
+    }
+
     if (userTier === "paid") {
       return NextResponse.json({
         userTier,
         totalAvailable: list.length,
         lockedCount: 0,
         questions: list,
+        drawingPrompts,
       });
     }
 
@@ -86,6 +100,7 @@ export async function GET(req: Request) {
       totalAvailable: list.length,
       lockedCount: Math.max(0, list.length - allowedSlice.length),
       questions: allowedSlice,
+      drawingPrompts,
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Failed to load practice questions";

@@ -181,6 +181,7 @@ function SimpleMarkdown({ text }: { text: string }) {
           if (!trimmed) return <div key={`${sIdx}-${i}`} className="h-1" />;
           const html = trimmed
             .replace(/\*\*(.*?)\*\*/g, "<strong class='text-gray-900'>$1</strong>")
+            .replace(/\*([^*]+)\*/g, "<em class='italic text-gray-800'>$1</em>")
             .replace(/^- /, "• ");
           if (trimmed.startsWith("### ")) {
             return (
@@ -239,7 +240,9 @@ function PartAReadableNotes({ text }: { text: string }) {
           </div>
           <ul className="space-y-1.5 text-sm text-gray-700 leading-relaxed">
             {blk.items.map((item, j) => {
-              const html = item.replace(/\*\*(.*?)\*\*/g, "<strong class='text-gray-950'>$1</strong>");
+              const html = item
+                .replace(/\*\*(.*?)\*\*/g, "<strong class='text-gray-950'>$1</strong>")
+                .replace(/\*([^*]+)\*/g, "<em class='italic text-gray-800'>$1</em>");
               return (
                 <li key={j} className="flex items-start gap-2">
                   <span className="text-zinc-400 font-bold mt-0.5">•</span>
@@ -330,6 +333,22 @@ function QuestionMedia({ svgSpec, mediaUrl }: { svgSpec: string | null; mediaUrl
   );
 }
 
+function formatExpectedAnswer(ans?: Record<string, unknown> | PracticeQuestion["answer_json"]): string {
+  if (!ans) return "—";
+  const a = ans as { correct?: string; correct_set?: string[]; exact?: number; min?: number; max?: number; unit?: string };
+  if (a.correct) return `Option ${a.correct}`;
+  if (Array.isArray(a.correct_set) && a.correct_set.length > 0) return `Options ${a.correct_set.join(", ")}`;
+  if (a.exact !== undefined || a.min !== undefined) {
+    const unit = a.unit ? ` ${a.unit}` : "";
+    if (a.min !== undefined && a.max !== undefined && a.min !== a.max) {
+      const val = a.exact !== undefined ? `${a.exact}${unit} ` : "";
+      return `${val}(${a.min} – ${a.max}${unit})`;
+    }
+    return `${a.exact ?? a.min}${unit}`;
+  }
+  return "—";
+}
+
 function isAnswerCorrect(
   q: PracticeQuestion,
   singleVal: string,
@@ -379,6 +398,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
   const [natInput, setNatInput] = useState<string>("");
   const [submitted, setSubmitted] = useState(false);
   const [score, setScore] = useState({ correct: 0, attempted: 0 });
+  const [answeredPracticeIds, setAnsweredPracticeIds] = useState<Record<string, boolean>>({});
   const [flaggedNotice, setFlaggedNotice] = useState<string | null>(null);
 
   // Part A Prompt drawer
@@ -444,7 +464,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
       setExam(examData as ExamDetail);
       const authHeaders = await getAuthHeaders();
 
-      const [sylRes, pyqRes, partARes, practiceRes, papersRes, attemptsRes] = await Promise.all([
+      const [sylRes, pyqRes, practiceRes, papersRes, attemptsRes] = await Promise.all([
         supabase
           .from("exam_syllabus_nodes")
           .select("*")
@@ -455,12 +475,6 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
           .select("*")
           .eq("exam_id", examData.id)
           .order("year", { ascending: false }),
-        supabase
-          .from("exam_questions")
-          .select("*")
-          .eq("exam_id", examData.id)
-          .eq("question_type", "drawing_prompt")
-          .order("created_at", { ascending: true }),
         fetch(`/api/exams/practice?slug=${encodeURIComponent(slug)}&topicId=all`, { headers: authHeaders })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
@@ -482,7 +496,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
         setExpandedNodes(initExpanded);
       }
       setPyqs((pyqRes.data || []) as PyqPaper[]);
-      const partAItems = (partARes.data || []) as PracticeQuestion[];
+      const partAItems = (practiceRes?.drawingPrompts || []) as PracticeQuestion[];
       const practiceItems = (practiceRes?.questions || []) as PracticeQuestion[];
       setQuestions([...partAItems, ...practiceItems]);
       setPracticeLockedCount(practiceRes?.lockedCount || 0);
@@ -501,6 +515,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
   const switchTab = useCallback(
     (tab: ExamSection, query = "") => {
       setActiveTab(tab);
+      if (tab === "mocks") setActivePaper(null);
       const sub = tab === "overview" ? "" : `/${tab}`;
       if (typeof window !== "undefined") {
         window.history.replaceState(null, "", `/exams/${slug}${sub}${query}`);
@@ -541,10 +556,13 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
     if (!currentQuestion || submitted || !hasCurrentTopicAnswer) return;
     const ok = isAnswerCorrect(currentQuestion, selectedOption, selectedMulti, natInput);
     setSubmitted(true);
-    setScore((prev) => ({
-      correct: prev.correct + (ok ? 1 : 0),
-      attempted: prev.attempted + 1,
-    }));
+    if (!answeredPracticeIds[currentQuestion.id]) {
+      setAnsweredPracticeIds((prev) => ({ ...prev, [currentQuestion.id]: true }));
+      setScore((prev) => ({
+        correct: prev.correct + (ok ? 1 : 0),
+        attempted: prev.attempted + 1,
+      }));
+    }
   };
 
   const handleFlagQuestion = async (questionId: string) => {
@@ -1028,7 +1046,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
             {/* TAB 3: SYLLABUS & STUDY GUIDE (/exams/[slug]/syllabus) */}
             {activeTab === "syllabus" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-8 space-y-6">
+                <div className="lg:col-span-8 min-w-0 space-y-6">
                   {/* Clean Syllabus Division Header + Expand/Collapse Controls */}
                   <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} p-5 shadow-xs space-y-4`}>
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1338,7 +1356,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
             {/* TAB 5: SECTION-WISE PRACTICE (/exams/[slug]/practice) */}
             {activeTab === "practice" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-8 space-y-5">
+                <div className="lg:col-span-8 min-w-0 space-y-5">
                   <div className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base sm:text-lg font-black text-gray-950">Section-Wise Practice</h2>
@@ -1555,7 +1573,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                             ) : (
                               <>
                                 <XCircle size={16} /> Incorrect — Expected:{" "}
-                                <code>{JSON.stringify(currentQuestion.answer_json)}</code>
+                                <span className="font-bold">{formatExpectedAnswer(currentQuestion.answer_json)}</span>
                               </>
                             )}
                           </div>
@@ -1599,6 +1617,40 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                           )}
                         </div>
                       </div>
+
+                      {/* End-of-Slice Next-Tier Unlock Card */}
+                      {submitted && currentIdx === filteredQuestions.length - 1 && practiceLockedCount > 0 && userTier !== "paid" && (
+                        <div className="mt-4 p-5 rounded-2xl bg-zinc-950 text-white flex flex-wrap items-center justify-between gap-4">
+                          <div className="space-y-1">
+                            <div className="text-[10px] font-black uppercase tracking-wider text-amber-400">
+                              Section Preview Complete
+                            </div>
+                            <div className="text-sm font-black">
+                              {userTier === "guest"
+                                ? "Sign up free to unlock more section practice & 2 Full Mocks"
+                                : userTier === "bronze"
+                                ? "Complete your profile to Silver (45%) or Gold (66%) to unlock more questions"
+                                : userTier === "silver"
+                                ? "Reach Gold (66%+ profile) for 200 practice questions & all 6 Free Section Papers"
+                                : `Upgrade to ${exam.short_name} Pro Pass for 100% of all questions & Advanced Mocks`}
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {userTier === "guest" ? (
+                              <Link href="/login" className="px-4 py-2 rounded-xl bg-amber-400 text-black text-xs font-black hover:bg-amber-300">
+                                Sign In Free &rarr;
+                              </Link>
+                            ) : userTier !== "gold" ? (
+                              <Link href="/profile" className="px-4 py-2 rounded-xl bg-white text-black text-xs font-black hover:bg-gray-200">
+                                Complete Profile &rarr;
+                              </Link>
+                            ) : null}
+                            <Link href="/subscriptions" className="px-4 py-2 rounded-xl bg-amber-400 text-black text-xs font-black hover:bg-amber-300">
+                              Pro Pass &rarr;
+                            </Link>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1615,7 +1667,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
               <div>
                 {!activePaper ? (
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                    <div className="lg:col-span-8 space-y-8">
+                    <div className="lg:col-span-8 min-w-0 space-y-8">
                     {paperLoading && (
                       <div className="p-6 bg-white rounded-2xl border border-gray-200 flex items-center justify-center gap-2 text-sm font-bold">
                         <Loader2 className="animate-spin" size={18} /> Loading paper...
@@ -1754,16 +1806,25 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                 )}
                               </div>
                             ) : (
-                              <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                              <Link
+                                href={
+                                  p.access_tier === "bronze" || p.access_tier === "free_registered"
+                                    ? "/login"
+                                    : p.access_tier === "silver" || p.access_tier === "gold"
+                                    ? "/profile"
+                                    : "/subscriptions"
+                                }
+                                className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 hover:text-black hover:underline"
+                              >
                                 <Lock size={13} />
                                 {p.access_tier === "bronze" || p.access_tier === "free_registered"
-                                  ? "Sign in free (Bronze) to unlock"
+                                  ? "Sign in free (Bronze) to unlock →"
                                   : p.access_tier === "silver"
-                                  ? "Complete profile to Silver (45%+) to unlock"
+                                  ? "Complete profile to Silver (45%+) →"
                                   : p.access_tier === "gold"
-                                  ? "Complete profile to Gold (66%+) to unlock"
-                                  : `Unlock with ${exam.short_name} Pro Pass`}
-                              </div>
+                                  ? "Complete profile to Gold (66%+) →"
+                                  : `Unlock with ${exam.short_name} Pro Pass →`}
+                              </Link>
                             )}
                           </div>
                         ))}
@@ -1824,16 +1885,25 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                 </button>
                               </div>
                             ) : (
-                              <div className="text-[11px] font-bold text-amber-900 flex items-center gap-1">
+                              <Link
+                                href={
+                                  p.access_tier === "paid"
+                                    ? "/subscriptions"
+                                    : p.access_tier === "silver" || p.access_tier === "gold"
+                                    ? "/profile"
+                                    : "/login"
+                                }
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 hover:text-black hover:underline"
+                              >
                                 <Lock size={12} />{" "}
                                 {p.access_tier === "paid"
-                                  ? "Pro Pass Required"
+                                  ? "Pro Pass Required →"
                                   : p.access_tier === "gold"
-                                  ? "Gold (66%+) Required"
+                                  ? "Gold (66%+) Required →"
                                   : p.access_tier === "silver"
-                                  ? "Silver (45%+) Required"
-                                  : "Sign in Free (Bronze)"}
-                              </div>
+                                  ? "Silver (45%+) Required →"
+                                  : "Sign in Free (Bronze) →"}
+                              </Link>
                             )}
                           </div>
                         ))}
@@ -1927,7 +1997,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                 Q{i + 1} • {r.question_type.toUpperCase()}
                               </span>
                               <span className={r.isCorrect ? "text-emerald-700" : "text-red-700"}>
-                                {r.isCorrect ? "✓ Correct" : `✗ Expected: ${JSON.stringify(r.answer_json)}`}
+                                {r.isCorrect ? "✓ Correct" : `✗ Expected: ${formatExpectedAnswer(r.answer_json)}`}
                               </span>
                             </div>
                             <p className="text-sm font-bold text-gray-900">{r.stem}</p>
@@ -1976,9 +2046,17 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                       </div>
 
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                        <div className="lg:col-span-8 bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
+                        <div className="lg:col-span-8 min-w-0 bg-white rounded-2xl border border-gray-200 p-6 space-y-5">
                           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
                             <div>
+                              <div className="flex items-center gap-2 mb-0.5">
+                                <button
+                                  onClick={() => setActivePaper(null)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-500 hover:text-black cursor-pointer"
+                                >
+                                  <ArrowLeft size={12} /> Exit to Mock Tests
+                                </button>
+                              </div>
                               <div className="text-[11px] font-black uppercase text-indigo-700">
                                 {activePaper.title} ({paperRunMode === "study" ? "Study Mode" : "Exam Mode"})
                               </div>

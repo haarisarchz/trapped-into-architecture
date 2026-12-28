@@ -3675,6 +3675,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
       <option value="Practising Architect / Principal Architect">Practising Architect / Principal Architect</option>
       <option value="Academician / Professor / Faculty">Academician / Professor / Faculty</option>
       <option value="Architecture Student">Architecture Student (Undergraduate / Postgraduate)</option>
+      <option value="NATA / B.Arch Aspirant (School Student)">NATA / B.Arch Aspirant (10th / 12th Student)</option>
       <option value="Research Scholar / PhD">Research Scholar / PhD</option>
       <option value="Other Design Professional">Other Design Professional / Enthusiast</option>
     </select>
