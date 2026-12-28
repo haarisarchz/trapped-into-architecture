@@ -58,7 +58,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.85,
     },
     ...["nata", "gate", "igbc", "leed"].flatMap((slug) =>
-      ["", "/eligibility", "/syllabus", "/samples", "/practice"].map((sub) => ({
+      ["", "/eligibility", "/syllabus", "/samples", "/practice", "/mocks"].map((sub) => ({
         url: `${BASE_URL}/exams/${slug}${sub}`,
         lastModified: new Date(),
         changeFrequency: "weekly" as const,

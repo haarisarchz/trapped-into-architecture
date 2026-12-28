@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Briefcase,
   Building2,
-  Compass,
   GraduationCap,
   HelpCircle,
   Landmark,
@@ -17,20 +16,18 @@ export const PLATFORM_LINKS = [
   {
     href: "/jobs",
     title: "Architecture Jobs",
-    cta: "Browse Roles",
+    cta: "Browse Jobs",
     description:
       "Explore verified full-time, contract, and remote openings at leading architecture, interior, and urban design studios.",
     icon: Briefcase,
-    accent: "text-indigo-700 bg-indigo-50 border-indigo-200",
   },
   {
     href: "/internships",
     title: "Studio Internships",
-    cta: "Find Training",
+    cta: "Browse Internships",
     description:
       "Kickstart your portfolio with hands-on practical training opportunities curated for B.Arch and M.Arch students.",
     icon: GraduationCap,
-    accent: "text-amber-700 bg-amber-50 border-amber-200",
   },
   {
     href: "/companies",
@@ -39,16 +36,14 @@ export const PLATFORM_LINKS = [
     description:
       "Discover architecture practices, multidisciplinary firms, studio profiles, and project portfolios across India.",
     icon: Building2,
-    accent: "text-sky-700 bg-sky-50 border-sky-200",
   },
   {
     href: "/institutions",
     title: "Architecture Institutions",
-    cta: "Compare Colleges",
+    cta: "Explore Colleges",
     description:
       "Compare recognized architecture colleges, annual intake capacity, locations, and NIRF rankings.",
     icon: School,
-    accent: "text-violet-700 bg-violet-50 border-violet-200",
   },
   {
     href: "/quizzes",
@@ -57,25 +52,22 @@ export const PLATFORM_LINKS = [
     description:
       "Test your architectural eye with weekly visual challenges on Pritzker laureates, history, and design concepts.",
     icon: HelpCircle,
-    accent: "text-emerald-700 bg-emerald-50 border-emerald-200",
   },
   {
     href: "/news-feed",
     title: "Architecture News Feed",
-    cta: "Read Updates",
+    cta: "Read Feed",
     description:
       "Stay updated with design competitions, studio spotlights, hiring announcements, and community insights.",
     icon: Newspaper,
-    accent: "text-rose-700 bg-rose-50 border-rose-200",
   },
   {
     href: "/resources/landmarks",
     title: "Architectural Landmarks",
-    cta: "Study Icons",
+    cta: "Study Landmarks",
     description:
       "Browse an illustrated reference library of iconic buildings, structural systems, and master architects.",
     icon: Landmark,
-    accent: "text-teal-700 bg-teal-50 border-teal-200",
   },
 ];
 
@@ -85,52 +77,42 @@ export default function ExplorePlatformSidebar({
   stickyClass?: string;
 }) {
   return (
-    <aside className={`${stickyClass} space-y-4`}>
-      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs">
-        <div className="px-5 py-4 bg-zinc-950 text-white flex items-center justify-between gap-2">
-          <div>
-            <div className="text-[10px] font-black uppercase tracking-widest text-zinc-400 flex items-center gap-1.5">
-              <Compass size={12} className="text-amber-400" />
-              More on Trapped Into Architecture
-            </div>
-            <h2 className="text-base font-black tracking-tight mt-0.5">
-              Explore Our Platform
-            </h2>
-          </div>
-          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/10 text-zinc-200">
-            7 Hubs
-          </span>
+    <aside className={`${stickyClass} space-y-5`}>
+      <div className="bg-white rounded-2xl border border-slate-300 overflow-hidden shadow-xs">
+        <div className="bg-slate-50 border-b border-slate-200 px-4 py-3">
+          <h3 className="text-xs sm:text-sm font-black text-slate-950 uppercase tracking-wider">
+            Explore Trapped Into Architecture
+          </h3>
         </div>
-
-        <div className="divide-y divide-gray-100">
+        <div className="p-4 space-y-3">
           {PLATFORM_LINKS.map((item) => {
             const Icon = item.icon;
             return (
-              <Link
+              <div
                 key={item.href}
-                href={item.href}
-                className="group block px-4 py-3.5 hover:bg-zinc-50/90 transition"
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-300 hover:border-slate-500 transition"
               >
-                <div className="flex items-start gap-3">
-                  <div className={`p-2 rounded-xl border shrink-0 mt-0.5 ${item.accent}`}>
+                <div className="flex items-start gap-3 mb-2.5">
+                  <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
                     <Icon size={16} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-black text-gray-900 group-hover:underline">
-                        {item.title}
-                      </span>
-                      <ArrowRight
-                        size={13}
-                        className="text-gray-400 group-hover:text-black group-hover:translate-x-0.5 transition shrink-0"
-                      />
-                    </div>
-                    <p className="text-xs text-gray-600 mt-1 leading-relaxed">
+                    <h4 className="text-xs sm:text-sm font-black text-slate-950">
+                      {item.title}
+                    </h4>
+                    <p className="text-xs text-slate-700 leading-snug mt-0.5">
                       {item.description}
                     </p>
                   </div>
                 </div>
-              </Link>
+                <Link
+                  href={item.href}
+                  className="w-full py-2 px-3 rounded-lg bg-black hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition"
+                >
+                  <span>{item.cta}</span>
+                  <ArrowRight size={13} />
+                </Link>
+              </div>
             );
           })}
         </div>

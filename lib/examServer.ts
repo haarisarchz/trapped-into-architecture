@@ -21,6 +21,17 @@ export async function resolveUserTier(req: Request, examId: string): Promise<{ t
 
   if (!userId) return { tier: "guest", userId: null };
 
+  // Unlock all benefits exclusively for the CEO account
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", userId)
+    .maybeSingle();
+  const normalizedRole = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
+  if (normalizedRole === "ceo") {
+    return { tier: "paid", userId };
+  }
+
   // Check active entitlement
   const { data: ents } = await supabase
     .from("exam_entitlements")

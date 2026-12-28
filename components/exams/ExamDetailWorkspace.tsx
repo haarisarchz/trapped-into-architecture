@@ -14,6 +14,7 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eye,
   FileText,
@@ -30,7 +31,7 @@ import {
   XCircle,
 } from "lucide-react";
 
-export type ExamSection = "overview" | "eligibility" | "syllabus" | "samples" | "practice";
+export type ExamSection = "overview" | "eligibility" | "syllabus" | "samples" | "practice" | "mocks";
 
 type ExamDetail = {
   id: string;
@@ -368,7 +369,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
   const [userTier, setUserTier] = useState<"guest" | "registered_free" | "paid">("guest");
 
   const [activeTab, setActiveTab] = useState<ExamSection>(activeSection);
-  const [practiceMode, setPracticeMode] = useState<"topic" | "papers">("topic");
+  const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
 
   // Topic Practice state
   const [selectedTopicId, setSelectedTopicId] = useState<string>("all");
@@ -419,9 +420,9 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
     const modeParam = sp.get("mode");
     if (topicParam) {
       setSelectedTopicId(topicParam);
-      setPracticeMode("topic");
+      setActiveTab("practice");
     } else if (modeParam === "papers") {
-      setPracticeMode("papers");
+      setActiveTab("mocks");
     }
   }, []);
 
@@ -471,7 +472,16 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
           .catch(() => null),
       ]);
 
-      setSyllabus((sylRes.data || []) as SyllabusNode[]);
+      const loadedSyllabus = (sylRes.data || []) as SyllabusNode[];
+      setSyllabus(loadedSyllabus);
+      if (loadedSyllabus.length > 0) {
+        const firstA = loadedSyllabus.find((n) => n.node_type === "part_a");
+        const firstB = loadedSyllabus.find((n) => n.node_type !== "part_a");
+        const initExpanded: Record<string, boolean> = {};
+        if (firstA) initExpanded[firstA.id] = true;
+        if (firstB) initExpanded[firstB.id] = true;
+        setExpandedNodes(initExpanded);
+      }
       setPyqs((pyqRes.data || []) as PyqPaper[]);
       const partAItems = (partARes.data || []) as PracticeQuestion[];
       const practiceItems = (practiceRes?.questions || []) as PracticeQuestion[];
@@ -646,14 +656,6 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
-  const sampleGallery = useMemo(() => {
-    const photoEx = objectiveQuestions.find((q) => Boolean(q.media_url));
-    const svgEx = objectiveQuestions.find((q) => q.question_type === "spatial_svg");
-    const natEx = objectiveQuestions.find((q) => q.question_type === "nat");
-    const mcqEx = objectiveQuestions.find((q) => q.question_type === "mcq" && !q.media_url);
-    return [photoEx, svgEx, natEx, mcqEx].filter(Boolean) as PracticeQuestion[];
-  }, [objectiveQuestions]);
-
   const currentPaperQ = paperQuestions[paperIdx] || null;
   const fullMocks = papers.filter((p) => p.paper_type === "full_mock");
   const sectionPapers = papers.filter((p) => p.paper_type === "section_paper");
@@ -708,8 +710,9 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
     { id: "overview", label: "Overview", href: `/exams/${slug}`, icon: BookOpen },
     { id: "eligibility", label: "Eligibility & Rules", href: `/exams/${slug}/eligibility`, icon: ShieldCheck },
     { id: "syllabus", label: "Syllabus & Study Guide", href: `/exams/${slug}/syllabus`, icon: Layers },
-    { id: "samples", label: "Sample Papers & Examples", href: `/exams/${slug}/samples`, icon: FileText },
-    { id: "practice", label: "Practice & Mock Tests", href: `/exams/${slug}/practice`, icon: HelpCircle },
+    { id: "samples", label: "Sample Papers", href: `/exams/${slug}/samples`, icon: FileText },
+    { id: "practice", label: "Practice", href: `/exams/${slug}/practice`, icon: HelpCircle },
+    { id: "mocks", label: "Mock Tests", href: `/exams/${slug}/mocks`, icon: Play },
   ];
 
   return (
@@ -792,8 +795,8 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                     </button>
                     <button
                       onClick={() => {
-                        setPracticeMode("papers");
-                        switchTab("practice", "?mode=papers");
+                        setActivePaper(null);
+                        switchTab("mocks");
                       }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer"
                     >
@@ -1053,187 +1056,258 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
 
             {/* TAB 3: SYLLABUS & STUDY GUIDE (/exams/[slug]/syllabus) */}
             {activeTab === "syllabus" && (
-              <div className="space-y-8">
-                {/* Syllabus Overview + Exam Split-Up at Top */}
-                <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} p-6 shadow-xs space-y-5`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full ${accent.pill}`}>
-                        Syllabus &amp; Exam Split-Up
-                      </span>
-                      <h2 className="text-lg sm:text-xl font-black text-gray-950 mt-1.5">
-                        What You Need to Study for {exam.short_name} ({syllabus.length} Modules)
-                      </h2>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-8 space-y-6">
+                  {/* Clean Syllabus Division Header + Expand/Collapse Controls */}
+                  <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} p-5 shadow-xs space-y-4`}>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full ${accent.pill}`}>
+                          {partANodes.length > 0 ? "Part A + Part B Syllabus" : `${syllabus.length} Core Modules`}
+                        </span>
+                        <h2 className="text-base sm:text-lg font-black text-gray-950 mt-1.5">
+                          {exam.short_name} Syllabus &amp; Study Guide
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            const all: Record<string, boolean> = {};
+                            syllabus.forEach((n) => (all[n.id] = true));
+                            setExpandedNodes(all);
+                          }}
+                          className="px-3 py-1.5 rounded-xl border border-gray-300 bg-white text-xs font-bold hover:border-black cursor-pointer"
+                        >
+                          Expand All
+                        </button>
+                        <button
+                          onClick={() => setExpandedNodes({})}
+                          className="px-3 py-1.5 rounded-xl border border-gray-300 bg-white text-xs font-bold hover:border-black cursor-pointer"
+                        >
+                          Collapse All
+                        </button>
+                      </div>
                     </div>
-                    <span className="text-xs font-bold text-gray-500">
-                      Click any module below to jump directly to its notes
-                    </span>
+
+                    <p className="text-sm text-gray-600 leading-relaxed">
+                      {partANodes.length > 0
+                        ? `Divided into Part A (${partANodes.length} offline drawing & 3D tasks — 80 Marks) and Part B (${partBNodes.length} computer-based aptitude sections — 120 Marks). Click any module below to expand its study notes and visual reference.`
+                        : `Organized into ${syllabus.length} weighted study modules. Click any module below to expand its key concepts, formulas, and study notes, then jump straight into 10-question practice.`}
+                    </p>
                   </div>
 
-                  <p className="text-sm text-gray-600 leading-relaxed">
-                    {partANodes.length > 0
-                      ? `The ${exam.short_name} syllabus is divided into Part A (${partANodes.length} offline drawing & 3D composition tasks worth 80 marks) and Part B (${partBNodes.length} computer-based aptitude & quantitative topics worth 120 marks).`
-                      : `The ${exam.short_name} syllabus covers ${syllabus.length} core modules weighted by exam importance. Master each module below, then click Practice to test yourself.`}
-                  </p>
+                  {/* PART A: Expandable Modules */}
+                  {partANodes.length > 0 && (
+                    <div className="space-y-4">
+                      <div className="rounded-2xl border border-zinc-200 bg-zinc-900 text-white px-5 py-4">
+                        <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-white text-zinc-950">
+                          Part A • Offline Drawing &amp; 3D Test (80 Marks)
+                        </span>
+                        <h3 className="text-base sm:text-lg font-black mt-1.5 text-white">
+                          Part A: Drawing, Sketching &amp; 3D Composition
+                        </h3>
+                      </div>
 
-                  {/* Detailed Pattern & Section Split-Up moved here from Sidebar */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs">
-                      <span className="text-gray-500 font-bold uppercase block">Exam Mode</span>
-                      <span className="font-black text-gray-900 mt-0.5 block">
-                        {exam.exam_pattern_json?.mode || "—"}
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs">
-                      <span className="text-gray-500 font-bold uppercase block">Duration &amp; Marks</span>
-                      <span className="font-black text-gray-900 mt-0.5 block">
-                        {exam.exam_pattern_json?.duration_mins || 180} mins • {exam.exam_pattern_json?.total_marks || "—"} Marks
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs">
-                      <span className="text-gray-500 font-bold uppercase block">Marking Rule</span>
-                      <span className="font-black text-gray-900 mt-0.5 block">
-                        {exam.exam_pattern_json?.negative_marking || "No negative marking"}
-                      </span>
-                    </div>
-                  </div>
+                      <div className="space-y-3.5">
+                        {partANodes.map((node, idx) => {
+                          const isOpen = Boolean(expandedNodes[node.id]);
+                          const { textOnly, svgs } = extractSvgAndText(node.study_notes);
+                          const nodePrompts = partAPrompts.filter((p) => p.syllabus_node_id === node.id);
+                          const promptsOpen = Boolean(openPartAPrompts[node.id]);
 
-                  {Array.isArray(exam.exam_pattern_json?.sections) && exam.exam_pattern_json.sections.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                      {exam.exam_pattern_json.sections.map((s) => (
-                        <div key={s.name} className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
-                          <div className="font-bold text-gray-900">{s.name}</div>
-                          <div className="text-gray-500 mt-0.5">
-                            {s.marks} Marks {s.question_types?.length ? `• ${s.question_types.join(", ")}` : ""}
-                          </div>
-                        </div>
-                      ))}
+                          return (
+                            <div
+                              id={`syllabus-node-${node.id}`}
+                              key={node.id}
+                              className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-zinc-900 overflow-hidden shadow-xs scroll-mt-40"
+                            >
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedNodes((prev) => ({ ...prev, [node.id]: !isOpen }))
+                                }
+                                className="w-full px-5 py-4 bg-zinc-50 hover:bg-zinc-100 border-b border-zinc-200 flex items-center justify-between gap-3 text-left cursor-pointer transition"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className="w-7 h-7 rounded-lg bg-zinc-900 text-white text-xs font-black flex items-center justify-center shrink-0">
+                                    A{idx + 1}
+                                  </span>
+                                  <span className="text-sm sm:text-base font-black text-zinc-950 truncate">
+                                    {node.title}
+                                  </span>
+                                </div>
+                                <ChevronDown
+                                  size={18}
+                                  className={`text-zinc-600 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                                />
+                              </button>
+
+                              {isOpen && (
+                                <div className="p-6 space-y-5">
+                                  <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                                    <div className={svgs.length > 0 ? "md:col-span-7 space-y-4" : "md:col-span-12 space-y-4"}>
+                                      <PartAReadableNotes text={textOnly} />
+                                      {Array.isArray(node.key_concepts) && node.key_concepts.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 pt-1">
+                                          {node.key_concepts.map((c) => (
+                                            <span
+                                              key={c}
+                                              className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900"
+                                            >
+                                              {c}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {svgs.length > 0 && (
+                                      <div className="md:col-span-5 flex flex-col items-center justify-center bg-gray-50 border border-gray-200 rounded-2xl p-4">
+                                        <div className="text-[11px] font-black uppercase text-gray-500 mb-2">
+                                          Visual Reference Sketch
+                                        </div>
+                                        <div dangerouslySetInnerHTML={{ __html: svgs[0] }} />
+                                      </div>
+                                    )}
+                                  </div>
+
+                                  {nodePrompts.length > 0 && (
+                                    <div className="pt-3 border-t border-gray-100 space-y-3">
+                                      <button
+                                        onClick={() =>
+                                          setOpenPartAPrompts((prev) => ({ ...prev, [node.id]: !promptsOpen }))
+                                        }
+                                        className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
+                                      >
+                                        {promptsOpen
+                                          ? "Hide Practice Prompts"
+                                          : `How to Practice (${nodePrompts.length} Prompts + Rubrics)`}
+                                      </button>
+
+                                      {promptsOpen && (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+                                          {nodePrompts.map((pr) => {
+                                            const rOpen = Boolean(openRubrics[pr.id]);
+                                            return (
+                                              <div key={pr.id} className="bg-zinc-50 rounded-xl border border-gray-200 p-4 space-y-3">
+                                                <div className={`text-xs font-bold ${accent.icon}`}>
+                                                  {pr.marks} Marks • Suggested Time: 30 mins
+                                                </div>
+                                                <p className="text-sm font-bold text-gray-900">{pr.stem}</p>
+                                                {pr.svg_spec && (
+                                                  <div
+                                                    className="inline-block border border-gray-200 rounded-lg p-2 bg-white"
+                                                    dangerouslySetInnerHTML={{ __html: pr.svg_spec }}
+                                                  />
+                                                )}
+                                                <button
+                                                  onClick={() =>
+                                                    setOpenRubrics((prev) => ({ ...prev, [pr.id]: !rOpen }))
+                                                  }
+                                                  className="w-full py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer"
+                                                >
+                                                  {rOpen ? "Hide Self-Check Rubric" : "View Self-Check Rubric"}
+                                                </button>
+                                                {rOpen && pr.explanation_md && (
+                                                  <div className={`p-3 rounded-lg border ${accent.softBg}`}>
+                                                    <SimpleMarkdown text={pr.explanation_md} />
+                                                  </div>
+                                                )}
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
 
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {syllabus.map((node, i) => (
-                      <button
-                        key={node.id}
-                        onClick={() => {
-                          const el = document.getElementById(`syllabus-node-${node.id}`);
-                          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-black hover:text-white text-xs font-bold text-zinc-900 border border-zinc-200 transition cursor-pointer"
-                      >
-                        {i + 1}. {node.title}
-                        {node.weightage_pct !== null ? ` (${node.weightage_pct}%)` : ""}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {partANodes.length > 0 && (
-                  <div className="space-y-5">
-                    <div className="rounded-2xl border border-zinc-200 bg-zinc-900 text-white p-5">
-                      <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-white text-zinc-950">
-                        Part A • Offline Drawing &amp; 3D Test (80 Marks)
+                  {/* PART B / CORE MODULES: Expandable Modules */}
+                  <div className="space-y-4">
+                    <div className={`rounded-2xl border px-5 py-4 ${accent.headerBg}`}>
+                      <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${accent.pill}`}>
+                        {partANodes.length > 0 ? "Part B • Computer-Based Aptitude (120 Marks)" : "Core Syllabus Modules"}
                       </span>
-                      <h2 className="text-xl font-black mt-2 text-white">Part A: Drawing, Sketching &amp; 3D Composition</h2>
-                      <p className="text-xs sm:text-sm text-zinc-300 mt-0.5">
-                        Scan the core rules for each offline task, study the visual reference sketch on the right, and practice with the built-in rubrics.
-                      </p>
+                      <h3 className={`text-base sm:text-lg font-black mt-1.5 ${accent.headerText}`}>
+                        {partANodes.length > 0 ? "Part B: Aptitude & Quantitative Study Guide" : `${exam.short_name}: Core Modules & Study Notes`}
+                      </h3>
                     </div>
 
-                    <div className="space-y-5">
-                      {partANodes.map((node, idx) => {
-                        const { textOnly, svgs } = extractSvgAndText(node.study_notes);
-                        const nodePrompts = partAPrompts.filter((p) => p.syllabus_node_id === node.id);
-                        const promptsOpen = Boolean(openPartAPrompts[node.id]);
-
+                    <div className="space-y-3.5">
+                      {partBNodes.map((node, idx) => {
+                        const isOpen = Boolean(expandedNodes[node.id]);
+                        const { textOnly } = extractSvgAndText(node.study_notes);
                         return (
                           <div
                             id={`syllabus-node-${node.id}`}
                             key={node.id}
-                            className="bg-white rounded-2xl border border-gray-200 border-t-4 border-t-zinc-900 overflow-hidden shadow-xs scroll-mt-40"
+                            className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs scroll-mt-40`}
                           >
-                            <div className="px-6 py-3.5 bg-zinc-100 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2.5">
-                                <span className="w-7 h-7 rounded-lg bg-zinc-900 text-white text-xs font-black flex items-center justify-center">
-                                  {idx + 1}
+                            <div className="px-5 py-4 bg-zinc-50 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedNodes((prev) => ({ ...prev, [node.id]: !isOpen }))
+                                }
+                                className="flex items-center gap-2.5 text-left flex-1 min-w-0 cursor-pointer"
+                              >
+                                <span className={`px-2.5 py-0.5 rounded-full text-xs font-black shrink-0 ${neutral.pill}`}>
+                                  Topic {idx + 1}
                                 </span>
-                                <h3 className="text-base sm:text-lg font-black text-zinc-950">{node.title}</h3>
-                              </div>
-                              {nodePrompts.length > 0 && (
-                                <button
-                                  onClick={() =>
-                                    setOpenPartAPrompts((prev) => ({ ...prev, [node.id]: !promptsOpen }))
-                                  }
-                                  className="px-3.5 py-1.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
-                                >
-                                  {promptsOpen
-                                    ? "Hide Practice Prompts"
-                                    : `How to Practice (${nodePrompts.length} Prompts + Rubrics)`}
-                                </button>
-                              )}
+                                <span className="text-sm sm:text-base font-black text-zinc-950 truncate">
+                                  {node.title}
+                                </span>
+                                {node.weightage_pct !== null && (
+                                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-gray-700 border border-gray-200 shrink-0">
+                                    ~{node.weightage_pct}%
+                                  </span>
+                                )}
+                                <ChevronDown
+                                  size={16}
+                                  className={`text-zinc-500 shrink-0 ml-auto transition-transform ${isOpen ? "rotate-180" : ""}`}
+                                />
+                              </button>
+
+                              <button
+                                onClick={() => {
+                                  setSelectedTopicId(node.id);
+                                  setCurrentIdx(0);
+                                  resetQuestionState();
+                                  switchTab("practice", `?topicId=${encodeURIComponent(node.id)}`);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer shrink-0"
+                              >
+                                Practice <ArrowRight size={12} />
+                              </button>
                             </div>
 
-                            <div className="p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-                              <div className={svgs.length > 0 ? "md:col-span-7 space-y-4" : "md:col-span-12 space-y-4"}>
-                                <PartAReadableNotes text={textOnly} />
+                            {isOpen && (
+                              <div className="p-6 space-y-4">
+                                {textOnly && <SimpleMarkdown text={textOnly} />}
                                 {Array.isArray(node.key_concepts) && node.key_concepts.length > 0 && (
-                                  <div className="flex flex-wrap gap-2 pt-1">
-                                    {node.key_concepts.map((c) => (
-                                      <span
-                                        key={c}
-                                        className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900"
-                                      >
-                                        {c}
-                                      </span>
-                                    ))}
+                                  <div className="pt-2 border-t border-gray-100">
+                                    <div className="text-[11px] font-black uppercase text-gray-400 mb-2">
+                                      Key Concepts Covered
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                      {node.key_concepts.map((concept) => (
+                                        <span
+                                          key={concept}
+                                          className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-gray-100 text-gray-800 border border-gray-200"
+                                        >
+                                          {concept}
+                                        </span>
+                                      ))}
+                                    </div>
                                   </div>
                                 )}
-                              </div>
-
-                              {svgs.length > 0 && (
-                                <div className="md:col-span-5 flex flex-col items-center justify-center bg-gray-50 border border-gray-200 rounded-2xl p-4">
-                                  <div className="text-[11px] font-black uppercase text-gray-500 mb-2">
-                                    Visual Reference Sketch
-                                  </div>
-                                  <div dangerouslySetInnerHTML={{ __html: svgs[0] }} />
-                                </div>
-                              )}
-                            </div>
-
-                            {promptsOpen && nodePrompts.length > 0 && (
-                              <div className="px-6 pb-6 pt-2 border-t border-gray-100 bg-gray-50/70">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3">
-                                  {nodePrompts.map((pr) => {
-                                    const rOpen = Boolean(openRubrics[pr.id]);
-                                    return (
-                                      <div key={pr.id} className="bg-white rounded-xl border border-gray-200 p-4 space-y-3">
-                                        <div className={`text-xs font-bold ${accent.icon}`}>
-                                          {pr.marks} Marks • Suggested Time: 30 mins
-                                        </div>
-                                        <p className="text-sm font-bold text-gray-900">{pr.stem}</p>
-                                        {pr.svg_spec && (
-                                          <div
-                                            className="inline-block border border-gray-200 rounded-lg p-2 bg-gray-50"
-                                            dangerouslySetInnerHTML={{ __html: pr.svg_spec }}
-                                          />
-                                        )}
-                                        <button
-                                          onClick={() =>
-                                            setOpenRubrics((prev) => ({ ...prev, [pr.id]: !rOpen }))
-                                          }
-                                          className="w-full py-2 rounded-lg bg-black text-white text-xs font-bold cursor-pointer"
-                                        >
-                                          {rOpen ? "Hide Self-Check Rubric" : "View Self-Check Rubric"}
-                                        </button>
-                                        {rOpen && pr.explanation_md && (
-                                          <div className={`p-3 rounded-lg border ${accent.softBg}`}>
-                                            <SimpleMarkdown text={pr.explanation_md} />
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
                               </div>
                             )}
                           </div>
@@ -1241,93 +1315,22 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                       })}
                     </div>
                   </div>
-                )}
+                </div>
 
-                <div className="space-y-5">
-                  <div className={`rounded-2xl border p-5 ${accent.headerBg}`}>
-                    <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full ${accent.pill}`}>
-                      {partANodes.length > 0 ? "Part B • Computer-Based Aptitude Test (120 Marks)" : "Core Syllabus Modules"}
-                    </span>
-                    <h2 className={`text-xl font-black mt-1.5 ${accent.headerText}`}>
-                      {partANodes.length > 0 ? "Part B: Core Topics & Teaching Sheets" : `${exam.short_name}: Core Topics & Teaching Sheets`}
-                    </h2>
-                    <p className={`text-xs sm:text-sm mt-0.5 ${accent.headerText} opacity-85`}>
-                      Master each topic below and jump directly into a 10-question topic practice set.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-5">
-                    {partBNodes.map((node, idx) => {
-                      const styleSet = idx % 2 === 0 ? accent : neutral;
-                      const { textOnly } = extractSvgAndText(node.study_notes);
-                      return (
-                        <div
-                          id={`syllabus-node-${node.id}`}
-                          key={node.id}
-                          className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${styleSet.border} overflow-hidden shadow-xs scroll-mt-40`}
-                        >
-                          <div className={`px-6 py-3.5 ${styleSet.headerBg} border-b flex flex-wrap items-center justify-between gap-3`}>
-                            <div className="flex items-center gap-2.5">
-                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${styleSet.pill}`}>
-                                Topic {idx + 1}
-                              </span>
-                              <h3 className={`text-base sm:text-lg font-black ${styleSet.headerText}`}>{node.title}</h3>
-                              {node.weightage_pct !== null && (
-                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white text-gray-800 border border-gray-200">
-                                  ~{node.weightage_pct}% Weight
-                                </span>
-                              )}
-                            </div>
-
-                            <button
-                              onClick={() => {
-                                setSelectedTopicId(node.id);
-                                setCurrentIdx(0);
-                                resetQuestionState();
-                                setPracticeMode("topic");
-                                switchTab("practice", `?topicId=${encodeURIComponent(node.id)}`);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
-                            >
-                              Practice Topic {idx + 1} <ArrowRight size={13} />
-                            </button>
-                          </div>
-
-                          <div className="p-6 space-y-4">
-                            {textOnly && <SimpleMarkdown text={textOnly} />}
-                            {Array.isArray(node.key_concepts) && node.key_concepts.length > 0 && (
-                              <div className="pt-2 border-t border-gray-100">
-                                <div className="text-[11px] font-black uppercase text-gray-400 mb-2">
-                                  Key Concepts Covered
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {node.key_concepts.map((concept) => (
-                                    <span
-                                      key={concept}
-                                      className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-gray-100 text-gray-800 border border-gray-200"
-                                    >
-                                      {concept}
-                                    </span>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                {/* Common Landmarks-Style Sticky Sidebar on Syllabus */}
+                <div className="lg:col-span-4 lg:sticky lg:top-40">
+                  <ExplorePlatformSidebar stickyClass="" />
                 </div>
               </div>
             )}
 
-            {/* TAB 4: SAMPLE PAPERS & EXAMPLES (/exams/[slug]/samples) */}
+            {/* TAB 4: SAMPLE PAPERS (/exams/[slug]/samples) */}
             {activeTab === "samples" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 space-y-6">
                   <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
                     <div className={`px-6 py-3.5 border-b ${neutral.headerBg}`}>
-                      <h2 className={`text-lg font-black ${neutral.headerText}`}>
+                      <h2 className={`text-base sm:text-lg font-black ${neutral.headerText}`}>
                         Official Exam Paper Structure &amp; Past Pattern Reference
                       </h2>
                     </div>
@@ -1342,82 +1345,36 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                           </div>
                           <button
                             onClick={() => {
-                              setPracticeMode("papers");
-                              switchTab("practice", "?mode=papers");
+                              setActivePaper(null);
+                              switchTab("mocks");
                             }}
                             className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
                           >
-                            Try Full Mock Papers &rarr;
+                            Try Mock Tests &rarr;
                           </button>
                         </div>
                       ))}
                     </div>
                   </div>
-
-                  <div className="bg-white rounded-2xl border border-gray-200 p-6 space-y-4 shadow-xs">
-                    <div>
-                      <h2 className="text-lg font-black text-gray-900">Solved Exam Examples (All Question Formats)</h2>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        Study real {exam.short_name} question formats—Photo Identification, Spatial SVGs, Numerical (NCQ), and MCQs—right here on our site.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {sampleGallery.map((q, i) => (
-                        <div key={q.id} className="p-5 rounded-2xl border border-gray-200 bg-gray-50 space-y-3 flex flex-col justify-between">
-                          <div className="space-y-2.5">
-                            <div className="flex items-center justify-between text-[11px] font-black uppercase text-indigo-700">
-                              <span>Example {i + 1}</span>
-                              <span>{q.question_type.replace("_", " ")}</span>
-                            </div>
-                            <p className="text-sm font-bold text-gray-900">{q.stem}</p>
-                            <QuestionMedia svgSpec={q.svg_spec} mediaUrl={q.media_url} />
-                          </div>
-                          {q.explanation_md && (
-                            <div className="text-xs text-emerald-950 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
-                              <strong>Solution:</strong> <SimpleMarkdown text={q.explanation_md} />
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
                 </div>
 
-                <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-40">
+                <div className="lg:col-span-4 lg:sticky lg:top-40">
                   <ExplorePlatformSidebar stickyClass="" />
                 </div>
               </div>
             )}
 
-            {/* TAB 5: PRACTICE & MOCK TESTS (/exams/[slug]/practice) */}
+            {/* TAB 5: SECTION-WISE PRACTICE (/exams/[slug]/practice) */}
             {activeTab === "practice" && (
-              <div className="space-y-5">
-                {/* Mode Toggle (No Raw Question Counts Shown) */}
-                <div className="bg-white rounded-2xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => {
-                        setActivePaper(null);
-                        setPracticeMode("topic");
-                      }}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                        practiceMode === "topic" ? "bg-black text-white" : "bg-gray-100 text-gray-700"
-                      }`}
-                    >
-                      Section-Wise Practice
-                    </button>
-                    <button
-                      onClick={() => setPracticeMode("papers")}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold cursor-pointer ${
-                        practiceMode === "papers" ? "bg-black text-white" : "bg-gray-100 text-gray-700"
-                      }`}
-                    >
-                      Mock &amp; Section Papers ({papers.length})
-                    </button>
-                  </div>
-
-                  {practiceMode === "topic" && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-8 space-y-5">
+                  <div className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base sm:text-lg font-black text-gray-950">Section-Wise Practice</h2>
+                      <p className="text-xs text-gray-500">
+                        10-question curated practice drills per section with instant explanations.
+                      </p>
+                    </div>
                     <div className="flex flex-wrap items-center gap-3">
                       <select
                         value={selectedTopicId}
@@ -1439,11 +1396,8 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                         Score: {score.correct} / {score.attempted}
                       </span>
                     </div>
-                  )}
-                </div>
-
-                {practiceMode === "topic" ? (
-                  !currentQuestion ? (
+                  </div>
+                  {!currentQuestion ? (
                     <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center text-sm text-gray-500">
                       No verified practice questions found for this section yet.
                     </div>
@@ -1660,10 +1614,22 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                         </div>
                       </div>
                     </div>
-                  )
-                ) : !activePaper ? (
-                  /* Structured Papers Catalog (50% Free / 50% Paid) */
-                  <div className="space-y-8">
+                  )}
+                </div>
+
+                {/* Right Sticky Sidebar on Practice */}
+                <div className="lg:col-span-4 lg:sticky lg:top-40">
+                  <ExplorePlatformSidebar stickyClass="" />
+                </div>
+              </div>
+            )}
+
+            {/* TAB 6: MOCK & SECTION TESTS (/exams/[slug]/mocks) */}
+            {activeTab === "mocks" && (
+              <div>
+                {!activePaper ? (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-8 space-y-8">
                     {paperLoading && (
                       <div className="p-6 bg-white rounded-2xl border border-gray-200 flex items-center justify-center gap-2 text-sm font-bold">
                         <Loader2 className="animate-spin" size={18} /> Loading paper...
@@ -1839,6 +1805,10 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                           </div>
                         ))}
                       </div>
+                    </div>
+                    </div>
+                    <div className="lg:col-span-4 lg:sticky lg:top-40">
+                      <ExplorePlatformSidebar stickyClass="" />
                     </div>
                   </div>
                 ) : submitResult ? (
