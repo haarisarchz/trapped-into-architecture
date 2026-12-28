@@ -281,7 +281,7 @@ function CompaniesPageContent() {
   }, [companies, searchQuery, selectedCategories, selectedStates, selectedCities, sortBy]);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [itemsPerPage, setItemsPerPage] = useState(24);
 
   const totalPages = Math.ceil(filteredCompanies.length / itemsPerPage);
   const paginatedCompanies = filteredCompanies.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -783,7 +783,7 @@ function CompaniesPageContent() {
                     setItemsPerPage(sz);
                     setCurrentPage(1);
                   }}
-                  pageSizeOptions={[20, 50, 100]}
+                  pageSizeOptions={[24, 54, 96]}
                   itemLabel="companies"
                   className="mt-8"
                 />

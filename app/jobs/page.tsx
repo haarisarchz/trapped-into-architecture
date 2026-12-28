@@ -681,7 +681,7 @@ const [showFilters, setShowFilters] = useState(false);
     
     
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [itemsPerPage, setItemsPerPage] = useState(24);
 
   const filteredJobs = useMemo(() => {
     return jobs
@@ -1462,7 +1462,7 @@ const [showFilters, setShowFilters] = useState(false);
           setItemsPerPage(sz);
           setCurrentPage(1);
         }}
-        pageSizeOptions={[20, 50, 100]}
+        pageSizeOptions={[24, 54, 96]}
         itemLabel="jobs"
         className="mt-8"
       />

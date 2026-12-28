@@ -52,7 +52,7 @@ function InternshipsPageContent() {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [itemsPerPage, setItemsPerPage] = useState(24);
 
   // Helper for aggregating counts
   const getAggregatedList = (items: any[], key: string, additionalFilter: (item: any) => boolean = () => true) => {
@@ -727,7 +727,7 @@ function InternshipsPageContent() {
                   setItemsPerPage(sz);
                   setCurrentPage(1);
                 }}
-                pageSizeOptions={[20, 50, 100]}
+                pageSizeOptions={[24, 54, 96]}
                 itemLabel="internships"
                 className="mt-8"
               />
