@@ -96,6 +96,32 @@ function AdminCompaniesContent() {
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [syncingViews, setSyncingViews] = useState(false);
+
+  const handleSyncHistoricalViews = async () => {
+    if (syncingViews) return;
+    setSyncingViews(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch("/api/admin/sync-view-counts", {
+        method: "POST",
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.error || "Failed to sync historical views.");
+      } else {
+        alert(
+          `Synced historical views!\nCompanies updated: ${data.companiesUpdated}\nJobs updated: ${data.jobsUpdated}\nGA4 connected: ${data.gaConnected ? "Yes" : "No (used page_visits only)"}`
+        );
+        await fetchAllData();
+      }
+    } catch (e: any) {
+      alert(e?.message || "Failed to sync historical views.");
+    } finally {
+      setSyncingViews(false);
+    }
+  };
 
   // Tab 2 (Badges) Filters & Pagination
   const [badgesSearch, setBadgesSearch] = useState("");
@@ -1057,7 +1083,16 @@ function AdminCompaniesContent() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+            <button
+              type="button"
+              onClick={handleSyncHistoricalViews}
+              disabled={syncingViews}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap disabled:opacity-60"
+              title="Backfill past view counts from Google Analytics & page_visits"
+            >
+              <span>{syncingViews ? "Syncing Views..." : "🔄 Sync Historical Views"}</span>
+            </button>
             <Link
               href="/companies/new"
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-black hover:bg-gray-800 text-white rounded-xl text-xs font-bold transition shadow-xs whitespace-nowrap"

@@ -235,6 +235,32 @@ const tabParam = searchParams.get("tab");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(20);
+  const [syncingViews, setSyncingViews] = useState(false);
+
+  const handleSyncHistoricalViews = async () => {
+    if (syncingViews) return;
+    setSyncingViews(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch("/api/admin/sync-view-counts", {
+        method: "POST",
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.error || "Failed to sync historical views.");
+      } else {
+        alert(
+          `Synced historical views!\nJobs updated: ${data.jobsUpdated}\nCompanies updated: ${data.companiesUpdated}\nGA4 connected: ${data.gaConnected ? "Yes" : "No (used page_visits only)"}`
+        );
+        await fetchJobs();
+      }
+    } catch (e: any) {
+      alert(e?.message || "Failed to sync historical views.");
+    } finally {
+      setSyncingViews(false);
+    }
+  };
 
   const getFilterUrl = (newStatus?: string | null, newType?: string | null) => {
     const s = newStatus !== undefined ? newStatus : statusFilter;
@@ -594,11 +620,23 @@ return (
 
   <div className="flex-1 min-w-0">
 
-    <div className="flex items-center gap-3">
-      <AdminQuickMenu />
-      <h1 className="text-3xl sm:text-4xl font-bold">
-        Manage Jobs
-      </h1>
+    <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="flex items-center gap-3">
+        <AdminQuickMenu />
+        <h1 className="text-3xl sm:text-4xl font-bold">
+          Manage Jobs
+        </h1>
+      </div>
+      <button
+        type="button"
+        onClick={handleSyncHistoricalViews}
+        disabled={syncingViews}
+        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition disabled:opacity-60 cursor-pointer"
+        title="Backfill past view counts from Google Analytics & page_visits"
+      >
+        <RefreshCw size={14} className={syncingViews ? "animate-spin" : ""} />
+        <span>{syncingViews ? "Syncing Views..." : "Sync Historical Views"}</span>
+      </button>
     </div>
 
     <p className="text-gray-600 mt-2">
