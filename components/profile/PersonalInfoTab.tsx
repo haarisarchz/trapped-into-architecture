@@ -467,19 +467,46 @@ export default function PersonalInfoTab({
       };
 
       let dbPayload = { ...payload };
-      let { error } = await supabase
+      let { data: updatedRows, error } = await supabase
         .from("profiles")
         .update(dbPayload)
-        .eq("id", user.id);
+        .eq("id", user.id)
+        .select("id");
 
-      if (error && error.message?.includes("coa_valid_until")) {
-        delete dbPayload.coa_valid_until;
-        const retry = await supabase.from("profiles").update(dbPayload).eq("id", user.id);
-        error = retry.error;
+      // Automatically strip any missing optional column and retry if schema lags behind
+      for (let attempt = 0; attempt < 3 && error; attempt++) {
+        const match = error.message?.match(/Could not find the '([^']+)' column/i);
+        const missingCol = match?.[1];
+        if (missingCol && missingCol in dbPayload) {
+          delete dbPayload[missingCol];
+          const retry = await supabase
+            .from("profiles")
+            .update(dbPayload)
+            .eq("id", user.id)
+            .select("id");
+          updatedRows = retry.data;
+          error = retry.error;
+        } else if (error.message?.includes("coa_valid_until")) {
+          delete dbPayload.coa_valid_until;
+          const retry = await supabase
+            .from("profiles")
+            .update(dbPayload)
+            .eq("id", user.id)
+            .select("id");
+          updatedRows = retry.data;
+          error = retry.error;
+        } else {
+          break;
+        }
       }
 
       if (error) {
         alert(error.message);
+        return;
+      }
+
+      if (!updatedRows || updatedRows.length === 0) {
+        alert("Unable to save changes: your login session may have expired. Please log out and log back in, then try again.");
         return;
       }
 
