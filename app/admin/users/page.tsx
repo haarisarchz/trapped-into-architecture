@@ -651,6 +651,15 @@ export default function AdminUsersPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("tab") !== activeTab) {
+      url.searchParams.set("tab", activeTab);
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, [activeTab]);
+
   // Tab 3: Email & Phone Verifications State
   const [pendingPhoneVerifications, setPendingPhoneVerifications] = useState<any[]>([]);
   const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
