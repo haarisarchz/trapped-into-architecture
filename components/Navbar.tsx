@@ -4312,22 +4312,27 @@ if (!window.location.pathname.startsWith("/quizzes")) {
             dropReason: null,
           });
 
-          // Dispatch CEO Alert for New User Registration
-          fetch("/api/notify/ceo", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              type: "USER_REGISTRATION",
-              data: {
-                userId: authData.user.id,
-                fullName,
-                username,
-                email,
-                phone: fullPhone || null,
-                profession,
-              },
-            }),
-          }).catch((err) => console.warn("Failed to notify CEO of new registration:", err));
+          // Dispatch CEO Alert for New User Registration (awaited with keepalive so it isn't aborted)
+          try {
+            await fetch("/api/notify/ceo", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              keepalive: true,
+              body: JSON.stringify({
+                type: "USER_REGISTRATION",
+                data: {
+                  userId: authData.user.id,
+                  fullName,
+                  username,
+                  email,
+                  phone: fullPhone || null,
+                  profession,
+                },
+              }),
+            });
+          } catch (err) {
+            console.warn("Failed to notify CEO of new registration:", err);
+          }
 
           
                     // Save registration details in case user requests verification
