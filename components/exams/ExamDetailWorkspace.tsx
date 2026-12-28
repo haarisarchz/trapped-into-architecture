@@ -748,15 +748,16 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
         </div>
       ) : (
         <>
-          {/* Header + Sticky Sub-Page Tabs (Compact on mobile; hidden in active Exam Mode on mobile) */}
-          <div className={`sm:sticky sm:top-0 sm:z-30 bg-white border-b border-gray-200 shadow-xs ${activeTab === "mocks" && activePaper ? "hidden sm:block" : ""}`}>
-            <section
-              className="pt-4 pb-3.5 px-4 sm:px-6 lg:px-8 border-b border-gray-100"
-              style={{
-                backgroundImage: "radial-gradient(#e5e7eb 1px, transparent 1px)",
-                backgroundSize: "18px 18px",
-              }}
-            >
+          {/* Exam Hero (Sticky on sm+ desktop; scrolls cleanly on mobile to save screen space) */}
+          <section
+            className={`sm:sticky sm:top-0 sm:z-30 bg-white pt-4 pb-3.5 px-4 sm:px-6 lg:px-8 border-b border-gray-100 ${
+              activeTab === "mocks" && activePaper ? "hidden sm:block" : ""
+            }`}
+            style={{
+              backgroundImage: "radial-gradient(#e5e7eb 1px, transparent 1px)",
+              backgroundSize: "18px 18px",
+            }}
+          >
               <div className="max-w-7xl mx-auto">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -796,9 +797,15 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                   </div>
                 </div>
               </div>
-            </section>
+          </section>
 
-            <nav className="sticky top-0 z-30 sm:static max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-1.5 sm:gap-2 py-2 bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {/* Sticky 6-Tab Nav Bar (Direct child of main so sticky top-0 stays pinned while scrolling on mobile!) */}
+          <div
+            className={`sticky top-0 sm:top-[108px] z-30 bg-white border-b border-gray-200 shadow-xs ${
+              activeTab === "mocks" && activePaper ? "hidden sm:block" : ""
+            }`}
+          >
+            <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-1.5 sm:gap-2 py-2 bg-white [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {navTabs.map((t) => {
                 const Icon = t.icon;
                 const active = activeTab === t.id;
