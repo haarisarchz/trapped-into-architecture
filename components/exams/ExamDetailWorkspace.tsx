@@ -367,6 +367,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
   const [papers, setPapers] = useState<ExamPaperMeta[]>([]);
   const [userTier, setUserTier] = useState<"guest" | "registered_free" | "paid">("guest");
 
+  const [activeTab, setActiveTab] = useState<ExamSection>(activeSection);
   const [practiceMode, setPracticeMode] = useState<"topic" | "papers">("topic");
 
   // Topic Practice state
@@ -488,9 +489,21 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
     if (slug) load();
   }, [slug, getAuthHeaders]);
 
+  const switchTab = useCallback(
+    (tab: ExamSection, query = "") => {
+      setActiveTab(tab);
+      const sub = tab === "overview" ? "" : `/${tab}`;
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", `/exams/${slug}${sub}${query}`);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [slug]
+  );
+
   // Refetch topic-specific 10-question slice when switching topics
   useEffect(() => {
-    if (!exam || activeSection !== "practice") return;
+    if (!exam || activeTab !== "practice") return;
     let cancelled = false;
     const loadTopicSlice = async () => {
       const authHeaders = await getAuthHeaders();
@@ -512,7 +525,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
     return () => {
       cancelled = true;
     };
-  }, [selectedTopicId, activeSection, exam, slug, getAuthHeaders]);
+  }, [selectedTopicId, activeTab, exam, slug, getAuthHeaders]);
 
   const partANodes = useMemo(() => syllabus.filter((s) => s.node_type === "part_a"), [syllabus]);
   const partBNodes = useMemo(() => syllabus.filter((s) => s.node_type !== "part_a"), [syllabus]);
@@ -770,20 +783,23 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    <Link
-                      href={`/exams/${slug}/syllabus`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold text-xs hover:border-black transition"
+                    <button
+                      onClick={() => switchTab("syllabus")}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-gray-900 font-bold text-xs hover:border-black transition cursor-pointer"
                     >
                       <Layers size={14} />
                       Study Syllabus
-                    </Link>
-                    <Link
-                      href={`/exams/${slug}/practice?mode=papers`}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition"
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPracticeMode("papers");
+                        switchTab("practice", "?mode=papers");
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-black text-white font-bold text-xs hover:bg-gray-800 transition cursor-pointer"
                     >
                       <Play size={14} />
                       Mock Papers ({papers.length})
-                    </Link>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -792,26 +808,26 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
             <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-2 py-2 bg-white">
               {navTabs.map((t) => {
                 const Icon = t.icon;
-                const active = activeSection === t.id;
+                const active = activeTab === t.id;
                 return (
-                  <Link
+                  <button
                     key={t.id}
-                    href={t.href}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition ${
+                    onClick={() => switchTab(t.id)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${
                       active ? "bg-black text-white" : "text-gray-600 hover:bg-gray-100"
                     }`}
                   >
                     <Icon size={15} />
                     {t.label}
-                  </Link>
+                  </button>
                 );
               })}
             </nav>
           </div>
 
           <section className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            {/* SUB-PAGE 1: OVERVIEW (/exams/[slug]) */}
-            {activeSection === "overview" && (
+            {/* TAB 1: OVERVIEW (/exams/[slug]) */}
+            {activeTab === "overview" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 space-y-6">
                   {/* What is [Exam]? */}
@@ -824,13 +840,16 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                     </div>
                   </div>
 
-                  {/* Compact Exam Pattern at a Glance */}
+                  {/* Exam Pattern at a Glance (With Full Section Split-Up) */}
                   <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
                     <div className={`px-6 py-3.5 border-b ${neutral.headerBg} flex items-center justify-between`}>
                       <h2 className={`text-base sm:text-lg font-black ${neutral.headerText}`}>Exam Pattern at a Glance</h2>
-                      <Link href={`/exams/${slug}/syllabus`} className="text-xs font-bold text-gray-700 hover:underline">
-                        Full Split-up &rarr;
-                      </Link>
+                      <button
+                        onClick={() => switchTab("syllabus")}
+                        className="text-xs font-bold text-gray-700 hover:underline cursor-pointer"
+                      >
+                        Detailed Syllabus &rarr;
+                      </button>
                     </div>
                     <div className="p-6 space-y-4">
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -856,6 +875,23 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                       {exam.exam_pattern_json?.negative_marking && (
                         <div className={`text-xs border p-3 rounded-xl ${accent.softBg} ${accent.headerText}`}>
                           <strong>Marking Rule:</strong> {exam.exam_pattern_json.negative_marking}
+                        </div>
+                      )}
+                      {Array.isArray(exam.exam_pattern_json?.sections) && exam.exam_pattern_json.sections.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          <div className="text-[11px] font-black uppercase text-gray-500 tracking-wider">
+                            Section Split-Up
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {exam.exam_pattern_json.sections.map((s) => (
+                              <div key={s.name} className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-xs">
+                                <div className="font-bold text-gray-900">{s.name}</div>
+                                <div className="text-gray-600 mt-0.5">
+                                  {s.marks} Marks {s.question_types?.length ? `• ${s.question_types.join(", ")}` : ""}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -948,82 +984,17 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                     </div>
                   )}
 
-                  {/* Explore This Exam Sub-Pages */}
-                  <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
-                    <div className={`px-6 py-3.5 border-b ${neutral.headerBg}`}>
-                      <h2 className={`text-base sm:text-lg font-black ${neutral.headerText}`}>
-                        Next Steps in {exam.short_name} Prep
-                      </h2>
-                    </div>
-                    <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {[
-                        {
-                          href: `/exams/${slug}/eligibility`,
-                          title: "Eligibility & Rules",
-                          desc: "Who can appear, admission criteria, and official exam-day guidelines.",
-                          icon: ShieldCheck,
-                        },
-                        {
-                          href: `/exams/${slug}/syllabus`,
-                          title: "Syllabus & Study Guide",
-                          desc: "Section split-up, weightage, Part A visual sketches, and topic notes.",
-                          icon: Layers,
-                        },
-                        {
-                          href: `/exams/${slug}/samples`,
-                          title: "Sample Papers & Examples",
-                          desc: "Official past patterns and solved question formats with explanations.",
-                          icon: FileText,
-                        },
-                        {
-                          href: `/exams/${slug}/practice`,
-                          title: "Practice & Mock Tests",
-                          desc: "10-question section drills, section papers, and timed mock simulator.",
-                          icon: HelpCircle,
-                        },
-                      ].map((card) => {
-                        const Icon = card.icon;
-                        return (
-                          <Link
-                            key={card.href}
-                            href={card.href}
-                            className="group p-4 rounded-xl border border-gray-200 bg-zinc-50 hover:bg-white hover:border-black transition flex items-start justify-between gap-3"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2 text-sm font-black text-gray-900 group-hover:underline">
-                                <Icon size={16} className={accent.icon} />
-                                {card.title}
-                              </div>
-                              <p className="text-xs text-gray-600 leading-relaxed">{card.desc}</p>
-                            </div>
-                            <ArrowRight size={15} className="text-gray-400 group-hover:text-black shrink-0 mt-1" />
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
 
-                {/* Right Sidebar: Verified Official Data + Common Sticky Platform Sidebar */}
-                <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-40">
-                  <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-2.5 shadow-xs">
-                    <div className="flex items-center gap-2 text-sm font-black text-gray-900">
-                      <ShieldCheck size={16} className={accent.icon} />
-                      Verified Official Data
-                    </div>
-                    <p className="text-xs text-gray-600 leading-relaxed">
-                      All syllabus topics, eligibility rules, and sample questions follow the official{" "}
-                      <strong>{exam.conducting_body}</strong> guidelines.
-                    </p>
-                  </div>
-
+                {/* Right Sidebar: Common Sticky Platform Sidebar */}
+                <div className="lg:col-span-4 lg:sticky lg:top-40">
                   <ExplorePlatformSidebar stickyClass="" />
                 </div>
               </div>
             )}
 
-            {/* SUB-PAGE 2: ELIGIBILITY & RULES (/exams/[slug]/eligibility) */}
-            {activeSection === "eligibility" && (
+            {/* TAB 2: ELIGIBILITY & RULES (/exams/[slug]/eligibility) */}
+            {activeTab === "eligibility" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 space-y-6">
                   {/* Who Can Write? with clear visual sub-cards */}
@@ -1074,25 +1045,14 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                   </div>
                 </div>
 
-                <div className="lg:col-span-4 space-y-5 lg:sticky lg:top-40">
-                  <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-2.5 shadow-xs">
-                    <div className="flex items-center gap-2 text-sm font-black text-gray-900">
-                      <ShieldCheck size={16} className={accent.icon} />
-                      Verified Official Data
-                    </div>
-                    <p className="text-xs text-gray-600 leading-relaxed">
-                      Eligibility &amp; exam regulations are mapped directly to{" "}
-                      <strong>{exam.conducting_body}</strong> notifications.
-                    </p>
-                  </div>
-
+                <div className="lg:col-span-4 lg:sticky lg:top-40">
                   <ExplorePlatformSidebar stickyClass="" />
                 </div>
               </div>
             )}
 
-            {/* SUB-PAGE 3: SYLLABUS & STUDY GUIDE (/exams/[slug]/syllabus) */}
-            {activeSection === "syllabus" && (
+            {/* TAB 3: SYLLABUS & STUDY GUIDE (/exams/[slug]/syllabus) */}
+            {activeTab === "syllabus" && (
               <div className="space-y-8">
                 {/* Syllabus Overview + Exam Split-Up at Top */}
                 <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${accent.border} p-6 shadow-xs space-y-5`}>
@@ -1319,12 +1279,18 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                               )}
                             </div>
 
-                            <Link
-                              href={`/exams/${slug}/practice?topicId=${encodeURIComponent(node.id)}`}
-                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                            <button
+                              onClick={() => {
+                                setSelectedTopicId(node.id);
+                                setCurrentIdx(0);
+                                resetQuestionState();
+                                setPracticeMode("topic");
+                                switchTab("practice", `?topicId=${encodeURIComponent(node.id)}`);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
                             >
                               Practice Topic {idx + 1} <ArrowRight size={13} />
-                            </Link>
+                            </button>
                           </div>
 
                           <div className="p-6 space-y-4">
@@ -1355,8 +1321,8 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
               </div>
             )}
 
-            {/* SUB-PAGE 4: SAMPLE PAPERS & EXAMPLES (/exams/[slug]/samples) */}
-            {activeSection === "samples" && (
+            {/* TAB 4: SAMPLE PAPERS & EXAMPLES (/exams/[slug]/samples) */}
+            {activeTab === "samples" && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-8 space-y-6">
                   <div className={`bg-white rounded-2xl border border-gray-200 border-t-4 ${neutral.border} overflow-hidden shadow-xs`}>
@@ -1374,12 +1340,15 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                             </div>
                             <div className="text-xs text-gray-600 mt-0.5">{p.notes}</div>
                           </div>
-                          <Link
-                            href={`/exams/${slug}/practice?mode=papers`}
-                            className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
+                          <button
+                            onClick={() => {
+                              setPracticeMode("papers");
+                              switchTab("practice", "?mode=papers");
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 cursor-pointer"
                           >
                             Try Full Mock Papers &rarr;
-                          </Link>
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -1421,8 +1390,8 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
               </div>
             )}
 
-            {/* SUB-PAGE 5: PRACTICE & MOCK TESTS (/exams/[slug]/practice) */}
-            {activeSection === "practice" && (
+            {/* TAB 5: PRACTICE & MOCK TESTS (/exams/[slug]/practice) */}
+            {activeTab === "practice" && (
               <div className="space-y-5">
                 {/* Mode Toggle (No Raw Question Counts Shown) */}
                 <div className="bg-white rounded-2xl border border-gray-200 p-3 flex flex-wrap items-center justify-between gap-3">
