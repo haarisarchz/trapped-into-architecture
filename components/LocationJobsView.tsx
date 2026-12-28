@@ -492,6 +492,7 @@ export default function LocationJobsView({
                 viewMode={viewMode}
                 save_count={job.save_count || 0}
                 share_count={job.share_count || 0}
+                view_count={job.view_count || 0}
                 employment_type={job.employment_type}
               />
             ))}

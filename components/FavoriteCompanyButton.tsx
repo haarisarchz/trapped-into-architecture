@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Heart } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { trackSiteEvent } from "@/utils/analytics";
+import { useCanSeeViewCounts } from "@/components/ViewCountBadge";
 
 export default function FavoriteCompanyButton({
   companySlug,
@@ -17,6 +18,7 @@ export default function FavoriteCompanyButton({
   const [isFavorited, setIsFavorited] = useState(false);
   const [loading, setLoading] = useState(false);
   const [tableExists, setTableExists] = useState(true);
+  const canSeeCounts = useCanSeeViewCounts();
 
   useEffect(() => {
     setFavoriteCount(initialFavorites);
@@ -121,6 +123,7 @@ export default function FavoriteCompanyButton({
   };
 
   if (variant === "statistic") {
+    if (!canSeeCounts) return null;
     return (
       <div className="flex items-center gap-1.5 text-gray-700 font-semibold text-lg px-2 py-1.5" aria-label="Favorite count">
         <Heart size={18} className="text-gray-500" /> {favoriteCount}
@@ -154,7 +157,9 @@ export default function FavoriteCompanyButton({
       >
         <Heart size={16} className={isFavorited ? "fill-red-600" : ""} />
       </button>
-      <span className="text-sm font-semibold text-gray-700">{favoriteCount}</span>
+      {canSeeCounts && (
+        <span className="text-sm font-semibold text-gray-700">{favoriteCount}</span>
+      )}
     </div>
   );
 }

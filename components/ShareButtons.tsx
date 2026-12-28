@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Share, Copy, Check, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { formatWhatsAppPost } from "@/utils/socialFormats";
+import { useCanSeeViewCounts } from "@/components/ViewCountBadge";
 
 export default function ShareButtons({ 
   url, 
@@ -36,6 +37,7 @@ export default function ShareButtons({
   const [copied, setCopied] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
   const [shareCount, setShareCount] = useState(initialShares);
+  const canSeeCounts = useCanSeeViewCounts();
   const [activeJobs, setActiveJobs] = useState<any[]>([]);
   const [isMobile, setIsMobile] = useState(false);
   const [menuStyle, setMenuStyle] = useState({});
@@ -262,6 +264,7 @@ export default function ShareButtons({
   ];
 
   if (variant === "statistic") {
+    if (!canSeeCounts) return null;
     return (
       <div className="flex items-center gap-1.5 text-gray-700 font-semibold text-lg px-2 py-1.5" aria-label="Share count">
         <Share size={18} className="text-gray-500" /> {shareCount}
@@ -390,7 +393,9 @@ export default function ShareButtons({
           >
             <Share size={18} />
           </button>
-          <span className="text-sm font-semibold text-gray-700">{shareCount}</span>
+          {canSeeCounts && (
+            <span className="text-sm font-semibold text-gray-700">{shareCount}</span>
+          )}
         </div>
       ) : (
         <button
@@ -399,7 +404,7 @@ export default function ShareButtons({
           aria-label={`Share ${position} job`}
           className="flex items-center justify-center gap-2 w-full md:w-auto bg-white border-2 border-gray-200 text-black px-6 py-3 rounded-xl text-base font-semibold hover:bg-gray-50 transition"
         >
-          <Share size={20} /> Share ({shareCount})
+          <Share size={20} /> Share{canSeeCounts ? ` (${shareCount})` : ""}
         </button>
       )}
       {renderMenu()}

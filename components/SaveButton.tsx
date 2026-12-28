@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { Bookmark, BookmarkCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useCanSeeViewCounts } from "@/components/ViewCountBadge";
 
 export default function SaveButton({
   jobId,
@@ -15,6 +16,7 @@ export default function SaveButton({
   const [saveCount, setSaveCount] = useState(initialSaves);
   const [isSaved, setIsSaved] = useState(false);
   const [loading, setLoading] = useState(false);
+  const canSeeCounts = useCanSeeViewCounts();
 
   // Sync initial saves if updated from parent
   useEffect(() => {
@@ -124,6 +126,7 @@ export default function SaveButton({
   };
 
   if (variant === "statistic") {
+    if (!canSeeCounts) return null;
     return (
       <div className="flex items-center gap-1.5 text-gray-700 font-semibold text-lg px-2 py-1.5" aria-label="Save count">
         <Bookmark size={18} className="text-gray-500" /> {saveCount}
@@ -144,7 +147,7 @@ export default function SaveButton({
         }`}
       >
         {isSaved ? <BookmarkCheck size={20} /> : <Bookmark size={20} />} 
-        {isSaved ? "Saved" : "Save"} ({saveCount})
+        {isSaved ? "Saved" : "Save"}{canSeeCounts ? ` (${saveCount})` : ""}
       </button>
     );
   }
@@ -160,7 +163,9 @@ export default function SaveButton({
       >
         {isSaved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
       </button>
-      <span className="text-sm font-semibold text-gray-700">{saveCount}</span>
+      {canSeeCounts && (
+        <span className="text-sm font-semibold text-gray-700">{saveCount}</span>
+      )}
     </div>
   );
 }

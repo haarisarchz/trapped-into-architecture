@@ -193,32 +193,47 @@ export async function POST(request: Request) {
       }
     }
 
-    // 4. Update jobs.view_count where historical count > current view_count
-    let jobsUpdated = 0;
+    // 4. Update jobs.view_count in parallel batches of 25
+    const jobUpdates: Array<{ id: string; view_count: number }> = [];
     for (const j of jobsData || []) {
       const current = Number(j.view_count || 0);
       const historical = Math.max(gaJobCounts.get(j.id) || 0, pvJobCounts.get(j.id) || 0);
       if (historical > current) {
-        const { error } = await supabaseAdmin
-          .from("jobs")
-          .update({ view_count: historical })
-          .eq("id", j.id);
-        if (!error) jobsUpdated++;
+        jobUpdates.push({ id: j.id, view_count: historical });
       }
     }
 
-    // 5. Update companies.view_count where historical count > current view_count
-    let companiesUpdated = 0;
+    // 5. Update companies.view_count in parallel batches of 25
+    const companyUpdates: Array<{ id: string; view_count: number }> = [];
     for (const c of companiesData || []) {
       const current = Number(c.view_count || 0);
       const historical = Math.max(gaCompanyCounts.get(c.id) || 0, pvCompanyCounts.get(c.id) || 0);
       if (historical > current) {
-        const { error } = await supabaseAdmin
-          .from("companies")
-          .update({ view_count: historical })
-          .eq("id", c.id);
-        if (!error) companiesUpdated++;
+        companyUpdates.push({ id: c.id, view_count: historical });
       }
+    }
+
+    let jobsUpdated = 0;
+    const CHUNK = 25;
+    for (let i = 0; i < jobUpdates.length; i += CHUNK) {
+      const batch = jobUpdates.slice(i, i + CHUNK);
+      const results = await Promise.all(
+        batch.map((u) =>
+          supabaseAdmin.from("jobs").update({ view_count: u.view_count }).eq("id", u.id)
+        )
+      );
+      jobsUpdated += results.filter((r) => !r.error).length;
+    }
+
+    let companiesUpdated = 0;
+    for (let i = 0; i < companyUpdates.length; i += CHUNK) {
+      const batch = companyUpdates.slice(i, i + CHUNK);
+      const results = await Promise.all(
+        batch.map((u) =>
+          supabaseAdmin.from("companies").update({ view_count: u.view_count }).eq("id", u.id)
+        )
+      );
+      companiesUpdated += results.filter((r) => !r.error).length;
     }
 
     return NextResponse.json({

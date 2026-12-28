@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Heart, Share } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import CompanyShareModal from "@/components/company/CompanyShareModal";
+import { useCanSeeViewCounts } from "@/components/ViewCountBadge";
 
 export default function CompanyActions({
   slug,
@@ -30,6 +31,7 @@ export default function CompanyActions({
   const [tableExists, setTableExists] = useState(true);
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
+  const canSeeCounts = useCanSeeViewCounts();
 
   useEffect(() => {
     setFavoriteCount(initialFavorites);
@@ -165,7 +167,7 @@ export default function CompanyActions({
             size={19}
             className={`transition ${isFavorite ? "fill-red-500 text-red-500" : "text-gray-400 group-hover:text-red-500"}`}
           />
-          <span className="text-[11px] font-bold mt-0.5 text-gray-500">{favoriteCount}</span>
+          <span className="text-[11px] font-bold mt-0.5 text-gray-500">{canSeeCounts ? favoriteCount : "Save"}</span>
         </button>
 
         <button
@@ -203,7 +205,7 @@ export default function CompanyActions({
           size={18}
           className={`transition ${isFavorite ? "fill-red-500 text-red-500" : "text-gray-400 group-hover:text-red-500"}`}
         />
-        <span className="text-[10px] font-medium text-gray-500">{favoriteCount}</span>
+        <span className="text-[10px] font-medium text-gray-500">{canSeeCounts ? favoriteCount : "Save"}</span>
       </button>
 
       <button
