@@ -863,7 +863,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
                   icon: "📱",
                   message: `Phone Verification Request: ${who} (${parsedPhone || "phone"}) requested WhatsApp/phone verification.`,
                   time: log.created_at,
-                  link: `/admin/users`,
+                  link: `/admin/users?tab=verifications`,
                   actionText: "Verify / Send Link →"
                 });
               }
@@ -1420,7 +1420,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
             category: "approvals",
             categoryLabel: "Needs Approval",
             icon: "📱",
-            link: "/admin/mails?channel=whatsapp",
+            link: "/admin/users?tab=verifications",
             actionText: "Verify Phones →",
             singular: "Phone Verification Request awaiting approval",
             plural: "Phone Verification Requests awaiting approval",

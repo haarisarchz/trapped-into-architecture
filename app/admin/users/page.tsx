@@ -643,6 +643,14 @@ export default function AdminUsersPage() {
   // Sub-tabs State ("all" | "levels" | "verifications")
   const [activeTab, setActiveTab] = useState<"all" | "levels" | "verifications">("all");
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tabParam = new URLSearchParams(window.location.search).get("tab");
+    if (tabParam === "verifications" || tabParam === "levels" || tabParam === "all") {
+      setActiveTab(tabParam);
+    }
+  }, []);
+
   // Tab 3: Email & Phone Verifications State
   const [pendingPhoneVerifications, setPendingPhoneVerifications] = useState<any[]>([]);
   const [verifyingUserId, setVerifyingUserId] = useState<string | null>(null);
