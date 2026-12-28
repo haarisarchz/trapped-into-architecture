@@ -134,12 +134,11 @@ export function formatWhatsAppPost(jobs: SocialJobItem[], jobUrl: string): strin
     const isIntern = mainJob.employment_type === "Internship" || mainJob.position?.toLowerCase().includes("intern");
     const expText = formatExperienceText(mainJob.experience, !!isIntern);
     const posName = (mainJob.position || "Position").trim();
-    text = `🏛️ *${firmName}* is hiring *${posName}*${expText} in *${formattedLocation}*.\n`;
+    text = `🏛️ *${firmName}* is hiring in *${formattedLocation}*\n💼 Position: ${posName}${expText}\n`;
   }
 
   const shortUrl = toShortWhatsAppUrl(jobUrl);
   text += `👉 For more details and to apply, visit: ${shortUrl}`;
-  text += `\n──────────────────────────\nJobs • Internships • Companies • Institutions • Quizzes & more → Visit Trapped Into Architecture.`;
 
   return text;
 }
