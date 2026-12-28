@@ -223,17 +223,24 @@ export async function buildFallbackPapers(
   } else {
     const freeAll = all.filter((q) => q.access_tier === "free");
     const paidAll = all.filter((q) => q.access_tier === "paid");
-    const chunkSize = Math.min(30, Math.max(20, Math.floor(freeAll.length / 2)));
+    const freeMockTiers: ("free_guest" | "bronze" | "silver" | "gold")[] = [
+      "free_guest",
+      "bronze",
+      "silver",
+      "gold",
+    ];
+    const freeChunk = Math.max(10, Math.floor(freeAll.length / 4));
+    const paidChunk = Math.max(10, Math.floor(paidAll.length / 4));
 
-    for (let m = 0; m < 2; m++) {
-      const list = freeAll.slice(m * chunkSize, (m + 1) * chunkSize);
+    for (let m = 0; m < 4; m++) {
+      const list = freeAll.slice(m * freeChunk, (m + 1) * freeChunk);
       if (list.length >= 10) {
         papers.push({
           id: `${exam.slug}-mock-${m + 1}`,
           slug: `${exam.slug}-mock-${m + 1}`,
           title: `${label} Full Mock Paper ${m + 1}`,
           paper_type: "full_mock",
-          access_tier: m === 0 ? "free_guest" : "bronze",
+          access_tier: freeMockTiers[m] || "gold",
           duration_mins: durationMins,
           total_marks: totalMarks,
           question_count: list.length,
@@ -243,13 +250,13 @@ export async function buildFallbackPapers(
         });
       }
     }
-    for (let m = 0; m < 2; m++) {
-      const list = paidAll.slice(m * chunkSize, (m + 1) * chunkSize);
+    for (let m = 0; m < 4; m++) {
+      const list = paidAll.slice(m * paidChunk, (m + 1) * paidChunk);
       if (list.length >= 10) {
         papers.push({
-          id: `${exam.slug}-mock-${m + 3}`,
-          slug: `${exam.slug}-mock-${m + 3}`,
-          title: `${label} Full Mock Paper ${m + 3} (Advanced)`,
+          id: `${exam.slug}-mock-${m + 5}`,
+          slug: `${exam.slug}-mock-${m + 5}`,
+          title: `${label} Full Mock Paper ${m + 5} (Advanced)`,
           paper_type: "full_mock",
           access_tier: "paid",
           duration_mins: durationMins,
