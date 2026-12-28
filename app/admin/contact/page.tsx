@@ -375,6 +375,7 @@ export default function ContactSettingsPage() {
   const [chatSearchQuery, setChatSearchQuery] = useState("");
   const [chatStatusFilter, setChatStatusFilter] = useState<"all" | "active" | "resolved">("all");
   const [activeAdminLightboxImg, setActiveAdminLightboxImg] = useState<string | null>(null);
+  const [registeredProfiles, setRegisteredProfiles] = useState<any[]>([]);
 
   // Inquiries State
   const [allInquiries, setAllInquiries] = useState<ContactInquiry[]>([]);
@@ -438,6 +439,7 @@ export default function ContactSettingsPage() {
     fetchSettings();
     fetchInquiries();
     fetchChatMessages();
+    fetchRegisteredProfiles();
   }, [router]);
 
   const fetchSettings = async () => {
@@ -591,6 +593,51 @@ export default function ContactSettingsPage() {
     }, 6000);
     return () => clearInterval(interval);
   }, [activeTab]);
+
+  const fetchRegisteredProfiles = async () => {
+    try {
+      const { data } = await supabase
+        .from("profiles")
+        .select(
+          "id, username, full_name, email, phone, whatsapp_number, avatar_url, profession, role, badge_tier, completion_percentage, email_verified, phone_verified, verified, created_at"
+        )
+        .limit(1000);
+      if (data) setRegisteredProfiles(data);
+    } catch (e) {
+      console.warn("Failed to load registered profiles for lookup:", e);
+    }
+  };
+
+  const findMatchingProfile = (senderName?: string | null, senderContact?: string | null) => {
+    if (!registeredProfiles.length) return null;
+    const contact = (senderContact || "").trim().toLowerCase();
+    const contactDigits = contact.replace(/\D/g, "").slice(-10);
+
+    if (contact) {
+      const byContact = registeredProfiles.find((p) => {
+        const pEmail = (p.email || "").trim().toLowerCase();
+        if (contact.includes("@") && pEmail && pEmail === contact) return true;
+        if (contactDigits.length === 10) {
+          const pPhone = (p.phone || "").replace(/\D/g, "").slice(-10);
+          const pWa = (p.whatsapp_number || "").replace(/\D/g, "").slice(-10);
+          if ((pPhone && pPhone === contactDigits) || (pWa && pWa === contactDigits)) return true;
+        }
+        return false;
+      });
+      if (byContact) return byContact;
+    }
+
+    const cleanName = (senderName || "").trim().toLowerCase();
+    if (cleanName && !/^visitor\b|^guest\b|^admin\b/i.test(cleanName)) {
+      const byName = registeredProfiles.find(
+        (p) =>
+          (p.full_name || "").trim().toLowerCase() === cleanName ||
+          (p.username || "").trim().toLowerCase() === cleanName
+      );
+      if (byName) return byName;
+    }
+    return null;
+  };
 
   const fetchChatMessages = async (showLoading = true) => {
     try {
@@ -1117,37 +1164,206 @@ export default function ContactSettingsPage() {
                 {activeSession ? (
                   <>
                     {/* CONVERSATION HEADER */}
-                    <div className="p-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 bg-white">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-sm text-gray-900">{activeSession.senderName}</h3>
-                          {activeSession.senderContact ? (
-                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                              Verified Lead
-                            </span>
-                          ) : (
-                            <span className="bg-gray-100 text-gray-600 text-[10px] font-semibold px-2 py-0.5 rounded-full">
-                              Anonymous Visitor
-                            </span>
-                          )}
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                            activeSession.status === "resolved" 
-                              ? "bg-gray-100 text-gray-600 border-gray-200" 
-                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          }`}>
-                            {activeSession.status === "resolved" ? "Resolved" : "Active Thread"}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3 text-xs text-gray-400 mt-0.5">
-                          {activeSession.senderContact && (
-                            <span className="text-gray-700 font-medium">Contact: {activeSession.senderContact}</span>
-                          )}
-                          {activeSession.lastMessageAt && (
-                            <span>Last message: <strong className="text-gray-600 font-semibold">{formatChatDateTime(activeSession.lastMessageAt)}</strong></span>
-                          )}
-                          <span className="font-mono text-[10px] text-gray-400">ID: {activeSession.sessionId.slice(0, 10)}</span>
-                        </div>
-                      </div>
+                    {(() => {
+                      const matchedProfile = findMatchingProfile(
+                        activeSession.senderName,
+                        activeSession.senderContact
+                      );
+                      const profileHref = matchedProfile
+                        ? `/profile/${matchedProfile.username || matchedProfile.id}`
+                        : null;
+                      const displayEmail = matchedProfile?.email || (activeSession.senderContact?.includes("@") ? activeSession.senderContact : null);
+                      const displayPhone = matchedProfile?.phone || matchedProfile?.whatsapp_number || (activeSession.senderContact && !activeSession.senderContact.includes("@") ? activeSession.senderContact : null);
+
+                      return (
+                        <div className="p-4 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3 bg-white">
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {/* CLICKABLE NAME + HOVER PROFILE CARD */}
+                              <div className="relative group inline-flex items-center">
+                                {profileHref ? (
+                                  <Link
+                                    href={profileHref}
+                                    target="_blank"
+                                    className="font-bold text-sm text-indigo-700 hover:text-indigo-900 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                                    title="Click to open user profile"
+                                  >
+                                    <span>{matchedProfile.full_name || activeSession.senderName}</span>
+                                    <ExternalLink size={12} className="opacity-70" />
+                                  </Link>
+                                ) : (
+                                  <h3 className="font-bold text-sm text-gray-900 cursor-default inline-flex items-center gap-1">
+                                    <span>{activeSession.senderName}</span>
+                                  </h3>
+                                )}
+
+                                {/* HOVER PROFILE CARD */}
+                                <div className="hidden group-hover:block absolute left-0 top-full pt-2 z-50 w-80">
+                                  <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 p-4 text-xs space-y-3">
+                                    {matchedProfile ? (
+                                      <>
+                                        <div className="flex items-center gap-3">
+                                          {matchedProfile.avatar_url ? (
+                                            <img
+                                              src={matchedProfile.avatar_url}
+                                              alt={matchedProfile.full_name || "User"}
+                                              className="w-10 h-10 rounded-full object-cover border border-gray-200 shrink-0"
+                                            />
+                                          ) : (
+                                            <div className="w-10 h-10 rounded-full bg-indigo-100 text-indigo-700 font-extrabold flex items-center justify-center text-sm shrink-0">
+                                              {(matchedProfile.full_name || matchedProfile.username || "U")[0].toUpperCase()}
+                                            </div>
+                                          )}
+                                          <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5">
+                                              <span className="font-extrabold text-gray-900 truncate">
+                                                {matchedProfile.full_name || matchedProfile.username}
+                                              </span>
+                                              <span className="px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-bold shrink-0">
+                                                Registered
+                                              </span>
+                                            </div>
+                                            {matchedProfile.username && (
+                                              <span className="text-[11px] text-gray-500 font-mono block truncate">
+                                                @{matchedProfile.username}
+                                              </span>
+                                            )}
+                                            {(matchedProfile.profession || matchedProfile.role) && (
+                                              <span className="text-[11px] text-gray-600 block truncate">
+                                                {matchedProfile.profession || matchedProfile.role}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          {matchedProfile.badge_tier && (
+                                            <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold capitalize">
+                                              {matchedProfile.badge_tier} Tier
+                                            </span>
+                                          )}
+                                          {typeof matchedProfile.completion_percentage === "number" && (
+                                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                              {matchedProfile.completion_percentage}% Complete
+                                            </span>
+                                          )}
+                                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                            matchedProfile.email_verified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"
+                                          }`}>
+                                            {matchedProfile.email_verified ? "Email ✓" : "Email Unverified"}
+                                          </span>
+                                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                                            matchedProfile.phone_verified ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"
+                                          }`}>
+                                            {matchedProfile.phone_verified ? "Phone ✓" : "Phone Unverified"}
+                                          </span>
+                                        </div>
+
+                                        <div className="bg-slate-50 rounded-xl p-2.5 space-y-1 text-[11px] text-gray-700 border border-slate-100">
+                                          {displayEmail && (
+                                            <div className="truncate"><span className="text-gray-400">Email:</span> {displayEmail}</div>
+                                          )}
+                                          {displayPhone && (
+                                            <div className="truncate"><span className="text-gray-400">Phone:</span> {displayPhone}</div>
+                                          )}
+                                          {matchedProfile.created_at && (
+                                            <div>
+                                              <span className="text-gray-400">Joined:</span>{" "}
+                                              {new Date(matchedProfile.created_at).toLocaleDateString("en-GB", {
+                                                day: "numeric",
+                                                month: "short",
+                                                year: "numeric",
+                                              })}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        {profileHref && (
+                                          <Link
+                                            href={profileHref}
+                                            target="_blank"
+                                            className="w-full py-2 px-3 bg-black hover:bg-gray-800 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5"
+                                          >
+                                            <span>Open Full Profile</span>
+                                            <ExternalLink size={12} />
+                                          </Link>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <>
+                                        <div className="flex items-center gap-2.5">
+                                          <div className="w-9 h-9 rounded-full bg-gray-100 text-gray-600 font-bold flex items-center justify-center shrink-0">
+                                            <User size={16} />
+                                          </div>
+                                          <div className="min-w-0">
+                                            <div className="font-extrabold text-gray-900 truncate">
+                                              {activeSession.senderName}
+                                            </div>
+                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 inline-block mt-0.5">
+                                              Unregistered Visitor
+                                            </span>
+                                          </div>
+                                        </div>
+
+                                        <div className="bg-slate-50 rounded-xl p-2.5 space-y-1 text-[11px] text-gray-700 border border-slate-100">
+                                          <div>
+                                            <span className="text-gray-400">Contact:</span>{" "}
+                                            {activeSession.senderContact || "Not provided yet"}
+                                          </div>
+                                          <div>
+                                            <span className="text-gray-400">Messages:</span>{" "}
+                                            {activeSession.messages.length}
+                                          </div>
+                                          {activeSession.lastMessageAt && (
+                                            <div>
+                                              <span className="text-gray-400">Last Active:</span>{" "}
+                                              {formatChatDateTime(activeSession.lastMessageAt)}
+                                            </div>
+                                          )}
+                                        </div>
+
+                                        <p className="text-[10px] text-gray-500 leading-relaxed">
+                                          No registered Ti2A profile matched this name/contact. You can use the &quot;Register Free Profile&quot; quick reply below.
+                                        </p>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              {matchedProfile && (
+                                <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                  Registered User
+                                </span>
+                              )}
+
+                              {activeSession.senderContact ? (
+                                <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                  Verified Lead
+                                </span>
+                              ) : (
+                                <span className="bg-gray-100 text-gray-600 text-[10px] font-semibold px-2 py-0.5 rounded-full">
+                                  Anonymous Visitor
+                                </span>
+                              )}
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                activeSession.status === "resolved" 
+                                  ? "bg-gray-100 text-gray-600 border-gray-200" 
+                                  : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              }`}>
+                                {activeSession.status === "resolved" ? "Resolved" : "Active Thread"}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3 text-xs text-gray-400 mt-0.5">
+                              {activeSession.senderContact && (
+                                <span className="text-gray-700 font-medium">Contact: {activeSession.senderContact}</span>
+                              )}
+                              {activeSession.lastMessageAt && (
+                                <span>Last message: <strong className="text-gray-600 font-semibold">{formatChatDateTime(activeSession.lastMessageAt)}</strong></span>
+                              )}
+                              <span className="font-mono text-[10px] text-gray-400">ID: {activeSession.sessionId.slice(0, 10)}</span>
+                            </div>
+                          </div>
 
                       {/* QUICK ACTION BUTTONS */}
                       <div className="flex items-center gap-1.5">
@@ -1201,6 +1417,8 @@ export default function ContactSettingsPage() {
                         </button>
                       </div>
                     </div>
+                      );
+                    })()}
 
                     {/* MESSAGES THREAD */}
                     <div className="flex-1 p-4 md:p-6 space-y-3.5 overflow-y-auto max-h-[420px] bg-gray-50/40">
