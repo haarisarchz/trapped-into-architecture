@@ -5,6 +5,7 @@ import { formatSalary, formatExperience } from "@/utils/formatJobDetails";
 import ShareButtons from "@/components/ShareButtons";
 import SaveButton from "@/components/SaveButton";
 import FeaturedBadge from "@/components/FeaturedBadge";
+import { ViewCountBadge } from "@/components/ViewCountBadge";
 import { isActiveFeatured } from "@/utils/featured";
 import { Bookmark, BookmarkCheck, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -34,6 +35,7 @@ type JobCardProps = {
   viewMode: string;
   save_count?: number;
   share_count?: number;
+  view_count?: number;
   employment_type?: string;
   is_featured?: boolean;
   featured_until?: string | null;
@@ -62,6 +64,7 @@ export default function JobCard({
   viewMode,
   save_count = 0,
   share_count = 0,
+  view_count = 0,
   employment_type,
   is_featured,
   featured_until,
@@ -146,6 +149,7 @@ export default function JobCard({
             )}
             
             <div className="flex items-center gap-2">
+              <ViewCountBadge count={view_count} />
               <SaveButton jobId={id} initialSaves={save_count} />
               <ShareButtons 
   url={jobUrlString} 
@@ -221,6 +225,7 @@ export default function JobCard({
                 </div>
   
                 <div className="flex items-center gap-3">
+                  <ViewCountBadge count={view_count} />
                   <SaveButton jobId={id} initialSaves={save_count} />
                   <ShareButtons 
                     url={jobUrlString} 
@@ -301,6 +306,7 @@ export default function JobCard({
         </div>
   
         <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1 sm:gap-2 flex-shrink-0">
+          <ViewCountBadge count={view_count} />
           <SaveButton jobId={id} initialSaves={save_count} />
           <ShareButtons 
             url={jobUrlString} 

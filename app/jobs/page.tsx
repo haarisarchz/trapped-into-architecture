@@ -239,6 +239,7 @@ const [showFilters, setShowFilters] = useState(false);
           image: job.image,
           save_count: job.save_count || 0,
           share_count: job.share_count || 0,
+          view_count: job.view_count || 0,
         }))
       );
     }
@@ -1431,6 +1432,7 @@ const [showFilters, setShowFilters] = useState(false);
       posted_date={job.posted_date || job.created_at || job.createdAt}
       save_count={job.save_count || job.saveCount || 0}
       share_count={job.share_count || job.shareCount || 0}
+      view_count={job.view_count || job.viewCount || 0}
       image={job.image}
       is_featured={job.is_featured}
       featured_until={job.featured_until}

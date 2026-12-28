@@ -15,6 +15,8 @@ import { generateJobPostingSchema, generateJobBreadcrumbs } from "@/utils/seoJob
 import { formatSalary, formatExperience } from "@/utils/formatJobDetails";
 import FeaturedBadge from "@/components/FeaturedBadge";
 import { isActiveFeatured } from "@/utils/featured";
+import EntityViewTracker from "@/components/EntityViewTracker";
+import { ViewCountBadge } from "@/components/ViewCountBadge";
 
 import { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -272,7 +274,9 @@ export default async function JobDetailsPage({
                   )}
 
                   {/* DESKTOP ONLY: SAVE & SHARE BELOW IMAGE */}
-                  <div className="hidden md:flex p-6 pt-4 gap-3 w-full justify-center border-t border-gray-100 mt-auto">
+                  <div className="hidden md:flex p-6 pt-4 gap-3 w-full justify-center items-center flex-wrap border-t border-gray-100 mt-auto">
+                    <EntityViewTracker type="job" target={job.id} />
+                    <ViewCountBadge count={job.view_count || 0} variant="pill" />
                     <SaveButton jobId={job.id} initialSaves={job.save_count || 0} variant="button" />
                     <ShareButtons url={`https://trappedintoarchitecture.com${generateJobUrl(job)}`} jobId={job.id} companyName={job.firm_name} position={job.position} organizationType={job.organization_type} city={job.city} state={job.state} area={job.area} experience={job.experience} employmentType={job.employment_type} initialShares={job.share_count || 0} variant="button" />
                   </div>
@@ -456,9 +460,14 @@ export default async function JobDetailsPage({
                     </div>
 
                     {/* SAVE / SHARE (MOBILE ONLY: Appears below Email Now) */}
-                    <div className="md:hidden pt-4 mt-4 border-t border-gray-100 grid grid-cols-2 gap-3 w-full">
-                      <SaveButton jobId={job.id} initialSaves={job.save_count || 0} variant="button" />
-                      <ShareButtons url={`https://trappedintoarchitecture.com${generateJobUrl(job)}`} jobId={job.id} companyName={job.firm_name} position={job.position} organizationType={job.organization_type} city={job.city} state={job.state} area={job.area} experience={job.experience} employmentType={job.employment_type} initialShares={job.share_count || 0} variant="button" />
+                    <div className="md:hidden pt-4 mt-4 border-t border-gray-100 space-y-2.5 w-full">
+                      <div className="flex justify-center">
+                        <ViewCountBadge count={job.view_count || 0} variant="pill" />
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 w-full">
+                        <SaveButton jobId={job.id} initialSaves={job.save_count || 0} variant="button" />
+                        <ShareButtons url={`https://trappedintoarchitecture.com${generateJobUrl(job)}`} jobId={job.id} companyName={job.firm_name} position={job.position} organizationType={job.organization_type} city={job.city} state={job.state} area={job.area} experience={job.experience} employmentType={job.employment_type} initialShares={job.share_count || 0} variant="button" />
+                      </div>
                     </div>
 
                   </div>

@@ -156,6 +156,7 @@ function InternshipsPageContent() {
             image: job.image,
             save_count: job.save_count || 0,
             share_count: job.share_count || 0,
+            view_count: job.view_count || 0,
           }))
         );
       }
@@ -686,6 +687,7 @@ function InternshipsPageContent() {
                     posted_date={job.posted_date}
                     save_count={job.save_count || 0}
                     share_count={job.share_count || 0}
+                    view_count={job.view_count || 0}
                     image={job.image}
                     is_featured={job.is_featured}
                     featured_until={job.featured_until}

@@ -352,6 +352,10 @@ const tabParam = searchParams.get("tab");
           valA = a.city || "";
           valB = b.city || "";
           break;
+        case "view_count":
+          valA = Number(a.view_count || 0);
+          valB = Number(b.view_count || 0);
+          break;
         case "posted_by":
           valA = a.profiles?.display_name || a.profiles?.full_name || a.profiles?.username || "Unknown";
           valB = b.profiles?.display_name || b.profiles?.full_name || b.profiles?.username || "Unknown";
@@ -990,6 +994,9 @@ return (
     <th className="text-left px-6 py-5 cursor-pointer hover:bg-gray-50" onClick={() => handleSort('status')}>
       Status {sortField === 'status' && (sortOrder === 'asc' ? '↑' : '↓')}
     </th>
+    <th className="text-left px-6 py-5 cursor-pointer hover:bg-gray-50" onClick={() => handleSort('view_count')}>
+      Views {sortField === 'view_count' && (sortOrder === 'asc' ? '↑' : '↓')}
+    </th>
     <th className="text-left px-6 py-5">
       Actions
     </th>
@@ -1119,6 +1126,14 @@ return (
 
 )}
 
+                      </td>
+
+                      {/* VIEWS */}
+                      <td className="px-6 py-5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
+                          <span>👁️</span>
+                          <span>{Number(job.view_count || 0).toLocaleString()}</span>
+                        </span>
                       </td>
 
                       {/* ACTIONS */}

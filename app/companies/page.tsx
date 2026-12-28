@@ -12,6 +12,7 @@ import FavoriteCompanyButton from "@/components/FavoriteCompanyButton";
 import PaginationControls from "@/components/PaginationControls";
 import FeaturedBadge from "@/components/FeaturedBadge";
 import { isActiveFeatured, isFilterBypassFeatured } from "@/utils/featured";
+import { ViewCountBadge } from "@/components/ViewCountBadge";
 
 const normalizeOrganizationType = (raw: any): string => {
   if (!raw) return "Architecture Firm";
@@ -136,6 +137,7 @@ function CompaniesPageContent() {
         created_at: comp.created_at || null,
         founded_year: comp.founded_year || null,
         favoriteCount: favoritesCount[comp.slug || generateCompanySlug(comp.firm_name)] || 0,
+        view_count: comp.view_count || 0,
         is_featured: Boolean(comp.is_featured),
         featured_until: comp.featured_until || null,
         featured_home_locked: Boolean(comp.featured_home_locked),
@@ -636,6 +638,7 @@ function CompaniesPageContent() {
                               <span className="line-clamp-1">{[company.city, company.state].filter(Boolean).join(', ') || "India"}</span>
                             </div>
                             <div className="flex items-center gap-1">
+                              <ViewCountBadge count={company.view_count || 0} />
                               <FavoriteCompanyButton companySlug={company.slug} initialFavorites={company.favoriteCount || 0} variant="icon" />
                               <button 
                                 onClick={(e) => { e.preventDefault(); handleShare(company.slug); }}
@@ -693,6 +696,7 @@ function CompaniesPageContent() {
                               <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">{company.totalJobs === 1 ? 'Open Job' : 'Open Jobs'}</span>
                             </div>
                             <div className="flex gap-2 items-center w-full md:w-auto">
+                              <ViewCountBadge count={company.view_count || 0} />
                               <FavoriteCompanyButton companySlug={company.slug} initialFavorites={company.favoriteCount || 0} variant="icon" />
                               <button 
                                 onClick={(e) => { e.preventDefault(); handleShare(company.slug); }}
@@ -743,6 +747,7 @@ function CompaniesPageContent() {
                         </div>
                       </div>
                       <div className="shrink-0 flex items-center gap-3">
+                        <ViewCountBadge count={company.view_count || 0} />
                         <span className="px-3 py-1 bg-gray-50 text-black text-xs font-bold rounded-lg whitespace-nowrap border border-gray-100">
                           {company.totalJobs} {company.totalJobs === 1 ? 'Job' : 'Jobs'}
                         </span>

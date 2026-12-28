@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { ViewCountBadge, trackEntityView } from "@/components/ViewCountBadge";
 import {
   Building2,
   Globe,
@@ -281,6 +282,10 @@ export default function CompanyHeaderAndTabs({
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
+    trackEntityView("company", company?.slug);
+  }, [company?.slug]);
+
+  useEffect(() => {
     try {
       const userStr = localStorage.getItem("currentUser");
       if (userStr) {
@@ -473,6 +478,10 @@ export default function CompanyHeaderAndTabs({
                     <ShieldCheck size={13} className="text-emerald-600" />
                     <span>{levelInfo.isInstitution ? "Claimed Institution" : "Claimed Studio"}</span>
                   </div>
+                )}
+
+                {isAdmin && !viewAsVisitor && (
+                  <ViewCountBadge count={company.view_count || 0} variant="pill" forceShow />
                 )}
               </div>
 

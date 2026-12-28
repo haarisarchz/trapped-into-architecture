@@ -919,6 +919,9 @@ function AdminCompaniesContent() {
       } else if (sortField === "jobs") {
         valA = a.totalJobs || 0;
         valB = b.totalJobs || 0;
+      } else if (sortField === "view_count") {
+        valA = Number(a.view_count || 0);
+        valB = Number(b.view_count || 0);
       }
 
       if (typeof valA === "string") valA = valA.toLowerCase();
@@ -1503,6 +1506,9 @@ function AdminCompaniesContent() {
                       <th className="px-6 py-4 cursor-pointer hover:bg-gray-100" onClick={() => handleSort("jobs")}>
                         Jobs (Total / Active) {sortField === "jobs" && (sortOrder === "asc" ? "↑" : "↓")}
                       </th>
+                      <th className="px-6 py-4 cursor-pointer hover:bg-gray-100" onClick={() => handleSort("view_count")}>
+                        Views {sortField === "view_count" && (sortOrder === "asc" ? "↑" : "↓")}
+                      </th>
                       <th className="px-6 py-4">Visibility</th>
                       <th className="px-6 py-4 text-right">Actions</th>
                     </tr>
@@ -1510,13 +1516,13 @@ function AdminCompaniesContent() {
                   <tbody className="divide-y divide-gray-100 text-xs sm:text-sm">
                     {loading ? (
                       <tr>
-                        <td colSpan={9} className="px-6 py-12 text-center text-gray-500">
+                        <td colSpan={10} className="px-6 py-12 text-center text-gray-500">
                           Loading companies...
                         </td>
                       </tr>
                     ) : currentCompanies.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="px-6 py-12 text-center text-gray-500">
+                        <td colSpan={10} className="px-6 py-12 text-center text-gray-500">
                           No companies found matching criteria.
                         </td>
                       </tr>
@@ -1552,6 +1558,12 @@ function AdminCompaniesContent() {
                           <td className="px-6 py-4 text-gray-600">{formatDate(c.updated_at)}</td>
                           <td className="px-6 py-4 text-gray-700 font-medium">
                             {c.totalJobs} / <span className="text-emerald-600 font-bold">{c.activeJobs}</span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
+                              <Eye size={12} className="text-slate-500" />
+                              <span>{Number(c.view_count || 0).toLocaleString()}</span>
+                            </span>
                           </td>
                           <td className="px-6 py-4">
                             <button
