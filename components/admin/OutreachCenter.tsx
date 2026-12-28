@@ -115,7 +115,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   // ===================== EMAIL CENTER STATE =====================
   const [emailTab, setEmailTab] = useState<"sent" | "campaign" | "inbox">("sent");
-  const [sentFilter, setSentFilter] = useState<"all" | "outreach" | "claim" | "verification" | "direct">("all");
+  const [sentFilter, setSentFilter] = useState<"all" | "outreach" | "claim" | "verification" | "studio_verification" | "action_needed" | "direct">("all");
   const [emailSearchQuery, setEmailSearchQuery] = useState("");
   const [allRecords, setAllRecords] = useState<ContactInquiry[]>([]);
   const [selectedEmailItem, setSelectedEmailItem] = useState<ContactInquiry | null>(null);
