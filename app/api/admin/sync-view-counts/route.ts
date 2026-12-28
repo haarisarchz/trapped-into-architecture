@@ -29,7 +29,6 @@ function extractJobIdFromPath(
   const decoded = decodeUuid(seg);
   if (decoded && jobByIdMap.has(decoded)) return decoded;
 
-  // Handle slug-shortid format like "junior-architect-at-studio-AbCdEf1234567890123456"
   const lastDashIdx = seg.lastIndexOf("-");
   if (lastDashIdx !== -1) {
     const tail = seg.slice(lastDashIdx + 1);
@@ -44,6 +43,82 @@ function extractJobIdFromPath(
   return null;
 }
 
+async function fetchAllPageVisits() {
+  const allRows: Array<{ page_path: string }> = [];
+  let offset = 0;
+  const pageSize = 1000;
+  while (offset < 10000) {
+    const { data, error } = await supabaseAdmin
+      .from("page_visits")
+      .select("page_path")
+      .or("page_path.like./jobs/%,page_path.like./j/%,page_path.like./companies/%")
+      .range(offset, offset + pageSize - 1);
+    if (error || !data || data.length === 0) break;
+    allRows.push(...data);
+    if (data.length < pageSize) break;
+    offset += pageSize;
+  }
+  return allRows;
+}
+
+async function fetchGa4Counts() {
+  const propertyId = process.env.GA_PROPERTY_ID || process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
+  const credentialsEnv = process.env.GA_SERVICE_ACCOUNT;
+  if (!propertyId || !credentialsEnv) {
+    return { gaConnected: false, jobRows: [] as any[], companyRows: [] as any[] };
+  }
+
+  try {
+    let credentials: any;
+    try {
+      credentials = JSON.parse(credentialsEnv);
+    } catch {
+      credentials = JSON.parse(Buffer.from(credentialsEnv, "base64").toString("utf-8"));
+    }
+
+    const analyticsDataClient = new BetaAnalyticsDataClient({ credentials });
+    const property = `properties/${propertyId}`;
+    const dateRanges = [{ startDate: "2015-08-14", endDate: "today" }];
+
+    const [jobPagesRes, companyPagesRes] = await Promise.all([
+      analyticsDataClient.runReport({
+        property,
+        dateRanges,
+        dimensions: [{ name: "pagePath" }],
+        dimensionFilter: {
+          orGroup: {
+            expressions: [
+              { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/jobs/" } } },
+              { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/j/" } } },
+            ],
+          },
+        },
+        metrics: [{ name: "screenPageViews" }],
+        limit: 2500,
+      }),
+      analyticsDataClient.runReport({
+        property,
+        dateRanges,
+        dimensions: [{ name: "pagePath" }],
+        dimensionFilter: {
+          filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/companies/" } },
+        },
+        metrics: [{ name: "screenPageViews" }],
+        limit: 2500,
+      }),
+    ]);
+
+    return {
+      gaConnected: true,
+      jobRows: jobPagesRes?.[0]?.rows || [],
+      companyRows: companyPagesRes?.[0]?.rows || [],
+    };
+  } catch (gaErr: any) {
+    console.warn("[sync-view-counts] GA4 fetch error:", gaErr?.message);
+    return { gaConnected: false, jobRows: [] as any[], companyRows: [] as any[] };
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const auth = await verifyAdminRequest(request);
@@ -51,19 +126,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    // 1. Load all jobs and companies
-    const [{ data: jobsData, error: jobsErr }, { data: companiesData, error: compErr }] =
-      await Promise.all([
-        supabaseAdmin.from("jobs").select("id, view_count"),
-        supabaseAdmin.from("companies").select("id, slug, firm_name, view_count"),
-      ]);
+    // Run all 4 data fetches concurrently to stay well under Vercel timeout limits
+    const [
+      { data: jobsData, error: jobsErr },
+      { data: companiesData, error: compErr },
+      pvRows,
+      gaResult,
+    ] = await Promise.all([
+      supabaseAdmin.from("jobs").select("id, view_count"),
+      supabaseAdmin.from("companies").select("id, slug, firm_name, view_count"),
+      fetchAllPageVisits(),
+      fetchGa4Counts(),
+    ]);
 
-    if (jobsErr) {
-      return NextResponse.json({ error: jobsErr.message }, { status: 500 });
-    }
-    if (compErr) {
-      return NextResponse.json({ error: compErr.message }, { status: 500 });
-    }
+    if (jobsErr) return NextResponse.json({ error: jobsErr.message }, { status: 500 });
+    if (compErr) return NextResponse.json({ error: compErr.message }, { status: 500 });
 
     const jobByIdMap = new Map<string, any>();
     const jobByShortCodeMap = new Map<string, any>();
@@ -82,167 +159,84 @@ export async function POST(request: Request) {
       if (c.id) companyByPathMap.set(`/companies/${String(c.id).toLowerCase()}`, c);
     });
 
-    // 2. Count first-party page_visits from Supabase
     const pvJobCounts = new Map<string, number>();
     const pvCompanyCounts = new Map<string, number>();
-
-    let pvOffset = 0;
-    const pageSize = 1000;
-    while (true) {
-      const { data: pvRows, error: pvErr } = await supabaseAdmin
-        .from("page_visits")
-        .select("page_path")
-        .or("page_path.like./jobs/%,page_path.like./j/%,page_path.like./companies/%")
-        .range(pvOffset, pvOffset + pageSize - 1);
-
-      if (pvErr || !pvRows || pvRows.length === 0) break;
-
-      for (const row of pvRows) {
-        const rawPath = String(row.page_path || "");
-        const clean = rawPath.split("?")[0].replace(/\/+$/, "").toLowerCase();
-        if (clean.startsWith("/companies/")) {
-          const comp = companyByPathMap.get(clean);
-          if (comp?.id) {
-            pvCompanyCounts.set(comp.id, (pvCompanyCounts.get(comp.id) || 0) + 1);
-          }
-        } else {
-          const jobId = extractJobIdFromPath(rawPath, jobByIdMap, jobByShortCodeMap);
-          if (jobId) {
-            pvJobCounts.set(jobId, (pvJobCounts.get(jobId) || 0) + 1);
-          }
-        }
+    for (const row of pvRows) {
+      const rawPath = String(row.page_path || "");
+      const clean = rawPath.split("?")[0].replace(/\/+$/, "").toLowerCase();
+      if (clean.startsWith("/companies/")) {
+        const comp = companyByPathMap.get(clean);
+        if (comp?.id) pvCompanyCounts.set(comp.id, (pvCompanyCounts.get(comp.id) || 0) + 1);
+      } else {
+        const jobId = extractJobIdFromPath(rawPath, jobByIdMap, jobByShortCodeMap);
+        if (jobId) pvJobCounts.set(jobId, (pvJobCounts.get(jobId) || 0) + 1);
       }
-
-      if (pvRows.length < pageSize) break;
-      pvOffset += pageSize;
     }
 
-    // 3. Query GA4 lifetime pageviews if configured
     const gaJobCounts = new Map<string, number>();
     const gaCompanyCounts = new Map<string, number>();
-    let gaConnected = false;
+    gaResult.jobRows.forEach((r: any) => {
+      const rawPath = r.dimensionValues?.[0]?.value || "";
+      const views = Number(r.metricValues?.[0]?.value || 0);
+      if (!views) return;
+      const jobId = extractJobIdFromPath(rawPath, jobByIdMap, jobByShortCodeMap);
+      if (jobId) gaJobCounts.set(jobId, (gaJobCounts.get(jobId) || 0) + views);
+    });
 
-    const propertyId = process.env.GA_PROPERTY_ID || process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
-    const credentialsEnv = process.env.GA_SERVICE_ACCOUNT;
+    gaResult.companyRows.forEach((r: any) => {
+      const rawPath = r.dimensionValues?.[0]?.value || "";
+      const views = Number(r.metricValues?.[0]?.value || 0);
+      if (!views) return;
+      const clean = String(rawPath).split("?")[0].replace(/\/+$/, "").toLowerCase();
+      const comp = companyByPathMap.get(clean);
+      if (comp?.id) gaCompanyCounts.set(comp.id, (gaCompanyCounts.get(comp.id) || 0) + views);
+    });
 
-    if (propertyId && credentialsEnv) {
-      try {
-        let credentials: any;
-        try {
-          credentials = JSON.parse(credentialsEnv);
-        } catch {
-          credentials = JSON.parse(Buffer.from(credentialsEnv, "base64").toString("utf-8"));
-        }
-
-        const analyticsDataClient = new BetaAnalyticsDataClient({ credentials });
-        const property = `properties/${propertyId}`;
-        const dateRanges = [{ startDate: "2015-08-14", endDate: "today" }];
-
-        const [jobPagesRes, companyPagesRes] = await Promise.all([
-          analyticsDataClient.runReport({
-            property,
-            dateRanges,
-            dimensions: [{ name: "pagePath" }],
-            dimensionFilter: {
-              orGroup: {
-                expressions: [
-                  { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/jobs/" } } },
-                  { filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/j/" } } },
-                ],
-              },
-            },
-            metrics: [{ name: "screenPageViews" }],
-            limit: 5000,
-          }),
-          analyticsDataClient.runReport({
-            property,
-            dateRanges,
-            dimensions: [{ name: "pagePath" }],
-            dimensionFilter: {
-              filter: { fieldName: "pagePath", stringFilter: { matchType: "BEGINS_WITH", value: "/companies/" } },
-            },
-            metrics: [{ name: "screenPageViews" }],
-            limit: 5000,
-          }),
-        ]);
-
-        gaConnected = true;
-
-        (jobPagesRes?.[0]?.rows || []).forEach((r: any) => {
-          const rawPath = r.dimensionValues?.[0]?.value || "";
-          const views = Number(r.metricValues?.[0]?.value || 0);
-          if (!views) return;
-          const jobId = extractJobIdFromPath(rawPath, jobByIdMap, jobByShortCodeMap);
-          if (jobId) {
-            gaJobCounts.set(jobId, (gaJobCounts.get(jobId) || 0) + views);
-          }
-        });
-
-        (companyPagesRes?.[0]?.rows || []).forEach((r: any) => {
-          const rawPath = r.dimensionValues?.[0]?.value || "";
-          const views = Number(r.metricValues?.[0]?.value || 0);
-          if (!views) return;
-          const clean = String(rawPath).split("?")[0].replace(/\/+$/, "").toLowerCase();
-          const comp = companyByPathMap.get(clean);
-          if (comp?.id) {
-            gaCompanyCounts.set(comp.id, (gaCompanyCounts.get(comp.id) || 0) + views);
-          }
-        });
-      } catch (gaErr: any) {
-        console.warn("[sync-view-counts] GA4 fetch error:", gaErr?.message);
-      }
-    }
-
-    // 4. Update jobs.view_count in parallel batches of 25
     const jobUpdates: Array<{ id: string; view_count: number }> = [];
     for (const j of jobsData || []) {
       const current = Number(j.view_count || 0);
       const historical = Math.max(gaJobCounts.get(j.id) || 0, pvJobCounts.get(j.id) || 0);
-      if (historical > current) {
-        jobUpdates.push({ id: j.id, view_count: historical });
-      }
+      if (historical > current) jobUpdates.push({ id: j.id, view_count: historical });
     }
 
-    // 5. Update companies.view_count in parallel batches of 25
     const companyUpdates: Array<{ id: string; view_count: number }> = [];
     for (const c of companiesData || []) {
       const current = Number(c.view_count || 0);
       const historical = Math.max(gaCompanyCounts.get(c.id) || 0, pvCompanyCounts.get(c.id) || 0);
-      if (historical > current) {
-        companyUpdates.push({ id: c.id, view_count: historical });
-      }
+      if (historical > current) companyUpdates.push({ id: c.id, view_count: historical });
     }
 
-    let jobsUpdated = 0;
-    const CHUNK = 25;
-    for (let i = 0; i < jobUpdates.length; i += CHUNK) {
-      const batch = jobUpdates.slice(i, i + CHUNK);
-      const results = await Promise.all(
-        batch.map((u) =>
+    // Cap updates per request to 120 so each invocation always finishes well under 10s
+    const MAX_PER_CALL = 120;
+    const jobSlice = jobUpdates.slice(0, MAX_PER_CALL);
+    const remainingCapacity = Math.max(0, MAX_PER_CALL - jobSlice.length);
+    const companySlice = companyUpdates.slice(0, remainingCapacity);
+
+    const [jobResults, companyResults] = await Promise.all([
+      Promise.all(
+        jobSlice.map((u) =>
           supabaseAdmin.from("jobs").update({ view_count: u.view_count }).eq("id", u.id)
         )
-      );
-      jobsUpdated += results.filter((r) => !r.error).length;
-    }
-
-    let companiesUpdated = 0;
-    for (let i = 0; i < companyUpdates.length; i += CHUNK) {
-      const batch = companyUpdates.slice(i, i + CHUNK);
-      const results = await Promise.all(
-        batch.map((u) =>
+      ),
+      Promise.all(
+        companySlice.map((u) =>
           supabaseAdmin.from("companies").update({ view_count: u.view_count }).eq("id", u.id)
         )
-      );
-      companiesUpdated += results.filter((r) => !r.error).length;
-    }
+      ),
+    ]);
+
+    const jobsUpdated = jobResults.filter((r) => !r.error).length;
+    const companiesUpdated = companyResults.filter((r) => !r.error).length;
+    const remaining =
+      (jobUpdates.length - jobSlice.length) +
+      (companyUpdates.length - companySlice.length);
 
     return NextResponse.json({
       ok: true,
-      gaConnected,
+      gaConnected: gaResult.gaConnected,
       jobsUpdated,
       companiesUpdated,
-      totalJobsChecked: (jobsData || []).length,
-      totalCompaniesChecked: (companiesData || []).length,
+      remaining,
     });
   } catch (err: any) {
     console.error("[sync-view-counts] error:", err?.message);

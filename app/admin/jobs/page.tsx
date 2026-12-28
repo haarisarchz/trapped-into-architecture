@@ -247,19 +247,36 @@ const tabParam = searchParams.get("tab");
       if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
       if (storedUser?.id) headers["x-admin-id"] = String(storedUser.id);
       if (storedUser?.email) headers["x-admin-email"] = String(storedUser.email);
-      const res = await fetch("/api/admin/sync-view-counts", {
-        method: "POST",
-        headers,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data?.error || "Failed to sync historical views.");
-      } else {
-        alert(
-          `Synced historical views!\nJobs updated: ${data.jobsUpdated}\nCompanies updated: ${data.companiesUpdated}\nGA4 connected: ${data.gaConnected ? "Yes" : "No (used page_visits only)"}`
-        );
-        await fetchJobs();
+
+      let totalJobsUpdated = 0;
+      let totalCompaniesUpdated = 0;
+      let gaConnected = false;
+
+      for (let pass = 0; pass < 15; pass++) {
+        const res = await fetch("/api/admin/sync-view-counts", {
+          method: "POST",
+          headers,
+        });
+        const rawText = await res.text();
+        let data: any = null;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error(`Server returned status ${res.status}: ${rawText.slice(0, 140)}`);
+        }
+        if (!res.ok) {
+          throw new Error(data?.error || `Sync failed (status ${res.status})`);
+        }
+        totalJobsUpdated += Number(data.jobsUpdated || 0);
+        totalCompaniesUpdated += Number(data.companiesUpdated || 0);
+        gaConnected = Boolean(data.gaConnected);
+        if (!data.remaining || data.remaining <= 0) break;
       }
+
+      alert(
+        `Synced historical views!\nJobs updated: ${totalJobsUpdated}\nCompanies updated: ${totalCompaniesUpdated}\nGA4 connected: ${gaConnected ? "Yes" : "No (used page_visits only)"}`
+      );
+      await fetchJobs();
     } catch (e: any) {
       alert(e?.message || "Failed to sync historical views.");
     } finally {
