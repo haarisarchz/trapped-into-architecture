@@ -144,7 +144,7 @@ export default function PersonalInfoTab({
   };
 
   const [selectedTracks, setSelectedTracks] = useState<string[]>(() =>
-    parseToChips(user?.user_track || "job_seeker")
+    parseToChips(user?.user_track || "")
   );
   const [selectedProfessions, setSelectedProfessions] = useState<string[]>(() =>
     parseToChips(user?.profession || "")
@@ -152,7 +152,7 @@ export default function PersonalInfoTab({
 
   // Sync state when user prop updates
   React.useEffect(() => {
-    setSelectedTracks(parseToChips(user?.user_track || "job_seeker"));
+    setSelectedTracks(parseToChips(user?.user_track || ""));
     setSelectedProfessions(parseToChips(user?.profession || ""));
     setFormData({ ...user });
   }, [user]);
@@ -222,7 +222,7 @@ export default function PersonalInfoTab({
   const handleDiscardDraft = () => {
     try {
       localStorage.removeItem(`ti2a_profile_draft_${user.id}`);
-      setSelectedTracks(parseToChips(user?.user_track || "job_seeker"));
+      setSelectedTracks(parseToChips(user?.user_track || ""));
       setSelectedProfessions(parseToChips(user?.profession || ""));
       setHasDraftAvailable(false);
     } catch (e) {}
@@ -460,7 +460,7 @@ export default function PersonalInfoTab({
         tagline: formData.tagline || null,
         gender: formData.gender || null,
         highest_qualification: formData.highest_qualification || null,
-        user_track: userTrackString || "job_seeker",
+        user_track: userTrackString || null,
         coa_number: formData.coa_number || null,
         coa_valid_until: formData.coa_valid_until || null,
         coa_is_active: Boolean(formData.coa_is_active),
