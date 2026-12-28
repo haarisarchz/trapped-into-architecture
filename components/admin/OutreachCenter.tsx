@@ -194,11 +194,15 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     }
     setCurrentUser(user);
 
-    loadEmailData();
-    loadCampaignData();
-    loadWhatsAppQueue();
-    loadWhatsAppDispatchedLogs();
-  }, [router]);
+    if (forcedChannel === "whatsapp") {
+      Promise.all([loadWhatsAppQueue(), loadWhatsAppDispatchedLogs()]).finally(() =>
+        setLoading(false)
+      );
+    } else {
+      loadEmailData();
+      loadCampaignData();
+    }
+  }, [router, forcedChannel]);
 
   // Loaders
   const loadEmailData = async () => {

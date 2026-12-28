@@ -159,23 +159,20 @@ function AdminCompaniesContent() {
   const fetchCompaniesData = async () => {
     setError(null);
     try {
-      // 1. Fetch companies
-      const { data: companiesData, error: compErr } = await supabase
-        .from("companies")
-        .select("*")
-        .order("created_at", { ascending: false });
+      // 1-3. Fetch companies, jobs, and profiles in parallel
+      const [
+        { data: companiesData, error: compErr },
+        { data: jobsData },
+        { data: profilesData },
+      ] = await Promise.all([
+        supabase.from("companies").select("*").order("created_at", { ascending: false }),
+        supabase
+          .from("jobs")
+          .select("id, firm_name, company_id, city, state, organization_type, status, posted_date, author_id"),
+        supabase.from("profiles").select("id, display_name, full_name, username, role, email"),
+      ]);
 
       if (compErr) console.warn("companies table error:", compErr.message);
-
-      // 2. Fetch jobs
-      const { data: jobsData } = await supabase
-        .from("jobs")
-        .select("id, firm_name, company_id, city, state, organization_type, status, posted_date, author_id");
-
-      // 3. Fetch profiles
-      const { data: profilesData } = await supabase
-        .from("profiles")
-        .select("id, display_name, full_name, username, role, email");
 
       const profilesMap: Record<string, any> = {};
       if (profilesData) {

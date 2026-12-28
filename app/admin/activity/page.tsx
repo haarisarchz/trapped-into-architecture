@@ -162,37 +162,41 @@ export default function AdminActivityPage() {
 
   const fetchData = async (user: any, role: string, start?: string, end?: string) => {
     setLoading(true);
-    
-    const { data: settingsData } = await supabase.from("site_settings").select("*").single();
-    if (settingsData && settingsData.rupees_per_post) {
-      setRupeesPerPost(settingsData.rupees_per_post);
-    }
-
     const isCEO = role === "ceo";
 
-    let profilesQuery = supabase.from("profiles").select("*");
-    const { data: profilesData } = await profilesQuery.order("created_at", { ascending: false });
-    
-    if (profilesData) {
-      const allAdmins = profilesData.filter(p => ["admin", "superadmin", "ceo", "jobadmin"].includes((p.role || "").toLowerCase().replace(/[\s_]+/g, "")));
+    const [settingsRes, profilesRes, jobsRes] = await Promise.all([
+      supabase.from("site_settings").select("rupees_per_post").single(),
+      supabase
+        .from("profiles")
+        .select("id, display_name, full_name, username, role, email, rupees_per_post, created_at")
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("jobs")
+        .select("id, author_id, status, posted_date, scheduled_date, created_at, firm_name, image, position, city"),
+    ]);
+
+    if (settingsRes.data && settingsRes.data.rupees_per_post) {
+      setRupeesPerPost(settingsRes.data.rupees_per_post);
+    }
+
+    if (profilesRes.data) {
+      const allAdmins = profilesRes.data.filter((p) =>
+        ["admin", "superadmin", "ceo", "jobadmin"].includes(
+          (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
+        )
+      );
       setAdmins(allAdmins);
 
-      // Fetch all jobs, we will filter by date in JS to properly handle different date columns
-      let jobsQuery = supabase.from("jobs").select("*");
-      
-      const { data: rawJobsData } = await jobsQuery;
-      
-      let jobsData = rawJobsData || [];
-      
+      const jobsData = jobsRes.data || [];
       const jobsMap: Record<string, any[]> = {};
       jobsData.forEach((job: any) => {
         const id = job.author_id || "unknown";
-        
+
         // Draft visibility rule: Creator + CEO only
-        if (job.status === 'draft' && !isCEO && id !== user.id) {
+        if (job.status === "draft" && !isCEO && id !== user.id) {
           return;
         }
-        
+
         if (!jobsMap[id]) jobsMap[id] = [];
         jobsMap[id].push(job);
       });

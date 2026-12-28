@@ -50,6 +50,7 @@ export default function AdminQuickMenu() {
         const currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
         if (currentUser?.role) {
           setUserRole(currentUser.role.toLowerCase().replace(/[\s_]+/g, ""));
+          return;
         }
         if (currentUser?.username) {
           const { data: profile } = await supabase

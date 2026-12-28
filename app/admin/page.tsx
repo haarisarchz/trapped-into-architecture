@@ -107,7 +107,9 @@ export default function AdminOverviewPage() {
           resourcesRes,
           subsRes,
         ] = await Promise.all([
-          supabase.from("jobs").select("*"),
+          supabase
+            .from("jobs")
+            .select("category, employment_type, position, status, posted_date, post_expiry_date"),
           supabase.from("companies").select("email, whatsapp, phone, status"),
           supabase
             .from("company_claim_requests")
@@ -356,13 +358,37 @@ export default function AdminOverviewPage() {
         return;
       }
 
+      const cachedRole = (currentUser?.role || "").toLowerCase().replace(/[\s_]+/g, "");
+      const allowedRoles = ["superadmin", "admin", "ceo", "jobadmin"];
+
+      if (allowedRoles.includes(cachedRole)) {
+        setUserRole(cachedRole);
+        await fetchOverviewCounts(cachedRole, false);
+        setLoading(false);
+        // Verify role in background without blocking initial render
+        supabase
+          .from("profiles")
+          .select("role")
+          .eq("username", currentUser.username)
+          .single()
+          .then(({ data: profile, error }) => {
+            const norm = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
+            if (error || !profile || !allowedRoles.includes(norm)) {
+              router.push("/");
+            } else if (norm !== cachedRole) {
+              setUserRole(norm);
+              fetchOverviewCounts(norm, false);
+            }
+          });
+        return;
+      }
+
       const { data: profile, error } = await supabase
         .from("profiles")
         .select("role")
         .eq("username", currentUser.username)
         .single();
 
-      const allowedRoles = ["superadmin", "admin", "ceo", "jobadmin"];
       const normalizedRole = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
 
       if (error || !profile || !allowedRoles.includes(normalizedRole)) {

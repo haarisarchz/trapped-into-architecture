@@ -256,7 +256,7 @@ const tabParam = searchParams.get("tab");
     const fetchJobStats = async () => {
       const { data, error } = await supabase
         .from("jobs")
-        .select("*");
+        .select("category, employment_type, position, status, posted_date, post_expiry_date");
       if (error) console.error("fetchJobStats error:", error);
       if (!data) return;
 
@@ -389,30 +389,34 @@ const fetchJobs = async () => {
       localStorage.getItem("currentUser") || "null"
     );
 
-    let callerProfile: any = null;
     const lookupVal = stored?.username || stored?.email;
     const lookupField = stored?.username ? "username" : "email";
-    if (lookupVal) {
-      const { data: cp } = await supabase
-        .from("profiles")
-        .select("id, username, display_name, full_name, role")
-        .eq(lookupField, lookupVal)
-        .single();
-      callerProfile = cp;
-    }
-    setLoggedProfile(callerProfile);
 
     let query = supabase.from("jobs").select("*");
     if (statusFilter && !["active", "expired", "outdated"].includes(statusFilter)) {
       query = query.eq("status", statusFilter);
     }
-    const { data, error } = await query.order("id", { ascending: false });
-    if (error) console.log(error);
-    let filteredJobs = data || [];
-    const { data: profilesData } = await supabase.from("profiles").select("id, display_name, full_name, username, role");
+
+    const [callerRes, jobsRes, profilesRes] = await Promise.all([
+      lookupVal
+        ? supabase
+            .from("profiles")
+            .select("id, username, display_name, full_name, role")
+            .eq(lookupField, lookupVal)
+            .single()
+        : Promise.resolve({ data: null }),
+      query.order("id", { ascending: false }),
+      supabase.from("profiles").select("id, display_name, full_name, username, role"),
+    ]);
+
+    const callerProfile = callerRes.data || null;
+    setLoggedProfile(callerProfile);
+
+    if (jobsRes.error) console.log(jobsRes.error);
+    let filteredJobs = jobsRes.data || [];
     const profilesMap: any = {};
-    if (profilesData) {
-      profilesData.forEach(p => profilesMap[p.id] = p);
+    if (profilesRes.data) {
+      profilesRes.data.forEach((p: any) => (profilesMap[p.id] = p));
     }
     const roleStr = (callerProfile?.role || stored?.role || "").toLowerCase().replace(/[\s_]+/g, "");
     filteredJobs = filteredJobs.map((job) => ({
