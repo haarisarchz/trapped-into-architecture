@@ -69,6 +69,7 @@ interface Question {
   correct_answer: string;
   accepted_aliases: string[];
   explanation_clue: string;
+  source_quiz_slug?: string;
 }
 
 type GameMode = "challenge" | "practice";
@@ -565,13 +566,16 @@ export default function QuizPlayPage() {
           val.endsWith(".webp"))
     );
 
+  const getEffectiveQuizSlug = (q?: Question | null): string => q?.source_quiz_slug || slug;
+
   const getQuestionRequiredImages = (q?: Question | null): string[] => {
     if (!q) return [];
     const urls: string[] = [];
-    const isPortfolio = slug === "architects-portfolio-match-celebrated-project-name";
+    const qSlug = getEffectiveQuizSlug(q);
+    const isPortfolio = qSlug === "architects-portfolio-match-celebrated-project-name";
     const isVisualRec =
-      slug === "visual-recognition-match-architect-building-photo" ||
-      slug === "architects-oeuvre-pair-the-masterpieces";
+      qSlug === "visual-recognition-match-architect-building-photo" ||
+      qSlug === "architects-oeuvre-pair-the-masterpieces";
     if (!isPortfolio && !isVisualRec && q.media_url) {
       urls.push(q.media_url);
     }
@@ -678,12 +682,21 @@ export default function QuizPlayPage() {
           supabase.from("quiz_questions").select("*").order("order_index", { ascending: true })
         ]);
         if (allPubQuizzes && allQs) {
+          const quizSlugMap = new Map<string, string>();
+          for (const pq of allPubQuizzes) {
+            if (pq?.id && pq?.slug) quizSlugMap.set(pq.id, pq.slug);
+          }
           const activeAll = allQs.filter((q: any) => {
             const aliases = Array.isArray(q.accepted_aliases) ? q.accepted_aliases : [];
             const isRemoved = q.is_removed === true || aliases.some((a: string) => typeof a === "string" && (a === "status:removed" || a === "archived:true"));
             return !isRemoved;
           });
-          quesData = buildDailyQuizQuestions(allPubQuizzes, activeAll, activeDailyDate, DAILY_QUIZ_QUESTION_COUNT);
+          quesData = buildDailyQuizQuestions(allPubQuizzes, activeAll, activeDailyDate, DAILY_QUIZ_QUESTION_COUNT).map(
+            (q: any) => ({
+              ...q,
+              source_quiz_slug: quizSlugMap.get(q.quiz_id) || slug,
+            })
+          );
         }
       } else {
         const { data: singleQuesData } = await supabase
@@ -1286,22 +1299,23 @@ export default function QuizPlayPage() {
     };
 
     // Quiz-specific clue customization (Zero spoilers!)
+    const effectiveSlug = getEffectiveQuizSlug(q);
     const isVisionariesQuiz = 
-      slug === "the-visionaries-faces-of-architecture";
+      effectiveSlug === "the-visionaries-faces-of-architecture";
 
     const isMasterArchitects = 
       !isVisionariesQuiz && (
-        slug === "master-architects-who-designed-it" || 
-        slug === "master-architects-guess-the-creator" ||
-        (quiz?.category || "").toLowerCase().includes("master architect")
+        effectiveSlug === "master-architects-who-designed-it" || 
+        effectiveSlug === "master-architects-guess-the-creator" ||
+        (!q.source_quiz_slug && (quiz?.category || "").toLowerCase().includes("master architect"))
       );
 
     const isGeographyQuiz = 
-      slug === "where-in-the-world-guess-the-city-country" || 
-      (quiz?.category || "").toLowerCase().includes("geography") || 
-      (quiz?.title || "").toLowerCase().includes("geography") ||
-      slug.includes("where-in-the-world") ||
-      slug.includes("geography");
+      effectiveSlug === "where-in-the-world-guess-the-city-country" || 
+      (!q.source_quiz_slug && (quiz?.category || "").toLowerCase().includes("geography")) || 
+      (!q.source_quiz_slug && (quiz?.title || "").toLowerCase().includes("geography")) ||
+      effectiveSlug.includes("where-in-the-world") ||
+      effectiveSlug.includes("geography");
 
     if (isVisionariesQuiz) {
       // In The Visionaries: Target is the Architect's Portrait photo.
@@ -1367,7 +1381,7 @@ export default function QuizPlayPage() {
         badgeColor: "purple",
         isPhoto: false as boolean | undefined
       };
-    } else if (slug === "timeline-challenge-when-was-it-built") {
+    } else if (effectiveSlug === "timeline-challenge-when-was-it-built") {
       // In Timeline: Year is the TARGET ANSWER.
       clue1 = {
         label: "Location Clue",
@@ -1386,7 +1400,7 @@ export default function QuizPlayPage() {
         badgeColor: "purple",
         isPhoto: false as boolean | undefined
       };
-    } else if (slug === "architectural-styles-and-movements") {
+    } else if (effectiveSlug === "architectural-styles-and-movements") {
       // In Styles: Clue 1 is Architect / Firm. Clue 2 is Building Name (strictly NO location revealed!).
       clue1 = {
         label: "Architect Clue",
@@ -1406,8 +1420,8 @@ export default function QuizPlayPage() {
         isPhoto: false as boolean | undefined
       };
     } else if (
-      slug === "visual-recognition-match-architect-building-photo" ||
-      slug === "architects-oeuvre-pair-the-masterpieces"
+      effectiveSlug === "visual-recognition-match-architect-building-photo" ||
+      effectiveSlug === "architects-oeuvre-pair-the-masterpieces"
     ) {
       // In Visual Recognition: Choices are 4 photos. Clue 1 is Location. Clue 2 is Architectural Style.
       clue1 = {
@@ -1427,7 +1441,7 @@ export default function QuizPlayPage() {
         badgeColor: "purple",
         isPhoto: false as boolean | undefined
       };
-    } else if (slug === "architects-portfolio-match-celebrated-project-name") {
+    } else if (effectiveSlug === "architects-portfolio-match-celebrated-project-name") {
       // In Architect's Portfolio: Choices are 4 names. Clue 1 is Architectural Style. Clue 2 is Building Photo Reveal.
       const photoUrl = match?.building_photo || q.media_url;
       clue1 = {
@@ -3744,9 +3758,10 @@ export default function QuizPlayPage() {
 
                     {/* Active Question Content: Distinct 4-Photo Choice Grid for Visual Recognition Quiz */}
                     {(() => {
+                      const currentEffectiveSlug = getEffectiveQuizSlug(currentQ);
                       const isVisualRecognition = 
-                        slug === "visual-recognition-match-architect-building-photo" || 
-                        slug === "architects-oeuvre-pair-the-masterpieces";
+                        currentEffectiveSlug === "visual-recognition-match-architect-building-photo" || 
+                        currentEffectiveSlug === "architects-oeuvre-pair-the-masterpieces";
 
                       if (isVisualRecognition && currentQ.question_type === "choose" && currentQ.options) {
                         return (
@@ -3850,7 +3865,7 @@ export default function QuizPlayPage() {
 
                       // Standard Quiz Layout: Left Question Image + Right Answer Options
                       // For Architect's Portfolio, prompt photo is strictly withheld (revealed only in Clue 2) to avoid direct giveaway
-                      const isPortfolioQuiz = slug === "architects-portfolio-match-celebrated-project-name";
+                      const isPortfolioQuiz = getEffectiveQuizSlug(currentQ) === "architects-portfolio-match-celebrated-project-name";
                       const showPromptPhoto = Boolean(currentQ.media_url) && !isPortfolioQuiz;
 
                       return (
