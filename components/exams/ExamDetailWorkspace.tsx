@@ -1055,7 +1055,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                           {partANodes.length > 0 ? "Part A + Part B Syllabus" : `${syllabus.length} Core Modules`}
                         </span>
                         <h2 className="text-base sm:text-lg font-black text-gray-950 mt-1.5">
-                          {exam.short_name} Syllabus &amp; Study Guide
+                          {`${exam.short_name} Syllabus & Study Guide`}
                         </h2>
                       </div>
                       <div className="flex items-center gap-2">
