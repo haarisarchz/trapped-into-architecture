@@ -4097,6 +4097,26 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           return;
         }
 
+        /* HARD BLOCK: FIRM / STUDIO KEYWORDS IN PERSONAL NAME OR USERNAME */
+        const firmWordRegex = /\b(architects|studios?|associates|consultants?|consultancy|interiors?|designers?|designs?|firms?|company|llp|pvt|ltd|inc)\b/i;
+        const firmUsernameRegex = /(architects|studios?|associates|consultants?|consultancy|interiors?|designers?|designs?|firms?|company|llp|pvt|ltd)/i;
+
+        if (firmWordRegex.test(fullName) || (displayName && firmWordRegex.test(displayName))) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Full Name", dropReason: "Validation: Firm/Studio keyword in Full Name" });
+          alert(
+            "Please enter your personal full name (e.g., Rahul Sharma), not your studio or firm name. You can register or claim your studio separately after logging in."
+          );
+          return;
+        }
+
+        if (firmUsernameRegex.test(username)) {
+          trackQuizRegStep("validation_failed", { lastFieldTouched: "Username", dropReason: "Validation: Firm/Studio keyword in Username" });
+          alert(
+            "Please choose a personal username, not a studio or firm name. You can register or claim your studio separately after logging in."
+          );
+          return;
+        }
+
         /* PASSWORD RULES */
 
         const passwordRegex =
