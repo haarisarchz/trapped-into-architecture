@@ -913,7 +913,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
                 });
               }
             } else if (subj === "NEW_USER_REGISTERED") {
-              if (logTime >= new Date(twoWeeksAgo)) {
+              if (logTime >= new Date(oneWeekAgo)) {
                 notifs.push({
                   id: `growth-reg-${log.id}`,
                   category: "growth",
@@ -926,7 +926,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
                 });
               }
             } else if (subj === "USER_VERIFIED") {
-              if (logTime >= new Date(twoWeeksAgo)) {
+              if (logTime >= new Date(oneWeekAgo)) {
                 notifs.push({
                   id: `growth-verif-${log.id}`,
                   category: "growth",
@@ -939,7 +939,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
                 });
               }
             } else if (subj === "USER_PHONE_VERIFIED") {
-              if (logTime >= new Date(twoWeeksAgo)) {
+              if (logTime >= new Date(oneWeekAgo)) {
                 notifs.push({
                   id: `growth-phone-${log.id}`,
                   category: "growth",
@@ -952,7 +952,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
                 });
               }
             } else if (subj === "USER_TIER_UPGRADED") {
-              if (logTime >= new Date(twoWeeksAgo)) {
+              if (logTime >= new Date(oneWeekAgo)) {
                 const dedupeKey = (log.message || "").replace(/\(\d+%\)/g, "").trim().toLowerCase();
                 if (!seenTierUpgrades.has(dedupeKey)) {
                   seenTierUpgrades.add(dedupeKey);
