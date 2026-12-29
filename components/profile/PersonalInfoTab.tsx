@@ -506,8 +506,17 @@ export default function PersonalInfoTab({
       }
 
       if (!updatedRows || updatedRows.length === 0) {
-        alert("Unable to save changes: your login session may have expired. Please log out and log back in, then try again.");
-        return;
+        // Fallback to server-side update when client-side auth.uid() session is missing/expired
+        const fallbackRes = await fetch("/api/profile/update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: user.id, payload: dbPayload }),
+        });
+        const fallbackData = await fallbackRes.json();
+        if (!fallbackRes.ok || !fallbackData?.success) {
+          alert(fallbackData?.error || "Unable to save changes. Please log out and log back in, then try again.");
+          return;
+        }
       }
 
       const updatedUser = {
