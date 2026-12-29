@@ -514,7 +514,7 @@ function AdminCompaniesContent() {
     const slug = company.slug || company.firm_name?.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     const claimUrl = `${siteUrl}/companies/${slug}`;
 
-    const text = `Hello ${company.firm_name} Team! 👋\n\nYour studio directory listing is live on Trapped Into Architecture (Ti2A):\n👉 ${claimUrl}\n\nYou can claim your studio profile for free to publish vacancies, showcase your latest architectural projects, and hire verified architects directly.\n\nClaim your studio profile here:\n👉 ${claimUrl}\n\nWarm regards,\nTrapped Into Architecture Team`;
+    const text = `Hello ${company.firm_name} Team! 👋\n\nYour studio directory listing is live on Trapped Into Architecture (Ti2A):\n👉 ${claimUrl}\n\nHow to claim your studio (2 simple steps):\n1️⃣ Create your *personal* architect account (please use your own personal name, not the firm name) and verify your email & phone.\n2️⃣ Open your studio page and click *Claim Studio* to take ownership, publish vacancies, and showcase projects.\n\nClaim your studio profile here:\n👉 ${claimUrl}\n\nWarm regards,\nTrapped Into Architecture Team`;
 
     window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`, "_blank");
   };

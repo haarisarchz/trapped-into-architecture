@@ -13,6 +13,12 @@ import { trackEvent, trackNavClick, trackSiteEvent } from "@/utils/analytics";
 import { trackQuizRegStep, clearQuizRegContext } from "@/utils/quizAnalytics";
 import { getDeviceMetadata } from "@/utils/deviceSession";
 import { getCurrentWeekStartIstStr, getIstWeekRangeUtcIso } from "@/lib/dailyQuiz";
+import {
+  hasFirmKeywordInFullName,
+  hasFirmKeywordInUsername,
+  FIRM_FULL_NAME_ERROR,
+  FIRM_USERNAME_ERROR,
+} from "@/lib/validation";
 
 export default function Navbar() {
   const router = useRouter();
@@ -4098,22 +4104,15 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         }
 
         /* HARD BLOCK: FIRM / STUDIO KEYWORDS IN PERSONAL NAME OR USERNAME */
-        const firmWordRegex = /\b(architects|studios?|associates|consultants?|consultancy|interiors?|designers?|designs?|firms?|company|llp|pvt|ltd|inc)\b/i;
-        const firmUsernameRegex = /(architects|studios?|associates|consultants?|consultancy|interiors?|designers?|designs?|firms?|company|llp|pvt|ltd)/i;
-
-        if (firmWordRegex.test(fullName)) {
+        if (hasFirmKeywordInFullName(fullName)) {
           trackQuizRegStep("validation_failed", { lastFieldTouched: "Full Name", dropReason: "Validation: Firm/Studio keyword in Full Name" });
-          alert(
-            "Please enter your personal full name (e.g., Rahul Sharma), not your studio or firm name. You can register or claim your studio separately after logging in."
-          );
+          alert(FIRM_FULL_NAME_ERROR);
           return;
         }
 
-        if (firmUsernameRegex.test(username)) {
+        if (hasFirmKeywordInUsername(username)) {
           trackQuizRegStep("validation_failed", { lastFieldTouched: "Username", dropReason: "Validation: Firm/Studio keyword in Username" });
-          alert(
-            "Please choose a personal username, not a studio or firm name. You can register or claim your studio separately after logging in."
-          );
+          alert(FIRM_USERNAME_ERROR);
           return;
         }
 
