@@ -164,45 +164,43 @@ export default function AdminActivityPage() {
     setLoading(true);
     const isCEO = role === "ceo";
 
-    const [settingsRes, profilesRes, jobsRes] = await Promise.all([
-      supabase.from("site_settings").select("rupees_per_post").single(),
-      supabase
-        .from("profiles")
-        .select("id, display_name, full_name, username, role, email, rupees_per_post, created_at")
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("jobs")
-        .select("id, author_id, status, posted_date, scheduled_date, created_at, firm_name, image, position, city"),
-    ]);
+    try {
+      const [settingsRes, profilesRes, jobsRes] = await Promise.all([
+        supabase.from("site_settings").select("*").single(),
+        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
+        supabase.from("jobs").select("*"),
+      ]);
 
-    if (settingsRes.data && settingsRes.data.rupees_per_post) {
-      setRupeesPerPost(settingsRes.data.rupees_per_post);
+      if (settingsRes.data && settingsRes.data.rupees_per_post) {
+        setRupeesPerPost(settingsRes.data.rupees_per_post);
+      }
+
+      if (profilesRes.data) {
+        const allAdmins = profilesRes.data.filter((p) =>
+          ["admin", "superadmin", "ceo", "jobadmin"].includes(
+            (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
+          )
+        );
+        setAdmins(allAdmins);
+
+        const jobsData = jobsRes.data || [];
+        const jobsMap: Record<string, any[]> = {};
+        jobsData.forEach((job: any) => {
+          const id = job.author_id || "unknown";
+
+          // Draft visibility rule: Creator + CEO only
+          if (job.status === "draft" && !isCEO && id !== user.id) {
+            return;
+          }
+
+          if (!jobsMap[id]) jobsMap[id] = [];
+          jobsMap[id].push(job);
+        });
+        setAdminJobsMap(jobsMap);
+      }
+    } finally {
+      setLoading(false);
     }
-
-    if (profilesRes.data) {
-      const allAdmins = profilesRes.data.filter((p) =>
-        ["admin", "superadmin", "ceo", "jobadmin"].includes(
-          (p.role || "").toLowerCase().replace(/[\s_]+/g, "")
-        )
-      );
-      setAdmins(allAdmins);
-
-      const jobsData = jobsRes.data || [];
-      const jobsMap: Record<string, any[]> = {};
-      jobsData.forEach((job: any) => {
-        const id = job.author_id || "unknown";
-
-        // Draft visibility rule: Creator + CEO only
-        if (job.status === "draft" && !isCEO && id !== user.id) {
-          return;
-        }
-
-        if (!jobsMap[id]) jobsMap[id] = [];
-        jobsMap[id].push(job);
-      });
-      setAdminJobsMap(jobsMap);
-    }
-    setLoading(false);
   };
 
   const filterByDate = (jobs: any[]) => {
