@@ -107,10 +107,8 @@ export default function AdminOverviewPage() {
           resourcesRes,
           subsRes,
         ] = await Promise.all([
-          supabase
-            .from("jobs")
-            .select("category, employment_type, position, status, posted_date, post_expiry_date"),
-          supabase.from("companies").select("email, whatsapp, phone, status"),
+          supabase.from("jobs").select("*"),
+          supabase.from("companies").select("*"),
           supabase
             .from("company_claim_requests")
             .select("id, created_at")

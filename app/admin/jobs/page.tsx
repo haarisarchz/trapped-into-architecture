@@ -256,7 +256,7 @@ const tabParam = searchParams.get("tab");
     const fetchJobStats = async () => {
       const { data, error } = await supabase
         .from("jobs")
-        .select("category, employment_type, position, status, posted_date, post_expiry_date");
+        .select("*");
       if (error) console.error("fetchJobStats error:", error);
       if (!data) return;
 
