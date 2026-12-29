@@ -4101,7 +4101,7 @@ if (!window.location.pathname.startsWith("/quizzes")) {
         const firmWordRegex = /\b(architects|studios?|associates|consultants?|consultancy|interiors?|designers?|designs?|firms?|company|llp|pvt|ltd|inc)\b/i;
         const firmUsernameRegex = /(architects|studios?|associates|consultants?|consultancy|interiors?|designers?|designs?|firms?|company|llp|pvt|ltd)/i;
 
-        if (firmWordRegex.test(fullName) || (displayName && firmWordRegex.test(displayName))) {
+        if (firmWordRegex.test(fullName)) {
           trackQuizRegStep("validation_failed", { lastFieldTouched: "Full Name", dropReason: "Validation: Firm/Studio keyword in Full Name" });
           alert(
             "Please enter your personal full name (e.g., Rahul Sharma), not your studio or firm name. You can register or claim your studio separately after logging in."
