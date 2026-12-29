@@ -229,6 +229,8 @@ const tabParam = searchParams.get("tab");
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loggedProfile, setLoggedProfile] = useState<any>(null);
   const [jobToDelete, setJobToDelete] = useState<any>(null);
+  const [jobToApprove, setJobToApprove] = useState<any>(null);
+  const [approvingMode, setApprovingMode] = useState<"single" | "all" | null>(null);
   const [featuredTargetJob, setFeaturedTargetJob] = useState<any>(null);
   
   const [sortField, setSortField] = useState<string>("posted_date");
@@ -545,42 +547,74 @@ const fetchJobs = async () => {
     fetchJobs();
   };
 
-  const handleApproveJob = async (job: any) => {
-    if (!confirm(`Approve and publish opening for "${job.position || 'position'}" at "${job.firm_name}"?`)) return;
+  const handleApproveJob = (job: any) => {
+    setJobToApprove(job);
+  };
+
+  const getApproveSiblings = (targetJob: any) => {
+    if (!targetJob) return [];
+    return pendingReviewJobs.filter((j) => {
+      if (j.firm_name !== targetJob.firm_name) return false;
+      if (targetJob.posted_date && j.posted_date !== targetJob.posted_date) return false;
+      if (targetJob.image && j.image !== targetJob.image) return false;
+      return true;
+    });
+  };
+
+  const executeApprove = async (mode: "single" | "all") => {
+    if (!jobToApprove || approvingMode) return;
+    setApprovingMode(mode);
     try {
-      let updatePayload: any = {
-        status: "published",
-        posted_date: new Date().toISOString(),
-        review_notes: null,
-      };
+      const targets = mode === "all" ? getApproveSiblings(jobToApprove) : [jobToApprove];
+      const list = targets.length > 0 ? targets : [jobToApprove];
+      const now = new Date().toISOString();
 
-      if (job.edit_request_payload && typeof job.edit_request_payload === "object") {
-        updatePayload = {
-          ...updatePayload,
-          ...job.edit_request_payload,
-          edit_request_payload: null,
-        };
-      }
+      const results = await Promise.all(
+        list.map(async (target) => {
+          let updatePayload: any = {
+            status: "published",
+            posted_date: now,
+            review_notes: null,
+          };
 
-      const { error } = await supabase.from("jobs").update(updatePayload).eq("id", job.id);
-      if (error) throw error;
-      // Trigger social publishing and company notification for newly approved opening
-      fetch("/api/publish/social", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_id: job.id }),
-      }).catch(err => console.error("Social publish error:", err));
+          if (target.edit_request_payload && typeof target.edit_request_payload === "object") {
+            updatePayload = {
+              ...updatePayload,
+              ...target.edit_request_payload,
+              edit_request_payload: null,
+            };
+          }
 
-      fetch("/api/notify/company-job-published", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job_id: job.id }),
-      }).catch(err => console.error("Company notification error:", err));
+          const { error } = await supabase.from("jobs").update(updatePayload).eq("id", target.id);
+          if (error) throw error;
 
-      alert(`Opening for "${job.position}" at "${job.firm_name}" is now live and published!`);
+          fetch("/api/publish/social", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ job_id: target.id }),
+          }).catch((err) => console.error("Social publish error:", err));
+
+          fetch("/api/notify/company-job-published", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ job_id: target.id }),
+          }).catch((err) => console.error("Company notification error:", err));
+
+          return target.position || "opening";
+        })
+      );
+
+      setJobToApprove(null);
+      alert(
+        results.length === 1
+          ? `Opening for "${results[0]}" at "${jobToApprove.firm_name}" is now live and published!`
+          : `Approved and published ${results.length} openings at "${jobToApprove.firm_name}"!`
+      );
       fetchJobs();
     } catch (e: any) {
-      alert("Failed to approve job: " + e.message);
+      alert("Failed to approve job(s): " + (e?.message || "Unexpected error."));
+    } finally {
+      setApprovingMode(null);
     }
   };
 
@@ -1225,6 +1259,66 @@ return (
         </section>
 
     
+      {jobToApprove && (() => {
+        const siblings = getApproveSiblings(jobToApprove);
+        return (
+          <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl p-6 sm:p-8 w-full max-w-md text-center shadow-2xl">
+              <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                <Check size={32} />
+              </div>
+              <h2 className="text-2xl font-bold mb-2">Approve &amp; Publish</h2>
+              <p className="mb-4 text-gray-600 text-sm">
+                Do you want to approve and publish just <strong>{jobToApprove.position || "this opening"}</strong>, or all{" "}
+                <strong>{siblings.length}</strong> pending positions from <strong>{jobToApprove.firm_name}</strong>?
+              </p>
+              {siblings.length > 1 && (
+                <div className="mb-5 text-left bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-700 space-y-1 max-h-36 overflow-y-auto">
+                  <div className="font-bold text-gray-500 uppercase tracking-wider text-[10px] mb-1">
+                    Positions in this submission ({siblings.length})
+                  </div>
+                  {siblings.map((s: any) => (
+                    <div key={s.id} className="truncate font-medium">
+                      • {s.position || "Untitled Position"}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-col gap-3">
+                <button
+                  type="button"
+                  disabled={!!approvingMode}
+                  onClick={() => executeApprove("single")}
+                  className="px-5 py-3.5 bg-emerald-50 text-emerald-800 font-bold rounded-xl hover:bg-emerald-100 transition border border-emerald-200 cursor-pointer disabled:opacity-60"
+                >
+                  {approvingMode === "single" ? "Publishing..." : `Approve One Job (${jobToApprove.position || "This Position"})`}
+                </button>
+
+                {siblings.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={!!approvingMode}
+                    onClick={() => executeApprove("all")}
+                    className="px-5 py-3.5 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition shadow-md cursor-pointer disabled:opacity-60"
+                  >
+                    {approvingMode === "all" ? "Publishing All..." : `Approve All ${siblings.length} Jobs in Same Form`}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!!approvingMode}
+                  onClick={() => setJobToApprove(null)}
+                  className="px-5 py-3.5 border rounded-xl hover:bg-gray-50 mt-1 font-semibold transition text-gray-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {jobToDelete && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 sm:p-8 w-full max-w-md text-center shadow-2xl">
