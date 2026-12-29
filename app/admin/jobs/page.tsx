@@ -1263,16 +1263,6 @@ return (
                 Move All Jobs to Trash
               </button>
 
-              {jobToDelete.status === "draft" && (
-                <button onClick={() => {
-                  if (window.confirm(`Permanently delete ALL drafts for "${jobToDelete.firm_name}"? This cannot be undone.`)) {
-                    executeDelete("permanent_all");
-                  }
-                }} className="px-5 py-3 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition text-sm cursor-pointer">
-                  Permanently Delete All Drafts
-                </button>
-              )}
-
               <button onClick={() => setJobToDelete(null)} className="px-5 py-3.5 border rounded-xl hover:bg-gray-50 mt-2 font-semibold transition text-gray-700 cursor-pointer">
                 Cancel
               </button>
