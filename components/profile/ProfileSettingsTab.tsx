@@ -1,9 +1,19 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Check, Monitor, Smartphone, Tablet, LogOut, Loader2, Globe, Share2 } from "lucide-react";
+import { Check, Monitor, Smartphone, Tablet, LogOut, Loader2, Globe, Share2, Bell, Briefcase, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getDeviceMetadata } from "@/utils/deviceSession";
+import {
+  DEFAULT_PUSH_PREFS,
+  PushPreferences,
+  getActivePushEndpoint,
+  getSavedPushPrefs,
+  isWebPushSupported,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+  updateWebPushPreferences,
+} from "@/utils/webPush";
 
 interface ProfileSettingsTabProps {
   user: any;
@@ -31,12 +41,23 @@ export default function ProfileSettingsTab({
 
     setSavingVisibility(true);
     try {
-      const { error } = await supabase
+      const { data: updatedRows, error } = await supabase
         .from("profiles")
         .update({ [field]: newValue })
-        .eq("id", user.id);
+        .eq("id", user.id)
+        .select("id");
 
-      if (error) throw error;
+      if (error || !updatedRows || updatedRows.length === 0) {
+        const res = await fetch("/api/profile/update", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: user.id, payload: { [field]: newValue } }),
+        });
+        const resData = await res.json();
+        if (!res.ok || !resData?.success) {
+          throw new Error(resData?.error || error?.message || "Failed to update setting");
+        }
+      }
 
       if (onUserUpdate) {
         onUserUpdate({ ...user, [field]: newValue });
@@ -52,6 +73,7 @@ export default function ProfileSettingsTab({
       } catch {}
     } catch (e: any) {
       console.error("Error updating visibility:", e);
+      alert(e?.message || "Failed to update visibility setting.");
     } finally {
       setSavingVisibility(false);
     }
@@ -150,6 +172,52 @@ export default function ProfileSettingsTab({
     }
   };
 
+  const [pushPrefs, setPushPrefs] = useState<PushPreferences>(DEFAULT_PUSH_PREFS);
+  const [pushConnected, setPushConnected] = useState<boolean>(false);
+  const [pushLoading, setPushLoading] = useState<boolean>(false);
+  const [pushStatus, setPushStatus] = useState<string>("");
+
+  useEffect(() => {
+    setPushPrefs(getSavedPushPrefs());
+    getActivePushEndpoint().then((ep) => setPushConnected(Boolean(ep)));
+  }, []);
+
+  const handleSavePushPrefs = async (nextPrefs: PushPreferences) => {
+    setPushPrefs(nextPrefs);
+    setPushLoading(true);
+    setPushStatus("");
+    try {
+      const endpoint = await getActivePushEndpoint();
+      if (!endpoint && (nextPrefs.allow_quizzes || nextPrefs.allow_jobs)) {
+        const res = await subscribeToWebPush(nextPrefs);
+        if (!res.ok) {
+          setPushStatus(res.error || "Please allow browser notifications to enable alerts.");
+          return;
+        }
+        setPushConnected(true);
+        setPushStatus("Notifications enabled and synced.");
+      } else {
+        await updateWebPushPreferences(nextPrefs);
+        setPushStatus("Alert preferences saved.");
+      }
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  const handleDisableAllPush = async () => {
+    setPushLoading(true);
+    setPushStatus("");
+    try {
+      await unsubscribeFromWebPush();
+      setPushPrefs({ ...pushPrefs, allow_quizzes: false, quiz_rate: "off", allow_jobs: false, job_rate: "off" });
+      setPushConnected(false);
+      setPushStatus("Browser notifications turned off.");
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
   return (
     <div className="max-w-2xl space-y-6">
       {/* DIRECTORY & VISIBILITY */}
@@ -210,6 +278,106 @@ export default function ProfileSettingsTab({
             </button>
           </div>
         </div>
+      </div>
+
+      {/* BROWSER & MOBILE PUSH ALERTS */}
+      <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
+        <div className="flex items-start justify-between gap-3 mb-4 pb-3 border-b border-gray-100">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <Bell size={18} className="text-amber-500" /> Browser &amp; Mobile Push Alerts
+            </h2>
+            <p className="text-xs text-gray-500 mt-1">
+              Get notified even when the site is closed — Quizzes at 5:30 PM IST, Job Summaries at 7:30 PM IST
+            </p>
+          </div>
+          {pushConnected && (
+            <button
+              type="button"
+              disabled={pushLoading}
+              onClick={handleDisableAllPush}
+              className="text-xs font-semibold text-red-600 hover:underline cursor-pointer shrink-0"
+            >
+              Turn Off All
+            </button>
+          )}
+        </div>
+
+        {!isWebPushSupported() ? (
+          <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-xl p-3">
+            Push notifications are not supported in this browser.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+                  <Zap size={16} />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-gray-900">Quick Quiz Alerts (5:30 PM IST)</p>
+                  <p className="text-xs text-gray-500">1-tap daily architecture question straight from your notification bar</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  disabled={pushLoading}
+                  value={pushPrefs.allow_quizzes ? pushPrefs.quiz_rate : "off"}
+                  onChange={(e) => {
+                    const val = e.target.value as "daily" | "weekly" | "off";
+                    handleSavePushPrefs({
+                      ...pushPrefs,
+                      allow_quizzes: val !== "off",
+                      quiz_rate: val,
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-300 bg-white text-gray-800 cursor-pointer"
+                >
+                  <option value="daily">Daily (5:30 PM)</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="off">Off</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+                  <Briefcase size={16} />
+                </div>
+                <div>
+                  <p className="text-sm font-bold text-gray-900">Job Summary Alerts (7:30 PM IST)</p>
+                  <p className="text-xs text-gray-500">Strict opt-in digest of new studio openings &amp; internships</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  disabled={pushLoading}
+                  value={pushPrefs.allow_jobs ? pushPrefs.job_rate : "off"}
+                  onChange={(e) => {
+                    const val = e.target.value as "daily" | "weekly" | "off";
+                    handleSavePushPrefs({
+                      ...pushPrefs,
+                      allow_jobs: val !== "off",
+                      job_rate: val,
+                    });
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-300 bg-white text-gray-800 cursor-pointer"
+                >
+                  <option value="off">Off (Opt-in)</option>
+                  <option value="daily">Daily (7:30 PM)</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+              </div>
+            </div>
+
+            {pushStatus && (
+              <p className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                {pushStatus}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* LOGGED-IN DEVICES & ACTIVE SESSIONS */}

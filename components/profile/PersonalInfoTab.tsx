@@ -149,11 +149,16 @@ export default function PersonalInfoTab({
   const [selectedProfessions, setSelectedProfessions] = useState<string[]>(() =>
     parseToChips(user?.profession || "")
   );
+  const [selectedSkills, setSelectedSkills] = useState<string[]>(() =>
+    parseToChips(user?.software_skills || [])
+  );
+  const [customSkill, setCustomSkill] = useState("");
 
   // Sync state when user prop updates
   React.useEffect(() => {
     setSelectedTracks(parseToChips(user?.user_track || ""));
     setSelectedProfessions(parseToChips(user?.profession || ""));
+    setSelectedSkills(parseToChips(user?.software_skills || []));
     setFormData({ ...user });
   }, [user]);
 
@@ -464,6 +469,7 @@ export default function PersonalInfoTab({
         coa_number: formData.coa_number || null,
         coa_valid_until: formData.coa_valid_until || null,
         coa_is_active: Boolean(formData.coa_is_active),
+        software_skills: selectedSkills,
       };
 
       let dbPayload = { ...payload };
@@ -1314,6 +1320,112 @@ export default function PersonalInfoTab({
             <p className="text-sm text-gray-700 bg-white p-4 rounded-xl border border-gray-100 leading-relaxed whitespace-pre-wrap">
               {user.bio || "No bio added yet."}
             </p>
+          )}
+        </div>
+
+        {/* TECHNICAL & SOFTWARE SKILLS */}
+        <div className="md:col-span-2">
+          <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 flex items-center">
+            <span>Technical &amp; Software Skills</span>
+            <FieldInfoTooltip
+              title="Technical & Software Skills"
+              text="Select the architecture, BIM, CAD, 3D, and visualization tools you use so recruiters can match you to roles."
+            />
+          </label>
+          {isEditing ? (
+            <div className="space-y-3 bg-gray-50/70 border border-gray-200 rounded-xl p-4">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "AutoCAD",
+                  "Revit",
+                  "Rhino 3D",
+                  "Grasshopper",
+                  "SketchUp",
+                  "V-Ray",
+                  "Lumion",
+                  "Enscape",
+                  "3ds Max",
+                  "Photoshop",
+                  "Illustrator",
+                  "InDesign",
+                  "BIM 360",
+                  "ArchiCAD",
+                  "Twinmotion",
+                  "Corona Renderer",
+                  "QGIS",
+                  "ETABS",
+                  "STAAD.Pro",
+                ].map((skill) => {
+                  const active = selectedSkills.includes(skill);
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() =>
+                        setSelectedSkills((prev) =>
+                          active ? prev.filter((s) => s !== skill) : [...prev, skill]
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                        active
+                          ? "bg-black text-white border-black"
+                          : "bg-white text-gray-700 border-gray-300 hover:border-black"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {skill}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customSkill}
+                  onChange={(e) => setCustomSkill(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && customSkill.trim()) {
+                      e.preventDefault();
+                      const val = customSkill.trim();
+                      if (!selectedSkills.includes(val)) {
+                        setSelectedSkills((prev) => [...prev, val]);
+                      }
+                      setCustomSkill("");
+                    }
+                  }}
+                  placeholder="Add other tool or skill (press Enter)..."
+                  className="flex-1 border border-gray-300 rounded-xl px-3.5 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-black"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = customSkill.trim();
+                    if (val && !selectedSkills.includes(val)) {
+                      setSelectedSkills((prev) => [...prev, val]);
+                    }
+                    setCustomSkill("");
+                  }}
+                  className="px-4 py-2 bg-black text-white rounded-xl text-xs font-semibold hover:bg-gray-800 cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-1.5 bg-white p-4 rounded-xl border border-gray-100">
+              {selectedSkills.length > 0 ? (
+                selectedSkills.map((skill) => (
+                  <span
+                    key={skill}
+                    className="px-3 py-1 rounded-lg bg-gray-100 text-gray-800 text-xs font-semibold border border-gray-200"
+                  >
+                    {skill}
+                  </span>
+                ))
+              ) : (
+                <span className="text-sm text-gray-500">No technical skills added yet.</span>
+              )}
+            </div>
           )}
         </div>
       </div>
