@@ -69,7 +69,7 @@ export async function GET() {
                   </div>
                 </div>
                 <p style="font-size:13px; line-height:1.6; color:#475569; margin:0 0 18px 0;">
-                  Verify your pending details to unlock <strong>Silver Member</strong> benefits: <strong>Smart Apply</strong>, <strong>Auto-Mail to Studios</strong>, and <strong>Studio Claiming</strong>.
+                  Verify your pending details to unlock <strong>Silver Member</strong> (Smart Apply, Auto-Mail &amp; Studio Claiming). As you complete more of your profile, you'll level up through <strong>Gold, Platinum &amp; Diamond</strong>—unlocking even more exclusive features!
                 </p>
                 <div style="text-align:center;">
                   <a href="${siteUrl}/profile" style="display:inline-block; background:#0f172a; color:#ffffff; text-decoration:none; font-weight:700; font-size:13px; padding:13px 26px; border-radius:12px;">

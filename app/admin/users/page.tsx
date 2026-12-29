@@ -581,7 +581,7 @@ function UserSettingsActionMenu({
             const missing: string[] = [];
             if (!user.email_verified) missing.push("Email");
             if (!user.phone_verified) missing.push("Phone");
-            const msg = `Hi ${firstName}! 👋\n\nYou're registered on Trapped Into Architecture (Ti2A). Please verify your ${missing.join(" & ")} and complete your profile to unlock Silver Member benefits (Smart Apply, Auto-Mail & Studio Claiming):\n👉 https://trappedintoarchitecture.com/profile\n\nBest,\nTi2A Team`;
+            const msg = `Hi ${firstName}! 👋\n\nYou're registered on Trapped Into Architecture (Ti2A). Please verify your ${missing.join(" & ")} and complete your profile to unlock Silver Member (Smart Apply, Auto-Mail & Studio Claiming) — and keep leveling up to Gold, Platinum & Diamond to unlock more features:\n👉 https://trappedintoarchitecture.com/profile\n\nBest,\nTi2A Team`;
             window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
           }}
           className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 flex items-center gap-2 text-emerald-700 hover:text-emerald-900 transition cursor-pointer"
