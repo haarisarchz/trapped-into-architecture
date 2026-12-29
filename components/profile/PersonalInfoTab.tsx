@@ -598,7 +598,13 @@ export default function PersonalInfoTab({
 
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h2 className="text-2xl font-bold text-gray-900">Personal & Credentials</h2>
+          <h2 className="text-2xl font-bold text-gray-900 flex items-center">
+            <span>Personal &amp; Credentials</span>
+            <FieldInfoTooltip
+              title="Personal & Credentials"
+              text="Your core identity, contact details, profession, and COA credentials. Complete these to boost your profile score and visibility in the Professionals Directory."
+            />
+          </h2>
           <p className="text-sm text-gray-500 mt-1">
             Identity, Council of Architecture registration, contact info, and portfolio
           </p>
@@ -633,8 +639,12 @@ export default function PersonalInfoTab({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* FULL NAME */}
         <div>
-          <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 block">
-            Full Name <span className="text-red-500">*</span>
+          <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 flex items-center">
+            <span>Full Name <span className="text-red-500">*</span></span>
+            <FieldInfoTooltip
+              title="Full Name"
+              text="Your official full name used on your profile, smart-apply emails, and verification records."
+            />
           </label>
           {isEditing ? (
             <input
