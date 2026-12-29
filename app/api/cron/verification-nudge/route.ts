@@ -53,19 +53,30 @@ export async function GET() {
         const html = `
           <!DOCTYPE html>
           <html>
-          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f8fafc; padding:24px; color:#0f172a;">
-            <div style="max-width:560px; margin:0 auto; background:#ffffff; border-radius:18px; padding:28px; border:1px solid #e2e8f0;">
-              <h2 style="margin:0 0 12px 0; font-size:18px; color:#0f172a;">Hi ${firstName}, unlock your Silver Member badge!</h2>
-              <p style="font-size:14px; line-height:1.6; color:#334155; margin:0 0 16px 0;">
-                You're just a quick step away from unlocking <strong>Silver Member</strong> benefits (Smart Apply, Auto-Mail &amp; Studio Claiming) on Trapped Into Architecture:
-              </p>
-              <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; font-size:13px; margin-bottom:20px;">
-                <div><strong>Email Verification:</strong> ${emailStatus}</div>
-                <div style="margin-top:6px;"><strong>Phone / WhatsApp Verification:</strong> ${phoneStatus}</div>
+          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#f1f5f9; padding:24px; color:#0f172a;">
+            <div style="max-width:540px; margin:0 auto; background:#ffffff; border-radius:20px; overflow:hidden; border:1px solid #e2e8f0; box-shadow:0 10px 30px rgba(15,23,42,0.06);">
+              <div style="background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%); padding:26px 28px; color:#ffffff;">
+                <div style="font-size:11px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#94a3b8; margin-bottom:6px;">Trapped Into Architecture</div>
+                <h2 style="margin:0; font-size:20px; font-weight:800; line-height:1.3;">Hi ${firstName}, your profile is almost Silver! ✨</h2>
               </div>
-              <a href="${siteUrl}/profile" style="display:inline-block; background:#000000; color:#ffffff; text-decoration:none; font-weight:700; font-size:13px; padding:12px 22px; border-radius:10px;">
-                Complete Verification →
-              </a>
+              <div style="padding:24px 28px;">
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:16px; padding:18px; margin-bottom:20px;">
+                  <div style="font-size:15px; font-weight:800; color:#0f172a;">${user.full_name || "Architect"}</div>
+                  <div style="font-size:12px; color:#64748b; margin-bottom:12px;">Current Tier: <strong style="color:#b45309;">Bronze</strong> → Next: <strong>Silver</strong></div>
+                  <div style="border-top:1px solid #e2e8f0; padding-top:12px; font-size:13px;">
+                    <div style="margin-bottom:6px;"><strong>Email Verification:</strong> ${emailStatus}</div>
+                    <div><strong>Phone / WhatsApp Verification:</strong> ${phoneStatus}</div>
+                  </div>
+                </div>
+                <p style="font-size:13px; line-height:1.6; color:#475569; margin:0 0 18px 0;">
+                  Verify your pending details to unlock <strong>Silver Member</strong> benefits: <strong>Smart Apply</strong>, <strong>Auto-Mail to Studios</strong>, and <strong>Studio Claiming</strong>.
+                </p>
+                <div style="text-align:center;">
+                  <a href="${siteUrl}/profile" style="display:inline-block; background:#0f172a; color:#ffffff; text-decoration:none; font-weight:700; font-size:13px; padding:13px 26px; border-radius:12px;">
+                    Complete Verification &amp; Unlock Silver →
+                  </a>
+                </div>
+              </div>
             </div>
           </body>
           </html>
