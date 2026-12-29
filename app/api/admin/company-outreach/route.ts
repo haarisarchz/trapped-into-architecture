@@ -232,11 +232,13 @@ export async function POST(req: Request) {
             </div>
             <!-- CLAIM CALLOUT -->
             <div style="background-color: #0f172a; border-radius: 18px; padding: 24px; text-align: center; margin: 26px 0; color: #ffffff;">
-              <h2 style="font-size: 17px; font-weight: 800; color: #ffffff; margin: 0 0 6px 0;">
-                Want to edit your jobs or add more details?
+              <h2 style="font-size: 17px; font-weight: 800; color: #ffffff; margin: 0 0 8px 0;">
+                Want to edit your jobs or manage your studio?
               </h2>
-              <p style="color: #cbd5e1; font-size: 13px; line-height: 1.5; margin: 0 0 18px 0;">
-                Claim your studio profile to review applications, edit requirements, or post upcoming openings for free.
+              <p style="color: #cbd5e1; font-size: 13px; line-height: 1.6; margin: 0 0 18px 0; text-align: left;">
+                <strong style="color: #ffffff;">How to claim your studio (2 simple steps):</strong><br>
+                1. Create your <strong>personal</strong> architect account (please use your own personal name, not the firm name) and verify your email &amp; phone.<br>
+                2. Open your studio page and click <strong>Claim Studio</strong> to take ownership, edit jobs, and showcase projects for free.
               </p>
               <a href="${claimUrl}" style="display: inline-block; background: #ffffff; color: #000000 !important; font-weight: 800; font-size: 13px; padding: 12px 24px; border-radius: 12px; text-decoration: none;">
                 Claim Your Studio Profile & Edit Jobs →
