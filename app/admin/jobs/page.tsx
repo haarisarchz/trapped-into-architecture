@@ -472,47 +472,76 @@ const fetchJobs = async () => {
     setJobToDelete(job);
   };
 
-  const executeDelete = async (mode: "single" | "all") => {
+  const executeDelete = async (mode: "single" | "all" | "permanent_single" | "permanent_all") => {
     if (!jobToDelete) return;
-    const now = new Date().toISOString();
-    
-    if (mode === "single") {
-      await supabase.from("jobs").update({
-        status: "trash",
-        deleted_at: now,
-        deleted_by: currentUser?.id || null,
-      }).eq("id", jobToDelete.id);
-    } else {
-      let query = supabase.from("jobs").update({
-        status: "trash",
-        deleted_at: now,
-        deleted_by: currentUser?.id || null,
-      })
-        .eq("firm_name", jobToDelete.firm_name)
-        .eq("status", jobToDelete.status);
-      
-      if (jobToDelete.posted_date) query = query.eq("posted_date", jobToDelete.posted_date);
-      if (jobToDelete.image) query = query.eq("image", jobToDelete.image);
-      
-      await query;
+
+    try {
+      let err: any = null;
+
+      if (mode === "permanent_single") {
+        const { error } = await supabase.from("jobs").delete().eq("id", jobToDelete.id);
+        err = error;
+      } else if (mode === "permanent_all") {
+        let query = supabase
+          .from("jobs")
+          .delete()
+          .eq("firm_name", jobToDelete.firm_name)
+          .eq("status", jobToDelete.status);
+        if (jobToDelete.posted_date) query = query.eq("posted_date", jobToDelete.posted_date);
+        if (jobToDelete.image) query = query.eq("image", jobToDelete.image);
+        const { error } = await query;
+        err = error;
+      } else if (mode === "single") {
+        const { error } = await supabase
+          .from("jobs")
+          .update({ status: "trash" })
+          .eq("id", jobToDelete.id);
+        err = error;
+      } else {
+        let query = supabase
+          .from("jobs")
+          .update({ status: "trash" })
+          .eq("firm_name", jobToDelete.firm_name)
+          .eq("status", jobToDelete.status);
+
+        if (jobToDelete.posted_date) query = query.eq("posted_date", jobToDelete.posted_date);
+        if (jobToDelete.image) query = query.eq("image", jobToDelete.image);
+
+        const { error } = await query;
+        err = error;
+      }
+
+      if (err) {
+        alert("Failed to delete job: " + (err.message || "Permission or database error."));
+        return;
+      }
+
+      setJobToDelete(null);
+      await fetchJobs();
+    } catch (e: any) {
+      alert("Failed to delete job: " + (e?.message || "Unexpected error."));
     }
-    
-    setJobToDelete(null);
-    fetchJobs();
   };
 
   const handleRestoreJob = async (job: any) => {
-    await supabase.from("jobs").update({
-      status: "published",
-      deleted_at: null,
-      deleted_by: null,
-    }).eq("id", job.id);
+    const { error } = await supabase
+      .from("jobs")
+      .update({ status: "published" })
+      .eq("id", job.id);
+    if (error) {
+      alert("Failed to restore job: " + error.message);
+      return;
+    }
     fetchJobs();
   };
 
   const handlePermanentDeleteJob = async (job: any) => {
     if (!confirm(`Permanently delete "${job.position || 'this job'}" at "${job.firm_name}"? This CANNOT be undone.`)) return;
-    await supabase.from("jobs").delete().eq("id", job.id);
+    const { error } = await supabase.from("jobs").delete().eq("id", job.id);
+    if (error) {
+      alert("Failed to permanently delete job: " + error.message);
+      return;
+    }
     fetchJobs();
   };
 
@@ -1158,13 +1187,10 @@ return (
                                 onApprove={isStaffAdmin && isPendingReview ? () => handleApproveJob(job) : undefined}
                                 onReject={isStaffAdmin && isPendingReview ? () => handleRejectJob(job) : undefined}
                                 onRestore={job.status === "trash" ? async () => {
-                                  const { error } = await supabase.from("jobs").update({ status: "published" }).eq("id", job.id);
-                                  if (!error) fetchJobs();
+                                  await handleRestoreJob(job);
                                 } : undefined}
                                 onPermanentDelete={job.status === "trash" ? async () => {
-                                  if (!confirm(`Permanently delete "${job.position}"? This cannot be undone.`)) return;
-                                  const { error } = await supabase.from("jobs").delete().eq("id", job.id);
-                                  if (!error) fetchJobs();
+                                  await handlePermanentDeleteJob(job);
                                 } : undefined}
                               />
                             </div>
@@ -1222,22 +1248,32 @@ return (
             <p className="mb-6 text-gray-600 text-sm">Do you want to move just this position to Trash, or all positions created together in this form? (They can be restored within 7 days).</p>
             <div className="flex flex-col gap-3">
               <button onClick={() => {
-                if (window.confirm("Confirm delete ONE job?")) {
+                if (window.confirm("Confirm move ONE job to Trash?")) {
                   executeDelete("single");
                 }
-              }} className="px-5 py-3.5 bg-red-50 text-red-700 font-bold rounded-xl hover:bg-red-100 transition border border-red-100">
+              }} className="px-5 py-3.5 bg-red-50 text-red-700 font-bold rounded-xl hover:bg-red-100 transition border border-red-100 cursor-pointer">
                 Move One Job to Trash
               </button>
               
               <button onClick={() => {
-                if (window.confirm("Are you sure you want to delete ALL jobs in this form?")) {
+                if (window.confirm("Are you sure you want to move ALL jobs in this form to Trash?")) {
                   executeDelete("all");
                 }
-              }} className="px-5 py-3.5 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition shadow-md">
+              }} className="px-5 py-3.5 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition shadow-md cursor-pointer">
                 Move All Jobs to Trash
               </button>
 
-              <button onClick={() => setJobToDelete(null)} className="px-5 py-3.5 border rounded-xl hover:bg-gray-50 mt-2 font-semibold transition text-gray-700">
+              {jobToDelete.status === "draft" && (
+                <button onClick={() => {
+                  if (window.confirm(`Permanently delete ALL drafts for "${jobToDelete.firm_name}"? This cannot be undone.`)) {
+                    executeDelete("permanent_all");
+                  }
+                }} className="px-5 py-3 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition text-sm cursor-pointer">
+                  Permanently Delete All Drafts
+                </button>
+              )}
+
+              <button onClick={() => setJobToDelete(null)} className="px-5 py-3.5 border rounded-xl hover:bg-gray-50 mt-2 font-semibold transition text-gray-700 cursor-pointer">
                 Cancel
               </button>
             </div>
