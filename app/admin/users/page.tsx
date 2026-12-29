@@ -571,6 +571,26 @@ function UserSettingsActionMenu({
         <span>View Details</span>
       </button>
 
+      {user?.phone && (!user?.email_verified || !user?.phone_verified) && (
+        <button
+          onClick={() => {
+            setIsOpen(false);
+            const digits = String(user.phone || "").replace(/\D/g, "");
+            const fullPhone = digits.length === 10 ? `91${digits}` : digits;
+            const firstName = (user.full_name || "Architect").split(" ")[0];
+            const missing: string[] = [];
+            if (!user.email_verified) missing.push("Email");
+            if (!user.phone_verified) missing.push("Phone");
+            const msg = `Hi ${firstName}! 👋\n\nYou're registered on Trapped Into Architecture (Ti2A). Please verify your ${missing.join(" & ")} and complete your profile to unlock Silver Member benefits (Smart Apply, Auto-Mail & Studio Claiming):\n👉 https://trappedintoarchitecture.com/profile\n\nBest,\nTi2A Team`;
+            window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
+          }}
+          className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 flex items-center gap-2 text-emerald-700 hover:text-emerald-900 transition cursor-pointer"
+        >
+          <span>💬</span>
+          <span>WA Profile Nudge</span>
+        </button>
+      )}
+
       {canDelete && (
         <>
           <div className="h-px bg-gray-100 my-0.5" />

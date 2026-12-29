@@ -1,8 +1,16 @@
 {
   "crons": [
     {
-      "path": "/api/cron/weekly-digest",
-      "schedule": "0 9 1,15 * *"
+      "path": "/api/push/send?mode=daily_quiz",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/push/send?mode=daily_jobs",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/verification-nudge",
+      "schedule": "0 9 * * *"
     }
   ]
 }
