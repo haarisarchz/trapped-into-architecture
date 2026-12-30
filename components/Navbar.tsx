@@ -590,6 +590,17 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
           const calculatedTier = badgeTier || "bronze";
           setUserTier(calculatedTier);
 
+          notifs.push({
+            id: `profile-scoring-upgrade-v2-${userId}`,
+            category: "growth",
+            categoryLabel: "System Update",
+            icon: "✨",
+            message: `We've upgraded our Profile Scoring & Tier System! Your current rank is ${calculatedTier.toUpperCase()} (${percentage}%). Add your Completion Year & Skills to boost your rank.`,
+            time: new Date().toISOString(),
+            link: `/profile/${userProf.username || ""}?tab=details`,
+            actionText: "Update Profile →"
+          });
+
           if (calculatedTier === "diamond") {
             notifs.push({
               id: `member-tier-diamond-${userId}`,
