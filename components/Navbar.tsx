@@ -595,7 +595,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
             category: "growth",
             categoryLabel: "System Update",
             icon: "✨",
-            message: `We've upgraded our Profile Scoring & Tier System! Your current rank is ${calculatedTier.toUpperCase()} (${percentage}%). Add your Completion Year & Skills to boost your rank.`,
+            message: `We have upgraded our Profile Scoring & Tier System to make profiles trustworthy for Clients and Recruiters. Your updated rank is ${calculatedTier.toUpperCase()} (${percentage}%). Add more details to boost your rank.`,
             time: new Date().toISOString(),
             link: `/profile/${userProf.username || ""}?tab=details`,
             actionText: "Update Profile →"

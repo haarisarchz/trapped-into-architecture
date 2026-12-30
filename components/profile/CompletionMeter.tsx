@@ -119,7 +119,7 @@ export default function CompletionMeter({
         {isOpen && missingFields.length > 0 && (
           <div className="mt-4 pt-4 border-t border-gray-100">
             <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-2.5">
-              Recommended Additions:
+              Complete These to Boost Your Score:
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
               {missingFields.map((item, idx) => (
