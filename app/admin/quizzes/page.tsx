@@ -75,6 +75,20 @@ export default function AdminQuizzesPage() {
   const [searchFilter, setSearchFilter] = useState<string>("");
   const [reports, setReports] = useState<any[]>([]);
   const [reportsSource, setReportsSource] = useState<"table" | "analytics">("table");
+  const [pushSummary, setPushSummary] = useState<{
+    subscribers: { total: number; guests: number; registered: number; quizEnabled: number; jobsEnabled: number };
+    funnel: {
+      promptShown: number;
+      promptAllow: number;
+      allowRatePct: number;
+      notifOpened: number;
+      cardShown: number;
+      answersTotal: number;
+      answersToday: number;
+      limitsReached: number;
+      scorecardShares: number;
+    };
+  } | null>(null);
 
   const checkAccessAndDatabase = async () => {
     setLoading(true);
@@ -103,6 +117,13 @@ export default function AdminQuizzesPage() {
       setLoading(false);
       return;
     }
+
+    fetch("/api/analytics/push-summary")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok) setPushSummary(d);
+      })
+      .catch(() => {});
 
     setSetupRequired(false);
     fetchQuizzes();
@@ -306,6 +327,50 @@ export default function AdminQuizzesPage() {
                   <p className="text-2xl font-extrabold text-purple-600 mt-1">{totalPlays}</p>
                 </div>
               </div>
+
+              {/* PUSH NOTIFICATIONS & DAILY QUICK QUIZ ANALYTICS */}
+              {pushSummary && (
+                <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-xs mb-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h2 className="text-sm font-black uppercase tracking-wider text-gray-900">
+                      🔔 Push Notifications &amp; Daily Quick Quiz Funnel
+                    </h2>
+                    <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                      Allow Rate: {pushSummary.funnel.allowRatePct}% ({pushSummary.funnel.promptAllow}/{pushSummary.funnel.promptShown})
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <p className="font-bold text-gray-500 uppercase text-[10px]">Push Subscribers</p>
+                      <p className="text-xl font-black text-gray-900 mt-0.5">{pushSummary.subscribers.total}</p>
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        {pushSummary.subscribers.guests} Guests • {pushSummary.subscribers.registered} Registered
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <p className="font-bold text-gray-500 uppercase text-[10px]">Alert Opt-Ins</p>
+                      <p className="text-xl font-black text-amber-600 mt-0.5">{pushSummary.subscribers.quizEnabled} Quiz</p>
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        {pushSummary.subscribers.jobsEnabled} Job Summary
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <p className="font-bold text-gray-500 uppercase text-[10px]">Quick Quiz Plays</p>
+                      <p className="text-xl font-black text-blue-600 mt-0.5">{pushSummary.funnel.answersToday} Today</p>
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        {pushSummary.funnel.cardShown} Cards Shown • {pushSummary.funnel.answersTotal} Total
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-xl bg-gray-50 border border-gray-200">
+                      <p className="font-bold text-gray-500 uppercase text-[10px]">Opens &amp; Shares</p>
+                      <p className="text-xl font-black text-emerald-600 mt-0.5">{pushSummary.funnel.notifOpened} Opens</p>
+                      <p className="text-[11px] text-gray-500 mt-0.5">
+                        {pushSummary.funnel.limitsReached} Finished • {pushSummary.funnel.scorecardShares} Shared
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* QUIZZES LIST HEADER & SORT TOOLBAR */}
               <div className="flex flex-wrap items-center justify-between gap-3 mb-6 bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">

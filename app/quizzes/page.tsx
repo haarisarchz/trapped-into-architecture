@@ -23,6 +23,7 @@ import {
 } from "@/lib/dailyQuiz";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
+import DailyQuickQuizCard from "@/components/quizzes/DailyQuickQuizCard";
 import {
   PlayedQuizMeta,
   getLocalPlayedQuizHistory,
@@ -942,6 +943,13 @@ export default function QuizzesHubPage() {
 
             {/* RIGHT 33% (4 COLS): DAILY QUIZ + LIVE LEADERBOARD */}
             <div className="w-full lg:col-span-4 space-y-5 mt-8 lg:mt-0">
+
+              {/* 0. DAILY QUICK QUIZ (TIERED 5/10/15/20 PER DAY) */}
+              <DailyQuickQuizCard
+                isRegistered={Boolean(currentUser)}
+                userTier={currentUser?.tier || currentUser?.user_metadata?.tier || null}
+                playerName={currentUser?.full_name || currentUser?.username || null}
+              />
 
               {/* 1. WEEKLY CHALLENGE FEATURED CARD (Replaces Interactive Arena Demo) */}
               <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-amber-400/60 relative overflow-hidden">

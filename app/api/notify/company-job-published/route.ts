@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
+import { sendPushToCeo } from "@/lib/pushCeo";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -201,6 +202,11 @@ async function sendNotification({ jobId, testEmail }: { jobId: string | null; te
       </body>
       </html>
     `;
+
+    await sendPushToCeo({
+      category: "job",
+      url: "/admin/jobs",
+    });
 
     try {
       const sendResult = await resend.emails.send({

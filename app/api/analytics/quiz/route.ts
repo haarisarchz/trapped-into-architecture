@@ -296,6 +296,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (kind === "quick_push_event") {
+      const { eventType, questionId, userId, userRole, metadata } = body;
+      if (!eventType) {
+        return NextResponse.json({ ok: false, error: "Missing eventType" }, { status: 400 });
+      }
+      if (await isAdminActor(sb, userId, userRole)) {
+        return NextResponse.json({ ok: true, skipped: "admin" });
+      }
+
+      const { error } = await sb.from("quiz_analytics_events").insert([
+        {
+          quiz_slug: "daily-quick-quiz",
+          question_id: questionId || null,
+          event_type: String(eventType),
+          metadata: {
+            ...(metadata || {}),
+            user_id: userId || null,
+          },
+        },
+      ]);
+
+      if (error) {
+        return NextResponse.json({ ok: false, error: error.message }, { status: 200 });
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     return NextResponse.json({ ok: false, error: "Unknown event kind" }, { status: 400 });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err?.message || "Server error" }, { status: 500 });

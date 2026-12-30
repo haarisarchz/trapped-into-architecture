@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
+import { sendPushToCeo } from "@/lib/pushCeo";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -378,6 +379,25 @@ export async function notifyCeo({ type, data }: NotifyCeoParams): Promise<{ succ
       console.warn("Could not insert CEO notification into contact_inquiries:", err.message);
     }
   }
+
+  // 2.5 Dispatch Clear-Cut Daily-Grouped Web Push to CEO Mobile & Desktop
+  const ceoCategory =
+    type === "USER_REGISTRATION"
+      ? "reg"
+      : type === "USER_VERIFIED" || type === "USER_PHONE_VERIFIED"
+      ? "verify"
+      : type === "STUDIO_CLAIM_REQUEST" || type === "NEW_STUDIO_REGISTERED"
+      ? "claim"
+      : "other";
+
+  await sendPushToCeo({
+    category: ceoCategory,
+    title: subjectLine.replace(/^\[Ti2A Alert\]\s*/, "") || "TI2A CEO Alert",
+    body: auditMessage,
+    url: actionBtnLink.replace(siteUrl, "") || "/admin",
+    tag: `ti2a-ceo-${type.toLowerCase()}`,
+    ceoEmail,
+  });
 
   // 3. Dispatch Email Alert to CEO via Resend
   let emailSent = false;

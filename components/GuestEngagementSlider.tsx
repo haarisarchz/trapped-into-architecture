@@ -84,8 +84,10 @@ export default function GuestEngagementSlider() {
 
   const triggerShow = (showNumber: number, source: string) => {
     if (isUserLoggedInOrRegistered()) return;
-    if (isQuizActiveRef.current) {
-      // Defer until the active quiz round ends
+    const pushToastActive =
+      typeof window !== "undefined" && Boolean((window as any).__ti2aPushToastActive);
+    if (isQuizActiveRef.current || pushToastActive) {
+      // Defer until the active quiz round or push opt-in toast ends
       pendingShowRef.current = { showNumber, source };
       return;
     }
@@ -156,6 +158,16 @@ export default function GuestEngagementSlider() {
       }
     };
 
+    const handlePushToastState = (e: any) => {
+      if (!e?.detail?.active && pendingShowRef.current) {
+        const pending = pendingShowRef.current;
+        pendingShowRef.current = null;
+        setTimeout(() => {
+          triggerShow(pending.showNumber, pending.source);
+        }, 60 * 1000);
+      }
+    };
+
     window.addEventListener("ti2a_chat_opened", handleOpenAuth);
     window.addEventListener("ti2a-auth-modal-opened", handleOpenAuth);
     window.addEventListener("openAuth", handleOpenAuth);
@@ -164,6 +176,7 @@ export default function GuestEngagementSlider() {
     window.addEventListener("ti2a-auth-login", handleAuthComplete);
     window.addEventListener("ti2a-quiz-started", handleQuizStart);
     window.addEventListener("ti2a-quiz-ended", handleQuizEnd);
+    window.addEventListener("ti2a_push_toast_state", handlePushToastState);
 
     return () => {
       window.removeEventListener("ti2a_chat_opened", handleOpenAuth);
@@ -174,6 +187,7 @@ export default function GuestEngagementSlider() {
       window.removeEventListener("ti2a-auth-login", handleAuthComplete);
       window.removeEventListener("ti2a-quiz-started", handleQuizStart);
       window.removeEventListener("ti2a-quiz-ended", handleQuizEnd);
+      window.removeEventListener("ti2a_push_toast_state", handlePushToastState);
     };
   }, []);
 
@@ -200,12 +214,12 @@ export default function GuestEngagementSlider() {
     const now = Date.now();
 
     if (state.shownCount === 0) {
-      const firstDelayMs = jobsMode ? 10 * 1000 : 30 * 1000;
+      const firstDelayMs = jobsMode ? 25 * 1000 : 45 * 1000;
       const elapsed = now - state.dayStart;
       // If user already spent > delay browsing earlier in session and navigated, enforce at least a short non-intrusive buffer or exact remaining time
       const remaining = Math.max(2500, firstDelayMs - elapsed);
       activeTimerRef.current = setTimeout(() => {
-        triggerShow(1, jobsMode ? "slider_first_jobs_10s" : "slider_first_30s");
+        triggerShow(1, jobsMode ? "slider_first_jobs_25s" : "slider_first_45s");
       }, remaining);
     } else if (state.shownCount === 1 && state.firstDismissedAt) {
       const secondIntervalMs = jobsMode ? 5 * 60 * 1000 : 10 * 60 * 1000;

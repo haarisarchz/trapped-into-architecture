@@ -1,5 +1,5 @@
 // Shared Client Telemetry Helper for Quiz Attempts & Quiz-to-Registration Funnel
-import { getSessionAttribution, isExcludedAdminVisitor } from "./analytics";
+import { getAnalyticsActor, getSessionAttribution, isExcludedAdminVisitor, trackEvent } from "./analytics";
 
 export interface QuizRegContext {
   funnelToken: string;
@@ -176,4 +176,36 @@ export function trackQuizRegStep(
   );
 
   return ctx;
+}
+
+export function trackQuickPushEvent(
+  eventType:
+    | "push_prompt_shown"
+    | "push_prompt_allow"
+    | "push_prompt_dismiss"
+    | "quick_quiz_notif_opened"
+    | "quick_quiz_card_shown"
+    | "quick_quiz_answer"
+    | "quick_quiz_limit_reached"
+    | "quick_quiz_scorecard_shared",
+  metadata: Record<string, any> = {},
+  questionId?: string | null
+): void {
+  if (typeof window === "undefined") return;
+  const actor = getAnalyticsActor();
+  trackEvent(eventType, {
+    ...metadata,
+    visitor_type: actor.visitorType,
+  });
+  sendQuizAnalytics({
+    kind: "quick_push_event",
+    eventType,
+    questionId: questionId || null,
+    userId: actor.userId,
+    userRole: actor.userRole,
+    metadata: {
+      ...metadata,
+      visitorType: actor.visitorType,
+    },
+  });
 }

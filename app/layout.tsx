@@ -5,6 +5,7 @@ import GuestEngagementSlider from "@/components/GuestEngagementSlider";
 import SmartApplyExpiryBanner from "@/components/SmartApplyExpiryBanner";
 import FloatingAdminChat from "@/components/chat/FloatingAdminChat";
 import GlobalAnalyticsTracker from "@/components/GlobalAnalyticsTracker";
+import { GlobalPushOptInToasts } from "@/components/notifications/PushOptInAndSettings";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -42,6 +43,7 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "/",
   },
+  manifest: "/manifest.json",
   robots: {
     index: true,
     follow: true,
@@ -166,6 +168,7 @@ export default function RootLayout({
         <GuestEngagementSlider />
         <SmartApplyExpiryBanner />
         <FloatingAdminChat />
+        <GlobalPushOptInToasts />
       </body>
     </html>
   );
