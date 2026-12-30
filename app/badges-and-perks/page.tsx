@@ -126,7 +126,7 @@ export default function BadgesAndPerksPage() {
                       Architect &amp; Candidate Member Tiers
                     </h2>
                     <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                      Progress automatically from Bronze (0%) to Diamond (91%–100%) as you build your dossier.
+                      Progress automatically from Bronze (0%) to Diamond (85%–100%) as you build your dossier — giving trust to both Clients (for projects) and Recruiters (for jobs).
                     </p>
                   </div>
                 </div>
@@ -149,7 +149,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">🥉</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#EFE3CF] text-[#784F17] border border-[#DECDAF]">
-                      0% – 44%
+                      0% – 34%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-gray-900 text-base mb-1.5">Bronze Member</h3>
@@ -170,7 +170,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">🥈</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1]">
-                      45% – 65%
+                      35% – 54%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-slate-900 text-base mb-1.5">Silver Member</h3>
@@ -194,7 +194,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">🥇</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FEF08A] text-[#854D0E] border border-[#FACC15]">
-                      66% – 80%
+                      55% – 69%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-yellow-950 text-base mb-1.5">Gold Member</h3>
@@ -215,7 +215,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">💎</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#BAE6FD] text-[#0369A1] border border-[#7DD3FC]">
-                      81% – 90%
+                      70% – 84%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-sky-950 text-base mb-1.5">Platinum Member</h3>
@@ -236,7 +236,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">👑</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#DDD6FE] text-[#6B21A8] border border-[#C4B5FD]">
-                      91% – 100%
+                      85% – 100%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-purple-950 text-base mb-1.5">Diamond Member</h3>
@@ -474,7 +474,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">🥉</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#EFE3CF] text-[#784F17] border border-[#DECDAF]">
-                      0% – 44%
+                      0% – 34%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-gray-900 text-base mb-1.5">Bronze Studio</h3>
@@ -493,7 +493,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">🥈</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1]">
-                      45% – 65%
+                      35% – 54%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-slate-900 text-base mb-1.5">Silver Studio</h3>
@@ -515,7 +515,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">🥇</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FEF08A] text-[#854D0E] border border-[#FACC15]">
-                      66% – 80%
+                      55% – 69%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-yellow-950 text-base mb-1.5">Gold Studio / Institution</h3>
@@ -534,7 +534,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">💎</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#BAE6FD] text-[#0369A1] border border-[#7DD3FC]">
-                      81% – 90%
+                      70% – 84%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-sky-950 text-base mb-1.5">Platinum Studio</h3>
@@ -553,7 +553,7 @@ export default function BadgesAndPerksPage() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="text-2xl drop-shadow-xs">👑</span>
                     <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#DDD6FE] text-[#6B21A8] border border-[#C4B5FD]">
-                      91% – 100%
+                      85% – 100%
                     </span>
                   </div>
                   <h3 className="font-extrabold text-purple-950 text-base mb-1.5">Diamond Studio</h3>

@@ -46,7 +46,7 @@ export default function BadgeExplanationModal({
                 Profile Badges & Scoring System
               </h3>
               <p className="text-xs text-gray-500">
-                High-trust scoring weights and member tier milestones
+                High-trust scoring weights for both Clients (projects) &amp; Recruiters (jobs)
               </p>
             </div>
           </div>
@@ -76,7 +76,7 @@ export default function BadgeExplanationModal({
                 </div>
               </div>
               <span className="font-extrabold text-xs px-2 py-1 rounded-lg bg-white border border-amber-200 text-amber-800 shrink-0">
-                0% – 44%
+                0% – 34%
               </span>
             </div>
 
@@ -90,7 +90,7 @@ export default function BadgeExplanationModal({
                 </div>
               </div>
               <span className="font-extrabold text-xs px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-800 shrink-0">
-                45% – 65%
+                35% – 54%
               </span>
             </div>
 
@@ -104,7 +104,7 @@ export default function BadgeExplanationModal({
                 </div>
               </div>
               <span className="font-extrabold text-xs px-2 py-1 rounded-lg bg-white border border-yellow-300 text-yellow-900 shrink-0">
-                66% – 80%
+                55% – 69%
               </span>
             </div>
 
@@ -118,7 +118,7 @@ export default function BadgeExplanationModal({
                 </div>
               </div>
               <span className="font-extrabold text-xs px-2 py-1 rounded-lg bg-white border border-cyan-200 text-cyan-900 shrink-0">
-                81% – 90%
+                70% – 84%
               </span>
             </div>
 
@@ -132,7 +132,7 @@ export default function BadgeExplanationModal({
                 </div>
               </div>
               <span className="font-extrabold text-xs px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-purple-900 shrink-0">
-                91% – 100%
+                85% – 100%
               </span>
             </div>
           </div>

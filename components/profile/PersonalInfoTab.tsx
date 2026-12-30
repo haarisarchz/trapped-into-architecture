@@ -465,6 +465,7 @@ export default function PersonalInfoTab({
         tagline: formData.tagline || null,
         gender: formData.gender || null,
         highest_qualification: formData.highest_qualification || null,
+        completion_year: formData.completion_year || null,
         user_track: userTrackString || null,
         coa_number: formData.coa_number || null,
         coa_valid_until: formData.coa_valid_until || null,
@@ -481,7 +482,9 @@ export default function PersonalInfoTab({
 
       // Automatically strip any missing optional column and retry if schema lags behind
       for (let attempt = 0; attempt < 3 && error; attempt++) {
-        const match = error.message?.match(/Could not find the '([^']+)' column/i);
+        const match =
+          error.message?.match(/Could not find the '([^']+)' column/i) ||
+          error.message?.match(/column (?:[a-z0-9_]+\.)?([a-z0-9_]+) does not exist/i);
         const missingCol = match?.[1];
         if (missingCol && missingCol in dbPayload) {
           delete dbPayload[missingCol];
@@ -810,7 +813,7 @@ export default function PersonalInfoTab({
             <span>Highest Qualification</span>
             <FieldInfoTooltip
               title="Highest Qualification"
-              text="Your highest completed academic degree level in architecture, planning, or allied design disciplines."
+              text="Select your highest academic level (High School / 12th, UG, PG, or PhD). This determines how your Education & Experience sections are scored."
             />
           </label>
           {isEditing ? (
@@ -831,10 +834,40 @@ export default function PersonalInfoTab({
           )}
         </div>
 
+        {/* COMPLETION YEAR */}
+        <div>
+          <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 flex items-center">
+            <span>Completion / Expected Year</span>
+            <FieldInfoTooltip
+              title="Completion Year"
+              text="Year you completed (or expect to complete) your Highest Qualification. Used to calculate your career timeline and experience."
+            />
+          </label>
+          {isEditing ? (
+            <input
+              type="number"
+              min={1960}
+              max={2035}
+              placeholder="e.g. 2023"
+              value={formData.completion_year || ""}
+              onChange={(e) => setFormData({ ...formData, completion_year: e.target.value })}
+              className="w-full border border-gray-300 rounded-xl px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-black text-sm"
+            />
+          ) : (
+            <p className="text-base font-semibold text-gray-900 bg-white p-3.5 rounded-xl border border-gray-100">
+              {user.completion_year || "Not specified"}
+            </p>
+          )}
+        </div>
+
         {/* GENDER */}
         <div>
-          <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 block">
-            Gender
+          <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 flex items-center">
+            <span>Gender</span>
+            <FieldInfoTooltip
+              title="Gender"
+              text="Select your gender (Male, Female, or Other / Prefer not to say) for demographic profile completeness."
+            />
           </label>
           {isEditing ? (
             <select

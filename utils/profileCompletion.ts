@@ -20,6 +20,8 @@ export interface EducationEntry {
   country?: string;
   start_date?: string;
   end_date?: string;
+  expected_graduation?: string;
+  current_study_year?: string;
   is_current?: boolean;
   score_or_percentage?: string;
 }
@@ -69,8 +71,7 @@ export function calculateProfileCompletion(
   let score = 0;
   const missing: { label: string; points: number }[] = [];
 
-  // 1. Basic Identity & Registration (20% total)
-  // 1.1 Full Name & Username (5%) - Required at registration
+  // 1. Personal & Credentials (35% total)
   const resolvedFullName = user?.fullName || user?.full_name || user?.display_name;
   if (resolvedFullName && user?.username) {
     score += 5;
@@ -78,46 +79,76 @@ export function calculateProfileCompletion(
     missing.push({ label: "Full Name & Username", points: 5 });
   }
 
-  // 1.2 Email Address (5%) - Required at registration
-  if (user?.email) {
-    score += 5;
+  if (user?.profession) {
+    score += 8;
   } else {
-    missing.push({ label: "Email Address", points: 5 });
+    missing.push({ label: "Profession Selection", points: 8 });
   }
 
-  // 1.3 Profile Picture (5%)
   if (user?.profileImage || user?.avatar_url) {
     score += 5;
   } else {
     missing.push({ label: "Profile Picture / Avatar", points: 5 });
   }
 
-  // 1.4 Tagline / Headline (5%)
-  if (user?.tagline && user.tagline.trim().length > 3) {
-    score += 5;
+  if (user?.display_name && String(user.display_name).trim().length > 1) {
+    score += 2;
   } else {
-    missing.push({ label: "Professional Tagline (headline)", points: 5 });
+    missing.push({ label: "Display Name", points: 2 });
   }
 
-  // 2. High-Trust Contact & Verifications (20% total)
-  // 2.1 Phone Number (5%)
-  if (user?.phone && user.phone.trim().length > 5) {
-    score += 5;
+  if ((user?.user_track || user?.profile_track) && String(user.user_track || user.profile_track).trim().length > 0) {
+    score += 3;
   } else {
-    missing.push({ label: "Phone Number", points: 5 });
+    missing.push({ label: "Profile Track", points: 3 });
   }
 
-  // 2.2 WhatsApp Number (5%)
+  if (user?.tagline && String(user.tagline).trim().length > 3) {
+    score += 5;
+  } else {
+    missing.push({ label: "Professional Tagline (Headline)", points: 5 });
+  }
+
+  if (user?.bio && String(user.bio).trim().length > 10) {
+    score += 5;
+  } else {
+    missing.push({ label: "About Me / Professional Bio", points: 5 });
+  }
+
+  if (user?.gender && String(user.gender).trim().length > 0) {
+    score += 1;
+  } else {
+    missing.push({ label: "Gender", points: 1 });
+  }
+
+  if (user?.dob || user?.date_of_birth) {
+    score += 1;
+  } else {
+    missing.push({ label: "Date of Birth", points: 1 });
+  }
+
+  // 2. Contact & Verifications (15% total)
+  if (user?.email) {
+    score += 3;
+  } else {
+    missing.push({ label: "Email Address", points: 3 });
+  }
+
+  if (user?.phone && String(user.phone).trim().length > 5) {
+    score += 3;
+  } else {
+    missing.push({ label: "Phone Number (for calling)", points: 3 });
+  }
+
   if (
     user?.whatsapp_same_as_phone ||
-    (user?.whatsapp_number && user.whatsapp_number.trim().length > 5)
+    (user?.whatsapp_number && String(user.whatsapp_number).trim().length > 5)
   ) {
-    score += 5;
+    score += 2;
   } else {
-    missing.push({ label: "WhatsApp Number (or Same as Phone)", points: 5 });
+    missing.push({ label: "WhatsApp Number", points: 2 });
   }
 
-  // 2.3 Email Verification (8%) - Verification Requirement
   const isEmailVerified = Boolean(
     user?.verified ||
     user?.email_verified ||
@@ -125,104 +156,181 @@ export function calculateProfileCompletion(
     user?.email_confirmed_at
   );
   if (isEmailVerified) {
-    score += 8;
+    score += 3;
   } else {
-    missing.push({ label: "Verify Email Address", points: 8 });
+    missing.push({ label: "Verify Email Address", points: 3 });
   }
 
-  // 2.4 Phone Verification (7%) - Verification Requirement
   const isPhoneVerified = Boolean(
     user?.phone_verified ||
-    user?.is_phone_verified
+    user?.is_phone_verified ||
+    user?.whatsapp_verified
   );
   if (isPhoneVerified) {
-    score += 7;
+    score += 4;
   } else {
-    missing.push({ label: "Verify Phone Number", points: 7 });
+    missing.push({ label: "Verify WhatsApp Number", points: 4 });
   }
 
-  // 3. Professional & Council Credentials (25% total)
-  // 3.1 Profession (10%) - Required at registration
-  if (user?.profession) {
-    score += 10;
+  // 3. Social & Portfolio Links (5% total: 1 link = 2%, 2+ links = 5%)
+  const socialLinksCount = [
+    user?.linkedin_url,
+    user?.portfolio_url,
+    user?.instagram_url,
+    user?.facebook_url,
+  ].filter((l) => l && String(l).trim().length > 3).length;
+  if (socialLinksCount >= 2) {
+    score += 5;
+  } else if (socialLinksCount === 1) {
+    score += 2;
+    missing.push({ label: "Add 1 more Social / Portfolio Link", points: 3 });
   } else {
-    missing.push({ label: "Profession Selection", points: 10 });
+    missing.push({ label: "Add 2+ Social / Portfolio Links", points: 5 });
   }
 
-  // 3.2 COA Registration (10% - High trust for credibility, or Highest Qual for students)
-  const isStudent =
-    user?.profession?.toLowerCase().includes("student") || false;
-  if (
-    (user?.coa_number && user.coa_number.trim().length > 3) ||
-    (isStudent && user?.highest_qualification)
-  ) {
-    score += 10;
+  // 4. Credentials & Skills (20% total)
+  if (user?.coa_number && String(user.coa_number).trim().length > 3) {
+    score += 8;
   } else {
-    missing.push({
-      label: isStudent ? "Highest Qualification" : "Council of Architecture (COA) Registration",
-      points: 10,
-    });
+    missing.push({ label: "Council of Architecture (COA) Registration", points: 8 });
   }
 
-  // 3.3 Social / Portfolio / LinkedIn (5%)
-  if (
-    (user?.linkedin_url && user.linkedin_url.trim().length > 3) ||
-    (user?.portfolio_url && user.portfolio_url.trim().length > 3) ||
-    (user?.instagram_url && user.instagram_url.trim().length > 3)
-  ) {
+  const coaExpRaw = user?.coa_valid_until || user?.coa_expiry;
+  const hasValidCoaExpiry =
+    coaExpRaw && !isNaN(new Date(coaExpRaw).getTime()) && new Date(coaExpRaw) > new Date();
+  if (hasValidCoaExpiry) {
+    score += 2;
+  } else {
+    missing.push({ label: "Valid (Unexpired) COA Expiry Date", points: 2 });
+  }
+
+  if (user?.highest_qualification && String(user.highest_qualification).trim().length > 0) {
+    score += 3;
+  } else {
+    missing.push({ label: "Highest Qualification", points: 3 });
+  }
+
+  const compYear = user?.completion_year ? parseInt(String(user.completion_year), 10) : null;
+  if (compYear && compYear >= 1950 && compYear <= 2035) {
+    score += 2;
+  } else {
+    missing.push({ label: "Highest Qualification Completion Year", points: 2 });
+  }
+
+  const rawSkills = user?.software_skills || user?.skills;
+  const skillsCount = Array.isArray(rawSkills)
+    ? rawSkills.length
+    : typeof rawSkills === "string" && rawSkills.trim()
+      ? rawSkills.split(",").filter((s: string) => s.trim()).length
+      : 0;
+  const skillPts = Math.min(5, skillsCount);
+  score += skillPts;
+  if (skillPts < 5) {
+    missing.push({ label: `Add ${5 - skillPts} more Technical / Software Skills`, points: 5 - skillPts });
+  }
+
+  // 5. Education, Work Experience & Internships (25% total)
+  const internships = (experiences || []).filter(
+    (e) =>
+      (e.position || "").toLowerCase().includes("intern") ||
+      (e.organization_type || "").toLowerCase().includes("intern")
+  );
+  const workExps = (experiences || []).filter(
+    (e) =>
+      !(
+        (e.position || "").toLowerCase().includes("intern") ||
+        (e.organization_type || "").toLowerCase().includes("intern")
+      )
+  );
+
+  if (internships.length > 0) {
     score += 5;
   } else {
-    missing.push({ label: "LinkedIn or Portfolio / Social link", points: 5 });
+    missing.push({ label: "Add an Internship", points: 5 });
   }
 
-  // 4. Bio & Personal Details (10% total)
-  // 4.1 Bio / About (5%)
-  if (user?.bio && user.bio.trim().length > 10) {
-    score += 5;
+  // Dynamic Education + Work Experience Pool (20% total)
+  const currentYear = new Date().getFullYear();
+  const isStudent = (user?.profession || "").toLowerCase().includes("student");
+  const yearsSinceGrad = compYear ? Math.max(0, currentYear - compYear) : isStudent ? 0 : 1;
+  const isFresherOrStudent = isStudent || yearsSinceGrad < 1;
+
+  const maxEduPts = isFresherOrStudent ? 15 : 10;
+  const maxWorkPts = isFresherOrStudent ? 5 : 10;
+
+  // Education scoring split by Highest Qualification
+  const hq = (user?.highest_qualification || "").toLowerCase();
+  const hasHighSchool = educations.some((e) => e.level === "high_school");
+  const hasUg = educations.some((e) => e.level === "ug" || e.level === "diploma");
+  const hasPg = educations.some((e) => e.level === "pg");
+  const hasPhd = educations.some((e) => e.level === "phd");
+
+  let earnedEduPts = 0;
+  if (hq.includes("phd") || hq.includes("doctor")) {
+    const parts = [hasUg, hasPg, hasPhd].filter(Boolean).length;
+    earnedEduPts = Math.round((parts / 3) * maxEduPts);
+  } else if (hq.includes("pg") || hq.includes("master") || hq.includes("m.arch")) {
+    const parts = [hasUg, hasPg].filter(Boolean).length;
+    earnedEduPts = Math.round((parts / 2) * maxEduPts);
+  } else if (hq.includes("ug") || hq.includes("b.arch") || hq.includes("bachelor")) {
+    earnedEduPts = hasUg ? maxEduPts : 0;
+  } else if (hq.includes("high") || hq.includes("12")) {
+    earnedEduPts = hasHighSchool ? maxEduPts : 0;
   } else {
-    missing.push({ label: "About Me / Professional Bio", points: 5 });
+    earnedEduPts = educations.length > 0 ? maxEduPts : 0;
+  }
+  score += earnedEduPts;
+  if (earnedEduPts < maxEduPts) {
+    missing.push({ label: "Complete Education Details for your Highest Qualification", points: maxEduPts - earnedEduPts });
   }
 
-  // 4.2 Date of Birth & Gender (0% - optional personal detail)
-
-  // 5. Education Details (15% total)
-  if (educations.length > 0) {
-    score += 15;
+  // Work Experience scoring with timeline gap check
+  let earnedWorkPts = 0;
+  if (workExps.length > 0) {
+    if (isFresherOrStudent || !compYear || yearsSinceGrad <= 1) {
+      earnedWorkPts = maxWorkPts;
+    } else {
+      const expStats = calculateTotalExperience(workExps);
+      const recordedYears = expStats.years + expStats.months / 12;
+      if (recordedYears >= yearsSinceGrad - 0.5) {
+        earnedWorkPts = maxWorkPts;
+      } else {
+        earnedWorkPts = Math.floor(maxWorkPts / 2);
+        missing.push({
+          label: `Fill Work Experience gap (${expStats.formatted} recorded of ~${yearsSinceGrad} yrs)`,
+          points: maxWorkPts - earnedWorkPts,
+        });
+      }
+    }
   } else {
-    missing.push({ label: "Add at least one Education degree", points: 15 });
+    missing.push({ label: "Add Work Experience", points: maxWorkPts });
   }
-
-  // 6. Experience Details (10% total)
-  if (experiences.length > 0) {
-    score += 10;
-  } else {
-    missing.push({ label: "Add at least one Work Experience", points: 10 });
-  }
+  score += earnedWorkPts;
 
   // Ensure 0-100 clamp
   const percentage = Math.min(100, Math.max(0, score));
 
-  // Determine Badge Tier
-  // Users MUST verify BOTH email and phone number to unlock Silver or higher tiers.
+  // Determine Badge Tier (Bronze 0-34, Silver 35-54, Gold 55-69, Platinum 70-84, Diamond 85-100)
+  // Users MUST verify BOTH email and WhatsApp/phone number to unlock Silver or higher tiers.
   let badgeTier: BadgeTier = "bronze";
   let capReason: string | null = null;
   if (isEmailVerified && isPhoneVerified) {
-    if (percentage >= 91) {
+    if (percentage >= 85) {
       badgeTier = "diamond";
-    } else if (percentage >= 81) {
+    } else if (percentage >= 70) {
       badgeTier = "platinum";
-    } else if (percentage >= 66) {
+    } else if (percentage >= 55) {
       badgeTier = "gold";
-    } else if (percentage >= 45) {
+    } else if (percentage >= 35) {
       badgeTier = "silver";
     }
-  } else if (percentage >= 45) {
+  } else if (percentage >= 35) {
     if (!isEmailVerified && !isPhoneVerified) {
-      capReason = "Verify Email & Phone to unlock";
+      capReason = "Verify Email & WhatsApp to unlock";
     } else if (!isEmailVerified) {
       capReason = "Verify Email to unlock";
     } else {
-      capReason = "Verify Phone to unlock";
+      capReason = "Verify WhatsApp to unlock";
     }
   }
 
