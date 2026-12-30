@@ -46,24 +46,42 @@ export async function syncUserTier(userId: string, accessToken?: string | null) 
       .maybeSingle();
 
     if (getTierRank(newTier) > getTierRank(oldTier)) {
-      // Prevent duplicate USER_TIER_UPGRADED notifications for the same user & tier
       const handleToken = profile.username ? `@${profile.username}` : (profile.full_name || "");
-      const { data: existingNotifs } = await supabaseAdmin
+      const displayName = profile.full_name || profile.display_name || profile.username;
+
+      // Same-day IST window (12:00 AM IST -> now)
+      const now = new Date();
+      const istOffset = 5.5 * 60 * 60 * 1000;
+      const istMidnight = new Date(now.getTime() + istOffset);
+      istMidnight.setUTCHours(0, 0, 0, 0);
+      const todayStartUtc = new Date(istMidnight.getTime() - istOffset).toISOString();
+
+      const { data: todayNotifs } = await supabaseAdmin
         .from("contact_inquiries")
         .select("id, message")
         .eq("subject", "USER_TIER_UPGRADED")
-        .ilike("message", `%${handleToken}%to ${newTier.toUpperCase()}%`)
+        .ilike("message", `%${handleToken}%`)
+        .gte("created_at", todayStartUtc)
+        .order("created_at", { ascending: false })
         .limit(1);
 
-      const alreadyNotified = Boolean(existingNotifs && existingNotifs.length > 0);
-
-      if (!alreadyNotified && (updatedProf?.badge_tier === newTier || !process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+      if (todayNotifs && todayNotifs.length > 0) {
+        // Update today's existing notification instead of creating a duplicate
+        const existingRow = todayNotifs[0];
+        const origFromMatch = (existingRow.message || "").match(/moved from ([A-Z]+) to /i);
+        const origFromTier = origFromMatch ? origFromMatch[1].toUpperCase() : oldTier.toUpperCase();
+        const updatedMsg = `Member tier upgraded: ${displayName} ${profile.username ? `@${profile.username}` : ""} moved from ${origFromTier} to ${newTier.toUpperCase()} (${comp.percentage}%)!`.replace(/\s+/g, " ");
+        await supabaseAdmin
+          .from("contact_inquiries")
+          .update({ message: updatedMsg, is_read: false })
+          .eq("id", existingRow.id);
+      } else if (updatedProf?.badge_tier === newTier || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
         try {
           await notifyCeo({
             type: "USER_TIER_UPGRADED",
             data: {
               userId,
-              fullName: profile.full_name || profile.display_name || profile.username,
+              fullName: displayName,
               username: profile.username,
               oldTier,
               newTier,
