@@ -7,10 +7,6 @@
     {
       "path": "/api/push/send?mode=daily_jobs",
       "schedule": "0 14 * * *"
-    },
-    {
-      "path": "/api/cron/verification-nudge",
-      "schedule": "0 9 * * *"
     }
   ]
 }
