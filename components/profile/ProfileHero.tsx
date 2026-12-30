@@ -386,31 +386,58 @@ export default function ProfileHero({
             {/* Badges / Track / Experience Row */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
 
-              {/* User Track: Job Seeker, Student, Recruiter, Academician, Freelancer, Explorer */}
+              {/* User Track: render only explicitly selected tracks (no default Job Seeker fallback) */}
               {(() => {
+                const tracks = String(user.user_track || "")
+                  .split(",")
+                  .map((t) => t.trim())
+                  .filter(Boolean);
+                if (tracks.length === 0) return null;
+
                 const getTrackBadge = (track: string) => {
                   switch (track) {
                     case "student":
                       return { label: "🎓 Architecture Student", style: "bg-blue-50 text-blue-700 border-blue-200" };
                     case "recruiter":
                       return { label: "🏢 Recruiter / Firm", style: "bg-purple-50 text-purple-700 border-purple-200" };
+                    case "firm_owner":
+                      return { label: "🏛️ Studio / Firm Owner", style: "bg-purple-50 text-purple-700 border-purple-200" };
                     case "academician":
                       return { label: "🏛️ Academician / Educator", style: "bg-amber-50 text-amber-800 border-amber-200" };
                     case "freelancer":
                       return { label: "💼 Freelancer / Consultant", style: "bg-teal-50 text-teal-700 border-teal-200" };
                     case "explorer":
                       return { label: "☕ Architecture Enthusiast", style: "bg-orange-50 text-orange-700 border-orange-200" };
+                    case "writer":
+                      return { label: "✍️ Architecture Writer", style: "bg-gray-100 text-gray-800 border-gray-300" };
+                    case "juror_mentor":
+                      return { label: "⚖️ Juror / Mentor", style: "bg-amber-50 text-amber-800 border-amber-200" };
+                    case "quiz_player":
+                      return { label: "🧩 Quiz Player", style: "bg-indigo-50 text-indigo-700 border-indigo-200" };
+                    case "exam_aspirant":
+                      return { label: "📝 Exam Aspirant", style: "bg-blue-50 text-blue-700 border-blue-200" };
+                    case "internship_seeker":
+                      return { label: "🎯 Internship Seeker", style: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+                    case "collaborator":
+                      return { label: "🤝 Collaborator", style: "bg-teal-50 text-teal-700 border-teal-200" };
+                    case "institution_rep":
+                      return { label: "🏫 Institution Rep", style: "bg-blue-50 text-blue-700 border-blue-200" };
                     case "job_seeker":
-                    default:
                       return { label: "🎯 Job Seeker", style: "bg-emerald-50 text-emerald-700 border-emerald-200" };
+                    default:
+                      return null;
                   }
                 };
-                const trackInfo = getTrackBadge(user.user_track);
-                return (
-                  <span className={`px-3 py-1 rounded-full font-semibold border ${trackInfo.style}`}>
-                    {trackInfo.label}
-                  </span>
-                );
+
+                return tracks.map((t) => {
+                  const trackInfo = getTrackBadge(t);
+                  if (!trackInfo) return null;
+                  return (
+                    <span key={t} className={`px-3 py-1 rounded-full font-semibold border ${trackInfo.style}`}>
+                      {trackInfo.label}
+                    </span>
+                  );
+                });
               })()}
 
               {/* Tier Badge */}
