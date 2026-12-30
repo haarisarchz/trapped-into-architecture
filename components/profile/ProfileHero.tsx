@@ -348,14 +348,14 @@ export default function ProfileHero({
                 {user.fullName || user.displayName || user.username}
               </h1>
 
-              {/* COA Number Mentioned Badge */}
+              {/* COA Registered Badge */}
               {user.coa_number && user.coa_is_active && (
                 <span
                   className="inline-flex items-center gap-1 bg-gray-100 text-black border border-gray-300 text-xs font-semibold px-2.5 py-0.5 rounded-full"
                   title={`Registered COA: ${user.coa_number}`}
                 >
                   <ShieldCheck size={13} className="text-emerald-600" />
-                  COA Number Mentioned
+                  COA Registered
                 </span>
               )}
 
