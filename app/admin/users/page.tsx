@@ -579,10 +579,13 @@ function UserSettingsActionMenu({
             const digits = String(user.phone || "").replace(/\D/g, "");
             const fullPhone = digits.length === 10 ? `91${digits}` : digits;
             const firstName = (user.full_name || "Architect").split(" ")[0];
+            const pct = user._liveComp?.percentage ?? user.completion_percentage ?? 0;
+            const tierLabel = String(user.badge_tier || "bronze").replace(/^./, (c) => c.toUpperCase());
             const missing: string[] = [];
             if (!user.email_verified) missing.push("Email");
             if (!user.phone_verified) missing.push("Phone");
-            const msg = `Hi ${firstName}! 👋\n\nYou're registered on Trapped Into Architecture (Ti2A). Please verify your ${missing.join(" & ")} and complete your profile to unlock Silver Member (Smart Apply, Auto-Mail & Studio Claiming) — and keep leveling up to Gold, Platinum & Diamond to unlock more features:\n👉 https://trappedintoarchitecture.com/profile\n\nBest,\nTi2A Team`;
+            const verifPart = missing.length > 0 ? ` and verifying your ${missing.join(" & ")}` : "";
+            const msg = `Hi ${firstName}! 👋\n\nThank you for registering and becoming a member of Trapped Into Architecture (Ti2A)! 🎉\n\nYour profile is currently ${pct}% complete (${tierLabel} Tier). Completing your profile${verifPart} unlocks Silver, Gold, Platinum & Diamond perks — including:\n• Smart Apply & Auto-Mail for architectural roles\n• Claiming an existing studio or creating your own company listing\n• Posting jobs & showcasing studio projects\n\nComplete your profile here to enjoy all perks:\n👉 https://trappedintoarchitecture.com/profile\n\nWarm regards,\nTi2A Team`;
             window.open(`https://wa.me/${fullPhone}?text=${encodeURIComponent(msg)}`, "_blank");
           }}
           className="w-full text-left px-3.5 py-2 hover:bg-emerald-50 flex items-center gap-2 text-emerald-700 hover:text-emerald-900 transition cursor-pointer"
@@ -1057,8 +1060,8 @@ export default function AdminUsersPage() {
         .from("profiles")
         .select("*")
         .order("created_at", { ascending: false }),
-      supabase.from("profile_educations").select("*"),
-      supabase.from("profile_experiences").select("*"),
+      supabase.from("profile_educations").select("id, user_id"),
+      supabase.from("profile_experiences").select("id, user_id"),
     ]);
 
     if (profilesRes.error) {

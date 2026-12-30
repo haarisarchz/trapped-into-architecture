@@ -884,6 +884,7 @@ export default function ContactSettingsPage() {
       subj === "COMPANY_JOB_EMAIL_SENT" ||
       subj === "COMPANY_JOB_EMAIL_PENDING" ||
       subj === "USER_VERIFICATION_SENT" ||
+      subj === "VERIFICATION_NUDGE_SENT" ||
       subj === "USER_VERIFIED" ||
       subj === "ADMIN_DIRECT" ||
       subj === "NEW_USER_REGISTERED" ||

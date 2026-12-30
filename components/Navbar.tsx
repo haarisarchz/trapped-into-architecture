@@ -791,6 +791,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
             "EMAIL_DELIVERY_FAILED",
             "PASSWORD_RESET_ATTEMPT",
             "USER_VERIFICATION_SENT",
+            "VERIFICATION_NUDGE_SENT",
             "NEW_USER_REGISTERED",
             "USER_VERIFIED",
             "USER_PHONE_VERIFIED",
@@ -819,6 +820,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
               subj.startsWith("WHATSAPP_") ||
               subj === "USER_NOTIF_STATE" ||
               subj === "ADMIN_PANEL_SEEN" ||
+              subj === "VERIFICATION_NUDGE_SENT" ||
               (log.name === "Ti2A Activity" && !subj && !log.message)
             ) {
               return;

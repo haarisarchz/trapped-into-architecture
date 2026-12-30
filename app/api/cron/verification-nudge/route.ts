@@ -5,14 +5,14 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 export async function GET() {
   try {
     const now = Date.now();
-    const twentyFourHoursAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    const fortyFourHoursAgo = new Date(now - 44 * 60 * 60 * 1000).toISOString();
     const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    // Find users registered between 24h and 7d ago who haven't verified both email & phone
+    // Find users registered between 44h and 7d ago who haven't verified both email & phone
     const { data: candidates, error } = await supabaseAdmin
       .from("profiles")
       .select("id, full_name, email, email_verified, phone_verified, created_at")
-      .lte("created_at", twentyFourHoursAgo)
+      .lte("created_at", fortyFourHoursAgo)
       .gte("created_at", sevenDaysAgo)
       .or("email_verified.eq.false,phone_verified.eq.false");
 
