@@ -306,12 +306,19 @@ export function GlobalPushOptInToasts() {
     if (activeToast !== null) return;
     if (Notification.permission === "denied") return;
 
+    let isCeo = false;
+    try {
+      const u = JSON.parse(localStorage.getItem("currentUser") || "null");
+      isCeo = String(u?.role || "").toLowerCase().replace(/[\s_]+/g, "") === "ceo";
+    } catch {}
+
     const prefs = getSavedPushPrefs();
     const canShowQuiz =
       !prefs.allow_quizzes &&
       !isDismissedRecently("ti2a_quiz_push_dismissed_until");
 
     const canShowJob =
+      !isCeo &&
       !prefs.allow_jobs &&
       !isDismissedRecently("ti2a_job_push_dismissed_until") &&
       (pathname === "/jobs" || prefs.allow_quizzes === true);
