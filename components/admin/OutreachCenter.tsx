@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import {
   Mail,
   Send,
@@ -115,6 +116,11 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   // ===================== EMAIL CENTER STATE =====================
   const [emailTab, setEmailTab] = useState<"sent" | "campaign" | "inbox">("sent");
+  const emailSwipeHandlers = useSwipeTabs({
+    tabs: ["sent", "campaign", "inbox"] as const,
+    activeTab: emailTab,
+    onChangeTab: setEmailTab,
+  });
   const [sentFilter, setSentFilter] = useState<"all" | "outreach" | "claim" | "verification" | "studio_verification" | "action_needed" | "direct">("all");
   const [emailSearchQuery, setEmailSearchQuery] = useState("");
   const [allRecords, setAllRecords] = useState<ContactInquiry[]>([]);
@@ -145,6 +151,11 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   // ===================== WHATSAPP CENTER STATE =====================
   const [waTab, setWaTab] = useState<"queue" | "dispatched" | "unavailable">("queue");
+  const waSwipeHandlers = useSwipeTabs({
+    tabs: ["queue", "dispatched", "unavailable"] as const,
+    activeTab: waTab,
+    onChangeTab: setWaTab,
+  });
   const [waStats, setWaStats] = useState<any>(null);
   const [waNextBatch, setWaNextBatch] = useState<WhatsAppStudio[]>([]);
   const [waDispatchedHistory, setWaDispatchedHistory] = useState<DispatchedRecord[]>([]);
@@ -931,7 +942,7 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   return (
     <div className="flex flex-col text-black">
 
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 md:py-10">
+      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-8 md:py-10" {...(channelMode === "email" ? emailSwipeHandlers : waSwipeHandlers)}>
         {/* TOP LEVEL CHANNEL SWITCHER */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">

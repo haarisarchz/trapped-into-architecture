@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { 
   X, 
   Mail, 
@@ -362,6 +363,11 @@ function formatChatDateTime(dateStr?: string) {
 export default function ContactSettingsPage() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<"chat" | "inbox" | "settings">("chat");
+  const swipeHandlers = useSwipeTabs({
+    tabs: ["chat", "inbox", "settings"] as const,
+    activeTab,
+    onChangeTab: setActiveTab,
+  });
   const [loading, setLoading] = useState(true);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
@@ -938,7 +944,7 @@ export default function ContactSettingsPage() {
   return (
     <div className="flex flex-col text-black">
 
-      <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-8 md:py-10">
+      <div className="flex-1 max-w-6xl mx-auto w-full px-4 sm:px-6 py-8 md:py-10" {...swipeHandlers}>
         
         {/* HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">

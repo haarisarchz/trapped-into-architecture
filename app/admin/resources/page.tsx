@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
@@ -124,6 +125,11 @@ export default function AdminExamResourcesPage() {
   const [exams, setExams] = useState<ExamResource[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"guide" | "syllabus" | "pyqs" | "questions" | "sources">("guide");
+  const swipeHandlers = useSwipeTabs({
+    tabs: ["guide", "syllabus", "pyqs", "questions", "sources"] as const,
+    activeTab,
+    onChangeTab: setActiveTab,
+  });
 
   // Child data for selected exam
   const [syllabusNodes, setSyllabusNodes] = useState<SyllabusNode[]>([]);
@@ -566,7 +572,7 @@ export default function AdminExamResourcesPage() {
                 </div>
 
                 {/* Tabs */}
-                <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
+                <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden" {...swipeHandlers}>
                   <div className="flex flex-wrap border-b border-gray-200 bg-gray-50/70 px-3 pt-2 gap-1">
                     {[
                       { id: "guide", label: "Guide & Rules", icon: BookOpen },

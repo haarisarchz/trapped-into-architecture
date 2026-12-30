@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import PaginationControls from "@/components/PaginationControls";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { calculateProfileCompletion, getBadgeDetails } from "@/utils/profileCompletion";
@@ -690,9 +691,26 @@ export default function AdminUsersPage() {
   // Tab 2: Levels & Verification Filters and Pagination
   const [levelsSearch, setLevelsSearch] = useState("");
   const [levelsTierFilter, setLevelsTierFilter] = useState("all");
+  const [selectedTierCards, setSelectedTierCards] = useState<string[]>([]);
   const [verificationFilter, setVerificationFilter] = useState("all");
   const [levelsPage, setLevelsPage] = useState(1);
   const [levelsPerPage, setLevelsPerPage] = useState(25);
+
+  const userTabs = ["all", "levels", "verifications"] as const;
+  const swipeHandlers = useSwipeTabs({
+    tabs: userTabs,
+    activeTab,
+    onChangeTab: (tab) => setActiveTab(tab),
+  });
+
+  const toggleTierCard = (key: string) => {
+    setActiveTab("levels");
+    setLevelsPage(1);
+    setLevelsTierFilter("all");
+    setSelectedTierCards((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
 
   // Mark user email verified (one-way lock: verified emails cannot be unverified)
   const handleToggleUserVerified = async (userId: string, currentVal: boolean) => {
@@ -873,10 +891,19 @@ export default function AdminUsersPage() {
       );
     }
 
-    if (levelsTierFilter !== "all") {
+    if (selectedTierCards.length > 0) {
       result = result.filter((u) => {
         const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
         const tier = (comp.badgeTier || u.badge_tier || "bronze").toLowerCase();
+        const matchesTier = selectedTierCards.includes(tier);
+        const matchesVip = selectedTierCards.includes("vip") && Boolean(u.is_vip);
+        return matchesTier || matchesVip;
+      });
+    } else if (levelsTierFilter !== "all") {
+      result = result.filter((u) => {
+        const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+        const tier = (comp.badgeTier || u.badge_tier || "bronze").toLowerCase();
+        if (levelsTierFilter === "vip") return Boolean(u.is_vip);
         return tier === levelsTierFilter;
       });
     }
@@ -894,7 +921,7 @@ export default function AdminUsersPage() {
     }
 
     return result;
-  }, [users, levelsSearch, levelsTierFilter, verificationFilter]);
+  }, [users, levelsSearch, levelsTierFilter, selectedTierCards, verificationFilter]);
 
   const totalLevelsPages = Math.ceil(filteredLevelsUsers.length / levelsPerPage);
   const currentLevelsUsers = useMemo(() => {
@@ -1445,36 +1472,72 @@ export default function AdminUsersPage() {
           </button>
         </div>
 
-        {/* User Tier Breakdown (5 Even Cards) */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
-          {(() => {
-            const tierCounts = users.reduce(
-              (acc: Record<string, number>, u: any) => {
-                const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
-                acc[comp.badgeTier] = (acc[comp.badgeTier] || 0) + 1;
-                return acc;
-              },
-              { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
-            );
-            return [
-              { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", border: "hover:border-amber-300" },
-              { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", border: "hover:border-slate-300" },
-              { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", border: "hover:border-yellow-300" },
-              { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "81–90%", color: "text-cyan-700", border: "hover:border-cyan-300" },
-              { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "91–100%", color: "text-purple-700", border: "hover:border-purple-300" },
-            ];
-          })().map((tier) => (
-            <button
-              key={tier.key}
-              type="button"
-              onClick={() => setActiveTab("levels")}
-              className={`bg-white p-3.5 rounded-2xl border border-gray-200 ${tier.border} shadow-sm text-left transition cursor-pointer`}
-            >
-              <div className="text-[11px] font-bold uppercase text-gray-500">{tier.label}</div>
-              <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${tier.color}`}>{tier.value}</div>
-              <div className="text-[10px] text-gray-400 mt-0.5">{tier.sub}</div>
-            </button>
-          ))}
+        {/* User Tier Breakdown (6 Cards incl. VIP — Multi-Select) */}
+        <div className="mb-6 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold uppercase tracking-wider text-gray-500">
+              Member Tiers &amp; VIP (Click one or multiple cards to filter)
+            </span>
+            {selectedTierCards.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTierCards([]);
+                  setLevelsTierFilter("all");
+                  setLevelsPage(1);
+                }}
+                className="font-bold text-black underline hover:text-gray-700 cursor-pointer"
+              >
+                Clear Selection ({selectedTierCards.length} selected)
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {(() => {
+              let vipCount = 0;
+              const tierCounts = users.reduce(
+                (acc: Record<string, number>, u: any) => {
+                  const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+                  acc[comp.badgeTier] = (acc[comp.badgeTier] || 0) + 1;
+                  if (u.is_vip) vipCount++;
+                  return acc;
+                },
+                { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
+              );
+              return [
+                { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", border: "hover:border-amber-300" },
+                { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", border: "hover:border-slate-300" },
+                { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", border: "hover:border-yellow-300" },
+                { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "81–90%", color: "text-cyan-700", border: "hover:border-cyan-300" },
+                { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "91–100%", color: "text-purple-700", border: "hover:border-purple-300" },
+                { key: "vip", label: "⭐ VIP", value: vipCount, sub: "VIP Members", color: "text-amber-600", border: "hover:border-amber-400" },
+              ];
+            })().map((tier) => {
+              const isSelected = selectedTierCards.includes(tier.key);
+              return (
+                <button
+                  key={tier.key}
+                  type="button"
+                  onClick={() => toggleTierCard(tier.key)}
+                  className={`p-3.5 rounded-2xl border shadow-sm text-left transition cursor-pointer ${
+                    isSelected
+                      ? "bg-slate-900 text-white border-slate-900 ring-2 ring-black"
+                      : `bg-white border-gray-200 ${tier.border}`
+                  }`}
+                >
+                  <div className={`text-[11px] font-bold uppercase ${isSelected ? "text-slate-300" : "text-gray-500"}`}>
+                    {tier.label}
+                  </div>
+                  <div className={`text-2xl font-extrabold tabular-nums mt-0.5 ${isSelected ? "text-white" : tier.color}`}>
+                    {tier.value}
+                  </div>
+                  <div className={`text-[10px] mt-0.5 ${isSelected ? "text-slate-300" : "text-gray-400"}`}>
+                    {tier.sub}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Navigation Tabs (Matching Manage Companies) */}
@@ -1530,6 +1593,7 @@ export default function AdminUsersPage() {
         )}
 
         {/* TAB 1: ALL USERS DIRECTORY */}
+        <div {...swipeHandlers}>
         {activeTab === "all" && (
           <div>
           {/* Controls Bar: Search, Filters & CSV Export */}
@@ -1675,14 +1739,11 @@ export default function AdminUsersPage() {
                 <thead>
                   <tr className="bg-gray-50/90 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                     <th className="px-4 py-3.5 text-center w-12">#</th>
-                    <th className="px-4 py-3.5 min-w-[180px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("full_name")}>
-                      Full Name {colSortField === "full_name" && (colSortOrder === "asc" ? "↑" : "↓")}
+                    <th className="px-4 py-3.5 min-w-[240px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("full_name")}>
+                      Member {colSortField === "full_name" && (colSortOrder === "asc" ? "↑" : "↓")}
                     </th>
                     <th className="px-4 py-3.5 min-w-[140px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("display_name")}>
                       Display Name {colSortField === "display_name" && (colSortOrder === "asc" ? "↑" : "↓")}
-                    </th>
-                    <th className="px-4 py-3.5 min-w-[140px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("username")}>
-                      Username {colSortField === "username" && (colSortOrder === "asc" ? "↑" : "↓")}
                     </th>
                     <th className="px-4 py-3.5 min-w-[200px] cursor-pointer hover:bg-gray-100" onClick={() => handleColSort("email")}>
                       Email {colSortField === "email" && (colSortOrder === "asc" ? "↑" : "↓")}
@@ -1717,10 +1778,35 @@ export default function AdminUsersPage() {
                           {globalIndex}
                         </td>
 
-                        {/* Full Name */}
+                        {/* Member (Avatar + Full Name + @username — aligned with Tab 2) */}
                         <td className="px-4 py-3.5">
-                          <div className="font-bold text-gray-900 flex items-center gap-1.5">
-                            {u.full_name || "—"}
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-black text-white font-bold flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                              {u.avatar_url ? (
+                                <img src={u.avatar_url} alt="" className="w-full h-full object-cover" />
+                              ) : (
+                                <span>{(u.full_name || u.display_name || u.username || "U").charAt(0).toUpperCase()}</span>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-gray-900 truncate max-w-[170px]">
+                                {u.full_name || u.display_name || "—"}
+                              </div>
+                              {u.username ? (
+                                <a
+                                  href={`/profile/${encodeURIComponent(u.username)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[11px] font-mono text-gray-500 hover:text-blue-600 hover:underline inline-flex items-center gap-1"
+                                  title="View public profile"
+                                >
+                                  @{u.username}
+                                  <ExternalLink size={10} className="opacity-0 group-hover:opacity-100 text-gray-400 transition" />
+                                </a>
+                              ) : (
+                                <span className="text-[11px] text-gray-400">—</span>
+                              )}
+                            </div>
                           </div>
                         </td>
 
@@ -1730,24 +1816,6 @@ export default function AdminUsersPage() {
                             <span className="bg-gray-100 text-gray-800 px-2.5 py-1 rounded-md text-[11px] font-semibold border border-gray-200/60">
                               {u.display_name}
                             </span>
-                          ) : (
-                            <span className="text-gray-400">—</span>
-                          )}
-                        </td>
-
-                        {/* Username */}
-                        <td className="px-4 py-3.5">
-                          {u.username ? (
-                            <a
-                              href={`/profile/${encodeURIComponent(u.username)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-mono text-gray-700 hover:text-blue-600 hover:underline flex items-center gap-1"
-                              title="View public profile"
-                            >
-                              @{u.username}
-                              <ExternalLink size={11} className="opacity-0 group-hover:opacity-100 text-gray-400 transition" />
-                            </a>
                           ) : (
                             <span className="text-gray-400">—</span>
                           )}
@@ -1920,50 +1988,7 @@ export default function AdminUsersPage() {
         {/* ======================================================== */}
         {activeTab === "levels" && (
           <div>
-            {/* Tab 2 Specific Quick Stats Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
-              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-700">
-                  <CheckCircle2 size={20} />
-                </div>
-                <div>
-                  <div className="text-xl font-bold text-gray-900">{emailVerifiedCount}</div>
-                  <div className="text-xs text-gray-500 font-medium">Email Verified</div>
-                </div>
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700">
-                  <PhoneCall size={20} />
-                </div>
-                <div>
-                  <div className="text-xl font-bold text-gray-900">{phoneVerifiedCount}</div>
-                  <div className="text-xs text-gray-500 font-medium">Phone Verified</div>
-                </div>
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-700">
-                  <Award size={20} />
-                </div>
-                <div>
-                  <div className="text-xl font-bold text-gray-900">{diamondCount}</div>
-                  <div className="text-xs text-gray-500 font-medium">Diamond & VIP Members</div>
-                </div>
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700">
-                  <Briefcase size={20} />
-                </div>
-                <div>
-                  <div className="text-xl font-bold text-gray-900">{coaCount}</div>
-                  <div className="text-xs text-gray-500 font-medium">COA Registered</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Tab 2 Controls Bar */}
+            {/* Tab 2 Controls Bar (Aligned at exact same height as Tab 1) */}
             <div className="bg-white p-4 rounded-3xl border border-gray-200 shadow-sm mb-6 flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-3 flex-1 min-w-[300px]">
                 {/* Search */}
@@ -1994,19 +2019,25 @@ export default function AdminUsersPage() {
 
                 {/* Level Filter */}
                 <select
-                  value={levelsTierFilter}
+                  value={selectedTierCards.length > 0 ? "all" : levelsTierFilter}
                   onChange={(e) => {
+                    setSelectedTierCards([]);
                     setLevelsTierFilter(e.target.value);
                     setLevelsPage(1);
                   }}
                   className="border border-gray-200 bg-gray-50 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-black cursor-pointer"
                 >
-                  <option value="all">All User Levels</option>
+                  <option value="all">
+                    {selectedTierCards.length > 0
+                      ? `Selected Cards (${selectedTierCards.length})`
+                      : "All User Levels"}
+                  </option>
                   <option value="bronze">🥉 Bronze Member</option>
                   <option value="silver">🥈 Silver Member</option>
                   <option value="gold">🥇 Gold Member</option>
                   <option value="platinum">💎 Platinum Member</option>
                   <option value="diamond">👑 Diamond Member</option>
+                  <option value="vip">⭐ VIP Member</option>
                 </select>
 
                 {/* Verification Filter */}
@@ -2053,7 +2084,7 @@ export default function AdminUsersPage() {
                     <thead>
                       <tr className="bg-gray-50/90 border-b border-gray-200 text-[11px] font-bold text-gray-500 uppercase tracking-wider">
                         <th className="px-4 py-3.5 text-center w-12">#</th>
-                        <th className="px-4 py-3.5 min-w-[220px]">Member</th>
+                        <th className="px-4 py-3.5 min-w-[240px]">Member</th>
                         <th className="px-4 py-3.5 min-w-[190px]">User Level</th>
                         <th className="px-4 py-3.5 min-w-[140px] text-center">Email Verified</th>
                         <th className="px-4 py-3.5 min-w-[140px] text-center">Phone Verified</th>
@@ -2578,6 +2609,7 @@ export default function AdminUsersPage() {
             })()}
           </div>
         )}
+        </div>
       </section>
 
       {/* User Detail Modal */}

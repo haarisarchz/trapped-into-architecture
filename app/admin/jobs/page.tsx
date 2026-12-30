@@ -9,6 +9,7 @@ import { formatDate } from "@/utils/formatDate";
 import { generateJobUrl } from "@/utils/jobUrl";
 import PaginationControls from "@/components/PaginationControls";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 
 
 import { Share, Check, Copy, Settings, Eye, Edit2, Trash2, ChevronRight, RefreshCw, CheckCircle2, XCircle, Clock, Building2, User, ExternalLink, AlertCircle, Briefcase, FileText, Star } from "lucide-react";
@@ -209,6 +210,14 @@ const tabParam = searchParams.get("tab");
   const [activeMainTab, setActiveMainTab] = useState<"main" | "submissions">(
     tabParam === "submissions" ? "submissions" : "main"
   );
+  const swipeHandlers = useSwipeTabs({
+    tabs: ["main", "submissions"] as const,
+    activeTab: activeMainTab,
+    onChangeTab: (t) => {
+      setActiveMainTab(t);
+      router.push(t === "submissions" ? "/admin/jobs?tab=submissions" : "/admin/jobs");
+    },
+  });
   const [selectedFlyer, setSelectedFlyer] = useState<string | null>(null);
   const [reviewModalJob, setReviewModalJob] = useState<any | null>(null);
   const [showMobileStats, setShowMobileStats] = useState(false);
@@ -649,7 +658,7 @@ const fetchJobs = async () => {
 return (
       <div className="text-black">
 
-      <section className="w-full px-6 lg:px-10 py-6">
+      <section className="w-full px-6 lg:px-10 py-6" {...swipeHandlers}>
 
         {/* PAGE TITLE */}
 

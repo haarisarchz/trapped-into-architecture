@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { isCoreMetro, isCoreState } from "@/lib/channels";
 import { 
   Bell, 
@@ -99,6 +100,11 @@ export default function SubscriptionsHubPage() {
 
   // Active Tab: "subscribers" | "pages"
   const [activeTab, setActiveTab] = useState<"subscribers" | "pages">("subscribers");
+  const swipeHandlers = useSwipeTabs({
+    tabs: ["subscribers", "pages"] as const,
+    activeTab,
+    onChangeTab: setActiveTab,
+  });
 
   // Filters for Subscribers
   const [subSearch, setSubSearch] = useState("");
@@ -499,7 +505,7 @@ export default function SubscriptionsHubPage() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-800">
 
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8" {...swipeHandlers}>
         
         {/* HEADER SECTION */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
