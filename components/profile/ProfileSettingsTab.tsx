@@ -176,6 +176,10 @@ export default function ProfileSettingsTab({
   const [pushConnected, setPushConnected] = useState<boolean>(false);
   const [pushLoading, setPushLoading] = useState<boolean>(false);
   const [pushStatus, setPushStatus] = useState<string>("");
+  const isCeo =
+    String(user?.role || "")
+      .toLowerCase()
+      .replace(/[\s_]+/g, "") === "ceo";
 
   useEffect(() => {
     setPushPrefs(getSavedPushPrefs());
@@ -309,6 +313,57 @@ export default function ProfileSettingsTab({
           </p>
         ) : (
           <div className="space-y-3">
+            {isCeo && (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-black text-amber-400 flex items-center justify-center shrink-0">
+                    <Bell size={16} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-gray-900">CEO Instant Push Alerts (This Device)</p>
+                    <p className="text-xs text-gray-600">
+                      Daily-grouped user registrations, verifications, studio claims &amp; job alerts
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={pushLoading}
+                  onClick={async () => {
+                    if (pushConnected) {
+                      await handleDisableAllPush();
+                    } else {
+                      setPushLoading(true);
+                      setPushStatus("");
+                      try {
+                        const res = await subscribeToWebPush({
+                          allow_quizzes: pushPrefs.allow_quizzes,
+                          quiz_rate: pushPrefs.quiz_rate,
+                          allow_jobs: false,
+                          job_rate: "off",
+                        });
+                        if (res.ok) {
+                          setPushConnected(true);
+                          setPushStatus("CEO Instant Push Alerts enabled on this device.");
+                        } else {
+                          setPushStatus(res.error || "Please allow browser notifications.");
+                        }
+                      } finally {
+                        setPushLoading(false);
+                      }
+                    }
+                  }}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer shrink-0 ${
+                    pushConnected
+                      ? "bg-emerald-600 text-white border-emerald-600"
+                      : "bg-black text-amber-400 border-black"
+                  }`}
+                >
+                  {pushConnected ? "Connected" : "Allow CEO Alerts"}
+                </button>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
@@ -340,36 +395,38 @@ export default function ProfileSettingsTab({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
-                  <Briefcase size={16} />
+            {!isCeo && (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
+                    <Briefcase size={16} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-bold text-gray-900">Job Summary Alerts (7:30 PM IST)</p>
+                    <p className="text-xs text-gray-500">Strict opt-in digest of new studio openings &amp; internships</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-bold text-gray-900">Job Summary Alerts (7:30 PM IST)</p>
-                  <p className="text-xs text-gray-500">Strict opt-in digest of new studio openings &amp; internships</p>
+                <div className="flex items-center gap-2">
+                  <select
+                    disabled={pushLoading}
+                    value={pushPrefs.allow_jobs ? pushPrefs.job_rate : "off"}
+                    onChange={(e) => {
+                      const val = e.target.value as "daily" | "weekly" | "off";
+                      handleSavePushPrefs({
+                        ...pushPrefs,
+                        allow_jobs: val !== "off",
+                        job_rate: val,
+                      });
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-300 bg-white text-gray-800 cursor-pointer"
+                  >
+                    <option value="off">Off (Opt-in)</option>
+                    <option value="daily">Daily (7:30 PM)</option>
+                    <option value="weekly">Weekly</option>
+                  </select>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
-                <select
-                  disabled={pushLoading}
-                  value={pushPrefs.allow_jobs ? pushPrefs.job_rate : "off"}
-                  onChange={(e) => {
-                    const val = e.target.value as "daily" | "weekly" | "off";
-                    handleSavePushPrefs({
-                      ...pushPrefs,
-                      allow_jobs: val !== "off",
-                      job_rate: val,
-                    });
-                  }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-300 bg-white text-gray-800 cursor-pointer"
-                >
-                  <option value="off">Off (Opt-in)</option>
-                  <option value="daily">Daily (7:30 PM)</option>
-                  <option value="weekly">Weekly</option>
-                </select>
-              </div>
-            </div>
+            )}
 
             {pushStatus && (
               <p className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
