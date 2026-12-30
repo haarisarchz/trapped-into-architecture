@@ -632,21 +632,21 @@ export default function AdminActivityPage() {
       ctx.lineTo(width - 56, 446);
       ctx.stroke();
 
-      const periodViewsTotal = (report.viewsNew || 0) + (report.viewsOlder || 0);
-      const earnDiff = report.prevEarnings !== null && report.prevEarnings !== undefined ? report.earnings - report.prevEarnings : null;
-      const earnPct = report.prevEarnings && report.prevEarnings > 0 && earnDiff !== null
-        ? Math.round((earnDiff / report.prevEarnings) * 100)
-        : earnDiff !== null && report.earnings > 0
+      const periodViewsTotal = (r.viewsNew || 0) + (r.viewsOlder || 0);
+      const earnDiff = r.prevEarnings !== null && r.prevEarnings !== undefined ? r.earnings - r.prevEarnings : null;
+      const earnPct = r.prevEarnings && r.prevEarnings > 0 && earnDiff !== null
+        ? Math.round((earnDiff / r.prevEarnings) * 100)
+        : earnDiff !== null && r.earnings > 0
         ? 100
         : 0;
       const trendLine = earnDiff !== null
-        ? `${earnDiff >= 0 ? "▲ +" : "▼ -"}${Math.abs(earnPct)}% vs ${report.prevLabel || "previous period"}`
+        ? `${earnDiff >= 0 ? "▲ +" : "▼ -"}${Math.abs(earnPct)}% vs ${r.prevLabel || "previous period"}`
         : "";
 
       ctx.fillStyle = "#0369a1";
       ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
       ctx.fillText(
-        `Views in Period: ${periodViewsTotal.toLocaleString()} (New: ${report.viewsNew.toLocaleString()} · Older: ${report.viewsOlder.toLocaleString()})  |  Overall Views: ${report.viewsOverall.toLocaleString()}${trendLine ? `  |  ${trendLine}` : ""}`,
+        `Views in Period: ${periodViewsTotal.toLocaleString()} (New: ${r.viewsNew.toLocaleString()} · Older: ${r.viewsOlder.toLocaleString()})  |  Overall Views: ${r.viewsOverall.toLocaleString()}${trendLine ? `  |  ${trendLine}` : ""}`,
         56,
         472
       );
