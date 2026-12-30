@@ -308,7 +308,6 @@ export function GlobalPushOptInToasts() {
 
     const prefs = getSavedPushPrefs();
     const canShowQuiz =
-      Notification.permission === "default" &&
       !prefs.allow_quizzes &&
       !isDismissedRecently("ti2a_quiz_push_dismissed_until");
 
