@@ -138,7 +138,7 @@ export default function SubscriptionsPage() {
     }
   }, []);
 
-  // Handle Candidate Alert Subscription Click (Requires Silver: >= 45% or tier != bronze)
+  // Handle Candidate Alert Subscription Click (Open to any logged-in user for paid plans)
   const handleSeekerAlertClick = (title: string, rate: string, freq: "daily" | "instant") => {
     trackEvent("subscribe_alert_click", {
       plan: title,
@@ -152,23 +152,6 @@ export default function SubscriptionsPage() {
       return;
     }
 
-    const isSilverOrAbove = 
-      badgeTier === "silver" || 
-      badgeTier === "gold" || 
-      badgeTier === "platinum" || 
-      badgeTier === "diamond" || 
-      profileScore >= 45;
-
-    if (!isSilverOrAbove) {
-      setBlockedReason({
-        requiredTier: "silver",
-        title: "Silver Member Status Required (45%+)",
-        description: "To ensure legitimate delivery coordinates and verify recipient identities, WhatsApp & Email Job Alerts require at least Silver Member status. Please verify your phone/WhatsApp number and complete your basic dossier to unlock alerts."
-      });
-      setBlockedModalOpen(true);
-      return;
-    }
-
     // Allowed: Open checkout modal
     setSelectedPlan({ title, type: "Candidate Job Alerts", rate });
     setFrequency(freq);
@@ -176,7 +159,7 @@ export default function SubscriptionsPage() {
     setModalOpen(true);
   };
 
-  // Handle Employer Boost Click (Requires Gold: >= 66% or studio owner)
+  // Handle Employer Boost Click (Open to any logged-in user for paid featured jobs)
   const handleEmployerBoostClick = (title: string, rate: string) => {
     trackEvent("subscribe_alert_click", {
       plan: title,
@@ -186,23 +169,6 @@ export default function SubscriptionsPage() {
 
     if (!user) {
       window.dispatchEvent(new CustomEvent("openAuth", { detail: "login" }));
-      return;
-    }
-
-    const isGoldOrAbove = 
-      badgeTier === "gold" || 
-      badgeTier === "platinum" || 
-      badgeTier === "diamond" || 
-      profileScore >= 66 || 
-      hasStudio;
-
-    if (!isGoldOrAbove) {
-      setBlockedReason({
-        requiredTier: "gold",
-        title: "Gold Member / Studio Status Required (66%+)",
-        description: "To safeguard architectural hiring integrity, only verified practice owners, studio admins, or Gold Members (66%+ profile completion) can publish and boost job postings. Please complete your studio credentials to proceed."
-      });
-      setBlockedModalOpen(true);
       return;
     }
 

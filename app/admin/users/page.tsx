@@ -1541,11 +1541,11 @@ export default function AdminUsersPage() {
                 { bronze: 0, silver: 0, gold: 0, platinum: 0, diamond: 0 }
               );
               return [
-                { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–44%", color: "text-amber-800", border: "hover:border-amber-300" },
-                { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "45–65%", color: "text-slate-700", border: "hover:border-slate-300" },
-                { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "66–80%", color: "text-yellow-700", border: "hover:border-yellow-300" },
-                { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "81–90%", color: "text-cyan-700", border: "hover:border-cyan-300" },
-                { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "91–100%", color: "text-purple-700", border: "hover:border-purple-300" },
+                { key: "bronze", label: "🥉 Bronze", value: tierCounts.bronze, sub: "0–34%", color: "text-amber-800", border: "hover:border-amber-300" },
+                { key: "silver", label: "🥈 Silver", value: tierCounts.silver, sub: "35–54%", color: "text-slate-700", border: "hover:border-slate-300" },
+                { key: "gold", label: "🥇 Gold", value: tierCounts.gold, sub: "55–69%", color: "text-yellow-700", border: "hover:border-yellow-300" },
+                { key: "platinum", label: "💎 Platinum", value: tierCounts.platinum, sub: "70–84%", color: "text-cyan-700", border: "hover:border-cyan-300" },
+                { key: "diamond", label: "👑 Diamond", value: tierCounts.diamond, sub: "85–100%", color: "text-purple-700", border: "hover:border-purple-300" },
                 { key: "vip", label: "⭐ VIP", value: vipCount, sub: "VIP Members", color: "text-amber-600", border: "hover:border-amber-400" },
               ];
             })().map((tier) => {
