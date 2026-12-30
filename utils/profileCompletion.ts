@@ -91,7 +91,8 @@ export function calculateProfileCompletion(
     missing.push({ label: "Profile Picture / Avatar", points: 5 });
   }
 
-  if (user?.display_name && String(user.display_name).trim().length > 1) {
+  const resolvedDisplayName = user?.display_name || user?.displayName;
+  if (resolvedDisplayName && String(resolvedDisplayName).trim().length > 1) {
     score += 2;
   } else {
     missing.push({ label: "Display Name", points: 2 });
