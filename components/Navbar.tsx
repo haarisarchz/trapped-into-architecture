@@ -76,15 +76,15 @@ export default function Navbar() {
   const getDisplayNameTierStyles = (tier: string) => {
     switch (tier) {
       case "diamond":
-        return "bg-gradient-to-r from-purple-700 via-fuchsia-600 to-indigo-700 text-white border border-purple-300 shadow-sm font-black";
+        return "bg-gradient-to-r from-indigo-950 via-blue-900 to-indigo-900 text-sky-100 border border-sky-400/80 shadow-sm font-black";
       case "platinum":
-        return "bg-gradient-to-r from-cyan-400 via-sky-300 to-teal-300 text-slate-950 border border-cyan-200 shadow-sm font-black";
+        return "bg-gradient-to-r from-zinc-900 via-neutral-800 to-black text-amber-300 border border-amber-400/70 shadow-sm font-black";
       case "gold":
-        return "bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-amber-950 border border-amber-300 shadow-sm font-black";
+        return "bg-gradient-to-r from-amber-300 via-yellow-300 to-amber-400 text-amber-950 border border-amber-500/80 shadow-sm font-black";
       case "silver":
-        return "bg-gradient-to-r from-slate-200 via-gray-100 to-slate-200 text-slate-950 border border-slate-300 shadow-sm font-black";
+        return "bg-gradient-to-r from-slate-200 via-white to-slate-300 text-slate-900 border border-slate-400/80 shadow-sm font-black";
       case "bronze":
-        return "bg-gradient-to-r from-[#935624] to-[#713D14] text-white border border-[#AD6E35] shadow-sm font-bold";
+        return "bg-gradient-to-r from-amber-200 via-orange-200 to-amber-300 text-amber-950 border border-amber-400/80 shadow-sm font-bold";
       default:
         return "border border-white/80 bg-white/10 text-white hover:bg-white hover:text-black font-semibold";
     }
