@@ -704,9 +704,13 @@ export default function AdminUsersPage() {
   });
 
   const toggleTierCard = (key: string) => {
-    setActiveTab("levels");
+    if (activeTab === "verifications") {
+      setActiveTab("levels");
+    }
+    setCurrentPage(1);
     setLevelsPage(1);
     setLevelsTierFilter("all");
+    setLevelFilter("all");
     setSelectedTierCards((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
     );
@@ -1199,11 +1203,20 @@ export default function AdminUsersPage() {
       });
     }
 
-    // User Level filter
-    if (levelFilter !== "all") {
+    // User Level filter (supports multi-select top cards + dropdown)
+    if (selectedTierCards.length > 0) {
       result = result.filter((u) => {
         const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
         const tier = (comp.badgeTier || u.badge_tier || "bronze").toLowerCase();
+        const matchesTier = selectedTierCards.includes(tier);
+        const matchesVip = selectedTierCards.includes("vip") && Boolean(u.is_vip);
+        return matchesTier || matchesVip;
+      });
+    } else if (levelFilter !== "all") {
+      result = result.filter((u) => {
+        const comp = u._liveComp || calculateProfileCompletion(u, u._educations || [], u._experiences || []);
+        const tier = (comp.badgeTier || u.badge_tier || "bronze").toLowerCase();
+        if (levelFilter === "vip") return Boolean(u.is_vip);
         return tier === levelFilter;
       });
     }
@@ -1248,7 +1261,7 @@ export default function AdminUsersPage() {
     });
 
     return result;
-  }, [users, searchQuery, roleFilter, levelFilter, professionFilter, sortOption, colSortField, colSortOrder]);
+  }, [users, searchQuery, roleFilter, levelFilter, selectedTierCards, professionFilter, sortOption, colSortField, colSortOrder]);
 
   // Reset to first page when search or filters change
   useEffect(() => {
@@ -1386,7 +1399,13 @@ export default function AdminUsersPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 mb-6">
           <button
             type="button"
-            onClick={() => setActiveTab("all")}
+            onClick={() => {
+              setActiveTab("all");
+              setSelectedTierCards([]);
+              setRoleFilter("all");
+              setLevelFilter("all");
+              setVerificationFilter("all");
+            }}
             className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-gray-300 shadow-sm flex items-center gap-3 text-left transition cursor-pointer"
           >
             <div className="w-10 h-10 rounded-xl bg-gray-100 flex items-center justify-center text-gray-800 shrink-0">
@@ -1398,7 +1417,14 @@ export default function AdminUsersPage() {
             </div>
           </button>
 
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("all");
+              setRoleFilter("ceo");
+            }}
+            className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-purple-300 shadow-sm flex items-center gap-3 text-left transition cursor-pointer"
+          >
             <div className="w-10 h-10 rounded-xl bg-purple-50 flex items-center justify-center text-purple-700 shrink-0">
               <ShieldCheck size={19} />
             </div>
@@ -1406,7 +1432,7 @@ export default function AdminUsersPage() {
               <div className="text-xl font-bold text-gray-900">{adminCount}</div>
               <div className="text-[11px] text-gray-500 font-medium leading-tight">Admins & Staff</div>
             </div>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -1444,7 +1470,14 @@ export default function AdminUsersPage() {
             </div>
           </button>
 
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("levels");
+              setVerificationFilter("phone");
+            }}
+            className="bg-white p-4 rounded-2xl border border-gray-200 hover:border-blue-300 shadow-sm flex items-center gap-3 text-left transition cursor-pointer"
+          >
             <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-700 shrink-0">
               <PhoneCall size={19} />
             </div>
@@ -1452,7 +1485,7 @@ export default function AdminUsersPage() {
               <div className="text-xl font-bold text-gray-900">{phoneCount}</div>
               <div className="text-[11px] text-gray-500 font-medium leading-tight">Registered Phones</div>
             </div>
-          </div>
+          </button>
 
           <button
             type="button"
