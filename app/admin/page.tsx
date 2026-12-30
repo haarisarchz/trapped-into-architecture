@@ -3,8 +3,14 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { RefreshCw, ExternalLink, PlusCircle } from "lucide-react";
+import { RefreshCw, ExternalLink, PlusCircle, Bell, BellOff, Send } from "lucide-react";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import {
+  getActivePushEndpoint,
+  isWebPushSupported,
+  subscribeToWebPush,
+  unsubscribeFromWebPush,
+} from "@/utils/webPush";
 
 interface TopicMetric {
   label: string;
@@ -39,6 +45,73 @@ export default function AdminOverviewPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [userRole, setUserRole] = useState<string>("");
   const [adminUserId, setAdminUserId] = useState<string>("");
+  const [ceoPushConnected, setCeoPushConnected] = useState<boolean>(false);
+  const [ceoPushBusy, setCeoPushBusy] = useState<boolean>(false);
+  const [ceoPushMsg, setCeoPushMsg] = useState<string>("");
+
+  useEffect(() => {
+    if (isWebPushSupported()) {
+      getActivePushEndpoint().then((ep) => setCeoPushConnected(Boolean(ep)));
+    }
+  }, []);
+
+  const handleEnableCeoPush = async () => {
+    setCeoPushBusy(true);
+    setCeoPushMsg("");
+    try {
+      const res = await subscribeToWebPush({
+        allow_quizzes: false,
+        quiz_rate: "off",
+        allow_jobs: false,
+        job_rate: "off",
+      });
+      if (res.ok) {
+        setCeoPushConnected(true);
+        setCeoPushMsg("CEO Push Alerts enabled on this device!");
+      } else {
+        setCeoPushMsg(res.error || "Please allow browser notifications.");
+      }
+    } finally {
+      setCeoPushBusy(false);
+    }
+  };
+
+  const handleTestCeoPush = async () => {
+    setCeoPushBusy(true);
+    setCeoPushMsg("");
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        setCeoPushMsg("Click Allow CEO Alerts first.");
+        return;
+      }
+      const res = await fetch("/api/push/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "test_quiz", subscription: sub.toJSON() }),
+      });
+      if (res.ok) {
+        setCeoPushMsg("Test push sent to this device!");
+      } else {
+        setCeoPushMsg("Failed to send test push.");
+      }
+    } finally {
+      setCeoPushBusy(false);
+    }
+  };
+
+  const handleDisableCeoPush = async () => {
+    setCeoPushBusy(true);
+    setCeoPushMsg("");
+    try {
+      await unsubscribeFromWebPush();
+      setCeoPushConnected(false);
+      setCeoPushMsg("CEO Push Alerts turned off on this device.");
+    } finally {
+      setCeoPushBusy(false);
+    }
+  };
   const [latestActivity, setLatestActivity] = useState<Partial<Record<AdminSectionKey, string>>>({});
   const [adminLastSeen, setAdminLastSeen] = useState<Partial<Record<AdminSectionKey, string>>>({});
 
@@ -804,6 +877,71 @@ export default function AdminOverviewPage() {
           </a>
         </div>
       </div>
+
+      {/* CEO Instant Push Alerts Card (CEO Only) */}
+      {userRole === "ceo" && isWebPushSupported() && (
+        <div className="bg-[#0f172a] text-white rounded-2xl p-4 sm:p-5 border border-amber-400/30 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-400 shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-black text-white">CEO Instant Push Alerts (This Device)</h2>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    ceoPushConnected
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                      : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                  }`}
+                >
+                  {ceoPushConnected ? "Connected" : "Not Enabled"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Receive daily-grouped user registrations, verifications, studio claims &amp; job alerts on this phone/desktop even when closed.
+              </p>
+              {ceoPushMsg && (
+                <p className="text-xs font-semibold text-amber-300 mt-1">{ceoPushMsg}</p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {!ceoPushConnected ? (
+              <button
+                type="button"
+                disabled={ceoPushBusy}
+                onClick={handleEnableCeoPush}
+                className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-black cursor-pointer disabled:opacity-50"
+              >
+                {ceoPushBusy ? "Enabling..." : "Allow CEO Alerts"}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={ceoPushBusy}
+                  onClick={handleTestCeoPush}
+                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-black text-xs font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send Test</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={ceoPushBusy}
+                  onClick={handleDisableCeoPush}
+                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <BellOff className="w-3.5 h-3.5" />
+                  <span>Turn Off</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Topic Jump Bar */}
       <div className="flex flex-wrap gap-2 p-3 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs">
