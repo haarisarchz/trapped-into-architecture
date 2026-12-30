@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/utils/formatDate";
+import { decodeUuid } from "@/utils/jobUrl";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   ChevronDown,
@@ -27,12 +28,17 @@ interface ShareReportData {
   adminRole: string;
   adminPhone: string;
   periodLabel: string;
+  prevLabel?: string | null;
   ratePerPost: number;
   publishedCount: number;
   formsSubmittedCount: number;
   earnings: number;
+  prevEarnings?: number | null;
   draftsCount: number;
   scheduledCount: number;
+  viewsNew: number;
+  viewsOlder: number;
+  viewsOverall: number;
 }
 
 const toLocalYMD = (d: Date) => {
@@ -165,10 +171,15 @@ export default function AdminActivityPage() {
     const isCEO = role === "ceo";
 
     try {
-      const [settingsRes, profilesRes, jobsRes] = await Promise.all([
+      const [settingsRes, profilesRes, jobsRes, visitsRes] = await Promise.all([
         supabase.from("site_settings").select("*").single(),
         supabase.from("profiles").select("*").order("created_at", { ascending: false }),
         supabase.from("jobs").select("*"),
+        supabase
+          .from("page_visits")
+          .select("page_path, created_at")
+          .or("page_path.like./jobs/%,page_path.like./j/%")
+          .limit(10000),
       ]);
 
       if (settingsRes.data && settingsRes.data.rupees_per_post) {
@@ -184,8 +195,10 @@ export default function AdminActivityPage() {
         setAdmins(allAdmins);
 
         const jobsData = jobsRes.data || [];
+        const jobByIdMap = new Map<string, any>();
         const jobsMap: Record<string, any[]> = {};
         jobsData.forEach((job: any) => {
+          if (job.id) jobByIdMap.set(String(job.id), job);
           const id = job.author_id || "unknown";
 
           // Draft visibility rule: Creator + CEO only
@@ -197,13 +210,54 @@ export default function AdminActivityPage() {
           jobsMap[id].push(job);
         });
         setAdminJobsMap(jobsMap);
+
+        // Map page_visits to job IDs (by UUID or short encoded slug)
+        const visitsByJob: Record<string, string[]> = {};
+        (visitsRes.data || []).forEach((v: any) => {
+          const cleanPath = String(v.page_path || "").split("?")[0].replace(/\/+$/, "");
+          if (!cleanPath || cleanPath === "/jobs" || cleanPath === "/j") return;
+          if (cleanPath.startsWith("/jobs/city/") || cleanPath.startsWith("/jobs/state/")) return;
+
+          let seg = "";
+          if (cleanPath.startsWith("/jobs/")) seg = cleanPath.slice(6).split("/")[0].trim();
+          else if (cleanPath.startsWith("/j/")) seg = cleanPath.slice(3).split("/")[0].trim();
+          if (!seg) return;
+
+          let matchedId: string | null = null;
+          const uuidMatch = seg.match(
+            /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+          );
+          if (uuidMatch && jobByIdMap.has(uuidMatch[0])) {
+            matchedId = uuidMatch[0];
+          } else {
+            const decoded = decodeUuid(seg);
+            if (decoded && jobByIdMap.has(decoded)) {
+              matchedId = decoded;
+            } else {
+              const lastDash = seg.lastIndexOf("-");
+              if (lastDash !== -1) {
+                const decodedTail = decodeUuid(seg.slice(lastDash + 1));
+                if (decodedTail && jobByIdMap.has(decodedTail)) matchedId = decodedTail;
+              }
+            }
+          }
+          if (!matchedId && jobByIdMap.has(seg)) matchedId = seg;
+          if (!matchedId || !v.created_at) return;
+
+          const parsed = new Date(v.created_at);
+          if (isNaN(parsed.getTime())) return;
+          const ymd = toLocalYMD(parsed);
+          if (!visitsByJob[matchedId]) visitsByJob[matchedId] = [];
+          visitsByJob[matchedId].push(ymd);
+        });
+        setJobPageVisitsMap(visitsByJob);
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const filterByDate = (jobs: any[]) => {
+  const filterByDateRange = (jobs: any[], sDate: string, eDate: string) => {
     const toLocalDateKey = (raw?: string | null) => {
       if (!raw) return "";
       const str = String(raw).trim();
@@ -222,13 +276,141 @@ export default function AdminActivityPage() {
       } else if (job.status === "draft") {
         jobDate = toLocalDateKey(job.posted_date || job.created_at);
       }
-      
-      if (!jobDate) return true; // If we can't find a date, include it
 
-      if (startDate && jobDate < startDate) return false;
-      if (endDate && jobDate > endDate) return false;
+      if (!jobDate) return true;
+      if (sDate && jobDate < sDate) return false;
+      if (eDate && jobDate > eDate) return false;
       return true;
     });
+  };
+
+  const filterByDate = (jobs: any[]) => filterByDateRange(jobs, startDate, endDate);
+
+  const getPreviousPeriodRange = (): { prevStart: string; prevEnd: string; prevLabel: string } | null => {
+    if (datePreset === "lifetime") return null;
+    const now = new Date();
+    if (datePreset === "this_month") {
+      return {
+        prevStart: toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+        prevEnd: toLocalYMD(new Date(now.getFullYear(), now.getMonth(), 0)),
+        prevLabel: "previous month",
+      };
+    }
+    if (datePreset === "previous_month") {
+      return {
+        prevStart: toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 2, 1)),
+        prevEnd: toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 1, 0)),
+        prevLabel: "month before last",
+      };
+    }
+    if (datePreset === "last_3_months") {
+      return {
+        prevStart: toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 5, 1)),
+        prevEnd: toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 2, 0)),
+        prevLabel: "prior 3 months",
+      };
+    }
+    if (datePreset === "last_6_months") {
+      return {
+        prevStart: toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 11, 1)),
+        prevEnd: toLocalYMD(new Date(now.getFullYear(), now.getMonth() - 5, 0)),
+        prevLabel: "prior 6 months",
+      };
+    }
+    if (datePreset === "last_1_year") {
+      return {
+        prevStart: toLocalYMD(new Date(now.getFullYear() - 2, now.getMonth() + 1, 1)),
+        prevEnd: toLocalYMD(new Date(now.getFullYear() - 1, now.getMonth() + 1, 0)),
+        prevLabel: "prior 12 months",
+      };
+    }
+    if (datePreset === "custom" && startDate && endDate) {
+      const s = new Date(startDate + "T00:00:00");
+      const e = new Date(endDate + "T00:00:00");
+      const spanDays = Math.max(1, Math.round((e.getTime() - s.getTime()) / (24 * 60 * 60 * 1000)) + 1);
+      const pEnd = new Date(s.getTime() - 24 * 60 * 60 * 1000);
+      const pStart = new Date(pEnd.getTime() - (spanDays - 1) * 24 * 60 * 60 * 1000);
+      return {
+        prevStart: toLocalYMD(pStart),
+        prevEnd: toLocalYMD(pEnd),
+        prevLabel: `prior ${spanDays}-day period`,
+      };
+    }
+    return null;
+  };
+
+  const computePeriodStats = (allJobs: any[], sDate: string, eDate: string, price: number) => {
+    const rangedJobs = filterByDateRange(allJobs, sDate, eDate);
+    const pubJobs = rangedJobs.filter((j) => j.status === "published");
+    const publishedCount = pubJobs.length;
+    const formsSubmittedCount = new Set(
+      pubJobs.map((j) => {
+        if (j.admin_post_id) return j.admin_post_id;
+        if (j.image && typeof j.image === "string" && j.image.trim()) return j.image.trim();
+        const dateKey = (j.posted_date || "").split("T")[0];
+        return `${(j.firm_name || "").trim().toLowerCase()}_${dateKey || j.id}`;
+      })
+    ).size;
+
+    let earnings = 0;
+    const jobsList = rangedJobs.map((job) => {
+      const groupJobs = rangedJobs.filter((fj) => {
+        const fjTime = Math.floor(new Date(fj.created_at).getTime() / 10000);
+        const fjKey = fj.admin_post_id || fj.firm_name + "_" + fjTime;
+        const uJobTime = Math.floor(new Date(job.created_at).getTime() / 10000);
+        const uJobKey = job.admin_post_id || job.firm_name + "_" + uJobTime;
+        return fjKey === uJobKey;
+      });
+      const pubCount = groupJobs.filter((j) => j.status === "published").length;
+      let creditedAmount = 0;
+      if (job.status === "published") {
+        if (pubCount === 1) creditedAmount = price;
+        else if (pubCount > 1) creditedAmount = price * 0.5;
+        earnings += creditedAmount;
+      }
+      return { ...job, creditedAmount };
+    });
+
+    // Views calculation
+    const inPeriodIds = new Set(pubJobs.map((j) => String(j.id)));
+    let viewsNew = 0;
+    let viewsOlder = 0;
+    let viewsOverall = 0;
+
+    allJobs.forEach((j) => {
+      if (j.status !== "published") return;
+      const jobTotalViews = Number(j.view_count || j.views || 0);
+      viewsOverall += jobTotalViews;
+
+      const visits = jobPageVisitsMap[String(j.id)] || [];
+      const rangeVisitCount = visits.filter((ymd) => {
+        if (sDate && ymd < sDate) return false;
+        if (eDate && ymd > eDate) return false;
+        return true;
+      }).length;
+
+      if (inPeriodIds.has(String(j.id))) {
+        viewsNew += !sDate && !eDate ? jobTotalViews : Math.max(rangeVisitCount, jobTotalViews);
+      } else if (sDate) {
+        const postYmd = (j.posted_date || j.created_at || "").split("T")[0];
+        if (!postYmd || postYmd < sDate) {
+          viewsOlder += rangeVisitCount;
+        }
+      }
+    });
+
+    return {
+      rangedJobs,
+      draftsCount: rangedJobs.filter((j) => j.status === "draft").length,
+      scheduledCount: rangedJobs.filter((j) => j.status === "scheduled").length,
+      publishedCount,
+      formsSubmittedCount,
+      earnings,
+      jobsList,
+      viewsNew,
+      viewsOlder,
+      viewsOverall,
+    };
   };
 
   
@@ -273,6 +455,8 @@ export default function AdminActivityPage() {
 
   const [editingRateAdminId, setEditingRateAdminId] = useState<string | null>(null);
   const [editingRateValue, setEditingRateValue] = useState("");
+  const [openTipKey, setOpenTipKey] = useState<string | null>(null);
+  const [jobPageVisitsMap, setJobPageVisitsMap] = useState<Record<string, string[]>>({});
 
   const handleUpdateIndividualRate = async (adminId: string, newRate: number) => {
     // Graceful fail if column doesn't exist yet
@@ -444,9 +628,28 @@ export default function AdminActivityPage() {
       ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(56, 476);
-      ctx.lineTo(width - 56, 476);
+      ctx.moveTo(56, 446);
+      ctx.lineTo(width - 56, 446);
       ctx.stroke();
+
+      const periodViewsTotal = (report.viewsNew || 0) + (report.viewsOlder || 0);
+      const earnDiff = report.prevEarnings !== null && report.prevEarnings !== undefined ? report.earnings - report.prevEarnings : null;
+      const earnPct = report.prevEarnings && report.prevEarnings > 0 && earnDiff !== null
+        ? Math.round((earnDiff / report.prevEarnings) * 100)
+        : earnDiff !== null && report.earnings > 0
+        ? 100
+        : 0;
+      const trendLine = earnDiff !== null
+        ? `${earnDiff >= 0 ? "▲ +" : "▼ -"}${Math.abs(earnPct)}% vs ${report.prevLabel || "previous period"}`
+        : "";
+
+      ctx.fillStyle = "#0369a1";
+      ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
+      ctx.fillText(
+        `Views in Period: ${periodViewsTotal.toLocaleString()} (New: ${report.viewsNew.toLocaleString()} · Older: ${report.viewsOlder.toLocaleString()})  |  Overall Views: ${report.viewsOverall.toLocaleString()}${trendLine ? `  |  ${trendLine}` : ""}`,
+        56,
+        472
+      );
 
       ctx.fillStyle = "#64748b";
       ctx.font = "500 12px system-ui, -apple-system, sans-serif";
@@ -484,14 +687,26 @@ export default function AdminActivityPage() {
     }
   };
 
-  const buildSummaryText = (r: ShareReportData) =>
-    [
+  const buildSummaryText = (r: ShareReportData) => {
+    const periodViews = (r.viewsNew || 0) + (r.viewsOlder || 0);
+    const earnDiff = r.prevEarnings !== null && r.prevEarnings !== undefined ? r.earnings - r.prevEarnings : null;
+    const earnPct = r.prevEarnings && r.prevEarnings > 0 && earnDiff !== null
+      ? Math.round((earnDiff / r.prevEarnings) * 100)
+      : earnDiff !== null && r.earnings > 0
+      ? 100
+      : 0;
+    const trendNote = earnDiff !== null
+      ? ` (${earnDiff >= 0 ? "▲ +" : "▼ -"}${Math.abs(earnPct)}% vs ${r.prevLabel || "previous period"})`
+      : "";
+    return [
       `*Trapped Into Architecture — Admin Activity Report*`,
       `Admin: ${r.adminName} (${r.adminRole})`,
       `Period: ${r.periodLabel}`,
       `Jobs Posted: ${r.publishedCount} | Job Forms: ${r.formsSubmittedCount}`,
-      `Total Earned: ₹${r.earnings}`,
+      `Total Earned: ₹${r.earnings}${trendNote}`,
+      `Views in Period: ${periodViews.toLocaleString()} (New: ${r.viewsNew.toLocaleString()}, Older: ${r.viewsOlder.toLocaleString()}) | Overall Views: ${r.viewsOverall.toLocaleString()}`,
     ].join("\n");
+  };
 
   const handleShareButtonClick = async () => {
     if (!shareReport) return;
@@ -672,49 +887,104 @@ export default function AdminActivityPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {displayAdmins.map((admin, i) => {
                 const allAdminJobs = adminJobsMap[admin.id] || [];
-                // Filter only jobs that fall in the date range
-                const filteredAdminJobs = filterByDate(allAdminJobs);
-                
-                // Strictly use the filtered date range jobs for counts
-                const draftsCount = filteredAdminJobs.filter(j => j.status === 'draft').length;
-                const scheduledCount = filteredAdminJobs.filter(j => j.status === 'scheduled').length;
-                const publishedJobs = filteredAdminJobs.filter(j => j.status === 'published');
-                const publishedCount = publishedJobs.length;
-                const formsSubmittedCount = new Set(
-                  publishedJobs.map(j => {
-                    if (j.admin_post_id) return j.admin_post_id;
-                    if (j.image && typeof j.image === 'string' && j.image.trim()) return j.image.trim();
-                    const dateKey = (j.posted_date || '').split('T')[0];
-                    return `${(j.firm_name || '').trim().toLowerCase()}_${dateKey || j.id}`;
-                  })
-                ).size;
-                  
-                  const price = admin.rupees_per_post ?? rupeesPerPost ?? 10;
-                  let earnings = 0;
+                const price = admin.rupees_per_post ?? rupeesPerPost ?? 10;
+                const currentStats = computePeriodStats(allAdminJobs, startDate, endDate, price);
+                const {
+                  rangedJobs: filteredAdminJobs,
+                  draftsCount,
+                  scheduledCount,
+                  publishedCount,
+                  formsSubmittedCount,
+                  earnings,
+                  jobsList,
+                  viewsNew,
+                  viewsOlder,
+                  viewsOverall,
+                } = currentStats;
 
-                  const jobsList = filteredAdminJobs.map(job => {
-                    const groupJobs = filteredAdminJobs.filter(fj => {
-                      const fjTime = Math.floor(new Date(fj.created_at).getTime() / 10000);
-                      const fjKey = fj.admin_post_id || (fj.firm_name + "_" + fjTime);
-                      const uJobTime = Math.floor(new Date(job.created_at).getTime() / 10000);
-                      const uJobKey = job.admin_post_id || (job.firm_name + "_" + uJobTime);
-                      return fjKey === uJobKey;
-                    });
-                    
-                    const pubCount = groupJobs.filter(j => j.status === 'published').length;
-                    let creditedAmount = 0;
-                    
-                    if (job.status === 'published') {
-                      if (pubCount === 1) {
-                        creditedAmount = price;
-                      } else if (pubCount > 1) {
-                        creditedAmount = price * 0.5;
-                      }
-                      earnings += creditedAmount;
-                    }
-                    
-                    return { ...job, creditedAmount };
-                  });
+                const prevRange = getPreviousPeriodRange();
+                const prevStats = prevRange
+                  ? computePeriodStats(allAdminJobs, prevRange.prevStart, prevRange.prevEnd, price)
+                  : null;
+
+                const renderTrendPill = (
+                  tipId: string,
+                  currentVal: number,
+                  prevVal: number | null | undefined,
+                  unitPrefix: string,
+                  metricLabel: string,
+                  compact = false
+                ) => {
+                  if (prevVal === null || prevVal === undefined || !prevRange) return null;
+                  const diff = currentVal - prevVal;
+                  if (diff === 0 && prevVal === 0) return null;
+                  const pct =
+                    prevVal === 0
+                      ? currentVal > 0
+                        ? 100
+                        : 0
+                      : Math.round((diff / prevVal) * 100);
+                  const isUp = diff >= 0;
+                  const arrow = isUp ? "▲" : "▼";
+                  const sign = diff > 0 ? "+" : diff < 0 ? "-" : "";
+                  const absDiff = Math.abs(diff).toLocaleString();
+                  const absPct = Math.abs(pct);
+                  const explanation = isUp
+                    ? `You had ${unitPrefix}${absDiff} (${absPct}%) more ${metricLabel} than the ${prevRange.prevLabel} (${unitPrefix}${prevVal.toLocaleString()}).`
+                    : `You had ${unitPrefix}${absDiff} (${absPct}%) less ${metricLabel} than the ${prevRange.prevLabel} (${unitPrefix}${prevVal.toLocaleString()}).`;
+                  const isOpen = openTipKey === tipId;
+
+                  if (compact) {
+                    return (
+                      <div className="relative inline-flex items-center mt-1 group">
+                        <button
+                          type="button"
+                          onClick={() => setOpenTipKey(isOpen ? null : tipId)}
+                          title={explanation}
+                          className={`text-[11px] font-extrabold cursor-pointer hover:underline ${
+                            isUp ? "text-emerald-700" : "text-red-600"
+                          }`}
+                        >
+                          {arrow} {sign}{absPct}%
+                        </button>
+                        <div
+                          className={`${
+                            isOpen ? "block" : "hidden group-hover:block"
+                          } absolute left-0 top-5 z-30 w-52 p-2.5 rounded-xl bg-slate-900 text-slate-50 text-[10px] leading-snug shadow-xl border border-slate-700 text-left`}
+                        >
+                          {explanation}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div className="relative inline-flex items-center group">
+                      <button
+                        type="button"
+                        onClick={() => setOpenTipKey(isOpen ? null : tipId)}
+                        title={explanation}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold border cursor-pointer ${
+                          isUp
+                            ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+                            : "bg-red-100 text-red-800 border-red-300"
+                        }`}
+                      >
+                        <span>{arrow}</span>
+                        <span>
+                          {sign}{unitPrefix}{absDiff} ({sign}{absPct}%)
+                        </span>
+                      </button>
+                      <div
+                        className={`${
+                          isOpen ? "block" : "hidden group-hover:block"
+                        } absolute right-0 top-6 z-30 w-60 p-2.5 rounded-xl bg-slate-900 text-slate-50 text-[11px] leading-snug shadow-xl border border-slate-700 text-left`}
+                      >
+                        {explanation}
+                      </div>
+                    </div>
+                  );
+                };
                 
                 const isExpanded = expandedAdmin === admin.id;
                 const resolvedDisplayName = (() => {
@@ -759,12 +1029,17 @@ export default function AdminActivityPage() {
                                 adminRole: (admin.role || "").replace(/_/g, " "),
                                 adminPhone: admin.whatsapp_number || admin.phone || "",
                                 periodLabel,
+                                prevLabel: prevRange?.prevLabel || null,
                                 ratePerPost: price,
                                 publishedCount,
                                 formsSubmittedCount,
                                 earnings,
+                                prevEarnings: prevStats ? prevStats.earnings : null,
                                 draftsCount,
                                 scheduledCount,
+                                viewsNew,
+                                viewsOlder,
+                                viewsOverall,
                               });
                             }}
                             className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition shadow-sm cursor-pointer"
@@ -828,23 +1103,27 @@ export default function AdminActivityPage() {
                             {periodLabel}
                           </div>
                         </div>
-                        <div className="text-3xl font-black text-emerald-700 tracking-tight">
-                          ₹{earnings}
+                        <div className="text-right space-y-1">
+                          <div className="text-3xl font-black text-emerald-700 tracking-tight">
+                            ₹{earnings}
+                          </div>
+                          {renderTrendPill(`earn-${admin.id}`, earnings, prevStats?.earnings, "₹", "earnings")}
                         </div>
                       </div>
 
                       {/* TIER 2: JOBS POSTED & JOB FORMS SUBMITTED */}
                       <div className="grid grid-cols-2 gap-3">
                         <div className="bg-blue-50/80 p-3.5 rounded-2xl border border-blue-200/70 flex flex-col justify-between">
-                          <div className="flex items-center justify-between text-blue-700 mb-1.5">
+                          <div className="flex items-center justify-between text-blue-700 mb-1">
                             <span className="text-[11px] font-bold uppercase tracking-wider">Jobs Posted</span>
                             <Briefcase size={14} className="text-blue-500 shrink-0" />
                           </div>
                           <div className="text-2xl font-extrabold text-blue-950">{publishedCount}</div>
+                          {renderTrendPill(`jobs-${admin.id}`, publishedCount, prevStats?.publishedCount, "", "jobs posted", true)}
                         </div>
 
                         <div className="bg-indigo-50/80 p-3.5 rounded-2xl border border-indigo-200/70 flex flex-col justify-between">
-                          <div className="flex items-center justify-between text-indigo-700 mb-1.5">
+                          <div className="flex items-center justify-between text-indigo-700 mb-1">
                             <span className="text-[11px] font-bold uppercase tracking-wider">Job Forms</span>
                             <FileText size={14} className="text-indigo-500 shrink-0" />
                           </div>
@@ -852,6 +1131,7 @@ export default function AdminActivityPage() {
                             <span className="text-2xl font-extrabold text-indigo-950">{formsSubmittedCount}</span>
                             <span className="text-[11px] font-semibold text-indigo-600">submitted</span>
                           </div>
+                          {renderTrendPill(`forms-${admin.id}`, formsSubmittedCount, prevStats?.formsSubmittedCount, "", "job forms", true)}
                         </div>
                       </div>
 
@@ -871,6 +1151,38 @@ export default function AdminActivityPage() {
                             <span className="text-xs font-semibold">Scheduled</span>
                           </div>
                           <span className="text-base font-bold text-sky-950">{scheduledCount}</span>
+                        </div>
+                      </div>
+
+                      {/* TIER 4: JOB POST VIEWS & REACH */}
+                      <div className="pt-1">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5 px-0.5">
+                          Job Post Views &amp; Reach
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                            <div className="text-[10px] font-bold uppercase text-slate-500">New Jobs</div>
+                            <div className="text-lg font-extrabold text-slate-900 tabular-nums mt-0.5">
+                              {viewsNew.toLocaleString()}
+                            </div>
+                            {renderTrendPill(`vnew-${admin.id}`, viewsNew, prevStats?.viewsNew, "", "views on new posts", true)}
+                          </div>
+
+                          <div className="p-2.5 rounded-xl bg-white border border-slate-200">
+                            <div className="text-[10px] font-bold uppercase text-slate-500">Older Jobs</div>
+                            <div className="text-lg font-extrabold text-sky-700 tabular-nums mt-0.5">
+                              {viewsOlder.toLocaleString()}
+                            </div>
+                            {renderTrendPill(`vold-${admin.id}`, viewsOlder, prevStats?.viewsOlder, "", "views on older posts", true)}
+                          </div>
+
+                          <div className="p-2.5 rounded-xl bg-slate-900 text-white">
+                            <div className="text-[10px] font-bold uppercase text-slate-400">Overall</div>
+                            <div className="text-lg font-extrabold tabular-nums mt-0.5">
+                              {viewsOverall.toLocaleString()}
+                            </div>
+                            <div className="text-[9px] text-slate-300 mt-1">All-time</div>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -987,7 +1299,7 @@ export default function AdminActivityPage() {
                 </div>
 
                 <div className="p-5 space-y-3">
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between">
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center justify-between gap-2">
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                         Total Amount Earned
@@ -996,27 +1308,48 @@ export default function AdminActivityPage() {
                         {shareReport.publishedCount} published job(s) across {shareReport.formsSubmittedCount} form(s)
                       </div>
                     </div>
-                    <div className="text-3xl font-black text-emerald-700">
-                      ₹{shareReport.earnings}
+                    <div className="text-right space-y-1">
+                      <div className="text-3xl font-black text-emerald-700">
+                        ₹{shareReport.earnings}
+                      </div>
+                      {shareReport.prevEarnings !== null && shareReport.prevEarnings !== undefined && (() => {
+                        const diff = shareReport.earnings - shareReport.prevEarnings;
+                        if (diff === 0 && shareReport.prevEarnings === 0) return null;
+                        const pct = shareReport.prevEarnings === 0
+                          ? (shareReport.earnings > 0 ? 100 : 0)
+                          : Math.round((diff / shareReport.prevEarnings) * 100);
+                        const isUp = diff >= 0;
+                        return (
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
+                            isUp ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
+                          }`}>
+                            {isUp ? "▲ +" : "▼ -"}{Math.abs(pct)}% vs prev
+                          </span>
+                        );
+                      })()}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2.5 text-center">
+                  <div className="grid grid-cols-4 gap-2 text-center">
                     <div className="bg-blue-50 border border-blue-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-blue-700">Jobs Posted</div>
+                      <div className="text-[10px] font-bold uppercase text-blue-700">Jobs</div>
                       <div className="text-lg font-extrabold text-blue-950 mt-0.5">{shareReport.publishedCount}</div>
                     </div>
                     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-indigo-700">Job Forms</div>
+                      <div className="text-[10px] font-bold uppercase text-indigo-700">Forms</div>
                       <div className="text-lg font-extrabold text-indigo-950 mt-0.5">{shareReport.formsSubmittedCount}</div>
                     </div>
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-amber-700">Drafts</div>
-                      <div className="text-lg font-extrabold text-amber-950 mt-0.5">{shareReport.draftsCount}</div>
-                    </div>
                     <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-sky-700">Scheduled</div>
-                      <div className="text-lg font-extrabold text-sky-950 mt-0.5">{shareReport.scheduledCount}</div>
+                      <div className="text-[10px] font-bold uppercase text-sky-700">Period Views</div>
+                      <div className="text-lg font-extrabold text-sky-950 mt-0.5">
+                        {((shareReport.viewsNew || 0) + (shareReport.viewsOlder || 0)).toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="bg-slate-900 text-white rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-slate-300">Overall Views</div>
+                      <div className="text-lg font-extrabold mt-0.5">
+                        {(shareReport.viewsOverall || 0).toLocaleString()}
+                      </div>
                     </div>
                   </div>
                 </div>
