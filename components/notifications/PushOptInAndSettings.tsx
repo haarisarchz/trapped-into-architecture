@@ -368,6 +368,7 @@ export function GlobalPushOptInToasts() {
       setBusy(true);
       const res = await subscribeToWebPush({ allow_quizzes: true, quiz_rate: "daily" });
       trackQuickPushEvent("push_prompt_allow", { type: "quiz", granted: res.ok, page: pathname });
+      setDismissedCooldown("ti2a_quiz_push_dismissed_until");
       recordPopupClosed();
       setBusy(false);
       setActiveToast(null);
@@ -429,6 +430,7 @@ export function GlobalPushOptInToasts() {
     setBusy(true);
     const res = await subscribeToWebPush({ allow_jobs: true, job_rate: "daily" });
     trackQuickPushEvent("push_prompt_allow", { type: "job", granted: res.ok, page: pathname });
+    setDismissedCooldown("ti2a_job_push_dismissed_until");
     recordPopupClosed();
     setBusy(false);
     setActiveToast(null);
