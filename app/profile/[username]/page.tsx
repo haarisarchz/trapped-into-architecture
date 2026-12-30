@@ -58,7 +58,35 @@ export default function ProfilePage() {
 
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"details" | "saved" | "companies" | "settings" | "quizzes">("details");
+  const [activeTab, setActiveTabState] = useState<"details" | "saved" | "companies" | "settings" | "quizzes">("details");
+
+  useEffect(() => {
+    try {
+      const tabParam = new URLSearchParams(window.location.search).get("tab");
+      if (
+        tabParam === "details" ||
+        tabParam === "saved" ||
+        tabParam === "companies" ||
+        tabParam === "settings" ||
+        tabParam === "quizzes"
+      ) {
+        setActiveTabState(tabParam);
+      }
+    } catch {}
+  }, []);
+
+  const setActiveTab = (nextTab: "details" | "saved" | "companies" | "settings" | "quizzes") => {
+    setActiveTabState(nextTab);
+    try {
+      const url = new URL(window.location.href);
+      if (nextTab === "details") {
+        url.searchParams.delete("tab");
+      } else {
+        url.searchParams.set("tab", nextTab);
+      }
+      window.history.replaceState(null, "", url.toString());
+    } catch {}
+  };
   const [quizStats, setQuizStats] = useState<{
     rank: number | null;
     totalPlayers: number;

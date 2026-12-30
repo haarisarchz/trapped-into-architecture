@@ -6,6 +6,7 @@ import SmartApplyExpiryBanner from "@/components/SmartApplyExpiryBanner";
 import FloatingAdminChat from "@/components/chat/FloatingAdminChat";
 import GlobalAnalyticsTracker from "@/components/GlobalAnalyticsTracker";
 import { GlobalPushOptInToasts } from "@/components/notifications/PushOptInAndSettings";
+import ScrollRestoreOnRefresh from "@/components/ScrollRestoreOnRefresh";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -169,6 +170,7 @@ export default function RootLayout({
         <SmartApplyExpiryBanner />
         <FloatingAdminChat />
         <GlobalPushOptInToasts />
+        <ScrollRestoreOnRefresh />
       </body>
     </html>
   );
