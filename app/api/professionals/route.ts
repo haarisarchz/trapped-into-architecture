@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getTierRank } from "@/utils/profileCompletion";
+import { normalizeCityName } from "@/utils/locationNormalize";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
       const cities = Array.from(
         new Set(
           [...userExps, ...userEdus]
-            .map((x) => (x.city || "").trim())
+            .map((x) => normalizeCityName(x.city))
             .filter(Boolean)
         )
       );

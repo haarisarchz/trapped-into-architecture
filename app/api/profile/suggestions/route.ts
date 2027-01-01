@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { normalizeCityName } from "@/utils/locationNormalize";
 
 const DEFAULT_CITIES = [
   "Chennai",
@@ -119,9 +120,9 @@ export async function GET() {
 
     const cities = collectUnique(
       [
-        ...(edus || []).map((e: any) => e.city),
-        ...(exps || []).map((e: any) => e.city),
-        ...(orgs || []).map((o: any) => o.city),
+        ...(edus || []).map((e: any) => normalizeCityName(e.city)),
+        ...(exps || []).map((e: any) => normalizeCityName(e.city)),
+        ...(orgs || []).map((o: any) => normalizeCityName(o.city)),
       ],
       DEFAULT_CITIES
     );
