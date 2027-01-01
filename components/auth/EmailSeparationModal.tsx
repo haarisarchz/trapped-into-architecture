@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Mail, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-const STUDIO_NAME_REGEX = /\b(architects|studio|associates|consultants|interiors)\b/i;
+const STUDIO_NAME_REGEX = /\b(architects|studio|associates|consultants|interiors|group)\b|m\/s\.?/i;
 
 export default function EmailSeparationModal({
   currentUser,
@@ -28,7 +28,7 @@ export default function EmailSeparationModal({
       setHasStudioName(false);
       return;
     }
-    const nameStr = `${currentUser.full_name || currentUser.fullName || ""} ${currentUser.username || ""}`;
+    const nameStr = `${currentUser.full_name || currentUser.fullName || ""} ${currentUser.display_name || currentUser.displayName || ""} ${currentUser.username || ""}`;
     setHasStudioName(STUDIO_NAME_REGEX.test(nameStr));
 
     if (!currentUser.email) {
