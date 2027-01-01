@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { validatePhoneNumber } from "@/utils/contactValidation";
 import ImageUploader from "@/components/ImageUploader";
 import { generateCompanySlug } from "@/utils/jobUrl";
 import { calculateProfileCompletion } from "@/utils/profileCompletion";
@@ -198,6 +199,35 @@ export default function RegisterPracticePage() {
       });
 
       const baseSlug = generateCompanySlug(firmName.trim());
+      // Validate phone/whatsapp & email domain
+      const phoneCheck = validatePhoneNumber(phone);
+      if (!phoneCheck.valid) {
+        alert(phoneCheck.message);
+        setLoading(false);
+        return;
+      }
+      if (!waSameAsStudioPhone && whatsapp.trim()) {
+        const waCheck = validatePhoneNumber(whatsapp);
+        if (!waCheck.valid) {
+          alert(waCheck.message);
+          setLoading(false);
+          return;
+        }
+      }
+      if (email.trim()) {
+        const emailRes = await fetch("/api/validate-email", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const emailJson = await emailRes.json().catch(() => ({ valid: true }));
+        if (!emailJson.valid) {
+          alert(emailJson.message || "Please enter a valid studio email address.");
+          setLoading(false);
+          return;
+        }
+      }
+
       // Prevent duplicate studio by name, email, or phone
       const cleanName = firmName.trim();
       const cleanEmail = email.trim().toLowerCase();
