@@ -36,15 +36,19 @@ export default function EmailSeparationModal({
       return;
     }
     const emailLower = String(currentUser.email).trim().toLowerCase();
+    const isFreeMail = /@(gmail\.com|yahoo\.com|yahoo\.co\.in|outlook\.com|hotmail\.com|icloud\.com)$/i.test(emailLower);
     supabase
       .from("companies")
-      .select("firm_name")
+      .select("firm_name, claimed_by")
       .ilike("email", emailLower)
       .limit(1)
       .maybeSingle()
       .then(({ data }) => {
-        if (data?.firm_name) setConflictCompany(data.firm_name);
-        else setConflictCompany(null);
+        if (data?.firm_name && !(isFreeMail && data.claimed_by === currentUser.id)) {
+          setConflictCompany(data.firm_name);
+        } else {
+          setConflictCompany(null);
+        }
       });
   }, [currentUser]);
 
