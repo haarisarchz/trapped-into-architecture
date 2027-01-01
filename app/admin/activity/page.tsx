@@ -31,15 +31,41 @@ interface ShareReportData {
   prevLabel?: string | null;
   ratePerPost: number;
   publishedCount: number;
+  prevPublishedCount?: number | null;
   formsSubmittedCount: number;
+  prevFormsSubmittedCount?: number | null;
   earnings: number;
   prevEarnings?: number | null;
-  draftsCount: number;
-  scheduledCount: number;
   viewsNew: number;
+  prevViewsNew?: number | null;
   viewsOlder: number;
+  prevViewsOlder?: number | null;
   viewsCombined: number;
+  prevViewsCombined?: number | null;
 }
+
+const computeTrend = (
+  currentVal: number,
+  prevVal: number | null | undefined,
+  suffix = ""
+): { text: string; isUp: boolean } | null => {
+  if (prevVal === null || prevVal === undefined) return null;
+  const diff = currentVal - prevVal;
+  if (diff === 0 && prevVal === 0) return null;
+  const pct =
+    prevVal === 0
+      ? currentVal > 0
+        ? 100
+        : 0
+      : Math.round((diff / prevVal) * 100);
+  const isUp = diff >= 0;
+  const arrow = isUp ? "▲" : "▼";
+  const sign = diff > 0 ? "+" : diff < 0 ? "-" : "";
+  return {
+    text: `${arrow} ${sign}${Math.abs(pct)}%${suffix}`,
+    isUp,
+  };
+};
 
 const toLocalYMD = (d: Date) => {
   const y = d.getFullYear();
@@ -588,39 +614,46 @@ export default function AdminActivityPage() {
       ctx.textAlign = "right";
       ctx.fillText(`₹${r.earnings}`, width - 84, 240);
 
-      const earnDiff = r.prevEarnings !== null && r.prevEarnings !== undefined ? r.earnings - r.prevEarnings : null;
-      if (earnDiff !== null && !(earnDiff === 0 && r.prevEarnings === 0)) {
-        const earnPct = r.prevEarnings && r.prevEarnings > 0
-          ? Math.round((earnDiff / r.prevEarnings) * 100)
-          : r.earnings > 0
-          ? 100
-          : 0;
-        const isUp = earnDiff >= 0;
-        const pillText = `${isUp ? "▲ +" : "▼ -"}${Math.abs(earnPct)}% vs prev`;
+      const earnTrend = computeTrend(r.earnings, r.prevEarnings, " vs prev");
+      if (earnTrend) {
         ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
-        const pillW = ctx.measureText(pillText).width + 20;
+        const pillW = ctx.measureText(earnTrend.text).width + 20;
         drawRoundedRect(ctx, width - 84 - pillW, 254, pillW, 24, 12);
-        ctx.fillStyle = isUp ? "#d1fae5" : "#fee2e2";
+        ctx.fillStyle = earnTrend.isUp ? "#d1fae5" : "#fee2e2";
         ctx.fill();
-        ctx.fillStyle = isUp ? "#065f46" : "#991b1b";
+        ctx.fillStyle = earnTrend.isUp ? "#065f46" : "#991b1b";
         ctx.textAlign = "center";
-        ctx.fillText(pillText, width - 84 - pillW / 2, 270);
+        ctx.fillText(earnTrend.text, width - 84 - pillW / 2, 270);
       }
       ctx.textAlign = "left";
 
-      // Row 1: 4 Metric Boxes
+      // Row 1: 2 Metric Boxes (Jobs Posted & Job Forms)
       const boxes = [
-        { label: "JOBS POSTED", val: String(r.publishedCount), bg: "#eff6ff", border: "#bfdbfe", labelCol: "#1d4ed8", valCol: "#1e3a8a" },
-        { label: "JOB FORMS", val: String(r.formsSubmittedCount), bg: "#eef2ff", border: "#c7d2fe", labelCol: "#4338ca", valCol: "#312e81" },
-        { label: "DRAFTS SAVED", val: String(r.draftsCount), bg: "#fffbeb", border: "#fde68a", labelCol: "#b45309", valCol: "#78350f" },
-        { label: "SCHEDULED", val: String(r.scheduledCount), bg: "#f0f9ff", border: "#bae6fd", labelCol: "#0369a1", valCol: "#0c4a6e" },
+        {
+          label: "JOBS POSTED",
+          val: String(r.publishedCount),
+          trend: computeTrend(r.publishedCount, r.prevPublishedCount),
+          bg: "#eff6ff",
+          border: "#bfdbfe",
+          labelCol: "#1d4ed8",
+          valCol: "#1e3a8a",
+        },
+        {
+          label: "JOB FORMS",
+          val: String(r.formsSubmittedCount),
+          trend: computeTrend(r.formsSubmittedCount, r.prevFormsSubmittedCount),
+          bg: "#eef2ff",
+          border: "#c7d2fe",
+          labelCol: "#4338ca",
+          valCol: "#312e81",
+        },
       ];
 
       const boxGap = 14;
       const totalBoxesW = width - 112;
-      const boxW = (totalBoxesW - boxGap * 3) / 4;
+      const boxW = (totalBoxesW - boxGap) / 2;
       const boxY = 314;
-      const boxH = 104;
+      const boxH = 112;
 
       boxes.forEach((b, idx) => {
         const bx = 56 + idx * (boxW + boxGap);
@@ -634,22 +667,61 @@ export default function AdminActivityPage() {
         ctx.fillStyle = b.labelCol;
         ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(b.label, bx + boxW / 2, boxY + 32);
+        ctx.fillText(b.label, bx + boxW / 2, boxY + 30);
 
         ctx.fillStyle = b.valCol;
         ctx.font = "800 34px system-ui, -apple-system, sans-serif";
-        ctx.fillText(b.val, bx + boxW / 2, boxY + 80);
+        ctx.fillText(b.val, bx + boxW / 2, boxY + 72);
+
+        if (b.trend) {
+          ctx.fillStyle = b.trend.isUp ? "#047857" : "#dc2626";
+          ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
+          ctx.fillText(b.trend.text, bx + boxW / 2, boxY + 96);
+        }
       });
 
       // Row 2: 3 Job Views Reach Boxes
       const viewBoxes = [
-        { label: "NEW JOBS VIEWS", sub: "Posted in period", val: (r.viewsNew || 0).toLocaleString(), bg: "#f8fafc", border: "#cbd5e1", labelCol: "#475569", valCol: "#0f172a", subCol: "#64748b" },
-        { label: "OLDER JOBS VIEWS", sub: "Views in period", val: (r.viewsOlder || 0).toLocaleString(), bg: "#f0f9ff", border: "#bae6fd", labelCol: "#0369a1", valCol: "#0c4a6e", subCol: "#0284c7" },
-        { label: "OVERALL VIEWS", sub: "All-time reach", val: (r.viewsCombined || 0).toLocaleString(), bg: "#0f172a", border: "#0f172a", labelCol: "#94a3b8", valCol: "#ffffff", subCol: "#cbd5e1" },
+        {
+          label: "NEW JOBS VIEWS",
+          sub: "Posted in period",
+          val: (r.viewsNew || 0).toLocaleString(),
+          trend: computeTrend(r.viewsNew, r.prevViewsNew),
+          bg: "#f8fafc",
+          border: "#cbd5e1",
+          labelCol: "#475569",
+          valCol: "#0f172a",
+          subCol: "#64748b",
+          dark: false,
+        },
+        {
+          label: "OLDER JOBS VIEWS",
+          sub: "Views in period",
+          val: (r.viewsOlder || 0).toLocaleString(),
+          trend: computeTrend(r.viewsOlder, r.prevViewsOlder),
+          bg: "#f0f9ff",
+          border: "#bae6fd",
+          labelCol: "#0369a1",
+          valCol: "#0c4a6e",
+          subCol: "#0284c7",
+          dark: false,
+        },
+        {
+          label: "OVERALL VIEWS",
+          sub: "All-time reach",
+          val: (r.viewsCombined || 0).toLocaleString(),
+          trend: computeTrend(r.viewsCombined, r.prevViewsCombined),
+          bg: "#0f172a",
+          border: "#0f172a",
+          labelCol: "#94a3b8",
+          valCol: "#ffffff",
+          subCol: "#cbd5e1",
+          dark: true,
+        },
       ];
       const vBoxW = (totalBoxesW - boxGap * 2) / 3;
-      const vBoxY = 434;
-      const vBoxH = 104;
+      const vBoxY = 442;
+      const vBoxH = 114;
 
       viewBoxes.forEach((vb, idx) => {
         const bx = 56 + idx * (vBoxW + boxGap);
@@ -669,9 +741,21 @@ export default function AdminActivityPage() {
         ctx.font = "800 32px system-ui, -apple-system, sans-serif";
         ctx.fillText(vb.val, bx + vBoxW / 2, vBoxY + 68);
 
-        ctx.fillStyle = vb.subCol;
-        ctx.font = "500 11px system-ui, -apple-system, sans-serif";
-        ctx.fillText(vb.sub, bx + vBoxW / 2, vBoxY + 90);
+        if (vb.trend) {
+          ctx.fillStyle = vb.dark
+            ? vb.trend.isUp
+              ? "#34d399"
+              : "#f87171"
+            : vb.trend.isUp
+            ? "#047857"
+            : "#dc2626";
+          ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
+          ctx.fillText(vb.trend.text, bx + vBoxW / 2, vBoxY + 92);
+        } else {
+          ctx.fillStyle = vb.subCol;
+          ctx.font = "500 11px system-ui, -apple-system, sans-serif";
+          ctx.fillText(vb.sub, bx + vBoxW / 2, vBoxY + 92);
+        }
       });
       ctx.textAlign = "left";
 
@@ -679,16 +763,16 @@ export default function AdminActivityPage() {
       ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(56, 558);
-      ctx.lineTo(width - 56, 558);
+      ctx.moveTo(56, 574);
+      ctx.lineTo(width - 56, 574);
       ctx.stroke();
 
       ctx.fillStyle = "#64748b";
       ctx.font = "500 12px system-ui, -apple-system, sans-serif";
-      ctx.fillText("Generated via Trapped Into Architecture Admin Panel", 56, 586);
+      ctx.fillText("Generated via Trapped Into Architecture Admin Panel", 56, 598);
 
       ctx.textAlign = "right";
-      ctx.fillText(`Generated on ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`, width - 56, 586);
+      ctx.fillText(`Generated on ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`, width - 56, 598);
       ctx.textAlign = "left";
 
       canvas.toBlob((blob) => resolve(blob), "image/png");
@@ -1063,14 +1147,17 @@ export default function AdminActivityPage() {
                                 prevLabel: prevRange?.prevLabel || null,
                                 ratePerPost: price,
                                 publishedCount,
+                                prevPublishedCount: prevStats ? prevStats.publishedCount : null,
                                 formsSubmittedCount,
+                                prevFormsSubmittedCount: prevStats ? prevStats.formsSubmittedCount : null,
                                 earnings,
                                 prevEarnings: prevStats ? prevStats.earnings : null,
-                                draftsCount,
-                                scheduledCount,
                                 viewsNew,
+                                prevViewsNew: prevStats ? prevStats.viewsNew : null,
                                 viewsOlder,
+                                prevViewsOlder: prevStats ? prevStats.viewsOlder : null,
                                 viewsCombined,
+                                prevViewsCombined: prevStats ? prevStats.viewsCombined : null,
                               });
                             }}
                             className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition shadow-sm cursor-pointer"
@@ -1343,40 +1430,44 @@ export default function AdminActivityPage() {
                       <div className="text-3xl font-black text-emerald-700">
                         ₹{shareReport.earnings}
                       </div>
-                      {shareReport.prevEarnings !== null && shareReport.prevEarnings !== undefined && (() => {
-                        const diff = shareReport.earnings - shareReport.prevEarnings;
-                        if (diff === 0 && shareReport.prevEarnings === 0) return null;
-                        const pct = shareReport.prevEarnings === 0
-                          ? (shareReport.earnings > 0 ? 100 : 0)
-                          : Math.round((diff / shareReport.prevEarnings) * 100);
-                        const isUp = diff >= 0;
+                      {(() => {
+                        const t = computeTrend(shareReport.earnings, shareReport.prevEarnings, " vs prev");
+                        if (!t) return null;
                         return (
                           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold ${
-                            isUp ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
+                            t.isUp ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"
                           }`}>
-                            {isUp ? "▲ +" : "▼ -"}{Math.abs(pct)}% vs prev
+                            {t.text}
                           </span>
                         );
                       })()}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 text-center">
+                  <div className="grid grid-cols-2 gap-2 text-center">
                     <div className="bg-blue-50 border border-blue-200 rounded-xl p-2.5">
                       <div className="text-[10px] font-bold uppercase text-blue-700">Jobs Posted</div>
                       <div className="text-lg font-extrabold text-blue-950 mt-0.5">{shareReport.publishedCount}</div>
+                      {(() => {
+                        const t = computeTrend(shareReport.publishedCount, shareReport.prevPublishedCount);
+                        return t ? (
+                          <div className={`text-[11px] font-extrabold mt-0.5 ${t.isUp ? "text-emerald-700" : "text-red-600"}`}>
+                            {t.text}
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
                       <div className="text-[10px] font-bold uppercase text-indigo-700">Job Forms</div>
                       <div className="text-lg font-extrabold text-indigo-950 mt-0.5">{shareReport.formsSubmittedCount}</div>
-                    </div>
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-amber-700">Drafts</div>
-                      <div className="text-lg font-extrabold text-amber-950 mt-0.5">{shareReport.draftsCount}</div>
-                    </div>
-                    <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-sky-700">Scheduled</div>
-                      <div className="text-lg font-extrabold text-sky-950 mt-0.5">{shareReport.scheduledCount}</div>
+                      {(() => {
+                        const t = computeTrend(shareReport.formsSubmittedCount, shareReport.prevFormsSubmittedCount);
+                        return t ? (
+                          <div className={`text-[11px] font-extrabold mt-0.5 ${t.isUp ? "text-emerald-700" : "text-red-600"}`}>
+                            {t.text}
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
 
@@ -1386,18 +1477,42 @@ export default function AdminActivityPage() {
                       <div className="text-base font-extrabold text-slate-900 mt-0.5">
                         {(shareReport.viewsNew || 0).toLocaleString()}
                       </div>
+                      {(() => {
+                        const t = computeTrend(shareReport.viewsNew, shareReport.prevViewsNew);
+                        return t ? (
+                          <div className={`text-[11px] font-extrabold mt-0.5 ${t.isUp ? "text-emerald-700" : "text-red-600"}`}>
+                            {t.text}
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
                       <div className="text-[10px] font-bold uppercase text-sky-700">Older Jobs Views</div>
                       <div className="text-base font-extrabold text-sky-950 mt-0.5">
                         {(shareReport.viewsOlder || 0).toLocaleString()}
                       </div>
+                      {(() => {
+                        const t = computeTrend(shareReport.viewsOlder, shareReport.prevViewsOlder);
+                        return t ? (
+                          <div className={`text-[11px] font-extrabold mt-0.5 ${t.isUp ? "text-emerald-700" : "text-red-600"}`}>
+                            {t.text}
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                     <div className="bg-slate-900 text-white rounded-xl p-2.5">
                       <div className="text-[10px] font-bold uppercase text-slate-300">Overall Views</div>
                       <div className="text-base font-extrabold mt-0.5">
                         {(shareReport.viewsCombined || 0).toLocaleString()}
                       </div>
+                      {(() => {
+                        const t = computeTrend(shareReport.viewsCombined, shareReport.prevViewsCombined);
+                        return t ? (
+                          <div className={`text-[11px] font-extrabold mt-0.5 ${t.isUp ? "text-emerald-400" : "text-red-400"}`}>
+                            {t.text}
+                          </div>
+                        ) : null;
+                      })()}
                     </div>
                   </div>
                 </div>
