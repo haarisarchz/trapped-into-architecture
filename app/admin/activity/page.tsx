@@ -498,7 +498,7 @@ export default function AdminActivityPage() {
   const generateReportPngBlob = (r: ShareReportData): Promise<Blob | null> => {
     return new Promise((resolve) => {
       const width = 920;
-      const height = 560;
+      const height = 640;
       const scale = 2;
       const canvas = document.createElement("canvas");
       canvas.width = width * scale;
@@ -584,24 +584,43 @@ export default function AdminActivityPage() {
       ctx.fillText(`Verified payout for ${r.publishedCount} published job(s) across ${r.formsSubmittedCount} form(s)`, 84, 248);
 
       ctx.fillStyle = "#065f46";
-      ctx.font = "800 44px system-ui, -apple-system, sans-serif";
+      ctx.font = "800 42px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(`₹${r.earnings}`, width - 84, 256);
+      ctx.fillText(`₹${r.earnings}`, width - 84, 240);
+
+      const earnDiff = r.prevEarnings !== null && r.prevEarnings !== undefined ? r.earnings - r.prevEarnings : null;
+      if (earnDiff !== null && !(earnDiff === 0 && r.prevEarnings === 0)) {
+        const earnPct = r.prevEarnings && r.prevEarnings > 0
+          ? Math.round((earnDiff / r.prevEarnings) * 100)
+          : r.earnings > 0
+          ? 100
+          : 0;
+        const isUp = earnDiff >= 0;
+        const pillText = `${isUp ? "▲ +" : "▼ -"}${Math.abs(earnPct)}% vs prev`;
+        ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
+        const pillW = ctx.measureText(pillText).width + 20;
+        drawRoundedRect(ctx, width - 84 - pillW, 254, pillW, 24, 12);
+        ctx.fillStyle = isUp ? "#d1fae5" : "#fee2e2";
+        ctx.fill();
+        ctx.fillStyle = isUp ? "#065f46" : "#991b1b";
+        ctx.textAlign = "center";
+        ctx.fillText(pillText, width - 84 - pillW / 2, 270);
+      }
       ctx.textAlign = "left";
 
-      // 4 Metric Boxes Row
+      // Row 1: 4 Metric Boxes
       const boxes = [
         { label: "JOBS POSTED", val: String(r.publishedCount), bg: "#eff6ff", border: "#bfdbfe", labelCol: "#1d4ed8", valCol: "#1e3a8a" },
-        { label: "JOB FORMS SUBMITTED", val: String(r.formsSubmittedCount), bg: "#eef2ff", border: "#c7d2fe", labelCol: "#4338ca", valCol: "#312e81" },
+        { label: "JOB FORMS", val: String(r.formsSubmittedCount), bg: "#eef2ff", border: "#c7d2fe", labelCol: "#4338ca", valCol: "#312e81" },
         { label: "DRAFTS SAVED", val: String(r.draftsCount), bg: "#fffbeb", border: "#fde68a", labelCol: "#b45309", valCol: "#78350f" },
-        { label: "JOBS SCHEDULED", val: String(r.scheduledCount), bg: "#f0f9ff", border: "#bae6fd", labelCol: "#0369a1", valCol: "#0c4a6e" },
+        { label: "SCHEDULED", val: String(r.scheduledCount), bg: "#f0f9ff", border: "#bae6fd", labelCol: "#0369a1", valCol: "#0c4a6e" },
       ];
 
-      const boxGap = 16;
+      const boxGap = 14;
       const totalBoxesW = width - 112;
       const boxW = (totalBoxesW - boxGap * 3) / 4;
-      const boxY = 318;
-      const boxH = 128;
+      const boxY = 314;
+      const boxH = 104;
 
       boxes.forEach((b, idx) => {
         const bx = 56 + idx * (boxW + boxGap);
@@ -615,11 +634,44 @@ export default function AdminActivityPage() {
         ctx.fillStyle = b.labelCol;
         ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText(b.label, bx + boxW / 2, boxY + 38);
+        ctx.fillText(b.label, bx + boxW / 2, boxY + 32);
 
         ctx.fillStyle = b.valCol;
-        ctx.font = "800 38px system-ui, -apple-system, sans-serif";
-        ctx.fillText(b.val, bx + boxW / 2, boxY + 94);
+        ctx.font = "800 34px system-ui, -apple-system, sans-serif";
+        ctx.fillText(b.val, bx + boxW / 2, boxY + 80);
+      });
+
+      // Row 2: 3 Job Views Reach Boxes
+      const viewBoxes = [
+        { label: "NEW JOBS VIEWS", sub: "Posted in period", val: (r.viewsNew || 0).toLocaleString(), bg: "#f8fafc", border: "#cbd5e1", labelCol: "#475569", valCol: "#0f172a", subCol: "#64748b" },
+        { label: "OLDER JOBS VIEWS", sub: "Views in period", val: (r.viewsOlder || 0).toLocaleString(), bg: "#f0f9ff", border: "#bae6fd", labelCol: "#0369a1", valCol: "#0c4a6e", subCol: "#0284c7" },
+        { label: "OVERALL VIEWS", sub: "All-time reach", val: (r.viewsCombined || 0).toLocaleString(), bg: "#0f172a", border: "#0f172a", labelCol: "#94a3b8", valCol: "#ffffff", subCol: "#cbd5e1" },
+      ];
+      const vBoxW = (totalBoxesW - boxGap * 2) / 3;
+      const vBoxY = 434;
+      const vBoxH = 104;
+
+      viewBoxes.forEach((vb, idx) => {
+        const bx = 56 + idx * (vBoxW + boxGap);
+        drawRoundedRect(ctx, bx, vBoxY, vBoxW, vBoxH, 16);
+        ctx.fillStyle = vb.bg;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = vb.border;
+        ctx.stroke();
+
+        ctx.fillStyle = vb.labelCol;
+        ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(vb.label, bx + vBoxW / 2, vBoxY + 28);
+
+        ctx.fillStyle = vb.valCol;
+        ctx.font = "800 32px system-ui, -apple-system, sans-serif";
+        ctx.fillText(vb.val, bx + vBoxW / 2, vBoxY + 68);
+
+        ctx.fillStyle = vb.subCol;
+        ctx.font = "500 11px system-ui, -apple-system, sans-serif";
+        ctx.fillText(vb.sub, bx + vBoxW / 2, vBoxY + 90);
       });
       ctx.textAlign = "left";
 
@@ -627,35 +679,16 @@ export default function AdminActivityPage() {
       ctx.strokeStyle = "#e2e8f0";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(56, 446);
-      ctx.lineTo(width - 56, 446);
+      ctx.moveTo(56, 558);
+      ctx.lineTo(width - 56, 558);
       ctx.stroke();
-
-      const periodViewsTotal = (r.viewsNew || 0) + (r.viewsOlder || 0);
-      const earnDiff = r.prevEarnings !== null && r.prevEarnings !== undefined ? r.earnings - r.prevEarnings : null;
-      const earnPct = r.prevEarnings && r.prevEarnings > 0 && earnDiff !== null
-        ? Math.round((earnDiff / r.prevEarnings) * 100)
-        : earnDiff !== null && r.earnings > 0
-        ? 100
-        : 0;
-      const trendLine = earnDiff !== null
-        ? `${earnDiff >= 0 ? "▲ +" : "▼ -"}${Math.abs(earnPct)}% vs ${r.prevLabel || "previous period"}`
-        : "";
-
-      ctx.fillStyle = "#0369a1";
-      ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
-      ctx.fillText(
-        `Combined Views: ${periodViewsTotal.toLocaleString()} (New: ${r.viewsNew.toLocaleString()} · Older: ${r.viewsOlder.toLocaleString()})${trendLine ? `  |  ${trendLine}` : ""}`,
-        56,
-        472
-      );
 
       ctx.fillStyle = "#64748b";
       ctx.font = "500 12px system-ui, -apple-system, sans-serif";
-      ctx.fillText("Generated via Trapped Into Architecture Admin Panel", 56, 504);
+      ctx.fillText("Generated via Trapped Into Architecture Admin Panel", 56, 586);
 
       ctx.textAlign = "right";
-      ctx.fillText(`Generated on ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`, width - 56, 504);
+      ctx.fillText(`Generated on ${new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`, width - 56, 586);
       ctx.textAlign = "left";
 
       canvas.toBlob((blob) => resolve(blob), "image/png");
@@ -1330,22 +1363,39 @@ export default function AdminActivityPage() {
 
                   <div className="grid grid-cols-4 gap-2 text-center">
                     <div className="bg-blue-50 border border-blue-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-blue-700">Jobs</div>
+                      <div className="text-[10px] font-bold uppercase text-blue-700">Jobs Posted</div>
                       <div className="text-lg font-extrabold text-blue-950 mt-0.5">{shareReport.publishedCount}</div>
                     </div>
                     <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-indigo-700">Forms</div>
+                      <div className="text-[10px] font-bold uppercase text-indigo-700">Job Forms</div>
                       <div className="text-lg font-extrabold text-indigo-950 mt-0.5">{shareReport.formsSubmittedCount}</div>
                     </div>
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-amber-700">Drafts</div>
+                      <div className="text-lg font-extrabold text-amber-950 mt-0.5">{shareReport.draftsCount}</div>
+                    </div>
                     <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-sky-700">Period Views</div>
-                      <div className="text-lg font-extrabold text-sky-950 mt-0.5">
-                        {((shareReport.viewsNew || 0) + (shareReport.viewsOlder || 0)).toLocaleString()}
+                      <div className="text-[10px] font-bold uppercase text-sky-700">Scheduled</div>
+                      <div className="text-lg font-extrabold text-sky-950 mt-0.5">{shareReport.scheduledCount}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-slate-600">New Jobs Views</div>
+                      <div className="text-base font-extrabold text-slate-900 mt-0.5">
+                        {(shareReport.viewsNew || 0).toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="bg-sky-50 border border-sky-200 rounded-xl p-2.5">
+                      <div className="text-[10px] font-bold uppercase text-sky-700">Older Jobs Views</div>
+                      <div className="text-base font-extrabold text-sky-950 mt-0.5">
+                        {(shareReport.viewsOlder || 0).toLocaleString()}
                       </div>
                     </div>
                     <div className="bg-slate-900 text-white rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-slate-300">Combined</div>
-                      <div className="text-lg font-extrabold mt-0.5">
+                      <div className="text-[10px] font-bold uppercase text-slate-300">Overall Views</div>
+                      <div className="text-base font-extrabold mt-0.5">
                         {(shareReport.viewsCombined || 0).toLocaleString()}
                       </div>
                     </div>
