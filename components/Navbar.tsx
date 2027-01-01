@@ -612,19 +612,6 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
             actionText: "Update Profile →"
           });
 
-          if (!userProf.salutation) {
-            notifs.push({
-              id: `missing-salutation-${userId}`,
-              category: "growth",
-              categoryLabel: "Profile Required",
-              icon: "🪪",
-              message: "Please add your Salutation (Ar., Dr., Prof., etc.) to your profile — it is required for the Professionals directory.",
-              time: "2027-01-01T00:00:00.000Z",
-              link: `/profile/${userProf.username || ""}?tab=details`,
-              actionText: "Add Salutation →"
-            });
-          }
-
           if (calculatedTier === "diamond") {
             notifs.push({
               id: `member-tier-diamond-${userId}`,
