@@ -338,10 +338,11 @@ export async function GET(req: NextRequest) {
       await executeSend("weekly_reg_nudge").catch(() => null);
     }
   }
-  if (mode === "daily_jobs") {
+  if (mode === "daily_jobs" && (istDayOfWeek === 2 || istDayOfWeek === 5)) {
+    // Twice a week (Tuesday & Friday at 7:30 PM IST)
     await sendPushToCeo({
       title: "📢 7:30 PM Jobs Growth Ready",
-      body: "1-click copy today's Jobs & LinkedIn Spotlight post + ping IndexNow!",
+      body: "Twice-weekly Jobs & LinkedIn Spotlight post is ready to copy & share!",
       url: "/admin/growth",
       tag: "ceo-growth-nudge",
     }).catch(() => null);

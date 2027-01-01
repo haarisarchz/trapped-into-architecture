@@ -99,8 +99,8 @@ export default function AdminGrowthPage() {
   }> = [
     {
       key: "whatsappJobsPost",
-      title: "1. Daily Jobs Teaser (WhatsApp / Telegram)",
-      subtitle: "Best posted at 7:30 PM IST — drives direct clicks back to /jobs",
+      title: "1. Twice-Weekly Jobs Teaser (WhatsApp / Telegram)",
+      subtitle: "Reminder sent twice a week (Tue & Fri at 7:30 PM IST) — drives direct clicks to /jobs",
       shareUrl: (t) => `https://wa.me/?text=${encodeURIComponent(t)}`,
       shareLabel: "Share on WhatsApp",
     },
@@ -160,7 +160,7 @@ export default function AdminGrowthPage() {
           <div className="space-y-1">
             <p className="text-sm font-extrabold">Instant Search Indexing &amp; CEO Push Reminders</p>
             <p className="text-xs text-zinc-300">
-              Your phone &amp; desktop automatically receive a reminder notification at <strong>5:30 PM IST</strong> (Quiz post) and <strong>7:30 PM IST</strong> (Jobs post).
+              Your phone &amp; desktop automatically receive a reminder at <strong>5:30 PM IST daily</strong> (Quiz post) and <strong>Tue &amp; Fri at 7:30 PM IST</strong> (Jobs post).
             </p>
             {actionMsg && (
               <p className="text-xs font-semibold text-amber-300 pt-1">{actionMsg}</p>
