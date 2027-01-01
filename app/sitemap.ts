@@ -346,6 +346,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           priority: 0.75,
         });
       });
+
+      ['/services/hire-architect', '/services/software-tutor', '/services/portfolio-review'].forEach((path) => {
+        sitemapData.push({
+          url: `${BASE_URL}${path}`,
+          lastModified: new Date(),
+          changeFrequency: 'monthly',
+          priority: 0.85,
+        });
+      });
     }
   } catch (err) {
     console.error('Error adding landmarks to sitemap:', err);

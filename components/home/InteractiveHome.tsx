@@ -1230,14 +1230,14 @@ export default function InteractiveHome({
                     Master BIM, 3D modeling &amp; rendering through personalized 1-on-1 sessions with practitioners.
                   </p>
                   <Link
-                    href="/contact?service=software-tutor"
+                    href="/services/software-tutor"
                     onClick={() => {
-                      trackHomeCta("home_services", "Find a Software Tutor", "/contact?service=software-tutor");
+                      trackHomeCta("home_services", "Hire a Software Tutor", "/services/software-tutor");
                       trackSiteEvent("contact_service", "cta_click", "software-tutor", { source: "home_services", meta: { service: "software-tutor" } });
                     }}
                     className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
                   >
-                    Find a Software Tutor &rarr;
+                    Hire a Software Tutor &rarr;
                   </Link>
                 </div>
 
@@ -1262,14 +1262,14 @@ export default function InteractiveHome({
                     Connect with vetted freelance architects for concept design, 3D visualization &amp; municipal drawings.
                   </p>
                   <Link
-                    href="/contact?service=freelance-architect"
+                    href="/services/hire-architect"
                     onClick={() => {
-                      trackHomeCta("home_services", "Request an Architect", "/contact?service=freelance-architect");
+                      trackHomeCta("home_services", "Hire Architect", "/services/hire-architect");
                       trackSiteEvent("contact_service", "cta_click", "freelance-architect", { source: "home_services", meta: { service: "freelance-architect" } });
                     }}
                     className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
                   >
-                    Request an Architect &rarr;
+                    Hire Architect &rarr;
                   </Link>
                 </div>
 
@@ -1283,14 +1283,14 @@ export default function InteractiveHome({
                     Get detailed sheet-by-sheet feedback on layout, graphics &amp; CV presentation before applying to top studios.
                   </p>
                   <Link
-                    href="/contact?service=portfolio-review"
+                    href="/services/portfolio-review"
                     onClick={() => {
-                      trackHomeCta("home_services", "Book Portfolio Critique", "/contact?service=portfolio-review");
+                      trackHomeCta("home_services", "Book Portfolio Critique", "/services/portfolio-review");
                       trackSiteEvent("contact_service", "cta_click", "portfolio-review", { source: "home_services", meta: { service: "portfolio-review" } });
                     }}
                     className="w-full text-center bg-white hover:bg-slate-100 border border-slate-300 text-slate-900 text-xs font-bold py-2 rounded-lg transition block"
                   >
-                    Book Portfolio Critique &rarr;
+                    Book Portfolio Review &rarr;
                   </Link>
                 </div>
               </div>

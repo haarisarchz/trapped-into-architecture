@@ -57,9 +57,23 @@ export default function ResourcesSidebar({
     {
       title: "1-on-1 Software Coaching",
       desc: "Master AutoCAD, Revit, SketchUp, Rhino 3D & Lumion with practitioners.",
-      href: "/contact?service=software-tutor",
-      cta: "Book Coaching",
+      href: "/services/software-tutor",
+      cta: "Hire Tutor",
       icon: Laptop,
+    },
+    {
+      title: "Hire an Architect",
+      desc: "End-to-end floor plans, 3D renders & working drawings delivered by TI2A.",
+      href: "/services/hire-architect",
+      cta: "Hire Architect",
+      icon: Building2,
+    },
+    {
+      title: "Portfolio & Resume Review",
+      desc: "Structured portfolio & CV evaluation before studio or Masters applications.",
+      href: "/services/portfolio-review",
+      cta: "Book Review",
+      icon: BookOpen,
     },
   ];
 
