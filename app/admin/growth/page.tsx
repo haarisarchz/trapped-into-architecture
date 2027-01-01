@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   ArrowLeft,
   BellRing,
@@ -137,7 +138,8 @@ export default function AdminGrowthPage() {
             >
               <ArrowLeft size={14} /> Back to Admin Dashboard
             </Link>
-            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-3">
+              <AdminQuickMenu />
               <Rocket size={22} className="text-amber-500" />
               1-Click Growth &amp; Traffic Autopilot
             </h1>

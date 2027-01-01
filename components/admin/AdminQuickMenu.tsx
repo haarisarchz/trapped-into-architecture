@@ -31,7 +31,9 @@ export default function AdminQuickMenu() {
     pathname === "/admin/contact" ||
     pathname === "/admin/mails" ||
     pathname === "/admin/whatsapp" ||
-    pathname === "/admin/subscriptions";
+    pathname === "/admin/subscriptions" ||
+    pathname === "/admin/growth" ||
+    pathname === "/admin/content-studio";
 
   const [jobOpen, setJobOpen] = useState(isJobActive);
   const [dbOpen, setDbOpen] = useState(isDbActive);
@@ -271,6 +273,8 @@ export default function AdminQuickMenu() {
               {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO", true)}
               {navItem("/admin/news-feed", "News Feed & Approvals", true)}
               {isCeoOrSuper && navItem("/admin/contact", "Contact & Messages", true)}
+              {isCeo && navItem("/admin/growth", "Growth Autopilot", true)}
+              {isCeoOrSuper && navItem("/admin/content-studio", "Content Studio", true)}
             </div>
           )}
         </div>

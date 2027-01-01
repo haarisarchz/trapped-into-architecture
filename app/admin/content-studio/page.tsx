@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import {
   ArrowLeft,
   Check,
@@ -117,7 +118,8 @@ export default function AdminContentStudioPage() {
             >
               <ArrowLeft size={14} /> Back to Admin Dashboard
             </Link>
-            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-3">
+              <AdminQuickMenu />
               <Sparkles size={22} className="text-amber-500" />
               Micro-Challenge Engine &amp; Social Content Studio
             </h1>
