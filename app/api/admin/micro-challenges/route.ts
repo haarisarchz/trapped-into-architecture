@@ -6,6 +6,7 @@ import {
   MicroActivityType,
   MicroDifficulty,
 } from "@/lib/microChallenges";
+import { notifyIndexNow } from "@/lib/indexnow";
 
 const FORMAT_ROTATION: MicroActivityType[] = [
   "sliding_puzzle",
@@ -210,6 +211,9 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (status === "published" && updated?.slug) {
+        void notifyIndexNow([`/c/${updated.slug}`, "/resources", "/resources/landmarks"]);
+      }
       return NextResponse.json({ success: true, challenge: updated });
     }
 
@@ -223,6 +227,9 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (status === "published" && updated?.slug) {
+        void notifyIndexNow([`/c/${updated.slug}`, "/resources", "/resources/landmarks"]);
+      }
       return NextResponse.json({ success: true, challenge: updated });
     }
 
@@ -257,6 +264,9 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      if (status === "published" && updated?.slug) {
+        void notifyIndexNow([`/c/${updated.slug}`, "/resources", "/resources/landmarks"]);
+      }
       return NextResponse.json({ success: true, challenge: updated });
     }
 
