@@ -102,6 +102,16 @@ export const PROFESSION_OPTIONS: ChipOption[] = [
   { value: "Freelance Architect", label: "Freelance Architect / Consultant", desc: "Independent design consultant" },
 ];
 
+const SALUTATION_OPTIONS = [
+  "Ar.",
+  "Dr.",
+  "Prof.",
+  "Er.",
+  "Mr.",
+  "Ms.",
+  "Mrs.",
+];
+
 const GENDER_OPTIONS = [
   "Male",
   "Female",
@@ -425,6 +435,11 @@ export default function PersonalInfoTab({
       return;
     }
 
+    if (!formData.salutation || String(formData.salutation).trim() === "") {
+      alert("Salutation (e.g. Ar., Dr., Prof.) is a required field.");
+      return;
+    }
+
     if (!formData.fullName || formData.fullName.trim() === "") {
       alert("Full Name is a required field.");
       return;
@@ -446,6 +461,7 @@ export default function PersonalInfoTab({
     setSaving(true);
     try {
       const payload: any = {
+        salutation: formData.salutation || null,
         full_name: formData.fullName,
         display_name: formData.displayName,
         username: formData.username,
@@ -537,6 +553,7 @@ export default function PersonalInfoTab({
       safeUpdateCurrentUser({
         id: user.id,
         username: user.username,
+        salutation: updatedUser.salutation,
         full_name: updatedUser.full_name,
         fullName: updatedUser.full_name,
         display_name: updatedUser.display_name,
@@ -654,26 +671,57 @@ export default function PersonalInfoTab({
         )}
       </div>
 
+      {isOwner && !user.salutation && !formData.salutation && (
+        <div className="mb-5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <p className="text-xs font-semibold text-amber-900">
+            Action Required: Please select your <strong>Salutation</strong> (Ar., Dr., Prof., etc.) — it is required for your Professionals directory profile.
+          </p>
+          {!isEditing && (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-900 text-white hover:bg-amber-800 transition cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              Add Salutation
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* FULL NAME */}
+        {/* SALUTATION + FULL NAME */}
         <div>
           <label className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2 flex items-center">
-            <span>Full Name <span className="text-red-500">*</span></span>
+            <span>Salutation &amp; Full Name <span className="text-red-500">*</span></span>
             <FieldInfoTooltip
-              title="Full Name"
-              text="Your official full name used on your profile, smart-apply emails, and verification records."
+              title="Salutation & Full Name"
+              text="Your salutation (Ar., Dr., Prof., etc.) and official full name used on the Professionals directory, smart-apply emails, and verification records."
             />
           </label>
           {isEditing ? (
-            <input
-              type="text"
-              value={formData.fullName || ""}
-              onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-              className="w-full border border-gray-300 rounded-xl px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-black text-sm"
-              placeholder="Your official full name"
-            />
+            <div className="flex gap-2">
+              <select
+                required
+                value={formData.salutation || ""}
+                onChange={(e) => setFormData({ ...formData, salutation: e.target.value })}
+                className="w-28 shrink-0 border border-gray-300 rounded-xl px-3 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-black text-sm font-semibold"
+              >
+                <option value="">Title *</option>
+                {SALUTATION_OPTIONS.map((sal) => (
+                  <option key={sal} value={sal}>{sal}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={formData.fullName || ""}
+                onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                className="flex-1 min-w-0 border border-gray-300 rounded-xl px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-black text-sm"
+                placeholder="Your official full name"
+              />
+            </div>
           ) : (
             <p className="text-base font-semibold text-gray-900 bg-white p-3.5 rounded-xl border border-gray-100">
+              {user.salutation ? `${user.salutation} ` : ""}
               {user.fullName || "Not provided"}
             </p>
           )}

@@ -33,12 +33,23 @@ export async function GET(req: Request) {
       }
     }
 
-    const { data: profiles, error } = await supabaseAdmin
+    let { data: profiles, error } = await supabaseAdmin
       .from("profiles")
       .select(
-        "id, username, full_name, display_name, avatar_url, profession, user_track, highest_qualification, badge_tier, completion_percentage, coa_number, coa_is_active, software_skills, display_profile_publicly, hide_phone, hide_whatsapp, hide_email, hide_coa, phone, whatsapp_number, email, linkedin_url, portfolio_url, instagram_url, facebook_url, twitter_url, created_at"
+        "id, username, salutation, full_name, display_name, avatar_url, profession, user_track, highest_qualification, badge_tier, completion_percentage, coa_number, coa_is_active, software_skills, display_profile_publicly, hide_phone, hide_whatsapp, hide_email, hide_coa, phone, whatsapp_number, email, linkedin_url, portfolio_url, instagram_url, facebook_url, twitter_url, created_at"
       )
       .order("created_at", { ascending: false });
+
+    if (error && error.message?.toLowerCase().includes("salutation")) {
+      const retry = await supabaseAdmin
+        .from("profiles")
+        .select(
+          "id, username, full_name, display_name, avatar_url, profession, user_track, highest_qualification, badge_tier, completion_percentage, coa_number, coa_is_active, software_skills, display_profile_publicly, hide_phone, hide_whatsapp, hide_email, hide_coa, phone, whatsapp_number, email, linkedin_url, portfolio_url, instagram_url, facebook_url, twitter_url, created_at"
+        )
+        .order("created_at", { ascending: false });
+      profiles = retry.data as any;
+      error = retry.error;
+    }
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
@@ -93,12 +104,19 @@ export async function GET(req: Request) {
         )
       );
 
-      // Base card info
+      // Base card info — Professionals directory prioritizes Full Name (+ Salutation)
+      const rawFullName = (p.full_name || p.display_name || p.username || "").trim();
+      const salutation = (p.salutation || "").trim();
+      const hasSalutationPrefix = /^(ar|dr|prof|er|mr|ms|mrs)\.?\s+/i.test(rawFullName);
+      const directoryName =
+        salutation && !hasSalutationPrefix ? `${salutation} ${rawFullName}` : rawFullName;
+
       const base: any = {
         id: p.id,
         username: p.username,
-        display_name: p.display_name || p.full_name || p.username,
-        full_name: p.full_name || p.display_name || p.username,
+        salutation: salutation || null,
+        display_name: directoryName,
+        full_name: directoryName,
         badge_tier: (p.badge_tier || "bronze").toLowerCase(),
         completion_percentage: p.completion_percentage || 0,
         coa_registered: Boolean(p.coa_number),
