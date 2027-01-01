@@ -69,6 +69,32 @@ export async function POST(req: Request) {
       );
     }
 
+    // 4. Prevent duplicate company creation by email or phone when firm_name differs
+    if (!firstPayload.company_id && firstPayload.firm_name) {
+      const cleanEmail = String(firstPayload.email || firstPayload.application_email || "").trim().toLowerCase();
+      const cleanPhone10 = String(firstPayload.phone || firstPayload.whatsapp || "").replace(/\D/g, "").slice(-10);
+      const orParts = [
+        cleanEmail ? `email.ilike.${cleanEmail}` : "",
+        cleanPhone10.length >= 10 ? `phone.ilike.%${cleanPhone10}%` : "",
+      ].filter(Boolean);
+      if (orParts.length > 0) {
+        const { data: match } = await supabase
+          .from("companies")
+          .select("id, firm_name")
+          .or(orParts.join(","))
+          .limit(1)
+          .maybeSingle();
+        if (match && match.firm_name.trim().toLowerCase() !== String(firstPayload.firm_name).trim().toLowerCase()) {
+          return NextResponse.json(
+            {
+              error: `A studio ("${match.firm_name}") already exists with this email or phone number. Please select "${match.firm_name}" instead.`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
     // 4. Expand items for multiple locations if specified as arrays or comma-delimited
     const expandedPayloads: any[] = [];
     const nowIso = new Date().toISOString();
