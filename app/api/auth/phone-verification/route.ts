@@ -285,21 +285,52 @@ export async function POST(req: Request) {
       const targetPhone = matchedPayload.phone || matchedRow.phone;
       const targetField = matchedPayload.field === "whatsapp_number" ? "whatsapp_number" : "phone";
 
-      const updateFields: Record<string, any> = {
-        phone_verified: true,
-      };
+      const { data: existingProf } = await dbClient
+        .from("profiles")
+        .select("phone, whatsapp_number, whatsapp_same_as_phone")
+        .eq("id", matchedPayload.userId)
+        .maybeSingle();
+
+      const sameNumber =
+        existingProf?.whatsapp_same_as_phone !== false ||
+        !existingProf?.whatsapp_number ||
+        String(existingProf?.phone || "").trim() === String(existingProf?.whatsapp_number || "").trim() ||
+        String(targetPhone || "").trim() === String(existingProf?.phone || "").trim() &&
+        String(targetPhone || "").trim() === String(existingProf?.whatsapp_number || "").trim();
+
+      const updateFields: Record<string, any> = {};
       if (targetField === "whatsapp_number") {
         updateFields.whatsapp_number = targetPhone;
+        updateFields.whatsapp_verified = true;
+        if (sameNumber) updateFields.phone_verified = true;
       } else {
         updateFields.phone = targetPhone;
+        updateFields.phone_verified = true;
+        if (sameNumber) updateFields.whatsapp_verified = true;
       }
 
       let { data: profile, error: updateErr } = await dbClient
         .from("profiles")
         .update(updateFields)
         .eq("id", matchedPayload.userId)
-        .select("id, full_name, username, email, phone, whatsapp_number, phone_verified")
+        .select("id, full_name, username, email, phone, whatsapp_number, phone_verified, whatsapp_verified")
         .maybeSingle();
+
+      // Fallback if whatsapp_verified column hasn't been added yet
+      if (updateErr && (updateErr.message || "").includes("whatsapp_verified")) {
+        const fallbackFields: Record<string, any> = {
+          phone_verified: true,
+          ...(targetField === "whatsapp_number" ? { whatsapp_number: targetPhone } : { phone: targetPhone }),
+        };
+        const fbRes = await dbClient
+          .from("profiles")
+          .update(fallbackFields)
+          .eq("id", matchedPayload.userId)
+          .select("id, full_name, username, email, phone, whatsapp_number, phone_verified")
+          .maybeSingle();
+        profile = fbRes.data as any;
+        updateErr = fbRes.error;
+      }
 
       // If direct RLS update yielded 0 rows (e.g. unauthenticated WhatsApp in-app browser without SERVICE_ROLE_KEY),
       // try SECURITY DEFINER Postgres RPC if installed

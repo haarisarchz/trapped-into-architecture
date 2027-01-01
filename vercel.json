@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/push/send?mode=daily_quiz",
-      "schedule": "0 12 * * *"
+      "schedule": "30 11 * * *"
     },
     {
       "path": "/api/push/send?mode=daily_jobs",

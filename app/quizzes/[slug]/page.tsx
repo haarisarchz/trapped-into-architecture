@@ -915,13 +915,7 @@ export default function QuizPlayPage() {
     if (gameMode === "challenge") {
       totalTimerRef.current = setInterval(() => {
         if (!isQuestionReadyRef.current) return;
-        setTimerSeconds(prev => {
-          if (prev <= 1) {
-            handleTimeExpired();
-            return 0;
-          }
-          return prev - 1;
-        });
+        setTimerSeconds(prev => (prev <= 1 ? 0 : prev - 1));
       }, 1000);
     }
 
@@ -930,6 +924,13 @@ export default function QuizPlayPage() {
       if (sessionStopwatchRef.current) clearInterval(sessionStopwatchRef.current);
     };
   }, [gameStarted, isGameOver, gameMode, isTimerDisabled]);
+
+  // Trigger expiration outside the setState updater to avoid React StrictMode double-invocations
+  useEffect(() => {
+    if (gameStarted && !isGameOver && gameMode === "challenge" && timerSeconds === 0) {
+      handleTimeExpired();
+    }
+  }, [timerSeconds, gameStarted, isGameOver, gameMode]);
 
   // Start game handler: prepares question pool, preloads Q1 before revealing quiz, and computes allotted time
   const handleStartGame = async (overrideDiff?: Difficulty, overrideCount?: number, overrideMode?: GameMode) => {
@@ -1122,12 +1123,14 @@ export default function QuizPlayPage() {
         const anySucceeded = results.some(Boolean);
         if (anySucceeded) {
           setImageLoaded(true);
-          setIsQuestionReady(true);
-          isQuestionReadyRef.current = true;
-          if (fallbackWatchdogRef.current) {
-            clearTimeout(fallbackWatchdogRef.current);
-            fallbackWatchdogRef.current = null;
-          }
+        } else {
+          setImageLoadError(true);
+        }
+        setIsQuestionReady(true);
+        isQuestionReadyRef.current = true;
+        if (fallbackWatchdogRef.current) {
+          clearTimeout(fallbackWatchdogRef.current);
+          fallbackWatchdogRef.current = null;
         }
       });
 
@@ -1552,14 +1555,14 @@ export default function QuizPlayPage() {
     const incorrectCount = questions.length - correctCount - skippedCount - unansweredCount;
     const accuracyPercentage = questions.length > 0 ? Math.round((correctCount / questions.length) * 1000) / 10 : 0;
 
-    // Proportional speed bonus (Challenge Mode only, not timed out, and at least 1 correct)
-    // Up to +250 for Easy, +350 for Medium, +500 for Hard based on time remaining
+    // Proportional speed bonus scaled by accuracy so early quits with 1/15 cannot outscore full completers
     let timeBonus = 0;
-    if (gameMode === "challenge" && !timedOut && correctCount > 0) {
+    if (gameMode === "challenge" && !timedOut && correctCount > 0 && questions.length > 0) {
       let maxBonus = 350;
       if (difficulty === "hard" || difficulty === "master") maxBonus = 500;
       else if (difficulty === "easy" || difficulty === "popular") maxBonus = 250;
-      timeBonus = Math.max(0, Math.floor(maxBonus * (timerSeconds / totalAllottedTime)));
+      const accuracyRatio = correctCount / questions.length;
+      timeBonus = Math.max(0, Math.floor(maxBonus * (timerSeconds / totalAllottedTime) * accuracyRatio));
     }
 
     const totalPoints = baseScore + timeBonus;
@@ -3815,6 +3818,9 @@ export default function QuizPlayPage() {
                                         draggable={false}
                                         onLoad={() => {
                                           loadedImagesRef.current.add(optPhoto);
+                                        }}
+                                        onError={(e) => {
+                                          (e.currentTarget as HTMLImageElement).style.opacity = "0.25";
                                         }}
                                       />
                                       <div className={`absolute top-2 left-2 w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 border ${

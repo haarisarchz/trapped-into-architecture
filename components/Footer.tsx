@@ -346,7 +346,7 @@ export default function Footer() {
               </Link>
             </li>
             <li>
-              <Link href="/leaderboard/profiles" onClick={() => trackNavClick("Professionals Leaderboard", "footer", "/leaderboard/profiles")} className="hover:text-white transition block">
+              <Link href="/professionals" onClick={() => trackNavClick("Professionals", "footer", "/professionals")} className="hover:text-white transition block">
                 Professionals
               </Link>
             </li>

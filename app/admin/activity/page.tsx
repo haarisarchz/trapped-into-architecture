@@ -38,7 +38,7 @@ interface ShareReportData {
   scheduledCount: number;
   viewsNew: number;
   viewsOlder: number;
-  viewsOverall: number;
+  viewsCombined: number;
 }
 
 const toLocalYMD = (d: Date) => {
@@ -371,16 +371,14 @@ export default function AdminActivityPage() {
       return { ...job, creditedAmount };
     });
 
-    // Views calculation
+    // Views calculation (strictly scoped to selected period sDate..eDate)
     const inPeriodIds = new Set(pubJobs.map((j) => String(j.id)));
     let viewsNew = 0;
     let viewsOlder = 0;
-    let viewsOverall = 0;
 
     allJobs.forEach((j) => {
       if (j.status !== "published") return;
       const jobTotalViews = Number(j.view_count || j.views || 0);
-      viewsOverall += jobTotalViews;
 
       const visits = jobPageVisitsMap[String(j.id)] || [];
       const rangeVisitCount = visits.filter((ymd) => {
@@ -390,14 +388,18 @@ export default function AdminActivityPage() {
       }).length;
 
       if (inPeriodIds.has(String(j.id))) {
-        viewsNew += !sDate && !eDate ? jobTotalViews : Math.max(rangeVisitCount, jobTotalViews);
+        viewsNew += !sDate && !eDate ? jobTotalViews : rangeVisitCount;
       } else if (sDate) {
-        const postYmd = (j.posted_date || j.created_at || "").split("T")[0];
+        const postRaw = j.posted_date || j.created_at;
+        const postParsed = postRaw ? new Date(postRaw) : null;
+        const postYmd = postParsed && !isNaN(postParsed.getTime()) ? toLocalYMD(postParsed) : "";
         if (!postYmd || postYmd < sDate) {
           viewsOlder += rangeVisitCount;
         }
       }
     });
+
+    const viewsCombined = viewsNew + viewsOlder;
 
     return {
       rangedJobs,
@@ -409,7 +411,7 @@ export default function AdminActivityPage() {
       jobsList,
       viewsNew,
       viewsOlder,
-      viewsOverall,
+      viewsCombined,
     };
   };
 
@@ -437,9 +439,6 @@ export default function AdminActivityPage() {
     } else if (datePreset === "last_1_year") {
       start = toLocalYMD(new Date(now.getFullYear() - 1, now.getMonth() + 1, 1));
       end = toLocalYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
-    } else if (datePreset === "lifetime") {
-      start = "";
-      end = "";
     }
     
     setStartDate(start);
@@ -646,7 +645,7 @@ export default function AdminActivityPage() {
       ctx.fillStyle = "#0369a1";
       ctx.font = "bold 12px system-ui, -apple-system, sans-serif";
       ctx.fillText(
-        `Views in Period: ${periodViewsTotal.toLocaleString()} (New: ${r.viewsNew.toLocaleString()} · Older: ${r.viewsOlder.toLocaleString()})  |  Overall Views: ${r.viewsOverall.toLocaleString()}${trendLine ? `  |  ${trendLine}` : ""}`,
+        `Combined Views: ${periodViewsTotal.toLocaleString()} (New: ${r.viewsNew.toLocaleString()} · Older: ${r.viewsOlder.toLocaleString()})${trendLine ? `  |  ${trendLine}` : ""}`,
         56,
         472
       );
@@ -704,7 +703,7 @@ export default function AdminActivityPage() {
       `Period: ${r.periodLabel}`,
       `Jobs Posted: ${r.publishedCount} | Job Forms: ${r.formsSubmittedCount}`,
       `Total Earned: ₹${r.earnings}${trendNote}`,
-      `Views in Period: ${periodViews.toLocaleString()} (New: ${r.viewsNew.toLocaleString()}, Older: ${r.viewsOlder.toLocaleString()}) | Overall Views: ${r.viewsOverall.toLocaleString()}`,
+      `Combined Activity: ${r.viewsCombined.toLocaleString()} (New: ${r.viewsNew.toLocaleString()}, Older: ${r.viewsOlder.toLocaleString()})`,
     ].join("\n");
   };
 
@@ -857,7 +856,6 @@ export default function AdminActivityPage() {
                     <option value="last_3_months">Last 3 Months</option>
                     <option value="last_6_months">Last 6 Months</option>
                     <option value="last_1_year">Last 1 Year</option>
-                    <option value="lifetime">Lifetime</option>
                     <option value="custom">Custom Date Range</option>
                   </select>
                 </div>
@@ -899,7 +897,7 @@ export default function AdminActivityPage() {
                   jobsList,
                   viewsNew,
                   viewsOlder,
-                  viewsOverall,
+                  viewsCombined,
                 } = currentStats;
 
                 const prevRange = getPreviousPeriodRange();
@@ -1039,7 +1037,7 @@ export default function AdminActivityPage() {
                                 scheduledCount,
                                 viewsNew,
                                 viewsOlder,
-                                viewsOverall,
+                                viewsCombined,
                               });
                             }}
                             className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition shadow-sm cursor-pointer"
@@ -1177,11 +1175,11 @@ export default function AdminActivityPage() {
                           </div>
 
                           <div className="p-2.5 rounded-xl bg-slate-900 text-white">
-                            <div className="text-[10px] font-bold uppercase text-slate-400">Overall</div>
+                            <div className="text-[10px] font-bold uppercase text-slate-400">Combined Activity</div>
                             <div className="text-lg font-extrabold tabular-nums mt-0.5">
-                              {viewsOverall.toLocaleString()}
+                              {viewsCombined.toLocaleString()}
                             </div>
-                            <div className="text-[9px] text-slate-300 mt-1">All-time</div>
+                            {renderTrendPill(`vcomb-${admin.id}`, viewsCombined, prevStats?.viewsCombined, "", "combined period views", true)}
                           </div>
                         </div>
                       </div>
@@ -1346,9 +1344,9 @@ export default function AdminActivityPage() {
                       </div>
                     </div>
                     <div className="bg-slate-900 text-white rounded-xl p-2.5">
-                      <div className="text-[10px] font-bold uppercase text-slate-300">Overall Views</div>
+                      <div className="text-[10px] font-bold uppercase text-slate-300">Combined</div>
                       <div className="text-lg font-extrabold mt-0.5">
-                        {(shareReport.viewsOverall || 0).toLocaleString()}
+                        {(shareReport.viewsCombined || 0).toLocaleString()}
                       </div>
                     </div>
                   </div>

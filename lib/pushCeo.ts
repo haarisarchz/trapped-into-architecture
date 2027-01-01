@@ -172,10 +172,11 @@ export async function sendPushToCeo({
 
     const payload = JSON.stringify({
       title: finalTitle,
-      body: finalBody,
+      body: finalBody || "New activity recorded on TI2A.",
       url,
       tag: finalTag,
-      autoCloseMs: 5000, // 5-second auto-dismiss on Desktop for CEO alerts
+      renotify: false,
+      silent: false,
       requireInteraction: false,
     });
 

@@ -8,6 +8,7 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const viewerId = searchParams.get("viewerId") || "";
+    const qParam = (searchParams.get("q") || searchParams.get("search") || "").trim().toLowerCase();
 
     // Determine viewer's tier rank on the server (0 = guest, 1 = bronze, 2 = silver, 3 = gold, 4 = platinum, 5 = diamond)
     let viewerRank = 0;
@@ -34,7 +35,7 @@ export async function GET(req: Request) {
     const { data: profiles, error } = await supabaseAdmin
       .from("profiles")
       .select(
-        "id, username, full_name, display_name, avatar_url, profile_image, profession, user_track, highest_qualification, badge_tier, completion_percentage, coa_number, coa_is_active, software_skills, display_profile_publicly, hide_phone, hide_whatsapp, hide_email, hide_coa, phone, whatsapp_number, email, linkedin_url, portfolio_url, instagram_url, facebook_url, twitter_url"
+        "id, username, full_name, display_name, avatar_url, profession, user_track, highest_qualification, badge_tier, completion_percentage, coa_number, coa_is_active, software_skills, display_profile_publicly, hide_phone, hide_whatsapp, hide_email, hide_coa, phone, whatsapp_number, email, linkedin_url, portfolio_url, instagram_url, facebook_url, twitter_url"
       )
       .order("created_at", { ascending: false });
 
@@ -108,7 +109,7 @@ export async function GET(req: Request) {
       }
 
       // Bronze+ (rank >= 1): DP + basic card details
-      base.avatar_url = p.avatar_url || p.profile_image || null;
+      base.avatar_url = p.avatar_url || null;
       base.profession = p.profession || null;
       base.highest_qualification = p.highest_qualification || null;
       base.software_skills = Array.isArray(p.software_skills) ? p.software_skills : [];
@@ -136,11 +137,30 @@ export async function GET(req: Request) {
       return base;
     });
 
+    const filteredProfessionals = qParam
+      ? sanitized.filter((p: any) => {
+          const tokens = qParam.split(/\s+/).filter(Boolean);
+          const hay = [
+            p.display_name,
+            p.full_name,
+            p.username,
+            p.profession,
+            ...(p.cities || []),
+            ...(p.states || []),
+            ...(p.software_skills || []),
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase();
+          return tokens.every((tok) => hay.includes(tok));
+        })
+      : sanitized;
+
     return NextResponse.json({
       success: true,
       viewerTier,
       viewerRank,
-      professionals: sanitized,
+      professionals: filteredProfessionals,
     });
   } catch (err: any) {
     return NextResponse.json(

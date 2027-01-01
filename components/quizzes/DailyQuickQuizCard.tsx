@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { getTodayIstDateStr } from "@/lib/dailyQuiz";
+import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { PushSettingsModal } from "@/components/notifications/PushOptInAndSettings";
 import { trackQuickPushEvent } from "@/utils/quizAnalytics";
 import {
@@ -21,6 +22,7 @@ import {
   Sparkles,
   X,
   XCircle,
+  ZoomIn,
 } from "lucide-react";
 
 interface QuickQuestion {
@@ -83,11 +85,41 @@ export default function DailyQuickQuizCard({
     dataUrl: string | null;
     caption: string;
   } | null>(null);
+  const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  const [liveTier, setLiveTier] = useState<string | null>(userTier || null);
+  const [milestonePausedAt, setMilestonePausedAt] = useState<number | null>(null);
 
   const hasAutoScrolledRef = useRef(false);
   const hasTrackedCardRef = useRef(false);
   const todayIst = getTodayIstDateStr();
-  const { limit: dailyLimit, label: tierLabel } = getTierDailyLimit(isRegistered, userTier);
+  const { limit: dailyLimit, label: tierLabel } = getTierDailyLimit(isRegistered, liveTier || userTier);
+
+  // Dynamically compute accurate tier from Supabase so Gold/Silver/Platinum/Diamond is never misread as Bronze
+  useEffect(() => {
+    setLiveTier(userTier || null);
+    if (!isRegistered) return;
+    let uid = "";
+    try {
+      const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
+      uid = stored?.id || "";
+    } catch {}
+    if (!uid) return;
+
+    (async () => {
+      try {
+        const [{ data: prof }, { data: edus }, { data: exps }] = await Promise.all([
+          supabase.from("profiles").select("*").eq("id", uid).maybeSingle(),
+          supabase.from("profile_educations").select("*").eq("user_id", uid),
+          supabase.from("profile_experiences").select("*").eq("user_id", uid),
+        ]);
+        if (prof) {
+          const comp = calculateProfileCompletion(prof, edus || [], exps || []);
+          const resolved = comp.badgeTier || prof.badge_tier || null;
+          if (resolved) setLiveTier(resolved);
+        }
+      } catch {}
+    })();
+  }, [isRegistered, userTier]);
 
   useEffect(() => {
     if (autoOpenSettings) {
@@ -151,17 +183,26 @@ export default function DailyQuickQuizCard({
       try {
         const { data } = await supabase
           .from("quiz_questions")
-          .select("id, question_text, media_url, options, correct_answer, explanation_clue")
+          .select("id, quiz_id, question_text, media_url, options, correct_answer, explanation_clue, quizzes(slug)")
           .eq("question_type", "choose")
           .limit(200);
 
-        const valid = (data || []).filter(
-          (q: any) =>
-            q.question_text &&
-            Array.isArray(q.options) &&
-            q.options.length >= 2 &&
-            q.correct_answer
-        );
+        const valid = (data || [])
+          .filter(
+            (q: any) =>
+              q.question_text &&
+              Array.isArray(q.options) &&
+              q.options.length >= 2 &&
+              q.correct_answer &&
+              !q.is_removed &&
+              q.status !== "removed" &&
+              !q.archived
+          )
+          .map((q: any) => {
+            const quizSlug = Array.isArray(q.quizzes) ? q.quizzes[0]?.slug : q.quizzes?.slug;
+            const shouldHideMedia = quizSlug === "architects-portfolio-match-celebrated-project-name";
+            return shouldHideMedia ? { ...q, media_url: null } : q;
+          });
 
         const sorted = [...valid].sort(
           (a, b) => hashStr(`${todayIst}:${a.id}`) - hashStr(`${todayIst}:${b.id}`)
@@ -239,6 +280,10 @@ export default function DailyQuickQuizCard({
     setCurrentIndex(nextIdx);
     setSelectedOption(null);
     persistProgress(answeredCount, correctCount, nextIdx);
+    // Show milestone Continue checkpoint after Q5, Q10, Q15 when user still has remaining tier questions
+    if (answeredCount < dailyLimit && answeredCount > 0 && answeredCount % 5 === 0) {
+      setMilestonePausedAt(answeredCount);
+    }
   };
 
   const handleOpenScorecard = async () => {
@@ -302,7 +347,37 @@ export default function DailyQuickQuizCard({
         </button>
       </div>
 
-      {limitReached && !selectedOption ? (
+      {milestonePausedAt !== null && !limitReached ? (
+        <div className="py-6 text-center bg-amber-50/60 rounded-2xl border border-amber-200 px-4">
+          <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-3">
+            <Sparkles size={22} />
+          </div>
+          <h3 className="text-lg font-black text-gray-950 mb-1">
+            {milestonePausedAt} Questions Completed!
+          </h3>
+          <p className="text-xs sm:text-sm text-gray-600 max-w-md mx-auto mb-4">
+            Score so far: <strong>{correctCount} / {answeredCount}</strong>. Your <strong>{tierLabel}</strong> tier unlocks up to <strong>{dailyLimit} questions/day</strong>.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setMilestonePausedAt(null)}
+              className="px-5 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition cursor-pointer"
+            >
+              Continue ({answeredCount + 1}/{dailyLimit}) →
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenScorecard}
+              disabled={sharingScorecard}
+              className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+            >
+              <Share2 size={13} />
+              <span>{sharingScorecard ? "Generating..." : "Share Scorecard"}</span>
+            </button>
+          </div>
+        </div>
+      ) : limitReached && !selectedOption ? (
         <div className="py-6 text-center bg-gray-50 rounded-2xl border border-gray-200 px-4">
           <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-3">
             <Lock size={22} />
@@ -349,83 +424,173 @@ export default function DailyQuickQuizCard({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-col md:flex-row gap-4 items-start">
-            {currentQ.media_url && (
-              <img
-                src={currentQ.media_url}
-                alt="Architecture Question"
-                className="w-full md:w-52 h-40 object-cover rounded-2xl border border-gray-200 shrink-0"
-              />
-            )}
-            <div className="flex-1 w-full">
-              <h3 className="text-base sm:text-lg font-black text-gray-950 leading-snug mb-3">
-                {currentQ.question_text}
-              </h3>
+          {(() => {
+            const hasImageOpts = currentQ.options.some((o) => isImageOption(o));
+            if (hasImageOpts) {
+              return (
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-gray-950 leading-snug mb-2">
+                    {currentQ.question_text}
+                  </h3>
+                  <div className="flex items-center justify-between mb-3">
+                    <p className="text-xs font-extrabold text-gray-700">
+                      🏛️ Inspect the 4 photos below and choose the matching design:
+                    </p>
+                    <span className="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md hidden sm:inline-block">
+                      💡 Tap Zoom on any photo
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
+                    {currentQ.options.map((opt, idx) => {
+                      const isChosen = selectedOption === opt;
+                      const isCorrectOpt =
+                        opt.trim().toLowerCase() === currentQ.correct_answer.trim().toLowerCase();
+                      const canRevealCorrect = isRegistered || isChosenCorrect;
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {currentQ.options.map((opt, idx) => {
-                  const isChosen = selectedOption === opt;
-                  const isCorrectOpt =
-                    opt.trim().toLowerCase() === currentQ.correct_answer.trim().toLowerCase();
-                  const canRevealCorrect = isRegistered || isChosenCorrect;
-                  const isImg = isImageOption(opt);
+                      let ringClass = "border-gray-200 hover:border-black";
+                      if (selectedOption) {
+                        if (isCorrectOpt && canRevealCorrect) {
+                          ringClass = "border-emerald-500 ring-2 ring-emerald-400/50";
+                        } else if (isChosen) {
+                          ringClass = "border-red-500 ring-2 ring-red-400/50";
+                        } else {
+                          ringClass = "border-gray-200 opacity-65";
+                        }
+                      }
 
-                  let btnClass =
-                    "bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-800";
-                  if (selectedOption) {
-                    if (isCorrectOpt && canRevealCorrect) {
-                      btnClass = "bg-emerald-50 border-emerald-500 text-emerald-900 font-bold";
-                    } else if (isChosen) {
-                      btnClass = "bg-red-50 border-red-400 text-red-900";
-                    } else {
-                      btnClass = "bg-gray-50 border-gray-200 text-gray-400 opacity-75";
-                    }
-                  }
-
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={Boolean(selectedOption)}
-                      onClick={() => handleSelectOption(opt)}
-                      className={`text-left rounded-xl border text-xs sm:text-sm font-semibold transition cursor-pointer disabled:cursor-default ${
-                        isImg ? "p-2 flex flex-col gap-1.5" : "px-3.5 py-2.5 flex items-center justify-between gap-2"
-                      } ${btnClass}`}
-                    >
-                      {isImg ? (
-                        <>
-                          <img
-                            src={opt}
-                            alt={`Option ${optionLabels[idx] || idx + 1}`}
-                            className="w-full h-28 object-cover rounded-lg bg-gray-100"
-                          />
-                          <div className="flex items-center justify-between w-full px-1">
-                            <span>Option {optionLabels[idx] || idx + 1}</span>
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={Boolean(selectedOption)}
+                          onClick={() => handleSelectOption(opt)}
+                          className={`group relative rounded-2xl border-2 p-1.5 bg-white transition cursor-pointer disabled:cursor-default text-left ${ringClass}`}
+                        >
+                          <div className="relative w-full aspect-4/3 rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center">
+                            <img
+                              src={opt}
+                              alt={`Choice ${optionLabels[idx] || idx + 1}`}
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).style.opacity = "0.25";
+                              }}
+                              className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-105"
+                            />
+                            <div className="absolute top-2 left-2 w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center bg-black/80 text-white border border-white/20">
+                              {optionLabels[idx] || idx + 1}
+                            </div>
+                            <span
+                              role="button"
+                              tabIndex={-1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setZoomImageUrl(opt);
+                              }}
+                              className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md bg-black/80 text-white text-[10px] font-bold flex items-center gap-1 hover:bg-black"
+                            >
+                              <ZoomIn size={10} /> Zoom
+                            </span>
                             {selectedOption && isCorrectOpt && canRevealCorrect && (
-                              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                              <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow">
+                                <CheckCircle2 size={15} />
+                              </div>
                             )}
                             {selectedOption && isChosen && !isCorrectOpt && (
-                              <XCircle size={16} className="text-red-500 shrink-0" />
+                              <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center shadow">
+                                <XCircle size={15} />
+                              </div>
                             )}
                           </div>
-                        </>
-                      ) : (
-                        <>
-                          <span>{opt}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            }
+
+            const showPromptPhoto = Boolean(currentQ.media_url);
+            return (
+              <div className={`grid grid-cols-1 ${showPromptPhoto ? "md:grid-cols-12 gap-4 md:gap-5" : "gap-4"} items-stretch`}>
+                {showPromptPhoto && (
+                  <div className="md:col-span-5 flex flex-col">
+                    <div className="relative rounded-2xl overflow-hidden border border-gray-200 bg-slate-950 flex items-center justify-center shadow-xs flex-1 min-h-[140px] max-h-[180px] md:min-h-[220px] md:max-h-[320px] p-1.5 sm:p-2 select-none">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setZoomImageUrl(currentQ.media_url || null);
+                        }}
+                        className="absolute top-2 right-2 z-20 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-black text-white text-[10px] font-bold flex items-center gap-1.5 shadow-md border border-white/20 transition cursor-pointer"
+                      >
+                        <ZoomIn size={12} className="text-amber-400" />
+                        <span>Zoom Photo</span>
+                      </button>
+                      <img
+                        src={currentQ.media_url!}
+                        alt="Architecture Question"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = "none";
+                        }}
+                        className="w-full h-full max-h-[165px] md:max-h-[300px] object-contain"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className={showPromptPhoto ? "md:col-span-7 flex flex-col justify-between" : "w-full"}>
+                  <h3 className="text-base sm:text-lg font-black text-gray-950 leading-snug mb-3">
+                    {currentQ.question_text}
+                  </h3>
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {currentQ.options.map((opt, idx) => {
+                      const isChosen = selectedOption === opt;
+                      const isCorrectOpt =
+                        opt.trim().toLowerCase() === currentQ.correct_answer.trim().toLowerCase();
+                      const canRevealCorrect = isRegistered || isChosenCorrect;
+
+                      let btnClass =
+                        "bg-gray-50 hover:bg-gray-100 border-gray-200 text-gray-800";
+                      if (selectedOption) {
+                        if (isCorrectOpt && canRevealCorrect) {
+                          btnClass = "bg-emerald-50 border-emerald-500 text-emerald-900 font-bold";
+                        } else if (isChosen) {
+                          btnClass = "bg-red-50 border-red-400 text-red-900";
+                        } else {
+                          btnClass = "bg-gray-50 border-gray-200 text-gray-400 opacity-75";
+                        }
+                      }
+
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={Boolean(selectedOption)}
+                          onClick={() => handleSelectOption(opt)}
+                          className={`text-left px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition flex items-center justify-between gap-2 cursor-pointer disabled:cursor-default ${btnClass}`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <span className="w-6 h-6 rounded-lg bg-white border border-gray-200 text-[11px] font-black flex items-center justify-center shrink-0">
+                              {optionLabels[idx] || idx + 1}
+                            </span>
+                            <span>{opt}</span>
+                          </span>
                           {selectedOption && isCorrectOpt && canRevealCorrect && (
                             <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
                           )}
                           {selectedOption && isChosen && !isCorrectOpt && (
                             <XCircle size={16} className="text-red-500 shrink-0" />
                           )}
-                        </>
-                      )}
-                    </button>
-                  );
-                })}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
+            );
+          })()}
 
           {selectedOption && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200">
@@ -568,6 +733,20 @@ export default function DailyQuickQuizCard({
         isOpen={showSettingsModal}
         onClose={() => setShowSettingsModal(false)}
       />
+
+      {zoomImageUrl && (
+        <div
+          onClick={() => setZoomImageUrl(null)}
+          className="fixed inset-0 z-[90] bg-black/85 flex items-center justify-center p-4 cursor-zoom-out"
+        >
+          <img
+            src={zoomImageUrl}
+            alt="Zoomed Architecture Detail"
+            referrerPolicy="no-referrer"
+            className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl"
+          />
+        </div>
+      )}
     </div>
   );
 }

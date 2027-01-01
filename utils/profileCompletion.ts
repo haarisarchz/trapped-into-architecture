@@ -162,13 +162,29 @@ export function calculateProfileCompletion(
     missing.push({ label: "Verify Email Address", points: 3 });
   }
 
-  const isPhoneVerified = Boolean(
-    user?.phone_verified ||
-    user?.is_phone_verified ||
-    user?.whatsapp_verified
-  );
+  const hasSeparateWhatsapp =
+    user?.whatsapp_same_as_phone === false &&
+    Boolean(user?.whatsapp_number && String(user.whatsapp_number).trim().length > 4) &&
+    String(user?.whatsapp_number || "").trim() !== String(user?.phone || "").trim();
+
+  const isPhoneOnlyVerified = Boolean(user?.phone_verified || user?.is_phone_verified);
+  // Preserve existing Silver+ accounts created before whatsapp_verified column existed (undefined)
+  const existingTierLower = String(user?.badge_tier || "").toLowerCase();
+  const isLegacySilverOrAbove =
+    user?.whatsapp_verified === undefined &&
+    ["silver", "gold", "platinum", "diamond"].includes(existingTierLower);
+
+  const isWhatsappOnlyVerified = hasSeparateWhatsapp
+    ? Boolean(user?.whatsapp_verified) || isLegacySilverOrAbove
+    : isPhoneOnlyVerified || Boolean(user?.whatsapp_verified);
+
+  const isPhoneVerified = isPhoneOnlyVerified && isWhatsappOnlyVerified;
   if (isPhoneVerified) {
     score += 4;
+  } else if (!isPhoneOnlyVerified && hasSeparateWhatsapp && !isWhatsappOnlyVerified) {
+    missing.push({ label: "Verify Phone & WhatsApp Numbers", points: 4 });
+  } else if (!isPhoneOnlyVerified) {
+    missing.push({ label: hasSeparateWhatsapp ? "Verify Phone Number" : "Verify Phone & WhatsApp Number", points: 4 });
   } else {
     missing.push({ label: "Verify WhatsApp Number", points: 4 });
   }
@@ -312,7 +328,7 @@ export function calculateProfileCompletion(
   const percentage = Math.min(100, Math.max(0, score));
 
   // Determine Badge Tier (Bronze 0-34, Silver 35-54, Gold 55-69, Platinum 70-84, Diamond 85-100)
-  // Users MUST verify BOTH email and WhatsApp/phone number to unlock Silver or higher tiers.
+  // Users MUST verify email, phone, AND WhatsApp number to unlock Silver or higher tiers.
   let badgeTier: BadgeTier = "bronze";
   let capReason: string | null = null;
   if (isEmailVerified && isPhoneVerified) {
@@ -327,11 +343,15 @@ export function calculateProfileCompletion(
     }
   } else if (percentage >= 35) {
     if (!isEmailVerified && !isPhoneVerified) {
-      capReason = "Verify Email & WhatsApp to unlock";
+      capReason = "Verify Email, Phone & WhatsApp to unlock";
     } else if (!isEmailVerified) {
       capReason = "Verify Email to unlock";
+    } else if (!isPhoneOnlyVerified && !isWhatsappOnlyVerified) {
+      capReason = "Verify Phone & WhatsApp to unlock";
+    } else if (!isPhoneOnlyVerified) {
+      capReason = "Verify Phone Number to unlock";
     } else {
-      capReason = "Verify WhatsApp to unlock";
+      capReason = "Verify WhatsApp Number to unlock";
     }
   }
 

@@ -23,7 +23,6 @@ import {
 } from "@/lib/dailyQuiz";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
-import DailyQuickQuizCard from "@/components/quizzes/DailyQuickQuizCard";
 import {
   PlayedQuizMeta,
   getLocalPlayedQuizHistory,
@@ -941,15 +940,25 @@ export default function QuizzesHubPage() {
 
             </div>
 
-            {/* RIGHT 33% (4 COLS): DAILY QUIZ + LIVE LEADERBOARD */}
+            {/* RIGHT 33% (4 COLS): DAILY QUICK QUIZ LINK + LIVE LEADERBOARD */}
             <div className="w-full lg:col-span-4 space-y-5 mt-8 lg:mt-0">
 
-              {/* 0. DAILY QUICK QUIZ (TIERED 5/10/15/20 PER DAY) */}
-              <DailyQuickQuizCard
-                isRegistered={Boolean(currentUser)}
-                userTier={currentUser?.tier || currentUser?.user_metadata?.tier || null}
-                playerName={currentUser?.full_name || currentUser?.username || null}
-              />
+              {/* 0. DAILY QUICK QUIZ LINK CARD (Opens dedicated /quizzes/quick-daily page) */}
+              <div className="bg-white rounded-3xl border border-gray-200 p-5 shadow-xs flex items-center justify-between gap-4">
+                <div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-200 px-2.5 py-0.5 rounded-full mb-1.5">
+                    <Sparkles size={11} className="text-amber-600" /> Daily Quick Quiz
+                  </span>
+                  <h3 className="text-base font-black text-gray-950">Play Today&apos;s Quick Quiz</h3>
+                  <p className="text-xs text-gray-500 mt-0.5">5 free questions/day • Up to 20/day for members</p>
+                </div>
+                <Link
+                  href="/quizzes/quick-daily"
+                  className="px-4 py-2.5 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800 transition shrink-0"
+                >
+                  Play Now →
+                </Link>
+              </div>
 
               {/* 1. WEEKLY CHALLENGE FEATURED CARD (Replaces Interactive Arena Demo) */}
               <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-amber-400/60 relative overflow-hidden">

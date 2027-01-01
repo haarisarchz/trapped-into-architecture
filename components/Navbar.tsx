@@ -134,6 +134,7 @@ export default function Navbar() {
   const [lastRead, setLastRead] = useState<Date | null>(null);
   const [notifActiveTab, setNotifActiveTab] = useState<"all" | "approvals" | "replies" | "growth" | "dispatches">("all");
   const [readNotifIds, setReadNotifIds] = useState<string[]>([]);
+  const [readNotifTimestamps, setReadNotifTimestamps] = useState<Record<string, string>>({});
   const [unreadNotifIds, setUnreadNotifIds] = useState<string[]>([]);
   const [showAllNotifsModal, setShowAllNotifsModal] = useState(false);
   const [notifModalSearch, setNotifModalSearch] = useState("");
@@ -258,6 +259,15 @@ export default function Navbar() {
     try {
       const unreadIds = JSON.parse(localStorage.getItem("unreadNotifIds") || "[]");
       if (Array.isArray(unreadIds)) setUnreadNotifIds(unreadIds);
+    } catch (e) {}
+    try {
+      const tsMap = JSON.parse(localStorage.getItem("readNotifTimestamps") || "{}");
+      if (tsMap && typeof tsMap === "object") setReadNotifTimestamps(tsMap);
+    } catch (e) {}
+    try {
+      if (sessionStorage.getItem("ti2a_notif_callout_dismissed") === "true") {
+        setCalloutDismissed(true);
+      }
     } catch (e) {}
 
     // Enforce per-device session tracking & remote logout
@@ -521,7 +531,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
         userProf = pData;
       }
       if (!userProf && currentUser.username) {
-        const { data: pData } = await supabase.from("profiles").select("*").eq("username", currentUser.username).maybeSingle();
+        const { data: pData } = await supabase.from("profiles").select("*").ilike("username", currentUser.username).maybeSingle();
         userProf = pData;
         if (userProf) userId = userProf.id;
       }
@@ -538,17 +548,11 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
       // Sync cross-device notification read/unread state from Supabase (USER_NOTIF_STATE)
       if (userId) {
         try {
-          const { data: stateRow } = await supabase
-            .from("contact_inquiries")
-            .select("id, message, created_at")
-            .eq("subject", "USER_NOTIF_STATE")
-            .eq("email", userId)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle();
+          const stateRes = await fetch(`/api/notifications/state?userId=${encodeURIComponent(userId)}`);
+          const stateJson = stateRes.ok ? await stateRes.json() : null;
+          const parsedState = stateJson?.state || null;
 
-          if (stateRow?.message) {
-            const parsedState = JSON.parse(stateRow.message);
+          if (parsedState) {
             const dbLastRead = parsedState?.lastRead ? new Date(parsedState.lastRead) : null;
             const localLastReadStr = localStorage.getItem("notifLastRead");
             const localLastRead = localLastReadStr ? new Date(localLastReadStr) : null;
@@ -567,6 +571,13 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
               setReadNotifIds((prev) => {
                 const merged = Array.from(new Set([...prev, ...parsedState.readNotifIds])).slice(-200);
                 localStorage.setItem("readNotifIds", JSON.stringify(merged));
+                return merged;
+              });
+            }
+            if (parsedState?.readNotifTimestamps && typeof parsedState.readNotifTimestamps === "object") {
+              setReadNotifTimestamps((prev) => {
+                const merged = { ...prev, ...parsedState.readNotifTimestamps };
+                localStorage.setItem("readNotifTimestamps", JSON.stringify(merged));
                 return merged;
               });
             }
@@ -596,7 +607,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
             categoryLabel: "System Update",
             icon: "✨",
             message: `We have upgraded our Profile Scoring & Tier System to make profiles trustworthy for Clients and Recruiters. Your updated rank is ${calculatedTier.toUpperCase()} (${percentage}%). Add more details to boost your rank.`,
-            time: new Date().toISOString(),
+            time: "2026-12-20T00:00:00.000Z",
             link: `/profile/${userProf.username || ""}?tab=details`,
             actionText: "Update Profile →"
           });
@@ -1226,46 +1237,50 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
   const handleBellClick = () => {
     setShowNotif(!showNotif);
     setCalloutDismissed(true);
+    try {
+      sessionStorage.setItem("ti2a_notif_callout_dismissed", "true");
+    } catch {}
+  };
+
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+  const isReadExpired = (n: any) => {
+    if (!n?.id) return false;
+    if (unreadNotifIds.includes(n.id)) return false;
+    const isRead =
+      readNotifIds.includes(n.id) ||
+      (lastRead && n?.time && new Date(n.time) <= lastRead);
+    if (!isRead) return false;
+    const ts = readNotifTimestamps[n.id] || (lastRead ? lastRead.toISOString() : null);
+    if (!ts) return false;
+    const readMs = new Date(ts).getTime();
+    return !isNaN(readMs) && Date.now() - readMs > SEVEN_DAYS_MS;
   };
 
   const saveNotifStateToDb = async (
     nextLastRead: Date | null,
     nextReadIds: string[],
-    nextUnreadIds: string[]
+    nextUnreadIds: string[],
+    nextReadTimestamps: Record<string, string> = readNotifTimestamps
   ) => {
     const uid = currentUser?.id;
     if (!uid) return;
-    const payloadStr = JSON.stringify({
-      lastRead: nextLastRead ? nextLastRead.toISOString() : null,
-      readNotifIds: nextReadIds.slice(-200),
-      unreadNotifIds: nextUnreadIds.slice(-200),
-      updatedAt: new Date().toISOString(),
-    });
     try {
-      const { data: existing } = await supabase
-        .from("contact_inquiries")
-        .select("id")
-        .eq("subject", "USER_NOTIF_STATE")
-        .eq("email", uid)
-        .limit(1)
-        .maybeSingle();
-
-      if (existing?.id) {
-        await supabase
-          .from("contact_inquiries")
-          .update({ message: payloadStr, is_read: true })
-          .eq("id", existing.id);
-      } else {
-        await supabase.from("contact_inquiries").insert([
-          {
-            name: currentUser?.username || currentUser?.fullName || "Admin",
-            email: uid,
-            subject: "USER_NOTIF_STATE",
-            message: payloadStr,
-            is_read: true,
+      await fetch("/api/notifications/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          userId: uid,
+          name: currentUser?.username || currentUser?.fullName || "User",
+          state: {
+            lastRead: nextLastRead ? nextLastRead.toISOString() : null,
+            readNotifIds: nextReadIds.slice(-200),
+            unreadNotifIds: nextUnreadIds.slice(-200),
+            readNotifTimestamps: nextReadTimestamps,
+            updatedAt: new Date().toISOString(),
           },
-        ]);
-      }
+        }),
+      });
     } catch (e) {
       console.warn("Failed to persist notification state:", e);
     }
@@ -1273,41 +1288,54 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
 
   const markAllAsRead = () => {
     const now = new Date();
+    const nowIso = now.toISOString();
     setLastRead(now);
-    localStorage.setItem("notifLastRead", now.toISOString());
+    localStorage.setItem("notifLastRead", nowIso);
     const allIds = Array.from(
       new Set([
+        ...readNotifIds,
         ...notifications.map((n) => n.id),
         ...groupedAllNotifs.map((n) => n.id),
       ])
     );
+    const nextTs = { ...readNotifTimestamps };
+    allIds.forEach((id) => {
+      if (!nextTs[id]) nextTs[id] = nowIso;
+    });
     setReadNotifIds(allIds);
+    setReadNotifTimestamps(nextTs);
     setUnreadNotifIds([]);
     localStorage.setItem("readNotifIds", JSON.stringify(allIds));
+    localStorage.setItem("readNotifTimestamps", JSON.stringify(nextTs));
     localStorage.removeItem("unreadNotifIds");
-    saveNotifStateToDb(now, allIds, []);
+    saveNotifStateToDb(now, allIds, [], nextTs);
   };
 
   const toggleReadStatus = (notifId: string) => {
     const isCurrentlyUnread = isNotifUnread({ id: notifId });
     if (isCurrentlyUnread) {
-      // Mark as READ
       const nextUnread = unreadNotifIds.filter((id) => id !== notifId);
       const nextRead = readNotifIds.includes(notifId) ? readNotifIds : [...readNotifIds, notifId];
+      const nextTs = { ...readNotifTimestamps, [notifId]: new Date().toISOString() };
       setUnreadNotifIds(nextUnread);
       setReadNotifIds(nextRead);
+      setReadNotifTimestamps(nextTs);
       localStorage.setItem("unreadNotifIds", JSON.stringify(nextUnread));
       localStorage.setItem("readNotifIds", JSON.stringify(nextRead));
-      saveNotifStateToDb(lastRead, nextRead, nextUnread);
+      localStorage.setItem("readNotifTimestamps", JSON.stringify(nextTs));
+      saveNotifStateToDb(lastRead, nextRead, nextUnread, nextTs);
     } else {
-      // Mark as UNREAD
       const nextRead = readNotifIds.filter((id) => id !== notifId);
       const nextUnread = unreadNotifIds.includes(notifId) ? unreadNotifIds : [...unreadNotifIds, notifId];
+      const nextTs = { ...readNotifTimestamps };
+      delete nextTs[notifId];
       setReadNotifIds(nextRead);
+      setReadNotifTimestamps(nextTs);
       setUnreadNotifIds(nextUnread);
       localStorage.setItem("readNotifIds", JSON.stringify(nextRead));
+      localStorage.setItem("readNotifTimestamps", JSON.stringify(nextTs));
       localStorage.setItem("unreadNotifIds", JSON.stringify(nextUnread));
-      saveNotifStateToDb(lastRead, nextRead, nextUnread);
+      saveNotifStateToDb(lastRead, nextRead, nextUnread, nextTs);
     }
   };
 
@@ -1315,11 +1343,17 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
     if (n.id) {
       const nextUnread = unreadNotifIds.filter((id) => id !== n.id);
       const nextRead = readNotifIds.includes(n.id) ? readNotifIds : [...readNotifIds, n.id];
+      const nextTs = {
+        ...readNotifTimestamps,
+        [n.id]: readNotifTimestamps[n.id] || new Date().toISOString(),
+      };
       setUnreadNotifIds(nextUnread);
       setReadNotifIds(nextRead);
+      setReadNotifTimestamps(nextTs);
       localStorage.setItem("unreadNotifIds", JSON.stringify(nextUnread));
       localStorage.setItem("readNotifIds", JSON.stringify(nextRead));
-      saveNotifStateToDb(lastRead, nextRead, nextUnread);
+      localStorage.setItem("readNotifTimestamps", JSON.stringify(nextTs));
+      saveNotifStateToDb(lastRead, nextRead, nextUnread, nextTs);
     }
     if (n.link) {
       window.open(n.link, "_blank", "noopener,noreferrer");
@@ -1337,7 +1371,8 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
   const isCeoOrSuper = ["ceo", "superadmin", "admin"].includes(userRoleNormalized);
 
   const groupedAllNotifs = useMemo(() => {
-    if (!isCeoOrSuper) return notifications;
+    const activeNotifs = notifications.filter((n) => !isReadExpired(n));
+    if (!isCeoOrSuper) return activeNotifs;
 
     type GroupBucket = {
       key: string;
@@ -1400,7 +1435,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
       return { key, label };
     };
 
-    notifications.forEach((n) => {
+    activeNotifs.forEach((n) => {
       const id = String(n.id || "");
       const dayMeta = getDayMeta(n.time);
       const daySuffix = dayMeta.label ? ` ${dayMeta.label}` : "";
@@ -2056,7 +2091,7 @@ useEffect(() => {
         const { data: prof } = await supabase
           .from("profiles")
           .select("id, role")
-          .eq("username", currentUser.username)
+          .ilike("username", currentUser.username)
           .maybeSingle();
         if (prof) {
           uid = prof.id;
@@ -2095,7 +2130,7 @@ useEffect(() => {
     
     // Auto-patch missing role for older sessions
     if (!parsed.role && parsed.username) {
-      supabase.from("profiles").select("role").eq("username", parsed.username).single().then(({data}) => {
+      supabase.from("profiles").select("role").ilike("username", parsed.username).single().then(({data}) => {
         if (data && data.role) {
           parsed.role = data.role;
           localStorage.setItem("currentUser", JSON.stringify(parsed));
@@ -2511,6 +2546,15 @@ useEffect(() => {
         Companies
       </Link>
 
+      {/* PROFESSIONALS */}
+      <Link
+        href="/professionals"
+        onClick={() => trackNavClick("Professionals", "navbar_desktop", "/professionals")}
+        className="text-sm font-semibold text-gray-200 hover:text-white transition whitespace-nowrap py-1"
+      >
+        Professionals
+      </Link>
+
       {/* INSTITUTIONS */}
       <Link
         href="/institutions"
@@ -2858,6 +2902,9 @@ useEffect(() => {
 
     {/* MOBILE COMPANIES */}
     <Link href="/companies" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Companies", "navbar_mobile", "/companies"); setMobileMenuOpen(false); }}>Companies</Link>
+
+    {/* MOBILE PROFESSIONALS */}
+    <Link href="/professionals" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Professionals", "navbar_mobile", "/professionals"); setMobileMenuOpen(false); }}>Professionals</Link>
 
     <Link href="/institutions" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Institutions", "navbar_mobile", "/institutions"); setMobileMenuOpen(false); }}>Institutions</Link>
     <Link href="/quizzes" className="block px-6 py-2.5 border-b border-gray-800 text-lg hover:bg-gray-900 transition" onClick={() => { trackNavClick("Quizzes", "navbar_mobile", "/quizzes"); setMobileMenuOpen(false); }}>Quizzes</Link>
@@ -4168,6 +4215,22 @@ if (!window.location.pathname.startsWith("/quizzes")) {
 
         const finalDisplayName = displayName || username;
 
+        /* CHECK COMMON EMAIL DOMAIN TYPOS BEFORE SIGNUP */
+        const emailLower = String(email || "").trim().toLowerCase();
+        const typoMap: Record<string, string> = {
+          "@gamil.com": "@gmail.com",
+          "@gmial.com": "@gmail.com",
+          "@gmai.com": "@gmail.com",
+          "@gnail.com": "@gmail.com",
+          "@yaho.com": "@yahoo.com",
+          "@outlok.com": "@outlook.com",
+        };
+        const matchedTypo = Object.keys(typoMap).find((t) => emailLower.endsWith(t));
+        if (matchedTypo) {
+          alert(`Please check your email address — did you mean "${emailLower.replace(matchedTypo, typoMap[matchedTypo])}"?`);
+          return;
+        }
+
         /* CREATE USER IN SUPABASE AUTH */
         trackEvent("register_submit_click", { profession });
         trackQuizRegStep("submit_clicked", {
@@ -4181,6 +4244,8 @@ if (!window.location.pathname.startsWith("/quizzes")) {
             email,
             password,
             options: {
+              emailRedirectTo:
+                typeof window !== "undefined" ? `${window.location.origin}/verify-email` : undefined,
               data: {
                 username,
                 full_name: fullName,
@@ -4359,6 +4424,36 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           setVerificationUserId(authData.user.id);
           setVerificationCode("");
           setVerifyStatusMessage(null);
+
+          // Automatically dispatch verification email on registration
+          try {
+            const verifyRes = await fetch("/api/auth/send-verification-code", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                email,
+                fullName: finalDisplayName || fullName,
+                userId: authData.user.id,
+              }),
+            });
+            const verifyJson = await verifyRes.json().catch(() => ({}));
+            if (verifyRes.ok && verifyJson?.emailSent) {
+              setVerifyStatusMessage({
+                text: `Verification email sent to ${email}. Please check your inbox or spam folder.`,
+                type: "success",
+              });
+            } else {
+              setVerifyStatusMessage({
+                text: verifyJson?.error || "Account created, but we could not send the email automatically. Click Request Verification Code below.",
+                type: "error",
+              });
+            }
+          } catch {
+            setVerifyStatusMessage({
+              text: "Account created. Click Request Verification Code below to receive your verification email.",
+              type: "error",
+            });
+          }
 
           await supabase.auth.signOut();
           try {

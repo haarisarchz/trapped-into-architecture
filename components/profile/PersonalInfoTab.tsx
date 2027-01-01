@@ -1013,10 +1013,10 @@ export default function PersonalInfoTab({
               <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md font-semibold border border-emerald-200">
                 <CheckCircle2 size={11} /> Phone Verified (+5% earned)
               </span>
-            ) : (user.whatsapp_same_as_phone || !user.whatsapp_number) ? (
+            ) : (
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
-                  <AlertCircle size={11} /> Unverified (Verify for +5%)
+                  <AlertCircle size={11} /> Unverified (Verify for Silver)
                 </span>
                 {isOwner && user.phone && (
                   <button
@@ -1025,14 +1025,10 @@ export default function PersonalInfoTab({
                     disabled={verifyingPhone}
                     className="text-xs text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer disabled:opacity-50"
                   >
-                    {verifyingPhone ? "Verifying..." : "Verify Phone & WhatsApp (+5%)"}
+                    {verifyingPhone ? "Verifying..." : user.whatsapp_same_as_phone || !user.whatsapp_number ? "Verify Phone & WhatsApp (+5%)" : "Verify Phone"}
                   </button>
                 )}
               </div>
-            ) : (
-              <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 bg-gray-50 px-2 py-0.5 rounded-md font-medium border border-gray-200">
-                Verified via WhatsApp Number →
-              </span>
             )}
           </div>
         </div>
@@ -1085,14 +1081,14 @@ export default function PersonalInfoTab({
           )}
           {!user.whatsapp_same_as_phone && user.whatsapp_number && (
             <div className="flex items-center justify-between mt-2 px-1">
-              {user.phone_verified || user.is_phone_verified ? (
+              {user.whatsapp_verified ? (
                 <span className="inline-flex items-center gap-1 text-[11px] text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md font-semibold border border-emerald-200">
-                  <CheckCircle2 size={11} /> WhatsApp Verified (+5% earned)
+                  <CheckCircle2 size={11} /> WhatsApp Verified
                 </span>
               ) : (
                 <div className="flex items-center gap-2">
                   <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
-                    <AlertCircle size={11} /> Unverified (Verify for +5%)
+                    <AlertCircle size={11} /> WhatsApp Unverified (Required for Silver)
                   </span>
                   {isOwner && (
                     <button
@@ -1101,7 +1097,7 @@ export default function PersonalInfoTab({
                       disabled={verifyingPhone}
                       className="text-xs text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer disabled:opacity-50"
                     >
-                      {verifyingPhone ? "Verifying..." : "Verify WhatsApp (+5%)"}
+                      {verifyingPhone ? "Verifying..." : "Verify WhatsApp"}
                     </button>
                   )}
                 </div>

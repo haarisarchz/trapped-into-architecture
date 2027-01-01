@@ -56,9 +56,15 @@ function VerifyPhoneContent() {
           const stored = localStorage.getItem("currentUser");
           if (stored) {
             const parsed = JSON.parse(stored);
-            parsed.phone_verified = true;
-            parsed.is_phone_verified = true;
-            if (data.phone || info.phone) parsed.phone = data.phone || info.phone;
+            if ((info as any).field === "whatsapp_number") {
+              parsed.whatsapp_verified = true;
+              if (data.phone || info.phone) parsed.whatsapp_number = data.phone || info.phone;
+            } else {
+              parsed.phone_verified = true;
+              parsed.is_phone_verified = true;
+              if (parsed.whatsapp_same_as_phone !== false) parsed.whatsapp_verified = true;
+              if (data.phone || info.phone) parsed.phone = data.phone || info.phone;
+            }
             localStorage.setItem("currentUser", JSON.stringify(parsed));
           }
         } catch {}

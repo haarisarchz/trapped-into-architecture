@@ -15,6 +15,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const ua = req.headers.get("user-agent") || null;
+
+    // Prune older stale endpoints for the same user & browser to prevent duplicate fan-out
+    if (userId && ua) {
+      try {
+        await supabaseAdmin
+          .from("push_subscriptions")
+          .delete()
+          .eq("user_id", userId)
+          .eq("user_agent", ua)
+          .neq("endpoint", sub.endpoint);
+      } catch {}
+    }
+
     const row = {
       endpoint: sub.endpoint,
       p256dh: sub.keys.p256dh,
@@ -24,9 +38,9 @@ export async function POST(req: NextRequest) {
       quiz_rate: prefs.quiz_rate ?? "daily",
       allow_jobs: prefs.allow_jobs ?? false,
       job_rate: prefs.job_rate ?? "off",
-      preferred_quiz_hour_ist: prefs.preferred_quiz_hour_ist ?? 10,
+      preferred_quiz_hour_ist: prefs.preferred_quiz_hour_ist ?? 17,
       preferred_job_hour_ist: prefs.preferred_job_hour_ist ?? 19,
-      user_agent: req.headers.get("user-agent") || null,
+      user_agent: ua,
       updated_at: new Date().toISOString(),
     };
 

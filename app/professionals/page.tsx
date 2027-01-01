@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
-import { Heart, Lock, Search, LayoutGrid, List } from "lucide-react";
+import { Heart, Lock, Search, LayoutGrid, List, SlidersHorizontal, X } from "lucide-react";
 
 const TIER_META: Record<string, { label: string; icon: string; style: string; rank: number }> = {
   diamond: {
@@ -51,6 +51,7 @@ export default function ProfessionalsPage() {
   // Controls
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [searchQuery, setSearchQuery] = useState("");
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
   const [sortBy, setSortBy] = useState<"tier" | "name" | "completion">("tier");
   const [perPage, setPerPage] = useState<number>(12);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -66,6 +67,14 @@ export default function ProfessionalsPage() {
   const [selectedSkills, setSelectedSkills] = useState<string[]>([]);
 
   useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const qVal = params.get("search") || params.get("q") || "";
+      const cityVal = params.get("city") || "";
+      if (qVal) setSearchQuery(qVal);
+      if (cityVal) setSelectedCities([cityVal]);
+    } catch {}
+
     let uid = "";
     try {
       const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
@@ -158,9 +167,11 @@ export default function ProfessionalsPage() {
     const q = searchQuery.trim().toLowerCase();
     const list = professionals.filter((p) => {
       if (q) {
+        const tokens = q.split(/\s+/).filter(Boolean);
         const hay = [
           p.display_name,
           p.full_name,
+          p.username,
           p.profession,
           ...(p.cities || []),
           ...(p.states || []),
@@ -169,7 +180,7 @@ export default function ProfessionalsPage() {
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
-        if (!hay.includes(q)) return false;
+        if (!tokens.every((t) => hay.includes(t))) return false;
       }
       if (selectedStates.length > 0 && !(p.states || []).some((s: string) => selectedStates.includes(s))) {
         return false;
@@ -279,16 +290,26 @@ export default function ProfessionalsPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-white">
+    <div className="min-h-screen flex flex-col bg-white overflow-x-hidden">
       <Navbar />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-black mb-6">
-          Professionals
-        </h1>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-black">
+            Professionals
+          </h1>
+          <button
+            type="button"
+            onClick={() => setShowMobileFilters((v) => !v)}
+            className="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold text-gray-800 cursor-pointer"
+          >
+            <SlidersHorizontal size={14} />
+            <span>{showMobileFilters ? "Hide Filters" : "Filters"}</span>
+          </button>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6 items-start">
-          {/* Left Sidebar Filters */}
-          <aside className="bg-white border border-gray-200 rounded-2xl p-4 space-y-5 text-xs">
+          {/* Left Sidebar Filters (hidden on mobile unless toggled) */}
+          <aside className={`${showMobileFilters ? "block" : "hidden"} lg:block bg-white border border-gray-200 rounded-2xl p-4 space-y-5 text-xs`}>
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <span className="font-extrabold text-sm text-gray-900">Filters</span>
               <button
@@ -463,9 +484,9 @@ export default function ProfessionalsPage() {
           </aside>
 
           {/* Right Column */}
-          <div>
+          <div className="min-w-0">
             {/* Top Bar: View By | Search | Sort By */}
-            <div className="flex flex-wrap items-center gap-3 mb-3">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 mb-3">
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-semibold text-gray-600">View By :</span>
                 <div className="inline-flex border border-gray-300 rounded-xl overflow-hidden">
@@ -721,7 +742,7 @@ export default function ProfessionalsPage() {
               </div>
 
               {totalPages > 1 && (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     disabled={currentPage === 1}
@@ -730,20 +751,31 @@ export default function ProfessionalsPage() {
                   >
                     ← Prev
                   </button>
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                    <button
-                      key={page}
-                      type="button"
-                      onClick={() => setCurrentPage(page)}
-                      className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
-                        currentPage === page
-                          ? "bg-black text-white"
-                          : "border border-gray-200 text-gray-700 hover:bg-gray-50"
-                      }`}
-                    >
-                      {page}
-                    </button>
-                  ))}
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter(
+                      (page) =>
+                        page === 1 ||
+                        page === totalPages ||
+                        Math.abs(page - currentPage) <= 1
+                    )
+                    .map((page, idx, arr) => (
+                      <React.Fragment key={page}>
+                        {idx > 0 && page - arr[idx - 1] > 1 && (
+                          <span className="px-1.5 text-gray-400">…</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCurrentPage(page)}
+                          className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${
+                            currentPage === page
+                              ? "bg-black text-white"
+                              : "border border-gray-200 text-gray-700 hover:bg-gray-50"
+                          }`}
+                        >
+                          {page}
+                        </button>
+                      </React.Fragment>
+                    ))}
                   <button
                     type="button"
                     disabled={currentPage === totalPages}

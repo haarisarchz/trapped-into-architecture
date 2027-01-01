@@ -137,9 +137,41 @@ export default function InteractiveHome({
   // Search Bar State
   const [searchQuery, setSearchQuery] = useState("");
   const [cityQuery, setCityQuery] = useState("");
+  const [proMatches, setProMatches] = useState<any[]>([]);
+  const [showSearchDropdown, setShowSearchDropdown] = useState(false);
+
+  useEffect(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (q.length < 2) {
+      setProMatches([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/professionals?q=${encodeURIComponent(q)}`);
+        const data = res.ok ? await res.json() : null;
+        const rows = Array.isArray(data?.professionals) ? data.professionals : [];
+        const tokens = q.split(/\s+/).filter(Boolean);
+        const matched = rows
+          .filter((p: any) => {
+            const hay = [p.display_name, p.full_name, p.username, p.profession]
+              .filter(Boolean)
+              .join(" ")
+              .toLowerCase();
+            return tokens.every((t) => hay.includes(t));
+          })
+          .slice(0, 4);
+        setProMatches(matched);
+      } catch {
+        setProMatches([]);
+      }
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setShowSearchDropdown(false);
     const params = new URLSearchParams();
     if (searchQuery.trim()) params.set("search", searchQuery.trim());
     if (cityQuery.trim()) params.set("city", cityQuery.trim());
@@ -305,15 +337,54 @@ export default function InteractiveHome({
             onSubmit={handleSearchSubmit}
             className="bg-slate-100 p-1.5 sm:p-2 rounded-2xl border-2 border-slate-900 max-w-3xl mx-auto flex flex-col sm:flex-row gap-2 shadow-sm mb-3.5"
           >
-            <div className="flex-1 flex items-center gap-2.5 px-3.5 py-2.5 bg-white rounded-xl border border-slate-400">
+            <div className="relative flex-1 flex items-center gap-2.5 px-3.5 py-2.5 bg-white rounded-xl border border-slate-400">
               <Search className="w-4 h-4 text-slate-500 shrink-0" />
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search role, firm, or skill (e.g. Junior Architect, Revit)..."
+                onFocus={() => setShowSearchDropdown(true)}
+                onBlur={() => setTimeout(() => setShowSearchDropdown(false), 180)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setShowSearchDropdown(true);
+                }}
+                placeholder="Search jobs, firms, skills, or architect name..."
                 className="w-full text-sm bg-transparent outline-none text-slate-900 placeholder-slate-500"
               />
+              {showSearchDropdown && searchQuery.trim().length >= 2 && (
+                <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 overflow-hidden text-left">
+                  <button
+                    type="button"
+                    onMouseDown={() => router.push(`/jobs?search=${encodeURIComponent(searchQuery.trim())}${cityQuery.trim() ? `&city=${encodeURIComponent(cityQuery.trim())}` : ""}`)}
+                    className="w-full px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50 border-b border-slate-100 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>💼 Search Jobs for &ldquo;{searchQuery.trim()}&rdquo;</span>
+                    <span className="text-slate-400">→</span>
+                  </button>
+                  <button
+                    type="button"
+                    onMouseDown={() => router.push(`/professionals?search=${encodeURIComponent(searchQuery.trim())}${cityQuery.trim() ? `&city=${encodeURIComponent(cityQuery.trim())}` : ""}`)}
+                    className="w-full px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-amber-50 border-b border-slate-100 flex items-center justify-between cursor-pointer"
+                  >
+                    <span>👤 Search Professionals for &ldquo;{searchQuery.trim()}&rdquo;</span>
+                    <span className="text-amber-600">→</span>
+                  </button>
+                  {proMatches.map((p: any) => (
+                    <button
+                      key={p.id || p.username}
+                      type="button"
+                      onMouseDown={() => router.push(`/professionals?search=${encodeURIComponent(p.full_name || p.display_name || p.username)}`)}
+                      className="w-full px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                    >
+                      <span className="font-semibold truncate">
+                        {p.display_name || p.full_name}
+                        {p.profession ? ` • ${p.profession}` : ""}
+                      </span>
+                      <span className="text-[11px] text-slate-400 shrink-0 ml-2">Profile →</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex-1 sm:max-w-[200px] flex items-center gap-2.5 px-3.5 py-2.5 bg-white rounded-xl border border-slate-400">
               <MapPin className="w-4 h-4 text-slate-500 shrink-0" />

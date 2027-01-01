@@ -158,45 +158,58 @@ export async function POST(req: Request) {
 
       if (sendResult.error) {
         console.warn("Resend send error:", sendResult.error.message);
-      } else {
-        // Log notification for CEO activity feed (deduplicated within 10 minutes per email)
-        try {
-          const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-          const { data: recentLogs } = await supabase
-            .from("contact_inquiries")
-            .select("id")
-            .eq("subject", "USER_VERIFICATION_SENT")
-            .eq("email", cleanEmail)
-            .gte("created_at", tenMinsAgo)
-            .limit(1);
-
-          if (!recentLogs || recentLogs.length === 0) {
-            await supabase.from("contact_inquiries").insert([
-              {
-                name: recipientName,
-                email: cleanEmail,
-                subject: "USER_VERIFICATION_SENT",
-                message: `Verification link & code dispatched to: ${cleanEmail} (${recipientName})`,
-                is_read: false,
-              },
-            ]);
-          }
-        } catch (e) {}
+        return NextResponse.json(
+          {
+            success: false,
+            emailSent: false,
+            error: sendResult.error.message || "Email delivery failed.",
+            code: process.env.NODE_ENV !== "production" ? code : undefined,
+          },
+          { status: 502 }
+        );
       }
+
+      // Log notification for CEO activity feed (deduplicated within 10 minutes per email)
+      try {
+        const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        const { data: recentLogs } = await supabase
+          .from("contact_inquiries")
+          .select("id")
+          .eq("subject", "USER_VERIFICATION_SENT")
+          .eq("email", cleanEmail)
+          .gte("created_at", tenMinsAgo)
+          .limit(1);
+
+        if (!recentLogs || recentLogs.length === 0) {
+          await supabase.from("contact_inquiries").insert([
+            {
+              name: recipientName,
+              email: cleanEmail,
+              subject: "USER_VERIFICATION_SENT",
+              message: `Verification link & code dispatched to: ${cleanEmail} (${recipientName})`,
+              is_read: false,
+            },
+          ]);
+        }
+      } catch (e) {}
 
       return NextResponse.json({
         success: true,
         message: `Verification email sent to ${cleanEmail}.`,
-        emailSent: !sendResult.error,
+        emailSent: true,
         code: process.env.NODE_ENV !== "production" ? code : undefined,
       });
     } catch (sendErr: any) {
       console.warn("Resend exception:", sendErr.message);
-      return NextResponse.json({
-        success: true,
-        message: "Code generated, but email delivery had an issue.",
-        code: process.env.NODE_ENV !== "production" ? code : undefined,
-      });
+      return NextResponse.json(
+        {
+          success: false,
+          emailSent: false,
+          error: sendErr?.message || "Email delivery failed.",
+          code: process.env.NODE_ENV !== "production" ? code : undefined,
+        },
+        { status: 502 }
+      );
     }
   } catch (err: any) {
     console.error("Verification code API error:", err);

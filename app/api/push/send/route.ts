@@ -128,7 +128,9 @@ async function buildPayload(mode: PushMode) {
     "🏛️ Have you completed today's quiz?",
     "🏛️ Quiz Challenge • TI2A",
   ];
-  const dayIdx = new Date().getDate() % quizTitles.length;
+  const todayStr = getTodayIstDateStr();
+  const dayNum = Number(todayStr.split("-")[2] || "1");
+  const dayIdx = dayNum % quizTitles.length;
 
   return {
     title:
@@ -137,7 +139,7 @@ async function buildPayload(mode: PushMode) {
         : quizTitles[dayIdx],
     body: "Tap to Play Now →",
     image: imageUrl,
-    url: pickedId ? `/quizzes?quick=1&qid=${encodeURIComponent(pickedId)}` : "/quizzes?quick=1",
+    url: pickedId ? `/quizzes/quick-daily?quick=1&qid=${encodeURIComponent(pickedId)}` : "/quizzes/quick-daily?quick=1",
     tag: "ti2a-daily-quiz",
     requireInteraction: true,
   };
@@ -177,7 +179,7 @@ async function executeSend(mode: PushMode, directSub?: any, targetEndpoint?: str
     } else if (mode === "daily_jobs") {
       query = query.eq("allow_jobs", true);
     } else if (mode === "weekly_reg_nudge") {
-      query = query.is("user_id", null);
+      query = query.is("user_id", null).eq("allow_quizzes", false);
     }
 
     const { data, error } = await query;
@@ -289,6 +291,30 @@ export async function GET(req: NextRequest) {
     );
   }
   const mode = (req.nextUrl.searchParams.get("mode") || "daily_quiz") as PushMode;
+  const todayIst = getTodayIstDateStr();
+  const dedupSubject = `PUSH_SENT_${mode.toUpperCase()}_${todayIst}`;
+
+  // Prevent duplicate cron delivery on the same IST day
+  try {
+    const { data: alreadySent } = await supabaseAdmin
+      .from("contact_inquiries")
+      .select("id")
+      .eq("subject", dedupSubject)
+      .limit(1);
+    if (alreadySent && alreadySent.length > 0) {
+      return NextResponse.json({ ok: true, skipped: "already_sent_today", mode, date: todayIst });
+    }
+    await supabaseAdmin.from("contact_inquiries").insert([
+      {
+        name: "System Cron",
+        email: "cron@trappedintoarchitecture.com",
+        subject: dedupSubject,
+        message: `Dispatched ${mode} push for ${todayIst}`,
+        is_read: true,
+      },
+    ]);
+  } catch {}
+
   const primaryResponse = await executeSend(mode);
 
   // Combine secondary schedules inside the 2 Vercel Hobby crons:

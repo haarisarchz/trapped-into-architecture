@@ -7,12 +7,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  if (!event.data) return;
-
   let payload = {
     title: "Trapped Into Architecture",
     body: "Tap to view today's update on TI2A",
-    url: "/quizzes?quick=1",
+    url: "/quizzes/quick-daily?quick=1",
     tag: "ti2a-push",
     actions: [
       { action: "open", title: "Open Now →" },
@@ -20,11 +18,13 @@ self.addEventListener("push", (event) => {
     ],
   };
 
-  try {
-    const parsed = event.data.json();
-    payload = { ...payload, ...parsed };
-  } catch {
-    payload.body = event.data.text() || payload.body;
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    } catch {
+      payload.body = event.data.text() || payload.body;
+    }
   }
 
   const tag = payload.tag || "ti2a-push";
@@ -36,8 +36,6 @@ self.addEventListener("push", (event) => {
   const autoCloseMs =
     typeof payload.autoCloseMs === "number"
       ? payload.autoCloseMs
-      : tag.startsWith("ti2a-ceo-")
-      ? 5000
       : tag === "ti2a-daily-jobs"
       ? 20000
       : 0;
@@ -45,16 +43,17 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     (async () => {
       await self.registration.showNotification(payload.title, {
-        body: payload.body,
+        body: payload.body || "New update on Trapped Into Architecture",
         icon: "/icon-192.png",
         badge: "/icon-192.png",
         ...(payload.image ? { image: payload.image } : {}),
         tag,
-        renotify: true,
+        renotify: Boolean(payload.renotify),
+        silent: Boolean(payload.silent),
         requireInteraction: shouldKeepOpen,
         data: {
-          url: payload.url || "/quizzes?quick=1",
-          settingsUrl: payload.settingsUrl || "/quizzes?notif=settings",
+          url: payload.url || "/quizzes/quick-daily?quick=1",
+          settingsUrl: payload.settingsUrl || "/quizzes/quick-daily?notif=settings",
         },
         actions: tag.startsWith("ti2a-ceo-")
           ? [{ action: "open", title: "Open Admin →" }]
@@ -76,8 +75,8 @@ self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data || {};
   const targetPath =
     event.action === "settings"
-      ? data.settingsUrl || "/quizzes?notif=settings"
-      : data.url || "/quizzes?quick=1";
+      ? data.settingsUrl || "/quizzes/quick-daily?notif=settings"
+      : data.url || "/quizzes/quick-daily?quick=1";
 
   const fullUrl = new URL(targetPath, self.location.origin).href;
 
