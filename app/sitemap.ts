@@ -255,6 +255,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.8,
       });
 
+      sitemapData.push({
+        url: `${BASE_URL}/quizzes/quick-daily`,
+        lastModified: new Date(),
+        changeFrequency: 'daily',
+        priority: 0.85,
+      });
+
       quizzes.forEach((quiz) => {
         if (quiz.slug) {
           sitemapData.push({

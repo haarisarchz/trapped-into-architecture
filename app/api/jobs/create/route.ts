@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { notifyIndexNow } from "@/lib/indexnow";
+import { generateJobUrl } from "@/utils/jobUrl";
 
 export async function POST(req: Request) {
   try {
@@ -152,6 +154,14 @@ export async function POST(req: Request) {
     }
 
     const firstJob = createdJobs && createdJobs.length > 0 ? createdJobs[0] : null;
+
+    // 7. Notify IndexNow for immediately published/active jobs (non-blocking)
+    const liveUrls = (createdJobs || [])
+      .filter((j: any) => j && (j.status === "published" || j.status === "active"))
+      .map((j: any) => generateJobUrl(j));
+    if (liveUrls.length > 0) {
+      void notifyIndexNow([...liveUrls, "/jobs"]);
+    }
 
     return NextResponse.json(
       {

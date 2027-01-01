@@ -1,14 +1,24 @@
 # Trapped Into Architecture (TI2A)
 
-> The premier career platform and verified job board dedicated exclusively to Architecture, Interior Design, Architectural Drafting, and Studio Hiring in India.
+> India's dedicated career, networking, education, and knowledge platform for Architects, Interior Designers, 3D Visualizers, Architectural Draftspersons, Architecture Students, and Design Studios.
 
 ## About
-Trapped Into Architecture (https://trappedintoarchitecture.com) connects qualified architects, interior designers, 3D visualizers, landscape architects, and architectural draftspersons with top architecture studios and firms across India.
+Trapped Into Architecture (https://trappedintoarchitecture.com) connects architecture & interior design professionals, students, firms, and academic institutions across India and globally through verified job listings, firm directories, professional profiles, NIRF-ranked college comparisons, entrance exam guides, and daily architecture quizzes.
 
-## Key Offerings & Directory
-- Architecture Jobs: https://trappedintoarchitecture.com/jobs
+## Core Directories & Platform Features
+- Architecture & Interior Design Jobs: https://trappedintoarchitecture.com/jobs
 - Architecture Internships: https://trappedintoarchitecture.com/internships
 - Architecture Firms & Studios Directory: https://trappedintoarchitecture.com/companies
+- Verified Architecture Professionals Directory: https://trappedintoarchitecture.com/professionals
+- Architecture Colleges & Institutions Directory: https://trappedintoarchitecture.com/institutions
+- Compare Architecture Colleges: https://trappedintoarchitecture.com/compare-institutions
+- NIRF Architecture Rankings: https://trappedintoarchitecture.com/institutions/nirf-rankings/2025
+- Architecture Entrance & Licensing Exams (NATA, JEE Paper 2, GATE AR): https://trappedintoarchitecture.com/exams
+- Practice Exams & Mock Tests: https://trappedintoarchitecture.com/practice-exams
+- Weekly Architecture Quizzes: https://trappedintoarchitecture.com/quizzes
+- Quick Daily Architecture Quiz (5-Min Challenge): https://trappedintoarchitecture.com/quizzes/quick-daily
+- Architectural Landmarks & Case Studies: https://trappedintoarchitecture.com/resources/landmarks
+- Architecture Career Advice & Resume Tips: https://trappedintoarchitecture.com/career-advice
 - Post a Job (For Employers & Studios): https://trappedintoarchitecture.com/post-a-job
 
 ## Major Role Categories (Clubbed & Normalized)
@@ -33,5 +43,6 @@ Trapped Into Architecture (https://trappedintoarchitecture.com) connects qualifi
 
 ## Contact & Platform Info
 - Website: https://trappedintoarchitecture.com
+- Sitemap: https://trappedintoarchitecture.com/sitemap.xml
 - Contact Email: admin.ti2a@gmail.com
 - Social: @trappedintoarchitecture on Instagram, Telegram channels for Tamil Nadu, Kerala, Karnataka, Andhra/Telangana.
