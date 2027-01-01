@@ -172,22 +172,25 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           {renderNavLink({ label: "Analytics", href: "/admin/analytics", icon: BarChart3 })}
         </div>
 
-        {/* Jobs & Internships */}
+        {/* Standalone Category: Manage Jobs & Internships */}
         <div className="space-y-0.5">
-          <button
-            type="button"
-            onClick={() => setJobsOpen(!jobsOpen)}
-            className="w-full flex items-center justify-between px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 cursor-pointer"
-          >
-            <span>Jobs &amp; Internships</span>
-            {jobsOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-          </button>
-          {jobsOpen && (
-            <div className="space-y-0.5">
-              {renderNavLink({ label: "Manage Jobs", href: "/admin/jobs", icon: Briefcase })}
-              {renderNavLink({ label: "Add New Job", href: "/admin/add-job", icon: PlusCircle })}
-            </div>
-          )}
+          <div className="group flex items-center justify-between rounded-lg hover:bg-slate-800/50 transition-colors">
+            <Link
+              href="/admin/jobs"
+              className="flex-1 min-w-0 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 truncate"
+            >
+              Manage Jobs &amp; Internships
+            </Link>
+            <a
+              href="/admin/jobs"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open Manage Jobs & Internships in new tab"
+              className="p-1.5 text-slate-500 hover:text-slate-100 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </div>
 
         {/* Standalone Category: Manage Companies */}
@@ -270,11 +273,10 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             <div className="space-y-0.5">
               {isSuperAdminOrCeo && renderNavLink({ label: "Dispatched Mails", href: "/admin/mails", icon: Mail })}
               {isSuperAdminOrCeo && renderNavLink({ label: "Dispatched WhatsApp", href: "/admin/whatsapp", icon: MessageCircle })}
-              {isSuperAdminOrCeo && renderNavLink({ label: "Subscriptions & SEO", href: "/admin/subscriptions", icon: Bell })}
+              {isSuperAdminOrCeo && renderNavLink({ label: "Subscriptions", href: "/admin/subscriptions", icon: Bell })}
               {renderNavLink({ label: "News Feed & Approvals", href: "/admin/news-feed", icon: Newspaper })}
               {isSuperAdminOrCeo && renderNavLink({ label: "Contact & Messages", href: "/admin/contact", icon: MessageSquare })}
-              {isCEO && renderNavLink({ label: "Growth Autopilot", href: "/admin/growth", icon: TrendingUp })}
-              {isSuperAdminOrCeo && renderNavLink({ label: "Content Studio", href: "/admin/content-studio", icon: Sparkles })}
+              {isSuperAdminOrCeo && renderNavLink({ label: "Growth, Content & SEO", href: "/admin/growth", icon: TrendingUp })}
             </div>
           )}
         </div>

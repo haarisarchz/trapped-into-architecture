@@ -514,13 +514,13 @@ export default function SubscriptionsHubPage() {
             <div>
               <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/60 mb-1">
                 <Bell size={12} className="text-emerald-600" />
-                <span>Audience &amp; SEO Center</span>
+                <span>Audience Center</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                Subscriptions &amp; Job SEO Hub
+                Subscriptions
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Manage alert subscribers, review lead coordinates, and monitor dynamic City &amp; State job landing pages.
+                Monitor alert subscribers, fortnightly briefing recipients, and registered candidate profiles.
               </p>
             </div>
           </div>
@@ -589,54 +589,25 @@ export default function SubscriptionsHubPage() {
             </div>
           </div>
 
-          {/* Card 4: Indexed SEO Hubs */}
+          {/* Card 4: Job Alert Subscribers */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Job SEO Landing Pages</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Job Alerts</span>
               <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                <Globe size={16} />
+                <Bell size={16} />
               </div>
             </div>
             <div className="mt-3">
-              <span className="text-3xl font-black text-slate-900">{totalSeoPages}</span>
-              <p className="text-[11px] text-emerald-600 font-semibold mt-1">
-                {activeLandingPagesCount} Active Hubs (≥ 5 jobs / Metros)
+              <span className="text-3xl font-black text-slate-900">{alertSubscribers}</span>
+              <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                Guest job alert subscribers
               </p>
             </div>
           </div>
         </div>
 
-        {/* TAB SWITCHER */}
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setActiveTab("subscribers")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 cursor-pointer ${
-                activeTab === "subscribers"
-                  ? "bg-black text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:text-black border border-slate-200"
-              }`}
-            >
-              <Users size={15} />
-              <span>Subscribers Directory ({subscribers.length})</span>
-            </button>
-
-            <button
-              onClick={() => setActiveTab("pages")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-2 cursor-pointer ${
-                activeTab === "pages"
-                  ? "bg-black text-white shadow-xs"
-                  : "bg-white text-slate-600 hover:text-black border border-slate-200"
-              }`}
-            >
-              <MapPin size={15} />
-              <span>City &amp; State SEO Pages Directory ({totalSeoPages})</span>
-            </button>
-          </div>
-        </div>
-
-        {/* TAB 1: SUBSCRIBERS DIRECTORY */}
-        {activeTab === "subscribers" && (
+        {/* SUBSCRIBERS DIRECTORY */}
+        {true && (
           <div className="space-y-4">
             {/* SEARCH & FILTER CONTROLS */}
             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">

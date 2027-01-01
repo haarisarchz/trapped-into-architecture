@@ -206,27 +206,8 @@ export default function AdminQuickMenu() {
         {navItem("/admin/activity", "Admin Activity")}
         {navItem("/admin/analytics", "Analytics")}
 
-        {/* 2. Jobs & Internships (Expandable) */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setJobOpen(!jobOpen)}
-            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
-              isJobActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
-            }`}
-          >
-            <span>Jobs &amp; Internships</span>
-            {jobOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
-          </button>
-          {jobOpen && (
-            <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
-              {navItem("/admin/jobs", "Manage Jobs", true)}
-              {navItem("/admin/add-job", "Add New Job", true)}
-            </div>
-          )}
-        </div>
-
-        {/* 3. Direct Links: Manage Companies & Manage Users */}
+        {/* 2. Standalone Direct Links */}
+        {navItem("/admin/jobs", "Manage Jobs & Internships")}
         {navItem("/admin/companies", "Manage Companies")}
         {isCeoOrSuper && navItem("/admin/users", "Manage Users")}
 
@@ -270,11 +251,10 @@ export default function AdminQuickMenu() {
             <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
               {isCeoOrSuper && navItem("/admin/mails", "Dispatched Mails", true)}
               {isCeoOrSuper && navItem("/admin/whatsapp", "Dispatched WhatsApp", true)}
-              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions & SEO", true)}
+              {isCeoOrSuper && navItem("/admin/subscriptions", "Subscriptions", true)}
               {navItem("/admin/news-feed", "News Feed & Approvals", true)}
               {isCeoOrSuper && navItem("/admin/contact", "Contact & Messages", true)}
-              {isCeo && navItem("/admin/growth", "Growth Autopilot", true)}
-              {isCeoOrSuper && navItem("/admin/content-studio", "Content Studio", true)}
+              {isCeoOrSuper && navItem("/admin/growth", "Growth, Content & SEO", true)}
             </div>
           )}
         </div>
