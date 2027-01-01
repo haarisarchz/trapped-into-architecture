@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { notifyIndexNow } from "@/lib/indexnow";
 import { generateJobUrl } from "@/utils/jobUrl";
-import { sendCeoAlert } from "@/lib/pushCeo";
+import { sendPushToCeo } from "@/lib/pushCeo";
 
 const SITE = "https://trappedintoarchitecture.com";
 
@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "send_ceo_reminder") {
-      const result = await sendCeoAlert({
+      const result = await sendPushToCeo({
         title: "📢 TI2A Growth Reminder",
         body: "Today's 1-click WhatsApp, LinkedIn & Quiz posts are ready. Tap to copy & share!",
         url: "/admin/growth",
