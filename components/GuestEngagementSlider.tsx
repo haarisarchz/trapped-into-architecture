@@ -290,7 +290,7 @@ export default function GuestEngagementSlider() {
     }
   };
 
-  if (!visible || isQuizActive || isUserLoggedInOrRegistered()) return null;
+  if (!visible || isQuizActive || pathname === "/quizzes/quick-daily" || isUserLoggedInOrRegistered()) return null;
 
   const isJobPage = pathname && pathname.startsWith("/jobs/");
 

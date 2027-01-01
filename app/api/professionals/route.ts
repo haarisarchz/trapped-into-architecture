@@ -105,9 +105,11 @@ export async function GET(req: Request) {
       );
 
       // Base card info — Professionals directory prioritizes Full Name (+ Salutation, default Ar.)
-      const rawFullName = (p.full_name || p.display_name || p.username || "").trim();
+      const rawFullName = (p.full_name || p.display_name || p.username || "")
+        .trim()
+        .replace(/^(ar|dr|prof|er|mr|ms|mrs)\.(?=\S)/i, "$1. ");
       const salutation = (p.salutation || "Ar.").trim();
-      const hasSalutationPrefix = /^(ar|dr|prof|er|mr|ms|mrs)\.?\s+/i.test(rawFullName);
+      const hasSalutationPrefix = /^(?:(?:ar|dr|prof|er|mr|ms|mrs)\.\s*|(?:ar|dr|prof|er|mr|ms|mrs)\s+)/i.test(rawFullName);
       const directoryName =
         salutation && !hasSalutationPrefix ? `${salutation} ${rawFullName}` : rawFullName;
 

@@ -303,6 +303,7 @@ export function GlobalPushOptInToasts() {
   // Persist across route changes once activeToast is shown, until user explicitly allows or cancels.
   useEffect(() => {
     if (!isWebPushSupported()) return;
+    if (pathname === "/quizzes/quick-daily") return;
     if (activeToast !== null) return;
     if (Notification.permission === "denied") return;
 
