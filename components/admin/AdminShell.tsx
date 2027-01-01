@@ -190,11 +190,49 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           )}
         </div>
 
-        {/* Direct Links: Manage Companies & Manage Users */}
+        {/* Standalone Category: Manage Companies */}
         <div className="space-y-0.5">
-          {renderNavLink({ label: "Manage Companies", href: "/admin/companies", icon: Building2 })}
-          {isSuperAdminOrCeo && renderNavLink({ label: "Manage Users", href: "/admin/users", icon: Users })}
+          <div className="group flex items-center justify-between rounded-lg hover:bg-slate-800/50 transition-colors">
+            <Link
+              href="/admin/companies"
+              className="flex-1 min-w-0 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 truncate"
+            >
+              Manage Companies
+            </Link>
+            <a
+              href="/admin/companies"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open Manage Companies in new tab"
+              className="p-1.5 text-slate-500 hover:text-slate-100 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
         </div>
+
+        {/* Standalone Category: Manage Users */}
+        {isSuperAdminOrCeo && (
+          <div className="space-y-0.5">
+            <div className="group flex items-center justify-between rounded-lg hover:bg-slate-800/50 transition-colors">
+              <Link
+                href="/admin/users"
+                className="flex-1 min-w-0 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 truncate"
+              >
+                Manage Users
+              </Link>
+              <a
+                href="/admin/users"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open Manage Users in new tab"
+                className="p-1.5 text-slate-500 hover:text-slate-100 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        )}
 
         {/* Database Section (CEO only) */}
         {isCEO && (
@@ -245,11 +283,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   );
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#eef2f6] text-slate-900">
-      <Navbar />
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#eef2f6] text-slate-900">
+      <div className="shrink-0">
+        <Navbar />
+      </div>
 
       {/* Mobile Admin Menu Bar (Main /admin page only) */}
-      <div className="lg:hidden bg-[#0b1120] text-slate-100 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between">
+      <div className="lg:hidden bg-[#0b1120] text-slate-100 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
@@ -263,9 +303,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </Link>
       </div>
 
-      {/* Body: Left Sidebar + Right Main Panel (Main /admin page only) */}
-      <div className="flex flex-1 min-h-0">
-        <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen border-r border-slate-800 bg-[#0b1120]">
+      {/* Body: Left Sidebar (own scrollbar) + Right Admin Page (separate scrollbar) */}
+      <div className="flex flex-1 min-h-0 lg:overflow-hidden">
+        <aside className="hidden lg:block w-64 shrink-0 h-full border-r border-slate-800 bg-[#0b1120]">
           {sidebarContent}
         </aside>
 
@@ -291,7 +331,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </div>
         )}
 
-        <div className="flex-1 min-w-0 flex flex-col bg-[#eef2f6]">
+        <div className="flex-1 min-w-0 flex flex-col bg-[#eef2f6] lg:h-full lg:overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate-200/70 [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
           <main className="flex-1 min-w-0">{children}</main>
           <Footer />
         </div>
