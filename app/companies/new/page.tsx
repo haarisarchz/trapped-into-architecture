@@ -198,6 +198,32 @@ export default function RegisterPracticePage() {
       });
 
       const baseSlug = generateCompanySlug(firmName.trim());
+      // Prevent duplicate studio by name, email, or phone
+      const cleanName = firmName.trim();
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanPhone10 = phone.replace(/\D/g, "").slice(-10);
+      const { data: existingMatches } = await supabase
+        .from("companies")
+        .select("firm_name, email, phone")
+        .or(
+          [
+            `firm_name.ilike.${cleanName}`,
+            cleanEmail ? `email.ilike.${cleanEmail}` : "",
+            cleanPhone10.length >= 10 ? `phone.ilike.%${cleanPhone10}%` : "",
+          ]
+            .filter(Boolean)
+            .join(",")
+        )
+        .limit(1);
+
+      if (existingMatches && existingMatches.length > 0) {
+        alert(
+          `A studio matching "${existingMatches[0].firm_name}" already exists with this name, email, or phone number. Please search for it in Companies and claim it instead.`
+        );
+        setLoading(false);
+        return;
+      }
+
       let finalSlug = baseSlug;
 
       // Check if slug already exists
