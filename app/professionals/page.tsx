@@ -111,43 +111,74 @@ export default function ProfessionalsPage() {
     load();
   }, []);
 
-  // Dynamic filter options from live profiles
+  // Dynamic filter options from live profiles (case-insensitive deduplication)
   const filterOptions = useMemo(() => {
-    const states = new Set<string>();
-    const cities = new Set<string>();
-    const professions = new Set<string>();
-    const qualifications = new Set<string>();
-    const specializations = new Set<string>();
-    const skills = new Set<string>();
+    const states = new Map<string, string>();
+    const cities = new Map<string, string>();
+    const professions = new Map<string, string>();
+    const qualifications = new Map<string, string>();
+    const specializations = new Map<string, string>();
+    const skills = new Map<string, string>();
+
+    const addUnique = (map: Map<string, string>, raw?: string | null) => {
+      const cleaned = String(raw || "").trim().replace(/\s+/g, " ");
+      if (!cleaned) return;
+      const key = cleaned.toLowerCase();
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, cleaned);
+      } else if (
+        (existing === existing.toUpperCase() || existing === existing.toLowerCase()) &&
+        cleaned !== cleaned.toUpperCase() &&
+        cleaned !== cleaned.toLowerCase()
+      ) {
+        // Prefer Title/Mixed Case (e.g. "Chennai") over ALL CAPS ("CHENNAI") or all lowercase
+        map.set(key, cleaned);
+      }
+    };
+
+    const sortCI = (map: Map<string, string>) =>
+      Array.from(map.values()).sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: "base" })
+      );
 
     professionals.forEach((p) => {
-      (p.states || []).forEach((s: string) => states.add(s));
-      (p.cities || []).forEach((c: string) => cities.add(c));
+      (p.states || []).forEach((s: string) => addUnique(states, s));
+      (p.cities || []).forEach((c: string) => addUnique(cities, c));
       if (p.profession) {
         String(p.profession)
           .split(",")
-          .map((x) => x.trim())
-          .filter(Boolean)
-          .forEach((x) => professions.add(x));
+          .forEach((x) => addUnique(professions, x));
       }
-      if (p.highest_qualification) qualifications.add(p.highest_qualification);
-      (p.specializations || []).forEach((sp: string) => specializations.add(sp));
-      (p.software_skills || []).forEach((sk: string) => skills.add(sk));
+      if (p.highest_qualification) addUnique(qualifications, p.highest_qualification);
+      (p.specializations || []).forEach((sp: string) => addUnique(specializations, sp));
+      (p.software_skills || []).forEach((sk: string) => addUnique(skills, sk));
     });
 
     return {
-      states: Array.from(states).sort(),
-      cities: Array.from(cities).sort(),
-      professions: Array.from(professions).sort(),
-      qualifications: Array.from(qualifications).sort(),
-      specializations: Array.from(specializations).sort(),
-      skills: Array.from(skills).sort(),
+      states: sortCI(states),
+      cities: sortCI(cities),
+      professions: sortCI(professions),
+      qualifications: sortCI(qualifications),
+      specializations: sortCI(specializations),
+      skills: sortCI(skills),
     };
   }, [professionals]);
 
   const toggleItem = (list: string[], setList: (v: string[]) => void, val: string) => {
     setCurrentPage(1);
-    setList(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
+    const key = val.trim().replace(/\s+/g, " ").toLowerCase();
+    const exists = list.some((x) => x.trim().replace(/\s+/g, " ").toLowerCase() === key);
+    setList(
+      exists
+        ? list.filter((x) => x.trim().replace(/\s+/g, " ").toLowerCase() !== key)
+        : [...list, val]
+    );
+  };
+
+  const hasSelected = (list: string[], val: string) => {
+    const key = val.trim().replace(/\s+/g, " ").toLowerCase();
+    return list.some((x) => x.trim().replace(/\s+/g, " ").toLowerCase() === key);
   };
 
   const clearFilters = () => {
@@ -164,6 +195,14 @@ export default function ProfessionalsPage() {
   };
 
   const filtered = useMemo(() => {
+    const norm = (v?: string | null) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+    const selStates = new Set(selectedStates.map(norm));
+    const selCities = new Set(selectedCities.map(norm));
+    const selProfs = new Set(selectedProfessions.map(norm));
+    const selQuals = new Set(selectedQualifications.map(norm));
+    const selSpecs = new Set(selectedSpecializations.map(norm));
+    const selSkills = new Set(selectedSkills.map(norm));
+
     const q = searchQuery.trim().toLowerCase();
     const list = professionals.filter((p) => {
       if (q) {
@@ -182,27 +221,25 @@ export default function ProfessionalsPage() {
           .toLowerCase();
         if (!tokens.every((t) => hay.includes(t))) return false;
       }
-      if (selectedStates.length > 0 && !(p.states || []).some((s: string) => selectedStates.includes(s))) {
+      if (selStates.size > 0 && !(p.states || []).some((s: string) => selStates.has(norm(s)))) {
         return false;
       }
-      if (selectedCities.length > 0 && !(p.cities || []).some((c: string) => selectedCities.includes(c))) {
+      if (selCities.size > 0 && !(p.cities || []).some((c: string) => selCities.has(norm(c)))) {
         return false;
       }
-      if (selectedProfessions.length > 0) {
+      if (selProfs.size > 0) {
         const profs = String(p.profession || "")
           .split(",")
-          .map((x) => x.trim());
-        if (!selectedProfessions.some((sp) => profs.includes(sp))) return false;
+          .map(norm)
+          .filter(Boolean);
+        if (!profs.some((pr) => selProfs.has(pr))) return false;
       }
-      if (
-        selectedQualifications.length > 0 &&
-        !selectedQualifications.includes(p.highest_qualification || "")
-      ) {
+      if (selQuals.size > 0 && !selQuals.has(norm(p.highest_qualification))) {
         return false;
       }
       if (
-        selectedSpecializations.length > 0 &&
-        !(p.specializations || []).some((sp: string) => selectedSpecializations.includes(sp))
+        selSpecs.size > 0 &&
+        !(p.specializations || []).some((sp: string) => selSpecs.has(norm(sp)))
       ) {
         return false;
       }
@@ -211,8 +248,8 @@ export default function ProfessionalsPage() {
       }
       if (coaOnly && !p.coa_registered) return false;
       if (
-        selectedSkills.length > 0 &&
-        !(p.software_skills || []).some((sk: string) => selectedSkills.includes(sk))
+        selSkills.size > 0 &&
+        !(p.software_skills || []).some((sk: string) => selSkills.has(norm(sk)))
       ) {
         return false;
       }
@@ -335,7 +372,7 @@ export default function ProfessionalsPage() {
                     <label key={st} className="flex items-center gap-2 text-gray-600 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={selectedStates.includes(st)}
+                        checked={hasSelected(selectedStates, st)}
                         onChange={() => toggleItem(selectedStates, setSelectedStates, st)}
                         className="rounded border-gray-300"
                       />
@@ -355,7 +392,7 @@ export default function ProfessionalsPage() {
                     <label key={c} className="flex items-center gap-2 text-gray-600 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={selectedCities.includes(c)}
+                        checked={hasSelected(selectedCities, c)}
                         onChange={() => toggleItem(selectedCities, setSelectedCities, c)}
                         className="rounded border-gray-300"
                       />
@@ -375,7 +412,7 @@ export default function ProfessionalsPage() {
                     <label key={pr} className="flex items-center gap-2 text-gray-600 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={selectedProfessions.includes(pr)}
+                        checked={hasSelected(selectedProfessions, pr)}
                         onChange={() => toggleItem(selectedProfessions, setSelectedProfessions, pr)}
                         className="rounded border-gray-300"
                       />
@@ -395,7 +432,7 @@ export default function ProfessionalsPage() {
                     <label key={q} className="flex items-center gap-2 text-gray-600 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={selectedQualifications.includes(q)}
+                        checked={hasSelected(selectedQualifications, q)}
                         onChange={() =>
                           toggleItem(selectedQualifications, setSelectedQualifications, q)
                         }
@@ -417,7 +454,7 @@ export default function ProfessionalsPage() {
                     <label key={sp} className="flex items-center gap-2 text-gray-600 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={selectedSpecializations.includes(sp)}
+                        checked={hasSelected(selectedSpecializations, sp)}
                         onChange={() =>
                           toggleItem(selectedSpecializations, setSelectedSpecializations, sp)
                         }
@@ -476,7 +513,7 @@ export default function ProfessionalsPage() {
                     <label key={sk} className="flex items-center gap-2 text-gray-600 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={selectedSkills.includes(sk)}
+                        checked={hasSelected(selectedSkills, sk)}
                         onChange={() => toggleItem(selectedSkills, setSelectedSkills, sk)}
                         className="rounded border-gray-300"
                       />
