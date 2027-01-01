@@ -3,6 +3,7 @@ import { MetadataRoute } from 'next';
 import { supabase } from '@/lib/supabase';
 import { CORE_METRO_CITIES, CORE_METRO_STATES } from '@/lib/channels';
 import { fetchAllLandmarks } from '@/lib/landmarks';
+import { fetchAllArchitects, fetchCountryHubList, MAJOR_AWARDS } from '@/lib/resourcesHub';
 import { NIRF_YEARS } from '@/lib/nirfRankings';
 
 const BASE_URL = 'https://trappedintoarchitecture.com';
@@ -296,6 +297,50 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       landmarks.forEach((lm) => {
         sitemapData.push({
           url: `${BASE_URL}/resources/landmarks/${lm.slug}`,
+          lastModified: new Date(),
+          changeFrequency: 'monthly',
+          priority: 0.75,
+        });
+      });
+
+      const [architects, countries] = await Promise.all([
+        fetchAllArchitects(),
+        fetchCountryHubList(),
+      ]);
+
+      sitemapData.push({
+        url: `${BASE_URL}/resources/architects`,
+        lastModified: new Date(),
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      });
+      architects.forEach((a) => {
+        sitemapData.push({
+          url: `${BASE_URL}/resources/architects/${a.slug}`,
+          lastModified: new Date(),
+          changeFrequency: 'monthly',
+          priority: 0.75,
+        });
+      });
+
+      sitemapData.push({
+        url: `${BASE_URL}/resources/awards`,
+        lastModified: new Date(),
+        changeFrequency: 'weekly',
+        priority: 0.85,
+      });
+      MAJOR_AWARDS.forEach((aw) => {
+        sitemapData.push({
+          url: `${BASE_URL}/resources/awards/${aw.slug}`,
+          lastModified: new Date(),
+          changeFrequency: 'monthly',
+          priority: 0.8,
+        });
+      });
+
+      countries.forEach((c) => {
+        sitemapData.push({
+          url: `${BASE_URL}/resources/countries/${c.slug}`,
           lastModified: new Date(),
           changeFrequency: 'monthly',
           priority: 0.75,

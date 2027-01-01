@@ -3,9 +3,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { fetchAllLandmarks, fetchLandmarkBySlug } from "@/lib/landmarks";
+import { fetchAllLandmarks, fetchLandmarkBySlug, slugifyLandmark } from "@/lib/landmarks";
 import { LANDMARK_VERIFIED_DATA } from "@/lib/landmarkVerifiedData";
+import { getLandmarkReferences } from "@/lib/resourcesHub";
 import ResourcesSidebar from "@/components/landmarks/ResourcesSidebar";
+import ReferencesSection from "@/components/resources/ReferencesSection";
 import {
   ArrowLeft,
   ArrowRight,
@@ -157,7 +159,10 @@ export default async function ResourceLandmarkDetailPage({
                   </h1>
 
                   <dl className="space-y-3 text-sm">
-                    <div className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-300">
+                    <Link
+                      href={`/resources/architects/${landmark.architectSlug}`}
+                      className="flex items-center gap-3 p-2.5 rounded-xl bg-slate-50 border border-slate-300 hover:border-amber-500 transition group"
+                    >
                       {landmark.architectPhoto ? (
                         <img
                           src={landmark.architectPhoto}
@@ -171,11 +176,13 @@ export default async function ResourceLandmarkDetailPage({
                       )}
                       <div>
                         <dt className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
-                          Architect / Studio
+                          Architect / Studio (View Profile →)
                         </dt>
-                        <dd className="font-black text-slate-950">{landmark.architect}</dd>
+                        <dd className="font-black text-slate-950 group-hover:text-amber-700">
+                          {landmark.architect}
+                        </dd>
                       </div>
-                    </div>
+                    </Link>
 
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-300">
@@ -269,11 +276,25 @@ export default async function ResourceLandmarkDetailPage({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <span className="font-black text-slate-950 block mb-0.5">• Principal Architect</span>
-                    <span className="text-slate-800">{landmark.architect}</span>
+                    <Link
+                      href={`/resources/architects/${landmark.architectSlug}`}
+                      className="text-blue-700 hover:underline font-semibold"
+                    >
+                      {landmark.architect}
+                    </Link>
                   </div>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <span className="font-black text-slate-950 block mb-0.5">• City &amp; Country</span>
-                    <span className="text-slate-800">{location || "International"}</span>
+                    {landmark.country ? (
+                      <Link
+                        href={`/resources/countries/${slugifyLandmark(landmark.country)}`}
+                        className="text-blue-700 hover:underline font-semibold"
+                      >
+                        {location || landmark.country}
+                      </Link>
+                    ) : (
+                      <span className="text-slate-800">{location || "International"}</span>
+                    )}
                   </div>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                     <span className="font-black text-slate-950 block mb-0.5">• Architectural Movement</span>
@@ -283,6 +304,29 @@ export default async function ResourceLandmarkDetailPage({
                     <span className="font-black text-slate-950 block mb-0.5">• Completion / Milestone Year</span>
                     <span className="text-slate-800">{landmark.openedYear || "20th / 21st Century"}</span>
                   </div>
+                  {landmark.buildingHeight && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="font-black text-slate-950 block mb-0.5">• Building Height</span>
+                      <span className="text-slate-800">{landmark.buildingHeight}</span>
+                    </div>
+                  )}
+                  {landmark.buildingArea && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="font-black text-slate-950 block mb-0.5">• Built-up / Floor Area</span>
+                      <span className="text-slate-800">{landmark.buildingArea}</span>
+                    </div>
+                  )}
+                  {landmark.pritzkerPrizeYear && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200">
+                      <span className="font-black text-amber-950 block mb-0.5">• Pritzker Prize Honor</span>
+                      <Link
+                        href="/resources/awards/pritzker-prize"
+                        className="text-amber-900 font-bold hover:underline"
+                      >
+                        Pritzker Laureate ({landmark.pritzkerPrizeYear}) →
+                      </Link>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -320,6 +364,8 @@ export default async function ResourceLandmarkDetailPage({
                   </div>
                 </section>
               )}
+
+              <ReferencesSection references={getLandmarkReferences(landmark)} />
 
               <div className="rounded-2xl bg-slate-950 text-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>

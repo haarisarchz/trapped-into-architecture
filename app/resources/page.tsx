@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import { ArrowRight, BookOpen, Building2, GraduationCap, Trophy } from "lucide-react";
+import { ArrowRight, Award, BookOpen, Building2, GraduationCap, Trophy, User } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Architecture Resources & Study Library | Trapped Into Architecture",
@@ -23,6 +23,24 @@ export default function ResourcesHubPage() {
       cta: "Explore 60+ Landmarks",
       icon: Building2,
       highlight: true,
+    },
+    {
+      title: "Master Architects Encyclopedia",
+      badge: "39 Architects",
+      desc: "Explore biographies, nationalities, design philosophies, awards, and famous buildings of Indian & global architects.",
+      href: "/resources/architects",
+      cta: "Browse Architects",
+      icon: User,
+      highlight: false,
+    },
+    {
+      title: "Pritzker Prize & Major Architecture Awards",
+      badge: "Awards Hub",
+      desc: "Discover Pritzker Prize laureates, RIBA Royal Gold Medal, AIA Gold Medal, and Praemium Imperiale winners and their projects.",
+      href: "/resources/awards",
+      cta: "Explore Awards",
+      icon: Award,
+      highlight: false,
     },
     {
       title: "NATA & Architecture Exam Hub",

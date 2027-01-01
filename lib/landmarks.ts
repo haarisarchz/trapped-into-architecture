@@ -6,6 +6,7 @@ export interface LandmarkItem {
   name: string;
   displayName: string;
   architect: string;
+  architectSlug: string;
   architectPhoto: string;
   buildingPhoto: string;
   city: string;
@@ -15,6 +16,12 @@ export interface LandmarkItem {
   style: string;
   difficulty: string;
   facts: string[];
+  architectNative?: string;
+  pritzkerPrizeYear?: string;
+  majorAwards?: string;
+  buildingHeight?: string;
+  buildingArea?: string;
+  architectOtherProjects?: string;
 }
 
 export function slugifyLandmark(name: string): string {
@@ -69,6 +76,7 @@ export async function fetchAllLandmarks(): Promise<LandmarkItem[]> {
       name: baseName,
       displayName: d.display_name || d.building_name || baseName,
       architect: d.architect || "Master Architect",
+      architectSlug: slugifyLandmark(d.architect || "master-architect"),
       architectPhoto: d.architect_photo || "",
       buildingPhoto: d.building_photo || "",
       city: d.city || "",
@@ -78,6 +86,12 @@ export async function fetchAllLandmarks(): Promise<LandmarkItem[]> {
       style: d.architectural_style || "Modern & Contemporary",
       difficulty: (d.difficulty || "medium").toLowerCase(),
       facts: parseClueFacts(d.puzzle_clues),
+      architectNative: d.architect_native || "",
+      pritzkerPrizeYear: d.pritzker_prize_year ? String(d.pritzker_prize_year) : "",
+      majorAwards: d.major_awards || "",
+      buildingHeight: d.building_height || "",
+      buildingArea: d.building_area || "",
+      architectOtherProjects: d.architect_other_projects || "",
     });
   }
 
