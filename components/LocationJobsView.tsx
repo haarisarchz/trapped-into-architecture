@@ -261,7 +261,7 @@ export default function LocationJobsView({
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link
-            href={`/subscriptions?${locationType}=${encodeURIComponent(locationName)}`}
+            href={`/subscriptions?section=alerts&${locationType}=${encodeURIComponent(locationName)}`}
             className="inline-flex items-center gap-2 px-6 py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold rounded-xl transition shadow-xs"
           >
             <Bell size={16} />

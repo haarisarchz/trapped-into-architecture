@@ -327,13 +327,21 @@ function CompaniesPageContent() {
             <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-2">Companies</h1>
             <p className="text-lg text-gray-600">Explore architecture firms and discover open opportunities.</p>
           </div>
-          <Link
-            href="/companies/new"
-            className="self-start sm:self-auto inline-flex items-center gap-2 bg-black hover:bg-gray-800 text-white font-bold text-sm px-5 py-3 rounded-2xl shadow-sm transition shrink-0 cursor-pointer"
-          >
-            <Building2 size={16} />
-            <span>Register your Practice</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <Link
+              href="/subscriptions?section=employer"
+              className="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-sm px-4 py-3 rounded-2xl shadow-xs transition shrink-0 cursor-pointer"
+            >
+              <span>★ Feature Your Studio</span>
+            </Link>
+            <Link
+              href="/companies/new"
+              className="inline-flex items-center gap-2 bg-black hover:bg-gray-800 text-white font-bold text-sm px-5 py-3 rounded-2xl shadow-sm transition shrink-0 cursor-pointer"
+            >
+              <Building2 size={16} />
+              <span>Register your Practice</span>
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-col lg:flex-row gap-8">

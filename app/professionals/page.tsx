@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import { supabase } from "@/lib/supabase";
@@ -335,18 +336,26 @@ export default function ProfessionalsPage() {
     <div className="min-h-screen flex flex-col bg-white overflow-x-hidden">
       <Navbar />
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-        <div className="flex items-center justify-between gap-3 mb-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-black">
             Professionals
           </h1>
-          <button
-            type="button"
-            onClick={() => setShowMobileFilters((v) => !v)}
-            className="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold text-gray-800 cursor-pointer"
-          >
-            <SlidersHorizontal size={14} />
-            <span>{showMobileFilters ? "Hide Filters" : "Filters"}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/subscriptions?section=career"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-bold transition"
+            >
+              <span>★ Career Pro / VIP</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setShowMobileFilters((v) => !v)}
+              className="lg:hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-gray-300 bg-white text-xs font-bold text-gray-800 cursor-pointer"
+            >
+              <SlidersHorizontal size={14} />
+              <span>{showMobileFilters ? "Hide Filters" : "Filters"}</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6 items-start">

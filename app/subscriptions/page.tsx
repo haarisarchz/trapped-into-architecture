@@ -1,150 +1,182 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { calculateProfileCompletion } from "@/utils/profileCompletion";
 import { trackEvent } from "@/utils/analytics";
-import { 
-  Check, 
-  Zap, 
-  Star, 
-  Radio, 
-  MessageCircle, 
-  Mail, 
-  Filter, 
-  MapPin, 
-  Briefcase, 
-  Clock, 
-  X, 
-  ArrowRight, 
-  CheckCircle2, 
-  Sparkles,
+import { useSwipeTabs } from "@/hooks/useSwipeTabs";
+import {
+  CATEGORY_META,
+  DEFAULT_SUBSCRIPTION_PLANS,
+  SubscriptionCategory,
+  SubscriptionPlan,
+  UserSubscription,
+} from "@/lib/subscriptions";
+import {
+  Award,
+  Bell,
+  Briefcase,
+  Building2,
+  Check,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  MapPin,
+  MessageCircle,
+  Radio,
   ShieldCheck,
-  AlertCircle
+  Sparkles,
+  Star,
+  X,
+  Zap,
 } from "lucide-react";
 
-export default function SubscriptionsPage() {
-  const router = useRouter();
+const CATEGORIES: SubscriptionCategory[] = ["exams", "alerts", "career", "employer"];
 
-  // User & Membership state
-  const [user, setUser] = useState<any>(null);
-  const [profile, setProfile] = useState<any>(null);
-  const [badgeTier, setBadgeTier] = useState<string>("guest");
-  const [profileScore, setProfileScore] = useState<number>(0);
-  const [hasStudio, setHasStudio] = useState<boolean>(false);
-  const [loadingUser, setLoadingUser] = useState<boolean>(true);
+const CATEGORY_ICONS: Record<SubscriptionCategory, React.ReactNode> = {
+  exams: <GraduationCap size={16} />,
+  alerts: <MessageCircle size={16} />,
+  career: <Award size={16} />,
+  employer: <Building2 size={16} />,
+};
 
-  // Modal & Form state
-  const [modalOpen, setModalOpen] = useState(false);
-  const [blockedModalOpen, setBlockedModalOpen] = useState(false);
-  const [blockedReason, setBlockedReason] = useState<{
-    requiredTier: "silver" | "gold";
-    title: string;
-    description: string;
-  }>({
-    requiredTier: "silver",
-    title: "",
-    description: ""
+function SubscriptionsContent() {
+  const searchParams = useSearchParams();
+
+  const sectionParam = searchParams.get("section") || searchParams.get("category") || "";
+  const examParam = (searchParams.get("exam") || "").toLowerCase();
+  const cityParam = searchParams.get("city") || searchParams.get("state") || searchParams.get("location") || "";
+  const jobIdParam = searchParams.get("jobId") || "";
+  const companyIdParam = searchParams.get("companyId") || "";
+
+  const initialSection: SubscriptionCategory = useMemo(() => {
+    if (sectionParam === "exams" || sectionParam === "alerts" || sectionParam === "career" || sectionParam === "employer") {
+      return sectionParam;
+    }
+    if (examParam) return "exams";
+    if (jobIdParam || companyIdParam) return "employer";
+    if (cityParam) return "alerts";
+    return "exams";
+  }, [sectionParam, examParam, jobIdParam, companyIdParam, cityParam]);
+
+  const [activeTab, setActiveTab] = useState<SubscriptionCategory>(initialSection);
+
+  useEffect(() => {
+    setActiveTab(initialSection);
+  }, [initialSection]);
+
+  const swipeHandlers = useSwipeTabs({
+    tabs: CATEGORIES,
+    activeTab,
+    onChangeTab: setActiveTab,
   });
 
-  const [selectedPlan, setSelectedPlan] = useState({ title: "", type: "", rate: "" });
+  const [user, setUser] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
+  const [plans, setPlans] = useState<SubscriptionPlan[]>(DEFAULT_SUBSCRIPTION_PLANS);
+  const [mySubscriptions, setMySubscriptions] = useState<UserSubscription[]>([]);
+  const [userJobs, setUserJobs] = useState<any[]>([]);
+  const [userCompanies, setUserCompanies] = useState<any[]>([]);
+
+  // Checkout / Request Modal
+  const [modalPlan, setModalPlan] = useState<SubscriptionPlan | null>(null);
+  const [selectedDuration, setSelectedDuration] = useState<number>(30);
   const [role, setRole] = useState("Architect");
-  const [experience, setExperience] = useState("2 Years");
-  const [location, setLocation] = useState("Tamil Nadu");
+  const [experience, setExperience] = useState("0-2 Years");
+  const [location, setLocation] = useState(cityParam || "Tamil Nadu");
   const [whatsapp, setWhatsapp] = useState("");
   const [email, setEmail] = useState("");
-  const [frequency, setFrequency] = useState<"daily" | "instant">("daily");
-  const [billingCycle, setBillingCycle] = useState<"weekly" | "monthly">("monthly");
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [targetJobId, setTargetJobId] = useState(jobIdParam);
+  const [targetCompanyId, setTargetCompanyId] = useState(companyIdParam);
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
-  // Read URL params for location pre-fill
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const loc = params.get("city") || params.get("state") || params.get("location");
-      if (loc) {
-        setLocation(loc);
-      }
-    }
-  }, []);
+    if (cityParam) setLocation(decodeURIComponent(cityParam));
+  }, [cityParam]);
 
-  // Load user and evaluate membership tier
   useEffect(() => {
-    const loadProfileData = async () => {
+    const loadAll = async () => {
+      let currentUser: any = null;
       try {
-        let currentUser: any = null;
-        if (typeof window !== "undefined") {
-          const userStr = localStorage.getItem("currentUser");
-          if (userStr) {
-            try {
-              currentUser = JSON.parse(userStr);
-            } catch (e) {}
-          }
+        const stored = localStorage.getItem("currentUser");
+        if (stored) currentUser = JSON.parse(stored);
+      } catch {}
+
+      if (!currentUser?.id) {
+        const { data } = await supabase.auth.getUser();
+        if (data?.user) {
+          currentUser = { id: data.user.id, email: data.user.email };
         }
-
-        if (!currentUser) {
-          const { data: authData } = await supabase.auth.getUser();
-          if (authData?.user) {
-            currentUser = { id: authData.user.id, email: authData.user.email };
-          }
-        }
-
-        if (currentUser?.id) {
-          setUser(currentUser);
-          
-          const { data: prof } = await supabase
-            .from("profiles")
-            .select("*")
-            .eq("id", currentUser.id)
-            .maybeSingle();
-
-          if (prof) {
-            setProfile(prof);
-            if (prof.whatsapp_number) setWhatsapp(prof.whatsapp_number);
-            else if (prof.phone) setWhatsapp(prof.phone);
-            if (prof.email) setEmail(prof.email);
-
-            const [{ data: edus }, { data: exps }, { data: comps }] = await Promise.all([
-              supabase.from('profile_educations').select("*").eq("user_id", currentUser.id),
-              supabase.from('profile_experiences').select("*").eq("user_id", currentUser.id),
-              supabase.from("companies").select("id").or(`claimed_by.eq.${currentUser.id},created_by.eq.${currentUser.id}`).limit(1)
-            ]);
-
-            const completion = calculateProfileCompletion(prof, edus || [], exps || []);
-            setProfileScore(completion.percentage);
-            setBadgeTier(completion.badgeTier);
-            setHasStudio((comps && comps.length > 0) || false);
-          }
-        }
-      } catch (err) {
-        console.warn("Failed to load user membership:", err);
-      } finally {
-        setLoadingUser(false);
       }
+
+      if (currentUser?.id) {
+        setUser(currentUser);
+        const [profRes, jobsRes, compRes] = await Promise.all([
+          supabase.from("profiles").select("*").eq("id", currentUser.id).maybeSingle(),
+          supabase
+            .from("jobs")
+            .select("id, position, firm_name, city, status")
+            .eq("posted_by", currentUser.id)
+            .order("created_at", { ascending: false })
+            .limit(20),
+          supabase
+            .from("companies")
+            .select("id, name, city")
+            .or(`claimed_by.eq.${currentUser.id},created_by.eq.${currentUser.id}`)
+            .limit(20),
+        ]);
+
+        if (profRes.data) {
+          setProfile(profRes.data);
+          setWhatsapp(profRes.data.whatsapp_number || profRes.data.phone || "");
+          setEmail(profRes.data.email || currentUser.email || "");
+        } else if (currentUser.email) {
+          setEmail(currentUser.email);
+        }
+
+        if (jobsRes.data) {
+          setUserJobs(jobsRes.data);
+          if (!targetJobId && jobsRes.data.length > 0) {
+            setTargetJobId(jobsRes.data[0].id);
+          }
+        }
+        if (compRes.data) {
+          setUserCompanies(compRes.data);
+          if (!targetCompanyId && compRes.data.length > 0) {
+            setTargetCompanyId(compRes.data[0].id);
+          }
+        }
+      }
+
+      try {
+        const url = currentUser?.id
+          ? `/api/subscriptions?userId=${encodeURIComponent(currentUser.id)}`
+          : "/api/subscriptions";
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.plans)) {
+          setPlans(data.plans.filter((p: SubscriptionPlan) => p.is_active !== false));
+        }
+        if (data?.mySubscriptions) {
+          setMySubscriptions(data.mySubscriptions);
+        }
+      } catch {}
     };
 
-    loadProfileData();
-
-    if (typeof window !== "undefined") {
-      const sp = new URLSearchParams(window.location.search);
-      const c = sp.get("city");
-      const s = sp.get("state");
-      if (c) setLocation(decodeURIComponent(c));
-      else if (s) setLocation(decodeURIComponent(s));
-    }
+    loadAll();
   }, []);
 
-  // Handle Candidate Alert Subscription Click (Open to any logged-in user for paid plans)
-  const handleSeekerAlertClick = (title: string, rate: string, freq: "daily" | "instant") => {
+  const openPlanModal = (plan: SubscriptionPlan) => {
     trackEvent("subscribe_alert_click", {
-      plan: title,
-      rate,
-      frequency: freq,
-      type: "candidate_alerts",
+      plan: plan.title,
+      category: plan.category,
+      plan_key: plan.key,
     });
 
     if (!user) {
@@ -152,576 +184,525 @@ export default function SubscriptionsPage() {
       return;
     }
 
-    // Allowed: Open checkout modal
-    setSelectedPlan({ title, type: "Candidate Job Alerts", rate });
-    setFrequency(freq);
-    setIsSuccess(false);
-    setModalOpen(true);
+    setModalPlan(plan);
+    setSelectedDuration(plan.duration_options?.[0] || 30);
+    setSubmitSuccess(false);
+    setSubmitError("");
   };
 
-  // Handle Employer Boost Click (Open to any logged-in user for paid featured jobs)
-  const handleEmployerBoostClick = (title: string, rate: string) => {
-    trackEvent("subscribe_alert_click", {
-      plan: title,
-      rate,
-      type: "employer_boost",
-    });
-
-    if (!user) {
-      window.dispatchEvent(new CustomEvent("openAuth", { detail: "login" }));
-      return;
-    }
-
-    // Allowed: Open boost modal
-    setSelectedPlan({ title, type: "Employer Visibility Upgrades", rate });
-    setIsSuccess(false);
-    setModalOpen(true);
-  };
-
-  const handleModalSubmit = async (e: React.FormEvent) => {
+  const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSuccess(true);
+    if (!modalPlan) return;
+
+    setSubmitting(true);
+    setSubmitError("");
 
     try {
-      await supabase.from("contact_inquiries").insert([
-        {
-          name: user?.full_name || profile?.full_name || "Subscriber",
-          email: email || user?.email || "subscriber@example.com",
-          phone: whatsapp || profile?.phone || null,
-          subject: "SUBSCRIBE_JOB_ALERTS",
-          message: JSON.stringify({
-            plan: selectedPlan.title,
-            type: selectedPlan.type,
-            rate: selectedPlan.rate,
+      const res = await fetch("/api/subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_id: user?.id || null,
+          user_name: profile?.full_name || user?.full_name || user?.username || "Subscriber",
+          user_email: email || user?.email || null,
+          user_phone: whatsapp || null,
+          plan_key: modalPlan.key,
+          category: modalPlan.category,
+          plan_title: modalPlan.title,
+          duration_days: selectedDuration,
+          target_job_id:
+            modalPlan.key === "employer_featured_job" || modalPlan.key === "employer_quick_hire"
+              ? targetJobId || null
+              : null,
+          target_company_id:
+            modalPlan.key === "employer_featured_company" ? targetCompanyId || null : null,
+          metadata: {
             role,
             experience,
             location,
-            frequency,
-            billingCycle,
-          }),
-          is_read: false,
-        },
-      ]);
-
-      trackEvent("subscribe_alert_success", {
-        plan: selectedPlan.title,
-        type: selectedPlan.type,
+            notes,
+            price_label: modalPlan.price_label,
+          },
+        }),
       });
-    } catch (err) {
-      console.warn("Could not save alert subscription inquiry:", err);
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        setSubmitError(data?.error || "Could not submit subscription request.");
+      } else {
+        setSubmitSuccess(true);
+        if (data.subscription) {
+          setMySubscriptions((prev) => [data.subscription, ...prev]);
+        }
+        trackEvent("subscribe_alert_success", {
+          plan: modalPlan.title,
+          category: modalPlan.category,
+        });
+      }
+    } catch {
+      setSubmitError("Network error while submitting request.");
+    } finally {
+      setSubmitting(false);
     }
-
-    setTimeout(() => {
-      setModalOpen(false);
-      setIsSuccess(false);
-    }, 2800);
   };
 
+  const categoryPlans = useMemo(
+    () => plans.filter((p) => p.category === activeTab),
+    [plans, activeTab]
+  );
+
   return (
-    <main className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-sans selection:bg-indigo-50 selection:text-indigo-900">
+    <main className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col font-sans">
       <Navbar />
 
-      {/* HERO SECTION (CLEAN & UNCLUTTERED - NO STATUS PILL) */}
-      <section className="relative overflow-hidden bg-white border-b border-slate-200/80 pt-12 pb-14 px-6 text-center">
-        <div className="max-w-3xl mx-auto space-y-3.5">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-full shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>Premium Notification &amp; Promotion Plans</span>
+      {/* HERO SECTION */}
+      <section className="bg-white border-b border-slate-200/80 pt-10 pb-10 px-6 text-center">
+        <div className="max-w-3xl mx-auto space-y-3">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-full">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>TI2A Subscriptions &amp; Feature Passes</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-900 tracking-tight leading-tight">
-            Job Alerts &amp; Post Upgrades
+          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+            Plans for Students, Architects &amp; Studios
           </h1>
 
           <p className="text-slate-600 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-            Receive tailored job matches delivered directly to your WhatsApp &amp; Email, or feature your job postings to get seen by top active applicants.
+            Choose the exact pass built for your stage—from NATA &amp; GATE exam prep to WhatsApp Job Alerts, Career Pro directory spotlight, and Featured Jobs &amp; Studios.
           </p>
         </div>
       </section>
 
-      {/* MAIN CONTAINER */}
-      <div className="flex-grow max-w-6xl mx-auto px-6 py-12 w-full space-y-16">
-
-        {/* ============================================== */}
-        {/* SECTION 1: WHATSAPP & EMAIL JOB ALERTS */}
-        {/* ============================================== */}
-        <section className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between border-b border-slate-200/80 pb-4 gap-2">
-            <div>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100">
-                  <MessageCircle size={18} />
-                </div>
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">WhatsApp &amp; Email Job Alerts</h2>
+      <div className="flex-grow max-w-6xl mx-auto px-4 sm:px-6 py-8 w-full space-y-8" {...swipeHandlers}>
+        {/* MY ACTIVE / PENDING SUBSCRIPTIONS */}
+        {mySubscriptions.length > 0 && (
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <ShieldCheck size={17} className="text-emerald-600" />
+                <span>My Subscriptions ({mySubscriptions.length})</span>
               </div>
-              <p className="text-slate-500 text-xs sm:text-sm mt-1">Delivered straight to your WhatsApp and inbox based on your custom filter criteria.</p>
-            </div>
-            
-            {/* SILVER CRITERIA BADGE */}
-            <div className="inline-flex items-center gap-1.5 text-xs bg-slate-100 text-slate-700 px-3 py-1.5 rounded-full font-semibold border border-slate-200 self-start sm:self-auto">
-              <span>🥈</span>
-              <span>Requires Silver Member (45%+)</span>
-            </div>
-          </div>
-
-          {/* Filter Preview Strip */}
-          <div className="bg-white border border-slate-200/90 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700 font-medium flex-wrap">
-              <span className="text-slate-400">Filter example:</span>
-              <span className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-md text-xs font-semibold">
-                <Briefcase size={13} className="text-slate-500" />
-                Role: Architect
-              </span>
-              <span className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-md text-xs font-semibold">
-                <Clock size={13} className="text-slate-500" />
-                Exp: 2 Years
-              </span>
-              <span className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-md text-xs font-semibold">
-                <MapPin size={13} className="text-slate-500" />
-                Location: {location}
+              <span className="text-[11px] text-slate-500 font-medium">
+                Live status updates automatically when activated
               </span>
             </div>
-            <span 
-              onClick={() => handleSeekerAlertClick("Custom WhatsApp Job Alert", "₹49 - ₹149", "daily")}
-              className="text-xs text-indigo-600 font-semibold cursor-pointer hover:underline"
-            >
-              Configure filters when subscribing →
-            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {mySubscriptions.slice(0, 6).map((sub) => (
+                <div
+                  key={sub.id}
+                  className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-slate-900 truncate">{sub.plan_title}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {sub.duration_days} days
+                      {sub.expires_at ? ` • Expires ${new Date(sub.expires_at).toLocaleDateString("en-GB")}` : ""}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
+                      sub.status === "active"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : sub.status === "pending"
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {sub.status}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
+        )}
 
-          {/* TWO CARDS FOR JOB SEEKERS */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-            {/* CARD 1: DAILY SUMMARY ALERT */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-7 flex flex-col justify-between hover:border-slate-300 transition hover:shadow-xs">
-              <div className="space-y-5">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider bg-slate-100 px-2.5 py-1 rounded-md">Evening Digest</span>
-                    <h3 className="text-xl font-bold text-slate-900 mt-2">Daily Summary Alert</h3>
-                  </div>
-                  <div className="w-10 h-10 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-slate-600 font-bold">
-                    📋
-                  </div>
-                </div>
-
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  A single consolidated message every evening with newly posted openings matching your custom filters.
-                </p>
-
-                <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-100 text-xs text-slate-700 space-y-1.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pass Options</div>
-                  <div className="flex justify-between items-center">
-                    <span className="font-medium">Weekly Pass (7 Days)</span>
-                    <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">₹49</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="font-medium">Monthly Pass (30 Days)</span>
-                    <span className="font-bold text-slate-900 bg-white px-2 py-0.5 rounded border border-slate-200">₹99</span>
-                  </div>
-                </div>
-
-                <ul className="space-y-3 text-sm text-slate-600 pt-1">
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span><strong>1 Consolidated message</strong> daily at 7:00 PM</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span><strong>Custom filter setup:</strong> Role, Experience &amp; Location</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Direct 1-tap apply link inside WhatsApp</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Requires verified Silver dossier (verified phone/WhatsApp)</span>
-                  </li>
-                </ul>
-              </div>
-
-              <button 
-                onClick={() => handleSeekerAlertClick("Daily Summary Alert", "₹49 (Weekly) / ₹99 (Monthly)", "daily")}
-                className="mt-8 w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-xl transition text-center text-sm shadow-xs cursor-pointer"
+        {/* 4 CATEGORY TABS */}
+        <div className="flex flex-wrap items-center justify-center gap-2 border-b border-slate-200 pb-4">
+          {CATEGORIES.map((cat) => {
+            const meta = CATEGORY_META[cat];
+            const isActive = activeTab === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveTab(cat)}
+                className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
+                  isActive
+                    ? "bg-slate-900 text-white shadow-sm"
+                    : "bg-white text-slate-600 hover:text-slate-900 border border-slate-200"
+                }`}
               >
-                Subscribe to Daily Digest
+                {CATEGORY_ICONS[cat]}
+                <span>{meta.label}</span>
               </button>
-            </div>
-
-            {/* CARD 2: INSTANT REAL-TIME ALERT */}
-            <div className="bg-white rounded-2xl border-2 border-indigo-600 p-7 flex flex-col justify-between shadow-sm relative">
-              <div className="absolute -top-3 right-6">
-                <span className="bg-indigo-600 text-white text-[11px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-full shadow-xs">
-                  Instant Speed
-                </span>
-              </div>
-
-              <div className="space-y-5">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <span className="text-xs font-bold text-indigo-700 uppercase tracking-wider bg-indigo-50 px-2.5 py-1 rounded-md">Real-Time Delivery</span>
-                    <h3 className="text-xl font-bold text-slate-900 mt-2">Instant Job Alert</h3>
-                  </div>
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
-                    <Zap size={20} />
-                  </div>
-                </div>
-
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  Immediate alert on WhatsApp the exact minute a matching job is published. Be among the first to apply.
-                </p>
-
-                <div className="bg-indigo-50/60 rounded-xl p-3.5 border border-indigo-100 text-xs text-slate-700 space-y-1.5">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Pass Options</div>
-                  <div className="flex justify-between items-center">
-                    <span className="font-medium">Weekly Pass (7 Days)</span>
-                    <span className="font-bold text-indigo-950 bg-white px-2 py-0.5 rounded border border-indigo-200">₹79</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="font-medium">Monthly Pass (30 Days)</span>
-                    <span className="font-bold text-indigo-950 bg-white px-2 py-0.5 rounded border border-indigo-200">₹149</span>
-                  </div>
-                </div>
-
-                <ul className="space-y-3 text-sm text-slate-600 pt-1">
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span><strong>Instant notification:</strong> Dispatched the moment job is approved</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span><strong>Up to 3 Custom Filters</strong> (Multiple roles or cities)</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Early bird advantage before general public applications</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Instant WhatsApp notification + Priority email</span>
-                  </li>
-                </ul>
-              </div>
-
-              <button 
-                onClick={() => handleSeekerAlertClick("Instant Job Alert", "₹79 (Weekly) / ₹149 (Monthly)", "instant")}
-                className="mt-8 w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl transition text-center text-sm shadow-xs cursor-pointer"
-              >
-                Subscribe to Instant Alerts
-              </button>
-            </div>
-
-          </div>
-        </section>
-
-        {/* ============================================== */}
-        {/* SECTION 2: EMPLOYER BOOST AND VISIBILITY */}
-        {/* ============================================== */}
-        <section className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between border-b border-slate-200/80 pb-4 gap-2">
-            <div>
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100">
-                  <Sparkles size={18} />
-                </div>
-                <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Employer Boost and Visibility</h2>
-              </div>
-              <p className="text-slate-500 text-xs sm:text-sm mt-1">Upgrade your job post to gain top placement and direct distribution to matching candidates.</p>
-            </div>
-            
-            {/* GOLD CRITERIA BADGE */}
-            <div className="inline-flex items-center gap-1.5 text-xs bg-amber-50 text-amber-900 px-3 py-1.5 rounded-full font-semibold border border-amber-200 self-start sm:self-auto">
-              <span>🥇</span>
-              <span>Requires Gold Member / Verified Studio</span>
-            </div>
-          </div>
-
-          {/* TWO CARDS FOR EMPLOYERS */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-            {/* CARD 3: FEATURED JOB POST */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-7 flex flex-col justify-between hover:border-slate-300 transition hover:shadow-xs">
-              <div className="space-y-5">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <span className="text-xs font-bold text-amber-700 uppercase tracking-wider bg-amber-50 px-2.5 py-1 rounded-md">Top Placement</span>
-                    <h3 className="text-xl font-bold text-slate-900 mt-2">Featured Job Post</h3>
-                  </div>
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
-                    <Star size={20} />
-                  </div>
-                </div>
-
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  Pin your job to the top of search results and category pages for 30 days to attract more qualified applications.
-                </p>
-
-                <ul className="space-y-3 text-sm text-slate-600 pt-1">
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span><strong>Pinned to top</strong> of search results above standard posts</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Distinct <strong>"Featured" highlight badge</strong> and border</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Automatically featured in <strong>Daily WhatsApp Digests</strong></span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Valid for 30 continuous days of listing</span>
-                  </li>
-                </ul>
-              </div>
-
-              <button 
-                onClick={() => handleEmployerBoostClick("Featured Job Post", "30-Day Boost")}
-                className="mt-8 w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-xl transition text-center text-sm shadow-xs cursor-pointer"
-              >
-                Upgrade a Job to Featured
-              </button>
-            </div>
-
-            {/* CARD 4: COMPANY SPOTLIGHT & CANDIDATE BLAST */}
-            <div className="bg-white rounded-2xl border-2 border-amber-500/80 p-7 flex flex-col justify-between shadow-sm relative">
-              <div className="absolute -top-3 right-6">
-                <span className="bg-amber-600 text-white text-[11px] font-bold uppercase tracking-wider px-3 py-0.5 rounded-full shadow-xs">
-                  Maximum Reach
-                </span>
-              </div>
-
-              <div className="space-y-5">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <span className="text-xs font-bold text-amber-800 uppercase tracking-wider bg-amber-50 px-2.5 py-1 rounded-md">Direct Candidate Broadcast</span>
-                    <h3 className="text-xl font-bold text-slate-900 mt-2">Company Spotlight &amp; Blast</h3>
-                  </div>
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-700">
-                    <Radio size={20} />
-                  </div>
-                </div>
-
-                <p className="text-slate-600 text-sm leading-relaxed">
-                  Prime homepage banner visibility plus a dedicated WhatsApp broadcast directly to matching registered candidates.
-                </p>
-
-                <ul className="space-y-3 text-sm text-slate-600 pt-1">
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span><strong>Homepage &amp; category banner</strong> placement with logo</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span><strong>Dedicated WhatsApp broadcast</strong> to 100% of matching seekers</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>Verified <strong>"Featured Employer"</strong> trust badge</span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
-                    <span>45 Days listing duration with priority applicant access</span>
-                  </li>
-                </ul>
-              </div>
-
-              <button 
-                onClick={() => handleEmployerBoostClick("Company Spotlight & Blast", "45-Day Enterprise Spotlight")}
-                className="mt-8 w-full py-3 px-4 bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-xl transition text-center text-sm shadow-xs cursor-pointer"
-              >
-                Get Company Spotlight
-              </button>
-            </div>
-
-          </div>
-        </section>
-
-        {/* TRUST STRIP */}
-        <div className="border-t border-slate-200/80 pt-8 text-center text-xs text-slate-500 space-y-2">
-          <div className="flex items-center justify-center gap-3 font-medium text-slate-600 flex-wrap">
-            <span className="flex items-center gap-1"><ShieldCheck size={15} className="text-emerald-600" /> Instant Activation via UPI</span>
-            <span>•</span>
-            <span className="flex items-center gap-1"><MessageCircle size={15} className="text-emerald-600" /> Direct WhatsApp Delivery</span>
-            <span>•</span>
-            <span>Pause or Edit Filters Anytime</span>
-          </div>
-          <p>Have questions or need custom studio hiring campaigns? Reach out to support directly.</p>
+            );
+          })}
         </div>
 
+        {/* SECTION HEADER */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+              {CATEGORY_META[activeTab].label}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+              {CATEGORY_META[activeTab].description}
+            </p>
+          </div>
+          {activeTab === "alerts" && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold self-start">
+              <MapPin size={13} />
+              <span>Filter pre-set: {location}</span>
+            </div>
+          )}
+        </div>
+
+        {/* PLANS GRID */}
+        <div
+          className={`grid gap-6 ${
+            categoryPlans.length === 1
+              ? "grid-cols-1 max-w-xl mx-auto"
+              : categoryPlans.length === 2
+              ? "grid-cols-1 md:grid-cols-2"
+              : "grid-cols-1 md:grid-cols-3"
+          }`}
+        >
+          {categoryPlans.map((plan) => {
+            const isHighlighted =
+              (examParam && plan.key.includes(examParam)) ||
+              plan.key === "alert_instant" ||
+              plan.key === "employer_quick_hire" ||
+              plan.key === "exam_green";
+
+            return (
+              <div
+                key={plan.key}
+                className={`bg-white rounded-2xl p-6 flex flex-col justify-between transition ${
+                  isHighlighted
+                    ? "border-2 border-slate-900 shadow-md relative"
+                    : "border border-slate-200 hover:border-slate-300 shadow-xs"
+                }`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span
+                        className={`inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                          CATEGORY_META[plan.category].badgeClass
+                        }`}
+                      >
+                        {plan.audience}
+                      </span>
+                      <h3 className="text-lg font-extrabold text-slate-900 mt-2">{plan.title}</h3>
+                    </div>
+                    <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                      {plan.category === "exams" ? (
+                        <GraduationCap size={18} />
+                      ) : plan.category === "alerts" ? (
+                        plan.key === "alert_instant" ? <Zap size={18} /> : <Bell size={18} />
+                      ) : plan.category === "career" ? (
+                        <Award size={18} />
+                      ) : plan.key === "employer_quick_hire" ? (
+                        <Radio size={18} />
+                      ) : (
+                        <Star size={18} />
+                      )}
+                    </div>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    {plan.description}
+                  </p>
+
+                  {/* Pricing & Duration Strip */}
+                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Durations
+                      </div>
+                      <div className="text-xs font-bold text-slate-800 mt-0.5">
+                        {(plan.duration_options || [30]).map((d) => `${d} Days`).join(" / ")}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Pricing
+                      </div>
+                      <div className="text-xs font-extrabold text-slate-900 mt-0.5">
+                        {plan.price_label || "Pricing TBD"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Features */}
+                  <ul className="space-y-2 text-xs sm:text-sm text-slate-600 pt-1">
+                    {(plan.features || []).map((feat, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <Check size={15} className="text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Requirement pill */}
+                  <div className="pt-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
+                      <ShieldCheck size={13} className="text-slate-500 shrink-0" />
+                      <span>Req: {plan.requirement_label}</span>
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openPlanModal(plan)}
+                  className="mt-6 w-full py-2.5 px-4 bg-slate-900 hover:bg-black text-white font-bold rounded-xl transition text-xs sm:text-sm cursor-pointer"
+                >
+                  Request / Activate Plan
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* FREE FORTNIGHTLY BRIEFING CALLOUT */}
+        <div className="bg-slate-900 text-white rounded-2xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+              <Sparkles size={13} />
+              <span>Always Free for Registered Members</span>
+            </div>
+            <h3 className="text-lg font-extrabold">Fortnightly Architecture Briefing (1st &amp; 15th)</h3>
+            <p className="text-xs text-slate-300">
+              Registered TI2A profiles automatically receive curated openings and studio updates twice a month.
+            </p>
+          </div>
+          <Link
+            href="/jobs"
+            className="px-4 py-2.5 rounded-xl bg-white text-slate-900 font-bold text-xs shrink-0 hover:bg-slate-100 transition"
+          >
+            Browse Open Jobs
+          </Link>
+        </div>
       </div>
 
-      {/* ======================================================== */}
-      {/* BLOCKED / TIER REQUIREMENT MODAL (IF NOT SILVER OR GOLD) */}
-      {/* ======================================================== */}
-      {blockedModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-150">
-            <button 
-              onClick={() => setBlockedModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-            >
-              <X size={20} />
-            </button>
-
-            <div className="text-center space-y-4">
-              <div className="w-14 h-14 rounded-full bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto text-2xl shadow-xs">
-                {blockedReason.requiredTier === "silver" ? "🥈" : "🥇"}
-              </div>
-
+      {/* REQUEST / ACTIVATION MODAL */}
+      {modalPlan && (
+        <div
+          className="fixed inset-0 z-[200] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setModalPlan(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">{blockedReason.title}</h3>
-                <p className="text-xs text-slate-600 mt-2 leading-relaxed text-left bg-slate-50 p-3.5 rounded-xl border border-slate-200">
-                  {blockedReason.description}
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                  {CATEGORY_META[modalPlan.category].label}
+                </div>
+                <h3 className="text-base font-extrabold">{modalPlan.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPlan(null)}
+                className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {submitSuccess ? (
+              <div className="p-6 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+                  <CheckCircle2 size={24} />
+                </div>
+                <h4 className="text-lg font-extrabold text-slate-900">Request Submitted!</h4>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Your request for <strong>{modalPlan.title}</strong> ({selectedDuration} days) has been logged. Our team will verify and activate your plan shortly—you can track its live status under <strong>My Subscriptions</strong>.
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setModalPlan(null)}
+                  className="mt-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                >
+                  Done
+                </button>
               </div>
-
-              {blockedReason.requiredTier === "silver" ? (
-                <div className="space-y-2 pt-2">
-                  <Link
-                    href="/profile"
-                    className="w-full py-3 bg-black hover:bg-slate-800 text-white font-semibold rounded-xl transition text-xs flex items-center justify-center gap-2 shadow-sm"
-                  >
-                    <span>Complete Profile &amp; Verify WhatsApp</span>
-                    <ArrowRight size={14} />
-                  </Link>
-                  <p className="text-[11px] text-slate-400">
-                    Adding your verified phone &amp; basic details immediately unlocks Silver status.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2 pt-2">
-                  <Link
-                    href="/companies/new"
-                    className="w-full py-3 bg-amber-600 hover:bg-amber-700 text-white font-semibold rounded-xl transition text-xs flex items-center justify-center gap-2 shadow-sm"
-                  >
-                    <span>Register / Claim Your Architecture Studio</span>
-                    <ArrowRight size={14} />
-                  </Link>
-                  <p className="text-[11px] text-slate-400">
-                    Studio admins automatically get hiring and boost privileges.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================== */}
-      {/* ACTIVE CHECKOUT & CONFIGURATION MODAL (WHEN QUALIFIED)   */}
-      {/* ======================================================== */}
-      {modalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 relative animate-in fade-in zoom-in-95 duration-150">
-            
-            <button 
-              onClick={() => setModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-            >
-              <X size={20} />
-            </button>
-
-            <div className="space-y-4">
-              <div>
-                <span className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">{selectedPlan.type}</span>
-                <h3 className="text-lg font-bold text-slate-900 mt-0.5">{selectedPlan.title}</h3>
-                <p className="text-xs text-slate-500">{selectedPlan.rate}</p>
-              </div>
-
-              <form onSubmit={handleModalSubmit} className="space-y-3.5 text-xs">
+            ) : (
+              <form onSubmit={handleSubmitRequest} className="p-5 space-y-4">
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Target Job Title / Category</label>
-                  <input 
-                    type="text" 
-                    value={role} 
-                    onChange={(e) => setRole(e.target.value)}
-                    required
-                    placeholder="e.g. Architect, Interior Designer, 3D Visualizer" 
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-1 focus:ring-indigo-500 text-slate-800 text-xs outline-hidden"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1">Experience</label>
-                    <select 
-                      value={experience} 
-                      onChange={(e) => setExperience(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 text-xs bg-white"
-                    >
-                      <option>Fresher / 0 - 1 Years</option>
-                      <option>2 Years</option>
-                      <option>3 - 5 Years</option>
-                      <option>5+ Years</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1">Location</label>
-                    <input 
-                      type="text" 
-                      value={location} 
-                      onChange={(e) => setLocation(e.target.value)}
-                      required
-                      placeholder="e.g. Tamil Nadu, Mumbai" 
-                      className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 text-xs outline-hidden"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">
-                    WhatsApp Number (Verified on Profile)
+                  <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1.5">
+                    Select Duration
                   </label>
-                  <div className="flex">
-                    <span className="inline-flex items-center px-2.5 border border-r-0 border-slate-200 bg-slate-50 text-slate-500 text-xs font-medium rounded-l-lg">+91</span>
-                    <input 
-                      type="tel" 
-                      value={whatsapp} 
+                  <div className="flex flex-wrap gap-2">
+                    {(modalPlan.duration_options || [30]).map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        onClick={() => setSelectedDuration(days)}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                          selectedDuration === days
+                            ? "bg-slate-900 text-white border-slate-900"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                        }`}
+                      >
+                        <Clock size={12} className="inline mr-1" />
+                        {days} Days
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {(modalPlan.key === "employer_featured_job" || modalPlan.key === "employer_quick_hire") && (
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                      Select Your Job Post
+                    </label>
+                    {userJobs.length > 0 ? (
+                      <select
+                        value={targetJobId}
+                        onChange={(e) => setTargetJobId(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                      >
+                        {userJobs.map((j) => (
+                          <option key={j.id} value={j.id}>
+                            {j.position} — {j.firm_name} ({j.city || "India"})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                        No posted jobs found on your account yet. Submit a job first or add the job title below.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {modalPlan.key === "employer_featured_company" && (
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                      Select Your Claimed Company
+                    </label>
+                    {userCompanies.length > 0 ? (
+                      <select
+                        value={targetCompanyId}
+                        onChange={(e) => setTargetCompanyId(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                      >
+                        {userCompanies.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.city || "India"})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                        No claimed studio found yet. Claim your studio on <Link href="/companies" className="underline font-bold">/companies</Link> or mention your firm name below.
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(modalPlan.category === "alerts" || modalPlan.category === "career") && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                        Preferred Role
+                      </label>
+                      <input
+                        type="text"
+                        value={role}
+                        onChange={(e) => setRole(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                        City / State
+                      </label>
+                      <input
+                        type="text"
+                        value={location}
+                        onChange={(e) => setLocation(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                      WhatsApp Number
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="+91..."
+                      value={whatsapp}
                       onChange={(e) => setWhatsapp(e.target.value)}
-                      placeholder="9876543210" 
-                      required 
-                      className="w-full px-3 py-2 border border-slate-200 rounded-r-lg text-slate-800 text-xs outline-hidden"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block font-medium text-slate-700 mb-1">Delivery Email</label>
-                  <input 
-                    type="email" 
-                    value={email} 
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com" 
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-slate-800 text-xs outline-hidden"
+                  <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                    Notes (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Experience level, exam date, or firm name..."
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                   />
                 </div>
 
-                <div className="pt-2">
-                  <button 
-                    type="submit" 
-                    className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-medium rounded-lg transition text-xs flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
-                  >
-                    <span>Proceed to Instant Pay via UPI</span>
-                    <ArrowRight size={14} />
-                  </button>
-                </div>
-              </form>
+                {submitError && (
+                  <p className="text-xs font-semibold text-red-600">{submitError}</p>
+                )}
 
-              {isSuccess && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-medium text-center flex items-center justify-center gap-2">
-                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                  <span>Success! A welcome test notification has been dispatched to your WhatsApp.</span>
-                </div>
-              )}
-            </div>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-black text-white text-xs sm:text-sm font-extrabold cursor-pointer disabled:opacity-60"
+                >
+                  {submitting ? "Submitting..." : `Submit Request (${modalPlan.price_label || "Pricing TBD"})`}
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}
 
       <Footer />
     </main>
+  );
+}
+
+export default function SubscriptionsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm font-semibold text-slate-500">
+          Loading Subscriptions...
+        </div>
+      }
+    >
+      <SubscriptionsContent />
+    </Suspense>
   );
 }

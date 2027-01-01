@@ -1427,7 +1427,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                             Complete Profile &rarr;
                           </Link>
                         ) : null}
-                        <Link href="/subscriptions" className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800">
+                        <Link href="/subscriptions?section=exams" className="px-3.5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800">
                           Pro Pass &rarr;
                         </Link>
                       </div>
@@ -1447,7 +1447,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                       </p>
                       <div className="flex justify-center gap-2 pt-1">
                         <Link
-                          href="/subscriptions"
+                          href="/subscriptions?section=exams"
                           className="px-5 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
                         >
                           Upgrade to Pro Pass &rarr;
@@ -1656,7 +1656,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                 Complete Profile &rarr;
                               </Link>
                             ) : null}
-                            <Link href="/subscriptions" className="px-4 py-2 rounded-xl bg-amber-400 text-black text-xs font-black hover:bg-amber-300">
+                            <Link href="/subscriptions?section=exams" className="px-4 py-2 rounded-xl bg-amber-400 text-black text-xs font-black hover:bg-amber-300">
                               Pro Pass &rarr;
                             </Link>
                           </div>
@@ -1721,7 +1721,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                             </Link>
                           ) : null}
                           <Link
-                            href="/subscriptions"
+                            href="/subscriptions?section=exams"
                             className="px-4 py-2 rounded-xl bg-black text-white text-xs font-bold hover:bg-gray-800"
                           >
                             Pro Pass &rarr;
@@ -1823,7 +1823,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                                     ? "/login"
                                     : p.access_tier === "silver" || p.access_tier === "gold"
                                     ? "/profile"
-                                    : "/subscriptions"
+                                    : "/subscriptions?section=exams"
                                 }
                                 className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 hover:text-black hover:underline"
                               >
@@ -1899,7 +1899,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                               <Link
                                 href={
                                   p.access_tier === "paid"
-                                    ? "/subscriptions"
+                                    ? "/subscriptions?section=exams"
                                     : p.access_tier === "silver" || p.access_tier === "gold"
                                     ? "/profile"
                                     : "/login"
@@ -1945,7 +1945,7 @@ export default function ExamDetailWorkspace({ activeSection }: { activeSection: 
                           <span className="font-bold text-amber-950">
                             Unlock all Advanced Mocks &amp; Full Section Banks to push your score higher.
                           </span>
-                          <Link href="/subscriptions" className="px-3 py-1.5 rounded-lg bg-black text-white font-bold">
+                          <Link href="/subscriptions?section=exams" className="px-3 py-1.5 rounded-lg bg-black text-white font-bold">
                             View Pro Pass &rarr;
                           </Link>
                         </div>
