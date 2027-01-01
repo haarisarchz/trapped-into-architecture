@@ -12,8 +12,27 @@ export const metadata: Metadata = {
   title: "Major Architecture Awards: Pritzker, RIBA & AIA Gold Medal | TI2A",
   description:
     "Explore the world's most prestigious architecture awards — Pritzker Architecture Prize, RIBA Royal Gold Medal, AIA Gold Medal, and Praemium Imperiale — with winning architects and buildings.",
+  keywords: [
+    "Pritzker Architecture Prize",
+    "RIBA Royal Gold Medal",
+    "AIA Gold Medal",
+    "Praemium Imperiale architecture",
+    "architecture awards winners",
+  ],
   alternates: {
     canonical: "https://trappedintoarchitecture.com/resources/awards",
+  },
+  openGraph: {
+    title: "Major Architecture Awards & Laureates | TI2A",
+    description:
+      "Pritzker Prize, RIBA Royal Gold Medal, AIA Gold Medal, and Praemium Imperiale architects and buildings.",
+    url: "https://trappedintoarchitecture.com/resources/awards",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Major Architecture Awards & Laureates | TI2A",
+    description: "Explore Pritzker Prize, RIBA & AIA Gold Medal winning architects and landmarks.",
   },
 };
 

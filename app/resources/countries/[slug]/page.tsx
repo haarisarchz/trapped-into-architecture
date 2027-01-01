@@ -28,8 +28,25 @@ export async function generateMetadata({
   return {
     title: `Famous Buildings & Architects in ${match.country} | TI2A`,
     description: `Explore ${match.buildingsCount} iconic architectural landmarks and master architects associated with ${match.country} in the Trapped Into Architecture catalog.`,
+    keywords: [
+      `famous buildings in ${match.country}`,
+      `famous architects in ${match.country}`,
+      `${match.country} architecture`,
+      "iconic architecture landmarks",
+    ],
     alternates: {
       canonical: `https://trappedintoarchitecture.com/resources/countries/${slug}`,
+    },
+    openGraph: {
+      title: `Famous Buildings & Architects in ${match.country} | TI2A`,
+      description: `Explore ${match.buildingsCount} iconic landmarks and architects in ${match.country}.`,
+      url: `https://trappedintoarchitecture.com/resources/countries/${slug}`,
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `Famous Buildings & Architects in ${match.country} | TI2A`,
+      description: `Curated architectural landmarks and master architects from ${match.country}.`,
     },
   };
 }

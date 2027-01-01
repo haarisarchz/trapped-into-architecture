@@ -177,6 +177,18 @@ export async function POST(req: NextRequest) {
         "/quizzes",
         "/quizzes/quick-daily",
         "/exams",
+        "/resources",
+        "/resources/landmarks",
+        "/resources/architects",
+        "/resources/awards",
+        "/resources/awards/pritzker-prize",
+        "/resources/awards/royal-gold-medal",
+        "/resources/awards/aia-gold-medal",
+        "/resources/awards/praemium-imperiale",
+        "/resources/countries/india",
+        "/resources/countries/united-states",
+        "/resources/countries/united-kingdom",
+        "/resources/countries/japan",
         ...(latestJobs || []).map((j: any) => generateJobUrl(j)),
       ];
 

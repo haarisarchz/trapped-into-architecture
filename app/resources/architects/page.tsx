@@ -12,8 +12,30 @@ export const metadata: Metadata = {
   title: "Famous Architects & Pritzker Laureates Directory | Trapped Into Architecture",
   description:
     "Explore biographies, design philosophies, awards, and iconic buildings of 39+ Indian and international master architects on Trapped Into Architecture.",
+  keywords: [
+    "famous architects",
+    "famous Indian architects",
+    "Pritzker Prize architects",
+    "Charles Correa",
+    "B V Doshi",
+    "Frank Lloyd Wright",
+    "Zaha Hadid",
+    "NATA architecture study notes",
+  ],
   alternates: {
     canonical: "https://trappedintoarchitecture.com/resources/architects",
+  },
+  openGraph: {
+    title: "Master Architects & Pritzker Laureates Directory | TI2A",
+    description:
+      "Verified biographies, nationalities, awards, and landmark buildings of 39+ iconic architects.",
+    url: "https://trappedintoarchitecture.com/resources/architects",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Master Architects & Pritzker Laureates | TI2A",
+    description: "Explore 39+ iconic Indian and world architects and their landmark buildings.",
   },
 };
 

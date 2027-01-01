@@ -25,8 +25,26 @@ export async function generateMetadata({
   return {
     title: `${award.title} | Trapped Into Architecture`,
     description: award.description,
+    keywords: [
+      award.shortName,
+      `${award.shortName} winners`,
+      `${award.shortName} buildings`,
+      "architecture awards",
+      "NATA GATE architecture study",
+    ],
     alternates: {
       canonical: `https://trappedintoarchitecture.com/resources/awards/${award.slug}`,
+    },
+    openGraph: {
+      title: `${award.title} | TI2A`,
+      description: award.description,
+      url: `https://trappedintoarchitecture.com/resources/awards/${award.slug}`,
+      type: "article",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${award.title} | TI2A`,
+      description: award.description,
     },
   };
 }
