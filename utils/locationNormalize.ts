@@ -24,17 +24,32 @@ export function normalizeCityName(raw?: string | null): string {
 }
 
 const PROFESSION_CANONICAL_MAP: Record<string, string[]> = {
-  "academician": ["Academician / Faculty"],
-  "academician / professor / faculty": ["Academician / Faculty"],
+  "academician": ["Academician"],
+  "academician / faculty": ["Academician"],
+  "academician / professor / faculty": ["Academician"],
   "practising architect / principal architect": ["Practising Architect", "Principal Architect"],
   "practicing architect / principal architect": ["Practising Architect", "Principal Architect"],
   "practising architect": ["Practising Architect"],
   "practicing architect": ["Practising Architect"],
-  "interior designing studio": ["Interior Architect / Designer"],
-  "interior designer": ["Interior Architect / Designer"],
-  "interior architect": ["Interior Architect / Designer"],
+  "principal architect / partner": ["Principal Architect"],
+  "project architect / senior architect": ["Project Architect"],
+  "interior designing studio": ["Interior Designer"],
+  "interior designer": ["Interior Designer"],
+  "interior architect": ["Interior Designer"],
+  "interior architect / designer": ["Interior Designer"],
+  "urban designer / planner": ["Urban Designer"],
+  "urban designer / urban planner": ["Urban Designer"],
+  "bim coordinator / architect": ["BIM Architect"],
+  "bim coordinator / computational designer": ["BIM Architect"],
+  "architectural visualizer / 3d artist": ["Architectural Visualizer"],
+  "conservation / heritage architect": ["Conservation Architect"],
+  "research scholar / phd": ["Research Scholar"],
+  "research scholar / phd candidate": ["Research Scholar"],
+  "visiting faculty / juror": ["Visiting Faculty"],
+  "dean / director / hod": ["Dean / HOD"],
   "freelancer": ["Freelance Architect"],
   "freelance architect / consultant": ["Freelance Architect"],
+  "undergraduate student": ["Architecture Student"],
 };
 
 function toTitleCase(str: string): string {
