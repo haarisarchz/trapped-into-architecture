@@ -206,78 +206,6 @@ function PhoneActionDropdown({ phone, isMobile }: { phone: string; isMobile: boo
         </div>
       )}
 
-      {/* REPORT / FLAG MODAL */}
-      {showReportModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowReportModal(false)}>
-          <div className="bg-white text-gray-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-extrabold text-gray-900 mb-1">🚩 Report Studio Page</h3>
-            <p className="text-xs text-gray-500 mb-4">Report impersonation, fake claim, or incorrect details for <strong>{company.firm_name}</strong>.</p>
-            {reportSent ? (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold text-center">
-                ✓ Report submitted to Admin Team. Thank you!
-              </div>
-            ) : (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setReportSending(true);
-                  try {
-                    await fetch("/api/contact", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        name: "Studio Report",
-                        email: reportEmail.trim() || "report@trappedintoarchitecture.com",
-                        subject: `[Report] ${reportReason} — ${company.firm_name}`,
-                        message: `Studio: ${company.firm_name} (/companies/${slug})\nReason: ${reportReason}\nDetails: ${reportDetails}`,
-                      }),
-                    });
-                    setReportSent(true);
-                  } finally {
-                    setReportSending(false);
-                  }
-                }}
-                className="space-y-3"
-              >
-                <select
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold bg-white"
-                >
-                  <option value="Impersonation / Fake Claim">Impersonation / Fake Claim</option>
-                  <option value="Incorrect Studio Details">Incorrect Studio Details</option>
-                  <option value="Duplicate Listing">Duplicate Listing</option>
-                  <option value="Other">Other</option>
-                </select>
-                <input
-                  type="email"
-                  required
-                  placeholder="Your email (so Admin can follow up)"
-                  value={reportEmail}
-                  onChange={(e) => setReportEmail(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs"
-                />
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Describe the issue..."
-                  value={reportDetails}
-                  onChange={(e) => setReportDetails(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs"
-                />
-                <div className="flex gap-2">
-                  <button type="submit" disabled={reportSending} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50">
-                    {reportSending ? "Sending..." : "Submit Report"}
-                  </button>
-                  <button type="button" onClick={() => setShowReportModal(false)} className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl cursor-pointer">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -292,12 +220,6 @@ export default function CompanyHeaderAndTabs({
   const [activeTab, setActiveTab] = useState<"overview" | "jobs" | "team" | "projects" | "awards">("overview");
   const [isBadgeModalOpen, setIsBadgeModalOpen] = useState(false);
   const [viewAsVisitor, setViewAsVisitor] = useState(false);
-  const [showReportModal, setShowReportModal] = useState(false);
-  const [reportReason, setReportReason] = useState("Impersonation / Fake Claim");
-  const [reportDetails, setReportDetails] = useState("");
-  const [reportEmail, setReportEmail] = useState("");
-  const [reportSending, setReportSending] = useState(false);
-  const [reportSent, setReportSent] = useState(false);
   const [isLogoZoomOpen, setIsLogoZoomOpen] = useState(false);
   const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
   const [isAuthChoiceModalOpen, setIsAuthChoiceModalOpen] = useState(false);
@@ -608,17 +530,6 @@ export default function CompanyHeaderAndTabs({
                     <span>{viewAsVisitor ? "👁️ Exit Visitor View" : "👁️ View as Visitor"}</span>
                   </button>
                 )}
-
-                <button
-                  onClick={() => {
-                    setReportSent(false);
-                    setShowReportModal(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 font-semibold text-xs rounded-lg border border-gray-200 bg-white hover:bg-red-50 hover:text-red-600 hover:border-red-200 text-gray-500 transition cursor-pointer"
-                  title="Report impersonation or incorrect details"
-                >
-                  <span>🚩 Report</span>
-                </button>
 
                 {isEmailVerified && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-lg">
@@ -1423,78 +1334,6 @@ export default function CompanyHeaderAndTabs({
                 <span>Cancel</span>
               </button>
             </div>
-          </div>
-        </div>
-      )}
-      {/* REPORT / FLAG MODAL */}
-      {showReportModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setShowReportModal(false)}>
-          <div className="bg-white text-gray-900 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-200" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-extrabold text-gray-900 mb-1">🚩 Report Studio Page</h3>
-            <p className="text-xs text-gray-500 mb-4">Report impersonation, fake claim, or incorrect details for <strong>{company.firm_name}</strong>.</p>
-            {reportSent ? (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold text-center">
-                ✓ Report submitted to Admin Team. Thank you!
-              </div>
-            ) : (
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setReportSending(true);
-                  try {
-                    await fetch("/api/contact", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        name: "Studio Report",
-                        email: reportEmail.trim() || "report@trappedintoarchitecture.com",
-                        subject: `[Report] ${reportReason} — ${company.firm_name}`,
-                        message: `Studio: ${company.firm_name} (/companies/${slug})\nReason: ${reportReason}\nDetails: ${reportDetails}`,
-                      }),
-                    });
-                    setReportSent(true);
-                  } finally {
-                    setReportSending(false);
-                  }
-                }}
-                className="space-y-3"
-              >
-                <select
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold bg-white"
-                >
-                  <option value="Impersonation / Fake Claim">Impersonation / Fake Claim</option>
-                  <option value="Incorrect Studio Details">Incorrect Studio Details</option>
-                  <option value="Duplicate Listing">Duplicate Listing</option>
-                  <option value="Other">Other</option>
-                </select>
-                <input
-                  type="email"
-                  required
-                  placeholder="Your email (so Admin can follow up)"
-                  value={reportEmail}
-                  onChange={(e) => setReportEmail(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs"
-                />
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="Describe the issue..."
-                  value={reportDetails}
-                  onChange={(e) => setReportDetails(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-xs"
-                />
-                <div className="flex gap-2">
-                  <button type="submit" disabled={reportSending} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50">
-                    {reportSending ? "Sending..." : "Submit Report"}
-                  </button>
-                  <button type="button" onClick={() => setShowReportModal(false)} className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xl cursor-pointer">
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
           </div>
         </div>
       )}
