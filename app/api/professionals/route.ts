@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getTierRank } from "@/utils/profileCompletion";
-import { normalizeCityName } from "@/utils/locationNormalize";
+import { normalizeCityName, normalizeProfessions } from "@/utils/locationNormalize";
 
 export const dynamic = "force-dynamic";
 
@@ -112,7 +112,8 @@ export async function GET(req: Request) {
 
       // Bronze+ (rank >= 1): DP + basic card details
       base.avatar_url = p.avatar_url || null;
-      base.profession = p.profession || null;
+      const normProfs = normalizeProfessions(p.profession);
+      base.profession = normProfs.length > 0 ? normProfs.join(", ") : p.profession || null;
       base.highest_qualification = p.highest_qualification || null;
       base.software_skills = Array.isArray(p.software_skills) ? p.software_skills : [];
       base.cities = cities;
