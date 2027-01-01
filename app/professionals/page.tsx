@@ -366,7 +366,7 @@ export default function ProfessionalsPage() {
             {/* State */}
             {filterOptions.states.length > 0 && (
               <div>
-                <p className="font-bold text-gray-900 mb-2">State / Country</p>
+                <p className="font-bold text-gray-900 mb-2">State / Province</p>
                 <div className="space-y-1.5 max-h-36 overflow-y-auto">
                   {filterOptions.states.map((st) => (
                     <label key={st} className="flex items-center gap-2 text-gray-600 cursor-pointer">
