@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { GraduationCap, Plus, Pencil, Trash2, Calendar, MapPin, School } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { EducationEntry } from "@/utils/profileCompletion";
 import { SCHOOL_BOARDS, POPULAR_UNIVERSITIES } from "@/utils/institutionsData";
+import AutocompleteInput from "./AutocompleteInput";
 
 interface EducationSectionProps {
   userId: string;
@@ -62,6 +63,35 @@ export default function EducationSection({
   const [submitting, setSubmitting] = useState(false);
   const [instSuggestions, setInstSuggestions] = useState<any[]>([]);
   const [showInstDropdown, setShowInstDropdown] = useState(false);
+  const [fieldSuggestions, setFieldSuggestions] = useState<{
+    cities: string[];
+    countries: string[];
+    specializations: string[];
+    universities: string[];
+  }>({ cities: [], countries: [], specializations: [], universities: POPULAR_UNIVERSITIES });
+
+  useEffect(() => {
+    fetch("/api/profile/suggestions")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success) {
+          const uniSet = new Map<string, string>();
+          [...POPULAR_UNIVERSITIES, ...(d.universities || [])].forEach((u: string) => {
+            const c = String(u || "").trim();
+            if (c && !uniSet.has(c.toLowerCase())) uniSet.set(c.toLowerCase(), c);
+          });
+          setFieldSuggestions({
+            cities: d.cities || [],
+            countries: d.countries || [],
+            specializations: d.specializations || [],
+            universities: Array.from(uniSet.values()).sort((a, b) =>
+              a.localeCompare(b, undefined, { sensitivity: "base" })
+            ),
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleCollegeNameChange = async (val: string) => {
     setCollegeName(val);
@@ -502,30 +532,12 @@ export default function EducationSection({
                       <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                         Specialization
                       </label>
-                      <input
-                        type="text"
-                        list="specialization-suggestions"
+                      <AutocompleteInput
                         value={specialization}
-                        onChange={(e) => setSpecialization(e.target.value)}
+                        onChange={setSpecialization}
+                        suggestions={fieldSuggestions.specializations}
                         placeholder="e.g. Urban Design, Landscape Architecture, Sustainable Architecture"
-                        className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                       />
-                      <datalist id="specialization-suggestions">
-                        {[
-                          "Urban Design",
-                          "Landscape Architecture",
-                          "Sustainable Architecture",
-                          "Interior Architecture",
-                          "Architectural Conservation & Heritage",
-                          "Construction Management",
-                          "Housing",
-                          "Digital Architecture",
-                          "Environmental Planning",
-                          "Urban & Regional Planning",
-                        ].map((s) => (
-                          <option key={s} value={s} />
-                        ))}
-                      </datalist>
                     </div>
                   )}
 
@@ -579,24 +591,22 @@ export default function EducationSection({
                   <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                     City
                   </label>
-                  <input
-                    type="text"
+                  <AutocompleteInput
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    onChange={setCity}
+                    suggestions={fieldSuggestions.cities}
                     placeholder="e.g. Dindigul / Chennai"
-                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                   />
                 </div>
                 <div>
                   <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                     Country
                   </label>
-                  <input
-                    type="text"
+                  <AutocompleteInput
                     value={country}
-                    onChange={(e) => setCountry(e.target.value)}
+                    onChange={setCountry}
+                    suggestions={fieldSuggestions.countries}
                     placeholder="e.g. India"
-                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                   />
                 </div>
               </div>
@@ -607,19 +617,12 @@ export default function EducationSection({
                   <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                     Affiliated University Name
                   </label>
-                  <input
-                    type="text"
-                    list="university-list"
+                  <AutocompleteInput
                     value={universityName}
-                    onChange={(e) => setUniversityName(e.target.value)}
+                    onChange={setUniversityName}
+                    suggestions={fieldSuggestions.universities}
                     placeholder="e.g. Anna University / VTU / University of Mumbai"
-                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                   />
-                  <datalist id="university-list">
-                    {POPULAR_UNIVERSITIES.map((u) => (
-                      <option key={u} value={u} />
-                    ))}
-                  </datalist>
                 </div>
               )}
 

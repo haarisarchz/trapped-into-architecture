@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { ExperienceEntry, calculateTotalExperience, BadgeTier } from "@/utils/profileCompletion";
 import { ORGANIZATION_TYPES } from "@/utils/institutionsData";
 import UploadSuccessDialog from "./UploadSuccessDialog";
+import AutocompleteInput from "./AutocompleteInput";
 
 interface ExperienceSectionProps {
   userId: string;
@@ -46,6 +47,28 @@ export default function ExperienceSection({
   const [roleDescription, setRoleDescription] = useState("");
   const [city, setCity] = useState("");
   const [country, setCountry] = useState("India");
+  const [fieldSuggestions, setFieldSuggestions] = useState<{
+    cities: string[];
+    countries: string[];
+    states: string[];
+    positions: string[];
+  }>({ cities: [], countries: [], states: [], positions: [] });
+
+  useEffect(() => {
+    fetch("/api/profile/suggestions")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success) {
+          setFieldSuggestions({
+            cities: d.cities || [],
+            countries: d.countries || [],
+            states: d.states || [],
+            positions: d.positions || [],
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [isCurrent, setIsCurrent] = useState(false);
@@ -901,13 +924,12 @@ export default function ExperienceSection({
                 <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                   Position / Designation <span className="text-red-500">*</span>
                 </label>
-                <input
-                  type="text"
+                <AutocompleteInput
                   required
                   value={position}
-                  onChange={(e) => setPosition(e.target.value)}
+                  onChange={setPosition}
+                  suggestions={fieldSuggestions.positions}
                   placeholder="e.g. Senior Project Architect / Assistant Professor / Architectural Intern"
-                  className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                 />
               </div>
 
@@ -917,24 +939,22 @@ export default function ExperienceSection({
                   <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                     City
                   </label>
-                  <input
-                    type="text"
+                  <AutocompleteInput
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    onChange={setCity}
+                    suggestions={fieldSuggestions.cities}
                     placeholder="e.g. Bengaluru / Ahmedabad"
-                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                   />
                 </div>
                 <div>
                   <label className="text-xs font-bold uppercase text-gray-500 mb-1 block">
                     Country
                   </label>
-                  <input
-                    type="text"
+                  <AutocompleteInput
                     value={country}
-                    onChange={(e) => setCountry(e.target.value)}
+                    onChange={setCountry}
+                    suggestions={fieldSuggestions.countries}
                     placeholder="e.g. India"
-                    className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                   />
                 </div>
               </div>
@@ -1171,24 +1191,22 @@ export default function ExperienceSection({
                     <label className="text-xs font-bold uppercase text-gray-600 mb-1 block">
                       City
                     </label>
-                    <input
-                      type="text"
+                    <AutocompleteInput
                       value={newOrgCity}
-                      onChange={(e) => setNewOrgCity(e.target.value)}
+                      onChange={setNewOrgCity}
+                      suggestions={fieldSuggestions.cities}
                       placeholder="e.g. Chennai, Mumbai"
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                     />
                   </div>
                   <div>
                     <label className="text-xs font-bold uppercase text-gray-600 mb-1 block">
                       State
                     </label>
-                    <input
-                      type="text"
+                    <AutocompleteInput
                       value={newOrgState}
-                      onChange={(e) => setNewOrgState(e.target.value)}
+                      onChange={setNewOrgState}
+                      suggestions={fieldSuggestions.states}
                       placeholder="e.g. Tamil Nadu"
-                      className="w-full border border-gray-300 rounded-xl px-4 py-2.5 text-sm bg-white"
                     />
                   </div>
                 </div>
