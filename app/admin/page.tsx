@@ -744,7 +744,10 @@ export default function AdminOverviewPage() {
       ],
       actions: [
         ...(isCeoOrSuper
-          ? [{ label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true, redDotKey: "subscriptions" as AdminSectionKey }]
+          ? [
+              { label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true, redDotKey: "subscriptions" as AdminSectionKey },
+              { label: "1-Click Growth", href: "/admin/growth" },
+            ]
           : []),
         { label: "Analytics", href: "/admin/analytics", primary: !isCeoOrSuper },
       ],

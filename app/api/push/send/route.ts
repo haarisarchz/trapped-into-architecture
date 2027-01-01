@@ -4,6 +4,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { getTodayIstDateStr } from "@/lib/dailyQuiz";
 import { GET as runWeeklyDigest } from "@/app/api/cron/weekly-digest/route";
 import { GET as runVerificationNudge } from "@/app/api/cron/verification-nudge/route";
+import { sendCeoAlert } from "@/lib/pushCeo";
 
 type PushMode = "test_quiz" | "daily_quiz" | "daily_jobs" | "weekly_reg_nudge";
 
@@ -327,9 +328,23 @@ export async function GET(req: NextRequest) {
 
   if (mode === "daily_quiz") {
     await runVerificationNudge().catch(() => null);
+    await sendCeoAlert({
+      title: "📢 5:30 PM Quiz Growth Ready",
+      body: "1-click copy today's Quick Quiz post for WhatsApp, Instagram & Shorts!",
+      url: "/admin/growth",
+      tag: "ceo-growth-nudge",
+    }).catch(() => null);
     if (istDayOfWeek === 0) {
       await executeSend("weekly_reg_nudge").catch(() => null);
     }
+  }
+  if (mode === "daily_jobs") {
+    await sendCeoAlert({
+      title: "📢 7:30 PM Jobs Growth Ready",
+      body: "1-click copy today's Jobs & LinkedIn Spotlight post + ping IndexNow!",
+      url: "/admin/growth",
+      tag: "ceo-growth-nudge",
+    }).catch(() => null);
   }
   if (mode === "daily_jobs" && (istDayOfMonth === 1 || istDayOfMonth === 15)) {
     await runWeeklyDigest(req).catch(() => null);
