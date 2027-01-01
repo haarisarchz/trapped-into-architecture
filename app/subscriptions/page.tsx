@@ -155,10 +155,11 @@ function SubscriptionsContent() {
       }
 
       try {
-        const url = currentUser?.id
-          ? `/api/subscriptions?userId=${encodeURIComponent(currentUser.id)}`
-          : "/api/subscriptions";
-        const res = await fetch(url);
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        const res = await fetch("/api/subscriptions", {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        });
         const data = await res.json();
         if (data?.success && Array.isArray(data.plans)) {
           setPlans(data.plans.filter((p: SubscriptionPlan) => p.is_active !== false));
@@ -198,17 +199,25 @@ function SubscriptionsContent() {
     setSubmitError("");
 
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) {
+        setSubmitting(false);
+        window.dispatchEvent(new CustomEvent("openAuth", { detail: "login" }));
+        return;
+      }
+
       const res = await fetch("/api/subscriptions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
-          user_id: user?.id || null,
           user_name: profile?.full_name || user?.full_name || user?.username || "Subscriber",
           user_email: email || user?.email || null,
           user_phone: whatsapp || null,
           plan_key: modalPlan.key,
-          category: modalPlan.category,
-          plan_title: modalPlan.title,
           duration_days: selectedDuration,
           target_job_id:
             modalPlan.key === "employer_featured_job" || modalPlan.key === "employer_quick_hire"

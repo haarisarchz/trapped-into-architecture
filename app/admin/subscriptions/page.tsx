@@ -181,7 +181,11 @@ export default function AdminSubscriptionsHubPage() {
       setSubscribers([...guestList, ...registeredList]);
 
       // 2. Fetch structured plans & user_subscriptions
-      const res = await fetch("/api/admin/subscriptions");
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      const res = await fetch("/api/admin/subscriptions", {
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
       const data = await res.json();
       if (data?.success) {
         setNeedsMigration(Boolean(data.needsMigration));
@@ -210,9 +214,14 @@ export default function AdminSubscriptionsHubPage() {
     setBusyId(payload.id || payload.key || "action");
     setActionMsg("");
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
       const res = await fetch("/api/admin/subscriptions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ ...payload, activated_by: adminLabel }),
       });
       const data = await res.json();

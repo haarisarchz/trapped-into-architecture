@@ -6,9 +6,18 @@ import { sendPushToCeo } from "@/lib/pushCeo";
 const isMissingTableError = (err: any) =>
   Boolean(err?.message && /relation .* does not exist|Could not find the table/i.test(err.message));
 
+async function getVerifiedUser(req: NextRequest) {
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return null;
+  const { data, error } = await supabaseAdmin.auth.getUser(token);
+  if (error || !data?.user) return null;
+  return data.user;
+}
+
 export async function GET(req: NextRequest) {
   try {
-    const userId = req.nextUrl.searchParams.get("userId");
+    const authUser = await getVerifiedUser(req);
 
     const { data: planRows, error: planErr } = await supabaseAdmin
       .from("subscription_plans")
@@ -19,11 +28,11 @@ export async function GET(req: NextRequest) {
     const plans = !planErr && planRows && planRows.length > 0 ? planRows : DEFAULT_SUBSCRIPTION_PLANS;
 
     let mySubscriptions: any[] = [];
-    if (userId && !needsMigration) {
+    if (authUser?.id && !needsMigration) {
       const { data: subRows, error: subErr } = await supabaseAdmin
         .from("user_subscriptions")
         .select("*")
-        .eq("user_id", userId)
+        .eq("user_id", authUser.id)
         .order("created_at", { ascending: false });
       if (!subErr && subRows) {
         mySubscriptions = subRows;
@@ -46,25 +55,100 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const authUser = await getVerifiedUser(req);
+    if (!authUser) {
+      return NextResponse.json(
+        { success: false, error: "Please log in to request a subscription." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const {
-      user_id,
       user_name,
       user_email,
       user_phone,
       plan_key,
-      category,
-      plan_title,
       duration_days = 30,
       target_job_id,
       target_company_id,
       metadata = {},
     } = body || {};
 
-    if (!plan_key || !category || !plan_title) {
+    if (!plan_key) {
       return NextResponse.json(
         { success: false, error: "Missing required plan details." },
         { status: 400 }
+      );
+    }
+
+    // Validate plan_key against DB or default catalog so clients cannot spoof plans/categories
+    const { data: dbPlan } = await supabaseAdmin
+      .from("subscription_plans")
+      .select("*")
+      .eq("key", plan_key)
+      .maybeSingle();
+
+    const matchedPlan = dbPlan || DEFAULT_SUBSCRIPTION_PLANS.find((p) => p.key === plan_key);
+    if (!matchedPlan || matchedPlan.is_active === false) {
+      return NextResponse.json(
+        { success: false, error: "Selected plan is unavailable or invalid." },
+        { status: 400 }
+      );
+    }
+
+    // Verify ownership of target_job_id / target_company_id if provided
+    let verifiedJobId: string | null = null;
+    if (target_job_id) {
+      const { data: jobRow } = await supabaseAdmin
+        .from("jobs")
+        .select("id, posted_by")
+        .eq("id", target_job_id)
+        .maybeSingle();
+      if (!jobRow || jobRow.posted_by !== authUser.id) {
+        return NextResponse.json(
+          { success: false, error: "You can only feature jobs posted by your own account." },
+          { status: 403 }
+        );
+      }
+      verifiedJobId = jobRow.id;
+    }
+
+    let verifiedCompanyId: string | null = null;
+    if (target_company_id) {
+      const { data: compRow } = await supabaseAdmin
+        .from("companies")
+        .select("id, claimed_by, created_by")
+        .eq("id", target_company_id)
+        .maybeSingle();
+      if (
+        !compRow ||
+        (compRow.claimed_by !== authUser.id && compRow.created_by !== authUser.id)
+      ) {
+        return NextResponse.json(
+          { success: false, error: "You can only feature companies claimed or created by your account." },
+          { status: 403 }
+        );
+      }
+      verifiedCompanyId = compRow.id;
+    }
+
+    // Prevent duplicate pending requests for the same plan by the same user
+    const { data: existingPending } = await supabaseAdmin
+      .from("user_subscriptions")
+      .select("id")
+      .eq("user_id", authUser.id)
+      .eq("plan_key", matchedPlan.key)
+      .eq("status", "pending")
+      .maybeSingle();
+
+    if (existingPending) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `You already have a pending request for ${matchedPlan.title}. Our team will review it shortly.`,
+        },
+        { status: 409 }
       );
     }
 
@@ -75,17 +159,17 @@ export async function POST(req: NextRequest) {
       .from("user_subscriptions")
       .insert([
         {
-          user_id: user_id || null,
+          user_id: authUser.id,
           user_name: user_name || "Subscriber",
-          user_email: user_email || null,
+          user_email: user_email || authUser.email || null,
           user_phone: user_phone || null,
-          plan_key,
-          category,
-          plan_title,
+          plan_key: matchedPlan.key,
+          category: matchedPlan.category,
+          plan_title: matchedPlan.title,
           duration_days: Number(duration_days) || 30,
           status: "pending",
-          target_job_id: target_job_id || null,
-          target_company_id: target_company_id || null,
+          target_job_id: verifiedJobId,
+          target_company_id: verifiedCompanyId,
           metadata,
         },
       ])
@@ -97,16 +181,16 @@ export async function POST(req: NextRequest) {
       await supabaseAdmin.from("contact_inquiries").insert([
         {
           name: user_name || "Subscriber",
-          email: user_email || "subscriber@example.com",
+          email: user_email || authUser.email || "subscriber@example.com",
           phone: user_phone || null,
           subject: "SUBSCRIBE_JOB_ALERTS",
           message: JSON.stringify({
-            plan_key,
-            plan: plan_title,
-            category,
+            plan_key: matchedPlan.key,
+            plan: matchedPlan.title,
+            category: matchedPlan.category,
             duration_days,
-            target_job_id: target_job_id || null,
-            target_company_id: target_company_id || null,
+            target_job_id: verifiedJobId,
+            target_company_id: verifiedCompanyId,
             ...metadata,
           }),
           is_read: false,
@@ -122,10 +206,10 @@ export async function POST(req: NextRequest) {
     }
 
     await sendPushToCeo({
-      title: `New Subscription Request: ${plan_title}`,
-      body: `${user_name || user_email || "User"} requested ${plan_title} (${duration_days} days).`,
+      title: `New Subscription Request: ${matchedPlan.title}`,
+      body: `${user_name || user_email || authUser.email || "User"} requested ${matchedPlan.title} (${duration_days} days).`,
       url: "/admin/subscriptions",
-      tag: `sub-req-${plan_key}`,
+      tag: `sub-req-${matchedPlan.key}`,
       category: "other",
     });
 

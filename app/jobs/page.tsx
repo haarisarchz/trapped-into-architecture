@@ -928,6 +928,21 @@ const [showFilters, setShowFilters] = useState(false);
               </div>
             )}
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href="/subscriptions?section=alerts"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-bold transition"
+            >
+              <span>🔔 Job Alerts</span>
+            </Link>
+            <Link
+              href="/subscriptions?section=employer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold transition"
+            >
+              <span>★ Feature a Job</span>
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-col lg:flex-row gap-8">

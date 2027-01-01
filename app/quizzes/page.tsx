@@ -571,6 +571,12 @@ export default function QuizzesHubPage() {
                   <span>Leaderboard ↓</span>
                 </a>
                 <Link
+                  href="/subscriptions?section=exams"
+                  className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 rounded-xl text-xs font-black flex items-center gap-1.5 transition border border-indigo-200 shadow-2xs"
+                >
+                  <span>★ Exam Passes</span>
+                </Link>
+                <Link
                   href="/resources/landmarks"
                   className="px-3.5 py-2 bg-white hover:bg-gray-100 text-gray-900 rounded-xl text-xs font-black flex items-center gap-1.5 transition border border-gray-300 shadow-2xs"
                 >

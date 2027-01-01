@@ -5,8 +5,42 @@ import { DEFAULT_SUBSCRIPTION_PLANS, computeExpiryIso } from "@/lib/subscription
 const isMissingTableError = (err: any) =>
   Boolean(err?.message && /relation .* does not exist|Could not find the table/i.test(err.message));
 
-export async function GET() {
+async function verifyAdminCaller(req: NextRequest) {
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) {
+    return { ok: false as const, status: 401, error: "Authentication required." };
+  }
+
+  const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+  if (authErr || !authData?.user) {
+    return { ok: false as const, status: 401, error: "Invalid or expired session." };
+  }
+
+  const { data: prof } = await supabaseAdmin
+    .from("profiles")
+    .select("role, full_name, username")
+    .eq("id", authData.user.id)
+    .maybeSingle();
+
+  const normalizedRole = (prof?.role || "").toLowerCase().replace(/[\s_]+/g, "");
+  if (!["ceo", "superadmin"].includes(normalizedRole)) {
+    return { ok: false as const, status: 403, error: "CEO or Super Admin access required." };
+  }
+
+  return {
+    ok: true as const,
+    adminName: prof?.full_name || prof?.username || authData.user.email || "Admin",
+  };
+}
+
+export async function GET(req: NextRequest) {
   try {
+    const auth = await verifyAdminCaller(req);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    }
+
     const [plansRes, subsRes, jobsRes, companiesRes] = await Promise.all([
       supabaseAdmin.from("subscription_plans").select("*").order("sort_order", { ascending: true }),
       supabaseAdmin.from("user_subscriptions").select("*").order("created_at", { ascending: false }),
@@ -42,6 +76,11 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await verifyAdminCaller(req);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    }
+
     const body = await req.json();
     const { action } = body || {};
 
@@ -68,7 +107,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "activate") {
-      const { id, duration_days, target_job_id, target_company_id, activated_by } = body;
+      const { id, duration_days, target_job_id, target_company_id } = body;
       if (!id) {
         return NextResponse.json({ success: false, error: "Subscription id is required." }, { status: 400 });
       }
@@ -99,7 +138,7 @@ export async function POST(req: NextRequest) {
           expires_at: expiresAt,
           target_job_id: finalJobId,
           target_company_id: finalCompanyId,
-          activated_by: activated_by || "Admin",
+          activated_by: auth.adminName,
           updated_at: now.toISOString(),
         })
         .eq("id", id);
@@ -108,7 +147,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: updErr.message }, { status: 500 });
       }
 
-      // Automated perk sync: Featured Job / Featured Company / Career Pro VIP
       if (finalJobId && (sub.plan_key === "employer_featured_job" || sub.plan_key === "employer_quick_hire")) {
         await supabaseAdmin
           .from("jobs")
