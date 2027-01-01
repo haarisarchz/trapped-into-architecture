@@ -52,7 +52,7 @@ export default function ProfessionalsPage() {
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [searchQuery, setSearchQuery] = useState("");
   const [showMobileFilters, setShowMobileFilters] = useState(false);
-  const [sortBy, setSortBy] = useState<"tier" | "name" | "completion">("tier");
+  const [sortBy, setSortBy] = useState<"tier" | "name" | "newest" | "oldest">("tier");
   const [perPage, setPerPage] = useState<number>(12);
   const [currentPage, setCurrentPage] = useState<number>(1);
 
@@ -221,7 +221,12 @@ export default function ProfessionalsPage() {
 
     list.sort((a, b) => {
       if (sortBy === "name") return (a.display_name || "").localeCompare(b.display_name || "");
-      if (sortBy === "completion") return (b.completion_percentage || 0) - (a.completion_percentage || 0);
+      if (sortBy === "newest") {
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      }
+      if (sortBy === "oldest") {
+        return new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+      }
       const ra = TIER_META[a.badge_tier || "bronze"]?.rank || 1;
       const rb = TIER_META[b.badge_tier || "bronze"]?.rank || 1;
       if (rb !== ra) return rb - ra;
@@ -534,9 +539,10 @@ export default function ProfessionalsPage() {
                   onChange={(e) => setSortBy(e.target.value as any)}
                   className="border border-gray-200 rounded-xl px-3 py-2 bg-gray-50 font-semibold text-gray-800 cursor-pointer"
                 >
-                  <option value="tier">Highest Tier</option>
-                  <option value="completion">Profile Completion</option>
+                  <option value="tier">Highest Tier (Trustable)</option>
                   <option value="name">Name (A–Z)</option>
+                  <option value="newest">Registered Date (Newest)</option>
+                  <option value="oldest">Registered Date (Oldest)</option>
                 </select>
               </div>
             </div>
@@ -552,7 +558,7 @@ export default function ProfessionalsPage() {
                 No professionals match your selected filters.
               </div>
             ) : viewMode === "grid" ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
                 {paginated.map((p) => {
                   const tier = TIER_META[p.badge_tier || "bronze"] || TIER_META.bronze;
                   const liked = likedIds.has(p.id);
@@ -569,8 +575,8 @@ export default function ProfessionalsPage() {
                       onClick={() => handleOpenProfile(p.username)}
                       className="bg-white border border-gray-200 rounded-2xl overflow-hidden hover:shadow-md transition cursor-pointer flex flex-col"
                     >
-                      {/* Large DP */}
-                      <div className="h-44 bg-gray-100 relative flex items-center justify-center overflow-hidden">
+                      {/* Profile Photo — square with object-top so faces/heads aren't cropped */}
+                      <div className="aspect-square bg-gray-100 relative flex items-center justify-center overflow-hidden">
                         {viewerRank === 0 ? (
                           <div className="flex flex-col items-center gap-1.5 text-gray-400">
                             <Lock size={22} />
@@ -580,7 +586,7 @@ export default function ProfessionalsPage() {
                           <img
                             src={p.avatar_url}
                             alt={p.display_name}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full object-cover object-top"
                           />
                         ) : (
                           <div className="w-full h-full bg-zinc-900 text-amber-300 flex items-center justify-center text-3xl font-extrabold">
@@ -667,7 +673,7 @@ export default function ProfessionalsPage() {
                             <img
                               src={p.avatar_url}
                               alt={p.display_name}
-                              className="w-full h-full object-cover"
+                              className="w-full h-full object-cover object-top"
                             />
                           ) : (
                             <span className="text-sm font-extrabold text-gray-800">{initials}</span>

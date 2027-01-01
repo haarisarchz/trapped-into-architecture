@@ -35,7 +35,7 @@ export async function GET(req: Request) {
     const { data: profiles, error } = await supabaseAdmin
       .from("profiles")
       .select(
-        "id, username, full_name, display_name, avatar_url, profession, user_track, highest_qualification, badge_tier, completion_percentage, coa_number, coa_is_active, software_skills, display_profile_publicly, hide_phone, hide_whatsapp, hide_email, hide_coa, phone, whatsapp_number, email, linkedin_url, portfolio_url, instagram_url, facebook_url, twitter_url"
+        "id, username, full_name, display_name, avatar_url, profession, user_track, highest_qualification, badge_tier, completion_percentage, coa_number, coa_is_active, software_skills, display_profile_publicly, hide_phone, hide_whatsapp, hide_email, hide_coa, phone, whatsapp_number, email, linkedin_url, portfolio_url, instagram_url, facebook_url, twitter_url, created_at"
       )
       .order("created_at", { ascending: false });
 
@@ -101,6 +101,7 @@ export async function GET(req: Request) {
         badge_tier: (p.badge_tier || "bronze").toLowerCase(),
         completion_percentage: p.completion_percentage || 0,
         coa_registered: Boolean(p.coa_number),
+        created_at: p.created_at || null,
       };
 
       // Guest (rank 0): names only
