@@ -3043,7 +3043,7 @@ export async function GET(request: Request) {
     // Helper to merge GA4 sub-pages with Supabase page_visits (exact period-scoped source/browser/lastVisited)
     const pageVisitStatsByPath: Record<
       string,
-      { visits: number; lastVisited: string; topSource: string; topBrowser: string }
+      { visits: number; selfViews?: number; rawVisits?: number; lastVisited: string; topSource: string; topBrowser: string }
     > = siteInspection?.pageVisitStatsByPath || {};
 
     const normalizeCleanPath = (raw: string) => {
@@ -3079,20 +3079,27 @@ export async function GET(request: Request) {
         .map((entry) => {
           const tracked = pageVisitStatsByPath[entry.path];
           const resolved = titleResolver ? titleResolver(entry.path) : null;
+          const selfViews = Number(tracked?.selfViews || 0);
+          const rawGross = Math.max(entry.gaViews, Number(tracked?.rawVisits ?? tracked?.visits ?? 0));
+          const externalViews = Math.max(0, rawGross - selfViews);
           return {
             path: entry.path,
             title: resolved?.title || entry.path,
             subtitle: resolved?.subtitle || "",
             isComingSoon: Boolean(resolved?.isComingSoon),
-            views: Math.max(entry.gaViews, tracked?.visits || 0),
-            uniqueViewers: Math.max(entry.users, tracked?.visits ? 1 : 0),
+            views: externalViews,
+            selfViews,
+            uniqueViewers:
+              externalViews > 0
+                ? Math.max(entry.users > selfViews ? entry.users - (selfViews > 0 ? 1 : 0) : 0, tracked?.visits ? 1 : 0, 1)
+                : 0,
             trackedVisits: tracked?.visits || 0,
             lastVisited: tracked?.lastVisited || "",
             topSource: tracked?.topSource || "GA4",
             topBrowser: tracked?.topBrowser || "—",
           };
         })
-        .sort((a, b) => b.views - a.views);
+        .sort((a, b) => b.views - a.views || (b.selfViews || 0) - (a.selfViews || 0));
     };
 
     // Programmatic City & State Job SEO Pages (/jobs/city/* and /jobs/state/*)
@@ -3274,18 +3281,20 @@ export async function GET(request: Request) {
     // UNIFIED SINGLE-TRUTH VIEW RECONCILIATION:
     // Guarantees Overview Page Views == sum(Website Sections) == sum(Page Views list) == sum(All Section Tabs)
     const handledJobIdsForUnified = new Set<string>();
-    const unifiedPageMap = new Map<string, { title: string; path: string; views: number; area: string }>();
+    const unifiedPageMap = new Map<string, { title: string; path: string; views: number; selfViews: number; area: string }>();
 
-    const upsertUnifiedPage = (rawPath: string, title: string, views: number, area: string) => {
+    const upsertUnifiedPage = (rawPath: string, title: string, views: number, area: string, selfViews = 0) => {
       const clean = normalizeCleanPath(rawPath);
       if (!clean || clean.startsWith("/admin") || clean.startsWith("/api")) return;
       const v = Number(views || 0);
-      if (v <= 0) return;
+      const sv = Number(selfViews || 0);
+      if (v <= 0 && sv <= 0) return;
       const prev = unifiedPageMap.get(clean);
       if (!prev) {
-        unifiedPageMap.set(clean, { title: title || clean, path: clean, views: v, area });
+        unifiedPageMap.set(clean, { title: title || clean, path: clean, views: v, selfViews: sv, area });
       } else {
         prev.views = Math.max(prev.views, v);
+        prev.selfViews = Math.max(prev.selfViews, sv);
         if (title && title !== clean && prev.title === clean) prev.title = title;
       }
     };
@@ -3307,7 +3316,7 @@ export async function GET(request: Request) {
     companyPostsAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.name, r.views, "Companies"));
     institutionPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Institutions"));
     examPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Exam Resources"));
-    resourcesPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Resources & Community"));
+    resourcesPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Resources & Community", r.selfViews || 0));
 
     const isAlreadyHandledSectionPath = (clean: string) => {
       if (clean.startsWith("/jobs/city/") || clean.startsWith("/jobs/state/")) return true;
@@ -3355,7 +3364,9 @@ export async function GET(request: Request) {
       }
     });
 
-    const unifiedFinalPages = Array.from(unifiedPageMap.values()).sort((a, b) => b.views - a.views);
+    const unifiedFinalPages = Array.from(unifiedPageMap.values()).sort(
+      (a, b) => b.views - a.views || (b.selfViews || 0) - (a.selfViews || 0)
+    );
     const unifiedSectionTotals: Record<string, number> = {};
     let unifiedTotalPageViews = 0;
     unifiedFinalPages.forEach((p) => {

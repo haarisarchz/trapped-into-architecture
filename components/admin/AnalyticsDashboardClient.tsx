@@ -1615,13 +1615,18 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                               {areaRows.map((a: any) => {
                                 const targetTab = AREA_TO_TAB_MAP[a.area];
                                 const isExpanded = expandedSectionArea === a.area;
-                                const topPages: Array<{ label: string; count: number }> = a.topPages || [];
+                                const topPages: Array<{ label: string; count: number; selfViews?: number }> = a.topPages || [];
                                 return (
                                   <React.Fragment key={a.area}>
                                     <tr className="hover:bg-gray-50">
                                       <td className="py-3 px-4 font-semibold text-gray-900">{a.area}</td>
-                                      <td className="py-3 px-3 text-right font-mono font-semibold text-gray-900">
+                                      <td className="py-3 px-3 text-right font-mono font-semibold text-gray-900 whitespace-nowrap">
                                         {(a.totalVisits || 0).toLocaleString()}
+                                        {(a.selfViews || 0) > 0 && (
+                                          <span className="ml-1 text-[11px] font-normal text-gray-500">
+                                            ({a.selfViews} self)
+                                          </span>
+                                        )}
                                       </td>
                                       <td className="py-3 px-3 text-right font-mono text-gray-700">
                                         {(a.uniqueVisitors || 0).toLocaleString()}
@@ -1679,6 +1684,9 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                                               >
                                                 <span className="truncate max-w-[220px]">{pg.label}</span>
                                                 <span className="font-bold text-black">{pg.count}</span>
+                                                {(pg.selfViews || 0) > 0 && (
+                                                  <span className="text-[10px] text-gray-500">({pg.selfViews} self)</span>
+                                                )}
                                               </a>
                                             ))}
                                           </div>
@@ -1735,7 +1743,14 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                                       >
                                         {displayTitle}
                                       </a>
-                                      <span className="font-semibold font-mono text-gray-800 shrink-0">{item.views}</span>
+                                      <span className="font-semibold font-mono text-gray-800 shrink-0">
+                                        {item.views}
+                                        {(item.selfViews || 0) > 0 && (
+                                          <span className="ml-1 text-[11px] font-normal text-gray-400">
+                                            ({item.selfViews} self)
+                                          </span>
+                                        )}
+                                      </span>
                                     </div>
                                     <ProgressBar value={Number(item.views) || 0} max={maxViews} />
                                   </div>

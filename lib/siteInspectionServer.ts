@@ -132,6 +132,25 @@ export async function buildSiteInspectionAnalytics(
   const isAdminUid = (uid?: string | null) =>
     Boolean(uid && isInternalAdminRole(profileMap.get(uid)?.role));
 
+  const isProfileSelfView = (rawPath?: string | null, uid?: string | null): boolean => {
+    if (!uid) return false;
+    const cleanP =
+      (String(rawPath || "/").split("?")[0].split("#")[0].replace(/\/+$/, "") || "/").toLowerCase();
+    if (cleanP === "/profile") return true;
+    if (cleanP.startsWith("/profile/")) {
+      let targetUser = cleanP.slice(9).split("/")[0];
+      try {
+        targetUser = decodeURIComponent(targetUser);
+      } catch {}
+      targetUser = targetUser.toLowerCase().trim();
+      const prof = profileMap.get(uid);
+      const ownUsername = prof?.username ? String(prof.username).toLowerCase().trim() : "";
+      const ownId = String(uid).toLowerCase().trim();
+      return Boolean(targetUser && (targetUser === ownUsername || targetUser === ownId));
+    }
+    return false;
+  };
+
   const sinceMs = sinceDate ? new Date(sinceDate).getTime() : null;
   const untilMs = untilDate ? new Date(untilDate).getTime() : null;
   const inCurrentWindow = (iso?: string | null) => {
@@ -163,6 +182,7 @@ export async function buildSiteInspectionAnalytics(
 
   allNonAdminPvRows.forEach((pv: any) => {
     if (!pv.created_at) return;
+    if (isProfileSelfView(pv.page_path, pv.user_id)) return;
     const { ymd, ymdH, ms } = getISTKeys(pv.created_at);
     const vKey = pv.user_id ? `u:${pv.user_id}` : `g:${pv.visitor_id || pv.session_id || pv.id}`;
     const sKey = pv.session_id ? String(pv.session_id) : vKey;
@@ -525,6 +545,7 @@ export async function buildSiteInspectionAnalytics(
     {
       area: string;
       totalVisits: number;
+      selfViews: number;
       visitorSet: Set<string>;
       registeredVisits: number;
       guestVisits: number;
@@ -535,7 +556,7 @@ export async function buildSiteInspectionAnalytics(
       deviceMap: Map<string, number>;
       browserMap: Map<string, number>;
       deviceOnlyMap: Map<string, number>;
-      pageMap: Map<string, number>;
+      pageMap: Map<string, { count: number; selfViews: number }>;
     }
   >();
 
@@ -552,7 +573,7 @@ export async function buildSiteInspectionAnalytics(
   const overallDeviceMap = new Map<string, number>();
   const pageRawMap = new Map<
     string,
-    { visits: number; lastVisited: string | null; originMap: Map<string, number>; browserMap: Map<string, number> }
+    { visits: number; selfViews: number; lastVisited: string | null; originMap: Map<string, number>; browserMap: Map<string, number> }
   >();
   const jobPageRawMap = new Map<
     string,
@@ -563,9 +584,10 @@ export async function buildSiteInspectionAnalytics(
   const entriesByPath: Record<string, number> = {};
   const channelsBySession: Record<string, number> = {};
   const seenEntrySession = new Set<string>();
+  const externalPvRows = pvRows.filter((pv: any) => !isProfileSelfView(pv.page_path, pv.user_id));
 
-  for (let i = pvRows.length - 1; i >= 0; i--) {
-    const pv: any = pvRows[i];
+  for (let i = externalPvRows.length - 1; i >= 0; i--) {
+    const pv: any = externalPvRows[i];
     const sKey = pv.session_id
       ? String(pv.session_id)
       : `v:${pv.visitor_id || pv.user_id || pv.id}`;
@@ -590,30 +612,36 @@ export async function buildSiteInspectionAnalytics(
   let pvGuestVisits = 0;
   let pvMobileVisits = 0;
   let pvDesktopVisits = 0;
+  let totalSelfProfileViews = 0;
 
   pvRows.forEach((pv: any) => {
     const area = resolveAreaForPath(pv.page_path, pv.page_area);
+    const selfView = isProfileSelfView(pv.page_path, pv.user_id);
     const effChannel = pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL";
     const vKey = pv.user_id ? `u:${pv.user_id}` : `g:${pv.visitor_id || pv.session_id}`;
-    uniqueVisitorSet.add(vKey);
 
     const isReg = pv.visitor_type === "registered" || Boolean(pv.user_id);
-    if (isReg) pvRegisteredVisits += 1;
-    else pvGuestVisits += 1;
-
     const dev = pv.device_type || "Mobile Phone";
     const browser = pv.browser_name || "Browser";
     const isMob = dev.toLowerCase().includes("mobile") || dev.toLowerCase().includes("tablet");
-    if (isMob) pvMobileVisits += 1;
-    else pvDesktopVisits += 1;
 
-    overallBrowserMap.set(browser, (overallBrowserMap.get(browser) || 0) + 1);
-    overallDeviceMap.set(dev, (overallDeviceMap.get(dev) || 0) + 1);
+    if (!selfView) {
+      uniqueVisitorSet.add(vKey);
+      if (isReg) pvRegisteredVisits += 1;
+      else pvGuestVisits += 1;
+      if (isMob) pvMobileVisits += 1;
+      else pvDesktopVisits += 1;
+      overallBrowserMap.set(browser, (overallBrowserMap.get(browser) || 0) + 1);
+      overallDeviceMap.set(dev, (overallDeviceMap.get(dev) || 0) + 1);
+    } else {
+      totalSelfProfileViews += 1;
+    }
 
     if (!areaMap.has(area)) {
       areaMap.set(area, {
         area,
         totalVisits: 0,
+        selfViews: 0,
         visitorSet: new Set<string>(),
         registeredVisits: 0,
         guestVisits: 0,
@@ -624,41 +652,53 @@ export async function buildSiteInspectionAnalytics(
         deviceMap: new Map<string, number>(),
         browserMap: new Map<string, number>(),
         deviceOnlyMap: new Map<string, number>(),
-        pageMap: new Map<string, number>(),
+        pageMap: new Map<string, { count: number; selfViews: number }>(),
       });
     }
     const aObj = areaMap.get(area)!;
-    aObj.totalVisits += 1;
-    aObj.visitorSet.add(vKey);
-    if (isReg) aObj.registeredVisits += 1;
-    else aObj.guestVisits += 1;
-    if (isMob) aObj.mobileVisits += 1;
-    else aObj.desktopVisits += 1;
+    const rawCleanP = String(pv.page_path || "/").split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
+    const cleanP = rawCleanP.toLowerCase();
 
-    aObj.originMap.set(effChannel, (aObj.originMap.get(effChannel) || 0) + 1);
-    const trigLabel =
-      pv.entry_trigger ||
-      (pv.previous_path ? `Navigated from ${pv.previous_path}` : effChannel);
-    aObj.triggerMap.set(trigLabel, (aObj.triggerMap.get(trigLabel) || 0) + 1);
-    const devLabel = pv.browser_name ? `${dev} (${pv.browser_name})` : dev;
-    aObj.deviceMap.set(devLabel, (aObj.deviceMap.get(devLabel) || 0) + 1);
-    aObj.browserMap.set(browser, (aObj.browserMap.get(browser) || 0) + 1);
-    aObj.deviceOnlyMap.set(dev, (aObj.deviceOnlyMap.get(dev) || 0) + 1);
-    aObj.pageMap.set(pv.page_path || "/", (aObj.pageMap.get(pv.page_path || "/") || 0) + 1);
+    if (selfView) {
+      aObj.selfViews += 1;
+    } else {
+      aObj.totalVisits += 1;
+      aObj.visitorSet.add(vKey);
+      if (isReg) aObj.registeredVisits += 1;
+      else aObj.guestVisits += 1;
+      if (isMob) aObj.mobileVisits += 1;
+      else aObj.desktopVisits += 1;
+
+      aObj.originMap.set(effChannel, (aObj.originMap.get(effChannel) || 0) + 1);
+      const trigLabel =
+        pv.entry_trigger ||
+        (pv.previous_path ? `Navigated from ${pv.previous_path}` : effChannel);
+      aObj.triggerMap.set(trigLabel, (aObj.triggerMap.get(trigLabel) || 0) + 1);
+      const devLabel = pv.browser_name ? `${dev} (${pv.browser_name})` : dev;
+      aObj.deviceMap.set(devLabel, (aObj.deviceMap.get(devLabel) || 0) + 1);
+      aObj.browserMap.set(browser, (aObj.browserMap.get(browser) || 0) + 1);
+      aObj.deviceOnlyMap.set(dev, (aObj.deviceOnlyMap.get(dev) || 0) + 1);
+    }
+
+    const pgKey = cleanP.startsWith("/profile") ? cleanP : rawCleanP;
+    const curPg = aObj.pageMap.get(pgKey) || { count: 0, selfViews: 0 };
+    if (selfView) curPg.selfViews += 1;
+    else curPg.count += 1;
+    aObj.pageMap.set(pgKey, curPg);
 
     // Normalize clean path for page-by-page attribution across all sections
-    const cleanP = (String(pv.page_path || "/").split("?")[0].replace(/\/+$/, "") || "/").toLowerCase();
-    const rawCleanP = String(pv.page_path || "/").split("?")[0].replace(/\/+$/, "") || "/";
     if (!pageRawMap.has(cleanP)) {
       pageRawMap.set(cleanP, {
         visits: 0,
+        selfViews: 0,
         lastVisited: pv.created_at || null,
         originMap: new Map<string, number>(),
         browserMap: new Map<string, number>(),
       });
     }
     const pRaw = pageRawMap.get(cleanP)!;
-    pRaw.visits += 1;
+    if (selfView) pRaw.selfViews += 1;
+    else pRaw.visits += 1;
     if (pv.created_at && (!pRaw.lastVisited || new Date(pv.created_at) > new Date(pRaw.lastVisited))) {
       pRaw.lastVisited = pv.created_at;
     }
@@ -708,9 +748,14 @@ export async function buildSiteInspectionAnalytics(
     .map((a) => {
       const topOrigins = toTopList(a.originMap, 6);
       const topBrowsers = toTopList(a.browserMap, 8);
+      const topPages = Array.from(a.pageMap.entries())
+        .map(([label, counts]) => ({ label, count: counts.count, selfViews: counts.selfViews }))
+        .sort((x, y) => y.count - x.count || y.selfViews - x.selfViews)
+        .slice(0, 12);
       return {
         area: a.area,
         totalVisits: a.totalVisits,
+        selfViews: a.selfViews,
         uniqueVisitors: a.visitorSet.size,
         registeredVisits: a.registeredVisits,
         guestVisits: a.guestVisits,
@@ -722,10 +767,10 @@ export async function buildSiteInspectionAnalytics(
         topDevices: toTopList(a.deviceMap, 6),
         topBrowsers,
         deviceBreakdown: toTopList(a.deviceOnlyMap, 4),
-        topPages: toTopList(a.pageMap, 12),
+        topPages,
       };
     })
-    .sort((a, b) => b.totalVisits - a.totalVisits);
+    .sort((a, b) => b.totalVisits - a.totalVisits || b.selfViews - a.selfViews);
 
   const channelToAreaBreakdown = Array.from(channelAreaMap.values())
     .map((c) => ({
@@ -775,14 +820,15 @@ export async function buildSiteInspectionAnalytics(
 
   const trafficSummary = {
     pageVisitsReady,
-    totalPageVisits: pvRows.length,
+    totalPageVisits: externalPvRows.length,
+    totalSelfProfileViews,
     totalSessions: uniqueSessionSet.size,
     uniqueVisitors: uniqueVisitorSet.size,
     registeredVisits: pvRegisteredVisits,
     guestVisits: pvGuestVisits,
     mobileVisits: pvMobileVisits,
     desktopVisits: pvDesktopVisits,
-    mobilePct: pvRows.length > 0 ? Math.round((pvMobileVisits / pvRows.length) * 100) : 0,
+    mobilePct: externalPvRows.length > 0 ? Math.round((pvMobileVisits / externalPvRows.length) * 100) : 0,
     topChannel: topChannelEntry ? topChannelEntry.channel : "None yet",
     topChannelCount: topChannelEntry ? topChannelEntry.totalVisits : 0,
     topArea: topAreaEntry ? topAreaEntry.area : "None yet",
@@ -814,11 +860,13 @@ export async function buildSiteInspectionAnalytics(
 
   const pageVisitStatsByPath: Record<
     string,
-    { visits: number; lastVisited: string | null; topSource: string; topBrowser: string }
+    { visits: number; selfViews: number; rawVisits: number; lastVisited: string | null; topSource: string; topBrowser: string }
   > = {};
   pageRawMap.forEach((v, pathKey) => {
     pageVisitStatsByPath[pathKey] = {
       visits: v.visits,
+      selfViews: v.selfViews,
+      rawVisits: v.visits + v.selfViews,
       lastVisited: v.lastVisited,
       topSource: toTopList(v.originMap, 1)[0]?.label || "—",
       topBrowser: toTopList(v.browserMap, 1)[0]?.label || "—",

@@ -463,9 +463,16 @@ export default function SectionAnalyticsShell({
               <span>Total Views</span>
               <HelpTip text="Total times pages in this section were opened (uses the higher of GA4 or instant live site logs)." />
             </p>
-            <p className="text-xl font-semibold text-gray-900 font-mono mt-1">{displayViews.toLocaleString()}</p>
+            <p className="text-xl font-semibold text-gray-900 font-mono mt-1">
+              {displayViews.toLocaleString()}
+              {(areaData.selfViews || 0) > 0 && (
+                <span className="ml-1.5 text-xs font-normal text-gray-500">
+                  ({areaData.selfViews} self)
+                </span>
+              )}
+            </p>
             <p className="text-xs text-gray-500 mt-0.5">
-              {Number(areaData.liveLogVisits ?? areaData.totalVisits ?? 0).toLocaleString()} live logs
+              {Number(areaData.liveLogVisits ?? areaData.totalVisits ?? 0).toLocaleString()} external logs
             </p>
           </div>
 
@@ -750,7 +757,10 @@ export function SectionPagesBreakdownCard({
   const [visibleLimit, setVisibleLimit] = useState(25);
 
   const list = Array.isArray(rows) ? rows : [];
-  const viewedCount = useMemo(() => list.filter((r) => Number(r.views || 0) > 0).length, [list]);
+  const viewedCount = useMemo(
+    () => list.filter((r) => Number(r.views || 0) > 0 || Number(r.selfViews || 0) > 0).length,
+    [list]
+  );
   const totalViews = useMemo(() => list.reduce((sum, r) => sum + Number(r.views || 0), 0), [list]);
 
   // If user searches or no items were viewed yet, let them see matching items cleanly
@@ -759,7 +769,7 @@ export function SectionPagesBreakdownCard({
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return list.filter((r) => {
-      if (effectiveOnlyViewed && Number(r.views || 0) <= 0) return false;
+      if (effectiveOnlyViewed && Number(r.views || 0) <= 0 && Number(r.selfViews || 0) <= 0) return false;
       if (q) {
         const hay = `${r.title || r.name || ""} ${r.subtitle || r.location || ""} ${r.path || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -886,7 +896,7 @@ export function SectionPagesBreakdownCard({
                         )}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono">
+                    <td className="py-2.5 px-3 text-right font-mono whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-semibold ${
                           Number(row.views || 0) > 0
@@ -897,6 +907,11 @@ export function SectionPagesBreakdownCard({
                         <Eye className="w-3 h-3" />
                         {Number(row.views || 0).toLocaleString()}
                       </span>
+                      {Number(row.selfViews || 0) > 0 && (
+                        <span className="ml-1.5 text-[11px] text-gray-500">
+                          ({Number(row.selfViews).toLocaleString()} self)
+                        </span>
+                      )}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono text-gray-700">
                       {Number(row.uniqueViewers || 0).toLocaleString()}
