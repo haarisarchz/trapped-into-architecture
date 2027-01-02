@@ -202,15 +202,24 @@ export const DEFAULT_BADGES_AND_PERKS_CONFIG: BadgesAndPerksConfig = {
 
 export function mergeBadgesConfig(raw?: Partial<BadgesAndPerksConfig> | null): BadgesAndPerksConfig {
   if (!raw || typeof raw !== "object") return DEFAULT_BADGES_AND_PERKS_CONFIG;
+  const hasStaleStudioRanges =
+    Array.isArray(raw.studioTiers) &&
+    raw.studioTiers[0]?.key === "bronze" &&
+    raw.studioTiers[0]?.range === "0% – 34%";
+
   return {
     ...DEFAULT_BADGES_AND_PERKS_CONFIG,
     ...raw,
+    studiosIntroBody:
+      raw.studiosIntroBody && !raw.studiosIntroBody.includes("(55%+)")
+        ? raw.studiosIntroBody
+        : DEFAULT_BADGES_AND_PERKS_CONFIG.studiosIntroBody,
     memberTiers:
       Array.isArray(raw.memberTiers) && raw.memberTiers.length === 5
         ? raw.memberTiers
         : DEFAULT_BADGES_AND_PERKS_CONFIG.memberTiers,
     studioTiers:
-      Array.isArray(raw.studioTiers) && raw.studioTiers.length === 5
+      !hasStaleStudioRanges && Array.isArray(raw.studioTiers) && raw.studioTiers.length === 5
         ? raw.studioTiers
         : DEFAULT_BADGES_AND_PERKS_CONFIG.studioTiers,
     specialBadges:
