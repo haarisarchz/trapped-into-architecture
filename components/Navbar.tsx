@@ -1928,22 +1928,51 @@ useEffect(() => {
     }
   }, [showAuthPopup]);
 
-  const handleGoogleSignUp = async () => {
+  const [oauthPendingUser, setOauthPendingUser] = useState<{
+    id: string;
+    email: string;
+    fullName: string;
+    avatarUrl?: string | null;
+    provider?: string;
+  } | null>(null);
+
+  const handleOAuthSignUp = async (provider: "google" | "linkedin_oidc") => {
     try {
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ti2a_oauth_intent", "register");
+      }
       const redirectTo = typeof window !== "undefined" ? window.location.href : undefined;
       const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
+        provider,
         options: { redirectTo },
       });
       if (error) {
-        alert(error.message || "Google sign-up failed.");
+        if (typeof window !== "undefined") sessionStorage.removeItem("ti2a_oauth_intent");
+        alert(error.message || `${provider === "linkedin_oidc" ? "LinkedIn" : "Google"} sign-up failed.`);
       }
     } catch (err: any) {
-      alert(err?.message || "Could not start Google sign-up.");
+      if (typeof window !== "undefined") sessionStorage.removeItem("ti2a_oauth_intent");
+      alert(err?.message || "Could not start sign-up.");
     }
   };
 
-  // Auto-sync Google OAuth session into profiles + localStorage currentUser
+  // Pre-fill Full Name and Email when returning from Google / LinkedIn OAuth
+  useEffect(() => {
+    if (!oauthPendingUser || authTab !== "register" || !showAuthPopup) return;
+    const timer = setTimeout(() => {
+      const nameInput = document.getElementById("register-name") as HTMLInputElement | null;
+      const emailInput = document.getElementById("register-email") as HTMLInputElement | null;
+      if (nameInput && !nameInput.value && oauthPendingUser.fullName) {
+        nameInput.value = oauthPendingUser.fullName;
+      }
+      if (emailInput && oauthPendingUser.email) {
+        emailInput.value = oauthPendingUser.email;
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [oauthPendingUser, authTab, showAuthPopup]);
+
+  // Auto-sync OAuth session: returning users log in; new users MUST complete the registration form (no bypass)
   useEffect(() => {
     const syncOAuthUser = async (authUser: any) => {
       if (!authUser?.id) return;
@@ -1960,50 +1989,53 @@ useEffect(() => {
           .eq("id", authUser.id)
           .maybeSingle();
 
+        // Also check by email to prevent duplicate accounts across providers
+        if (!prof && authUser.email) {
+          const { data: emailProf } = await supabase
+            .from("profiles")
+            .select("*")
+            .ilike("email", authUser.email.trim())
+            .limit(1)
+            .maybeSingle();
+          if (emailProf) {
+            prof = emailProf;
+          }
+        }
+
+        const oauthIntent = typeof window !== "undefined" ? sessionStorage.getItem("ti2a_oauth_intent") : null;
+        if (typeof window !== "undefined") sessionStorage.removeItem("ti2a_oauth_intent");
+
         if (!prof) {
+          // New OAuth user: do NOT bypass registration form! Pre-fill Name & Email and require full form completion.
           const baseName =
             authUser.user_metadata?.full_name ||
             authUser.user_metadata?.name ||
             authUser.email?.split("@")[0] ||
-            "Architect";
-          const rawSlug = (authUser.email?.split("@")[0] || "user")
-            .toLowerCase()
-            .replace(/[^a-z0-9._]/g, "")
-            .slice(0, 18);
-          const candidateUsername = `${rawSlug || "user"}${Math.floor(100 + Math.random() * 900)}`;
+            "";
+          const providerName = authUser.app_metadata?.provider === "linkedin_oidc" ? "LinkedIn" : "Google";
 
-          const res = await fetch("/api/auth/create-profile", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              userId: authUser.id,
-              email: authUser.email,
-              username: candidateUsername,
-              fullName: baseName,
-              displayName: baseName,
-              profession: "Architect",
-              role: "user",
-            }),
+          setOauthPendingUser({
+            id: authUser.id,
+            email: authUser.email || "",
+            fullName: baseName,
+            avatarUrl: authUser.user_metadata?.avatar_url || authUser.user_metadata?.picture || null,
+            provider: providerName,
           });
-          const data = await res.json();
-          if (data?.profile) {
-            prof = data.profile;
-          }
-          // Google accounts have verified email
-          await supabase
-            .from("profiles")
-            .update({
-              is_email_verified: true,
-              avatar_url: authUser.user_metadata?.avatar_url || null,
-            })
-            .eq("id", authUser.id);
+          setAuthTab("register");
+          setShowAuthPopup(true);
+          return;
+        }
+
+        // Existing user: log them in directly (no duplicate account created)
+        if (oauthIntent === "register") {
+          alert(`Welcome back! An account with ${authUser.email} already exists, so we logged you in.`);
         }
 
         const sessionObj = {
-          id: authUser.id,
+          id: prof.id || authUser.id,
           fullName: prof?.full_name || authUser.user_metadata?.full_name || authUser.email?.split("@")[0],
           displayName: prof?.display_name || prof?.full_name || authUser.user_metadata?.full_name || authUser.email?.split("@")[0],
-          email: authUser.email,
+          email: prof?.email || authUser.email,
           username: prof?.username || authUser.email?.split("@")[0],
           role: prof?.role || "user",
           profession: prof?.profession || "Architect",
@@ -2011,6 +2043,7 @@ useEffect(() => {
         localStorage.setItem("currentUser", JSON.stringify(sessionObj));
         localStorage.setItem("ti2a_user_registered", "true");
         setCurrentUser(sessionObj);
+        setOauthPendingUser(null);
         setShowAuthPopup(false);
         window.dispatchEvent(new Event("storage"));
       } catch (e) {
@@ -3570,26 +3603,66 @@ if (!window.location.pathname.startsWith("/quizzes")) {
       Create Account
     </h2>
 
-    {/* Quick Google Sign-Up */}
-    <button
-      type="button"
-      onClick={handleGoogleSignUp}
-      className="w-full flex items-center justify-center gap-2.5 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 font-bold py-3 px-4 rounded-xl shadow-2xs transition cursor-pointer"
-    >
-      <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
-        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
-        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
-        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
-      </svg>
-      <span>Sign up with Google</span>
-    </button>
+    {/* Quick Google & LinkedIn Sign-Up (Pre-fills Name & Email — no form bypass) */}
+    {oauthPendingUser ? (
+      <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-900 flex items-start justify-between gap-3">
+        <div>
+          <p className="font-bold">
+            ✓ Connected via {oauthPendingUser.provider} ({oauthPendingUser.email})
+          </p>
+          <p className="text-emerald-700 mt-0.5">
+            Your Name and verified Email are pre-filled. Please choose a username, password, and complete the remaining fields below.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            await supabase.auth.signOut();
+            setOauthPendingUser(null);
+            const emailEl = document.getElementById("register-email") as HTMLInputElement | null;
+            if (emailEl) emailEl.value = "";
+          }}
+          className="text-emerald-700 hover:text-emerald-950 font-bold underline shrink-0 cursor-pointer"
+        >
+          Cancel
+        </button>
+      </div>
+    ) : (
+      <>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => handleOAuthSignUp("google")}
+            className="w-full flex items-center justify-center gap-2 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 font-bold py-2.5 px-3 rounded-xl shadow-2xs transition cursor-pointer text-sm"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+            </svg>
+            <span>Google</span>
+          </button>
 
-    <div className="relative flex items-center py-1">
-      <div className="flex-grow border-t border-gray-200" />
-      <span className="shrink mx-3 text-xs font-semibold text-gray-400 uppercase">or enter details manually</span>
-      <div className="flex-grow border-t border-gray-200" />
-    </div>
+          <button
+            type="button"
+            onClick={() => handleOAuthSignUp("linkedin_oidc")}
+            className="w-full flex items-center justify-center gap-2 bg-[#0A66C2] hover:bg-[#004182] text-white font-bold py-2.5 px-3 rounded-xl shadow-2xs transition cursor-pointer text-sm"
+          >
+            <svg className="w-4 h-4 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+            </svg>
+            <span>LinkedIn</span>
+          </button>
+        </div>
+
+        <div className="relative flex items-center py-1">
+          <div className="flex-grow border-t border-gray-200" />
+          <span className="shrink mx-3 text-xs font-semibold text-gray-400 uppercase">auto-fill name &amp; email, then complete form</span>
+          <div className="flex-grow border-t border-gray-200" />
+        </div>
+      </>
+    )}
 
     {/* FULL NAME */}
 
@@ -3784,18 +3857,26 @@ if (!window.location.pathname.startsWith("/quizzes")) {
 
   <div>
 
-    <label className="block mb-2 font-medium">
-      Email
-      <span className="text-red-500">
-        {" "}*
+    <label className="flex items-center justify-between mb-2 font-medium">
+      <span>
+        Email
+        <span className="text-red-500">
+          {" "}*
+        </span>
       </span>
+      {oauthPendingUser && (
+        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+          Verified via {oauthPendingUser.provider} ✓
+        </span>
+      )}
     </label>
 
     <input
       id="register-email"
       type="email"
       placeholder="Enter email"
-      className="w-full border rounded-xl px-4 py-3"
+      readOnly={Boolean(oauthPendingUser)}
+      className={`w-full border rounded-xl px-4 py-3 ${oauthPendingUser ? "bg-gray-100 text-gray-600 cursor-not-allowed" : ""}`}
       onChange={(e) => {
         handleQuizRegFieldTouch("Email");
         const value =
@@ -4231,7 +4312,26 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           return;
         }
 
-        /* CREATE USER IN SUPABASE AUTH */
+        /* PREVENT DUPLICATE ACCOUNTS BY PHONE NUMBER */
+        if (fullPhone) {
+          const { data: existingPhoneRow } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("phone", fullPhone)
+            .limit(1)
+            .maybeSingle();
+
+          if (existingPhoneRow && existingPhoneRow.id !== oauthPendingUser?.id) {
+            trackQuizRegStep("validation_failed", {
+              lastFieldTouched: "Phone Number",
+              dropReason: "Duplicate phone number",
+            });
+            alert("An account with this phone number already exists. Please log in instead.");
+            return;
+          }
+        }
+
+        /* CREATE OR UPDATE USER IN SUPABASE AUTH */
         trackEvent("register_submit_click", { profession });
         trackQuizRegStep("submit_clicked", {
           profession,
@@ -4239,33 +4339,63 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           registeredEmail: email,
         });
 
-        const { data: authData, error: authError } =
-          await supabase.auth.signUp({
-            email,
+        let registeredUser: any = null;
+
+        if (oauthPendingUser) {
+          const { data: updatedData, error: updateErr } = await supabase.auth.updateUser({
             password,
-            options: {
-              emailRedirectTo:
-                typeof window !== "undefined" ? `${window.location.origin}/verify-email` : undefined,
-              data: {
-                username,
-                full_name: fullName,
-                display_name: finalDisplayName,
-                profession,
-                phone: fullPhone || null,
-              },
+            data: {
+              username,
+              full_name: fullName,
+              display_name: finalDisplayName,
+              profession,
+              phone: fullPhone || null,
             },
           });
 
-        if (authError) {
-          trackQuizRegStep("auth_failed", {
-            dropReason: `Signup error: ${authError.message}`,
-            registeredName: finalDisplayName || fullName,
-            registeredEmail: email,
-            profession,
-          });
-          alert(authError.message);
-          return;
+          if (updateErr) {
+            trackQuizRegStep("auth_failed", {
+              dropReason: `OAuth update error: ${updateErr.message}`,
+              registeredName: finalDisplayName || fullName,
+              registeredEmail: email,
+              profession,
+            });
+            alert(updateErr.message);
+            return;
+          }
+          registeredUser = updatedData?.user || { id: oauthPendingUser.id, email: oauthPendingUser.email };
+        } else {
+          const { data: authData, error: authError } =
+            await supabase.auth.signUp({
+              email,
+              password,
+              options: {
+                emailRedirectTo:
+                  typeof window !== "undefined" ? `${window.location.origin}/verify-email` : undefined,
+                data: {
+                  username,
+                  full_name: fullName,
+                  display_name: finalDisplayName,
+                  profession,
+                  phone: fullPhone || null,
+                },
+              },
+            });
+
+          if (authError) {
+            trackQuizRegStep("auth_failed", {
+              dropReason: `Signup error: ${authError.message}`,
+              registeredName: finalDisplayName || fullName,
+              registeredEmail: email,
+              profession,
+            });
+            alert(authError.message);
+            return;
+          }
+          registeredUser = authData.user;
         }
+
+        const authData = { user: registeredUser };
 
         /* CREATE PROFILE */
 
@@ -4273,37 +4403,62 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           console.log("AUTH USER:", authData.user);
 
           let profileCreated = false;
-          try {
-            const {
-              data: profileData,
-              error: profileError,
-            } = await supabase
-              .from("profiles")
-              .upsert(
-                [
-                  {
-                    id: authData.user.id,
-                    username,
-                    full_name: fullName,
-                    display_name: finalDisplayName,
-                    email,
-                    phone: fullPhone || null,
-                    profession,
-                    role: "user",
-                    bio: "",
-                  },
-                ],
-                { onConflict: "id" }
-              )
-              .select();
-
-            if (!profileError && profileData?.length) {
-              profileCreated = true;
-            } else if (profileError) {
-              console.warn("Client profile upsert error, invoking backend fallback:", profileError);
+          if (oauthPendingUser) {
+            const res = await fetch("/api/auth/create-profile", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                userId: authData.user.id,
+                email,
+                username,
+                fullName,
+                displayName: finalDisplayName,
+                phone: fullPhone || null,
+                profession,
+                role: "user",
+                avatarUrl: oauthPendingUser.avatarUrl || null,
+                isEmailVerified: true,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.success) {
+              alert(data?.error || "Could not complete registration.");
+              return;
             }
-          } catch (insertErr) {
-            console.warn("Client upsert failed:", insertErr);
+            profileCreated = true;
+          } else {
+            try {
+              const {
+                data: profileData,
+                error: profileError,
+              } = await supabase
+                .from("profiles")
+                .upsert(
+                  [
+                    {
+                      id: authData.user.id,
+                      username,
+                      full_name: fullName,
+                      display_name: finalDisplayName,
+                      email,
+                      phone: fullPhone || null,
+                      profession,
+                      role: "user",
+                      bio: "",
+                    },
+                  ],
+                  { onConflict: "id" }
+                )
+                .select();
+
+              if (!profileError && profileData?.length) {
+                profileCreated = true;
+              } else if (profileError) {
+                console.warn("Client profile upsert error, invoking backend fallback:", profileError);
+              }
+            } catch (insertErr) {
+              console.warn("Client upsert failed:", insertErr);
+            }
           }
 
           // Fallback: If client insert failed (e.g. Row Level Security policy blocked it), create via service role
@@ -4425,36 +4580,39 @@ if (!window.location.pathname.startsWith("/quizzes")) {
           setVerificationCode("");
           setVerifyStatusMessage(null);
 
-          // Automatically dispatch verification email on registration
-          try {
-            const verifyRes = await fetch("/api/auth/send-verification-code", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                email,
-                fullName: finalDisplayName || fullName,
-                userId: authData.user.id,
-              }),
-            });
-            const verifyJson = await verifyRes.json().catch(() => ({}));
-            if (verifyRes.ok && verifyJson?.emailSent) {
-              setVerifyStatusMessage({
-                text: `Verification email sent to ${email}. Please check your inbox or spam folder.`,
-                type: "success",
+          // Automatically dispatch verification email on manual registration (OAuth emails are already verified)
+          if (!oauthPendingUser) {
+            try {
+              const verifyRes = await fetch("/api/auth/send-verification-code", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  email,
+                  fullName: finalDisplayName || fullName,
+                  userId: authData.user.id,
+                }),
               });
-            } else {
+              const verifyJson = await verifyRes.json().catch(() => ({}));
+              if (verifyRes.ok && verifyJson?.emailSent) {
+                setVerifyStatusMessage({
+                  text: `Verification email sent to ${email}. Please check your inbox or spam folder.`,
+                  type: "success",
+                });
+              } else {
+                setVerifyStatusMessage({
+                  text: verifyJson?.error || "Account created, but we could not send the email automatically. Click Request Verification Code below.",
+                  type: "error",
+                });
+              }
+            } catch {
               setVerifyStatusMessage({
-                text: verifyJson?.error || "Account created, but we could not send the email automatically. Click Request Verification Code below.",
+                text: "Account created. Click Request Verification Code below to receive your verification email.",
                 type: "error",
               });
             }
-          } catch {
-            setVerifyStatusMessage({
-              text: "Account created. Click Request Verification Code below to receive your verification email.",
-              type: "error",
-            });
           }
 
+          setOauthPendingUser(null);
           await supabase.auth.signOut();
           try {
             localStorage.setItem("ti2a_user_registered", "true");
