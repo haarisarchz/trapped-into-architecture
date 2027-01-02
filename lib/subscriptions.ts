@@ -237,6 +237,114 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   },
 ];
 
+export interface PlanTheme {
+  accentBar: string;
+  cardBg: string;
+  cardBorder: string;
+  badge: string;
+  iconBox: string;
+  button: string;
+  stripBg: string;
+}
+
+const DEFAULT_PLAN_THEME: PlanTheme = {
+  accentBar: "bg-slate-800",
+  cardBg: "bg-white",
+  cardBorder: "border-slate-200",
+  badge: "bg-slate-100 text-slate-700 border-slate-200",
+  iconBox: "bg-slate-800 text-white",
+  button: "bg-slate-900 hover:bg-black text-white",
+  stripBg: "bg-slate-50 border-slate-200/80",
+};
+
+export const PLAN_THEMES: Record<string, PlanTheme> = {
+  exam_nata: {
+    accentBar: "bg-sky-600",
+    cardBg: "bg-gradient-to-b from-sky-50/70 to-white",
+    cardBorder: "border-sky-300",
+    badge: "bg-sky-100 text-sky-900 border-sky-200",
+    iconBox: "bg-sky-600 text-white",
+    button: "bg-sky-700 hover:bg-sky-800 text-white",
+    stripBg: "bg-sky-50/80 border-sky-200/80",
+  },
+  exam_gate: {
+    accentBar: "bg-indigo-600",
+    cardBg: "bg-gradient-to-b from-indigo-50/70 to-white",
+    cardBorder: "border-indigo-300",
+    badge: "bg-indigo-100 text-indigo-900 border-indigo-200",
+    iconBox: "bg-indigo-600 text-white",
+    button: "bg-indigo-700 hover:bg-indigo-800 text-white",
+    stripBg: "bg-indigo-50/80 border-indigo-200/80",
+  },
+  exam_green: {
+    accentBar: "bg-emerald-600",
+    cardBg: "bg-gradient-to-b from-emerald-50/70 to-white",
+    cardBorder: "border-emerald-300",
+    badge: "bg-emerald-100 text-emerald-900 border-emerald-200",
+    iconBox: "bg-emerald-600 text-white",
+    button: "bg-emerald-700 hover:bg-emerald-800 text-white",
+    stripBg: "bg-emerald-50/80 border-emerald-200/80",
+  },
+  alert_daily: {
+    accentBar: "bg-teal-600",
+    cardBg: "bg-gradient-to-b from-teal-50/70 to-white",
+    cardBorder: "border-teal-300",
+    badge: "bg-teal-100 text-teal-900 border-teal-200",
+    iconBox: "bg-teal-600 text-white",
+    button: "bg-teal-700 hover:bg-teal-800 text-white",
+    stripBg: "bg-teal-50/80 border-teal-200/80",
+  },
+  alert_instant: {
+    accentBar: "bg-violet-600",
+    cardBg: "bg-gradient-to-b from-violet-50/70 to-white",
+    cardBorder: "border-violet-300",
+    badge: "bg-violet-100 text-violet-900 border-violet-200",
+    iconBox: "bg-violet-600 text-white",
+    button: "bg-violet-700 hover:bg-violet-800 text-white",
+    stripBg: "bg-violet-50/80 border-violet-200/80",
+  },
+  career_pro: {
+    accentBar: "bg-purple-600",
+    cardBg: "bg-gradient-to-b from-purple-50/70 to-white",
+    cardBorder: "border-purple-300",
+    badge: "bg-purple-100 text-purple-900 border-purple-200",
+    iconBox: "bg-purple-600 text-white",
+    button: "bg-purple-700 hover:bg-purple-800 text-white",
+    stripBg: "bg-purple-50/80 border-purple-200/80",
+  },
+  employer_featured_job: {
+    accentBar: "bg-amber-500",
+    cardBg: "bg-gradient-to-b from-amber-50/70 to-white",
+    cardBorder: "border-amber-300",
+    badge: "bg-amber-100 text-amber-900 border-amber-200",
+    iconBox: "bg-amber-500 text-white",
+    button: "bg-amber-600 hover:bg-amber-700 text-white",
+    stripBg: "bg-amber-50/80 border-amber-200/80",
+  },
+  employer_quick_hire: {
+    accentBar: "bg-orange-600",
+    cardBg: "bg-gradient-to-b from-orange-50/70 to-white",
+    cardBorder: "border-orange-300",
+    badge: "bg-orange-100 text-orange-900 border-orange-200",
+    iconBox: "bg-orange-600 text-white",
+    button: "bg-orange-600 hover:bg-orange-700 text-white",
+    stripBg: "bg-orange-50/80 border-orange-200/80",
+  },
+  employer_featured_company: {
+    accentBar: "bg-rose-600",
+    cardBg: "bg-gradient-to-b from-rose-50/70 to-white",
+    cardBorder: "border-rose-300",
+    badge: "bg-rose-100 text-rose-900 border-rose-200",
+    iconBox: "bg-rose-600 text-white",
+    button: "bg-rose-600 hover:bg-rose-700 text-white",
+    stripBg: "bg-rose-50/80 border-rose-200/80",
+  },
+};
+
+export function getPlanTheme(planKey: string): PlanTheme {
+  return PLAN_THEMES[planKey] || DEFAULT_PLAN_THEME;
+}
+
 export function formatPlanPrice(priceLabel?: string | null): string | null {
   const cleaned = (priceLabel || "").trim();
   if (!cleaned || /^pricing\s*tbd$/i.test(cleaned)) return null;

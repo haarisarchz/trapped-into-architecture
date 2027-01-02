@@ -13,6 +13,7 @@ import {
   SubscriptionPlan,
   UserSubscription,
   formatPlanPrice,
+  getPlanTheme,
 } from "@/lib/subscriptions";
 import {
   Award,
@@ -298,21 +299,25 @@ export default function AdminSubscriptionsHubPage() {
           </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {catPlans.map((p) => {
+              const theme = getPlanTheme(p.key);
               const activeCount = catSubs.filter((s) => s.plan_key === p.key && s.status === "active").length;
               const pendingCount = catSubs.filter((s) => s.plan_key === p.key && s.status === "pending").length;
               return (
-                <div key={p.key} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-slate-900">{p.title}</span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
-                      {formatPlanPrice(p.price_label) || "Price not set"}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">{p.audience}</p>
-                  <div className="flex items-center gap-2 pt-1 text-[11px] font-bold">
-                    <span className="text-emerald-700">{activeCount} Active</span>
-                    <span className="text-slate-300">•</span>
-                    <span className="text-amber-700">{pendingCount} Pending</span>
+                <div key={p.key} className={`rounded-xl border ${theme.cardBorder} ${theme.cardBg} overflow-hidden`}>
+                  <div className={`h-1 w-full ${theme.accentBar}`} />
+                  <div className="p-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-900">{p.title}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${theme.badge}`}>
+                        {formatPlanPrice(p.price_label) || "Price not set"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600">{p.audience}</p>
+                    <div className="flex items-center gap-2 pt-1 text-[11px] font-bold">
+                      <span className="text-emerald-700">{activeCount} Active</span>
+                      <span className="text-slate-300">•</span>
+                      <span className="text-amber-700">{pendingCount} Pending</span>
+                    </div>
                   </div>
                 </div>
               );
@@ -636,8 +641,12 @@ export default function AdminSubscriptionsHubPage() {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {catPlans.map((plan) => (
-                      <div key={plan.key} className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+                    {catPlans.map((plan) => {
+                      const theme = getPlanTheme(plan.key);
+                      return (
+                      <div key={plan.key} className={`border ${theme.cardBorder} ${theme.cardBg} rounded-xl overflow-hidden flex flex-col justify-between`}>
+                        <div className={`h-1.5 w-full ${theme.accentBar}`} />
+                        <div className="p-4 space-y-3 flex-1 flex flex-col justify-between">
                         <div>
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-sm font-extrabold text-slate-900">{plan.title}</span>
@@ -659,8 +668,10 @@ export default function AdminSubscriptionsHubPage() {
                               {plan.is_active ? "Active" : "Hidden"}
                             </button>
                           </div>
-                          <p className="text-[11px] text-slate-500 mt-0.5">{plan.audience}</p>
-                          <p className="text-[11px] text-slate-600 mt-1">Req: {plan.requirement_label}</p>
+                          <span className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${theme.badge}`}>
+                            {plan.audience}
+                          </span>
+                          <p className="text-[11px] text-slate-600 mt-1.5">Req: {plan.requirement_label}</p>
                         </div>
 
                         {openEditKey === plan.key ? (
@@ -755,8 +766,10 @@ export default function AdminSubscriptionsHubPage() {
                             </button>
                           </div>
                         )}
+                        </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               );

@@ -15,6 +15,7 @@ import {
   SubscriptionPlan,
   UserSubscription,
   formatPlanPrice,
+  getPlanTheme,
 } from "@/lib/subscriptions";
 import {
   Award,
@@ -377,6 +378,7 @@ function SubscriptionsContent() {
           }`}
         >
           {categoryPlans.map((plan) => {
+            const theme = getPlanTheme(plan.key);
             const isHighlighted =
               (examParam && plan.key.includes(examParam)) ||
               plan.key === "alert_instant" ||
@@ -386,96 +388,97 @@ function SubscriptionsContent() {
             return (
               <div
                 key={plan.key}
-                className={`bg-white rounded-2xl p-6 flex flex-col justify-between transition ${
-                  isHighlighted
-                    ? "border-2 border-slate-900 shadow-md relative"
-                    : "border border-slate-200 hover:border-slate-300 shadow-xs"
-                }`}
+                className={`${theme.cardBg} rounded-2xl overflow-hidden flex flex-col justify-between transition border-2 ${
+                  theme.cardBorder
+                } ${isHighlighted ? "shadow-lg ring-2 ring-slate-900/10" : "shadow-xs hover:shadow-md"}`}
               >
-                <div className="space-y-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span
-                        className={`inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
-                          CATEGORY_META[plan.category].badgeClass
-                        }`}
-                      >
-                        {plan.audience}
-                      </span>
-                      <h3 className="text-lg font-extrabold text-slate-900 mt-2">{plan.title}</h3>
-                    </div>
-                    <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-                      {plan.category === "exams" ? (
-                        <GraduationCap size={18} />
-                      ) : plan.category === "alerts" ? (
-                        plan.key === "alert_instant" ? <Zap size={18} /> : <Bell size={18} />
-                      ) : plan.category === "career" ? (
-                        <Award size={18} />
-                      ) : plan.key === "employer_quick_hire" ? (
-                        <Radio size={18} />
-                      ) : (
-                        <Star size={18} />
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                    {plan.description}
-                  </p>
-
-                  {/* Pricing & Duration Strip */}
-                  {(() => {
-                    const displayPrice = formatPlanPrice(plan.price_label);
-                    return (
-                      <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center justify-between gap-2">
-                        <div>
-                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            Durations
-                          </div>
-                          <div className="text-xs font-bold text-slate-800 mt-0.5">
-                            {(plan.duration_options || [30]).map((d) => `${d} Days`).join(" / ")}
-                          </div>
-                        </div>
-                        {displayPrice && (
-                          <div className="text-right">
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                              Price
-                            </div>
-                            <div className="text-xs font-extrabold text-slate-900 mt-0.5">
-                              {displayPrice}
-                            </div>
-                          </div>
+                <div className={`h-1.5 w-full ${theme.accentBar}`} />
+                <div className="p-6 flex flex-col flex-1 justify-between">
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span
+                          className={`inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                            theme.badge
+                          }`}
+                        >
+                          {plan.audience}
+                        </span>
+                        <h3 className="text-lg font-extrabold text-slate-900 mt-2">{plan.title}</h3>
+                      </div>
+                      <div className={`w-9 h-9 rounded-xl ${theme.iconBox} flex items-center justify-center shrink-0 shadow-xs`}>
+                        {plan.category === "exams" ? (
+                          <GraduationCap size={18} />
+                        ) : plan.category === "alerts" ? (
+                          plan.key === "alert_instant" ? <Zap size={18} /> : <Bell size={18} />
+                        ) : plan.category === "career" ? (
+                          <Award size={18} />
+                        ) : plan.key === "employer_quick_hire" ? (
+                          <Radio size={18} />
+                        ) : (
+                          <Star size={18} />
                         )}
                       </div>
-                    );
-                  })()}
+                    </div>
 
-                  {/* Features */}
-                  <ul className="space-y-2 text-xs sm:text-sm text-slate-600 pt-1">
-                    {(plan.features || []).map((feat, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <Check size={15} className="text-emerald-600 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      {plan.description}
+                    </p>
 
-                  {/* Requirement pill */}
-                  <div className="pt-1">
-                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">
-                      <ShieldCheck size={13} className="text-slate-500 shrink-0" />
-                      <span>Req: {plan.requirement_label}</span>
-                    </span>
+                    {/* Pricing & Duration Strip */}
+                    {(() => {
+                      const displayPrice = formatPlanPrice(plan.price_label);
+                      return (
+                        <div className={`${theme.stripBg} border rounded-xl p-3 flex items-center justify-between gap-2`}>
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              Durations
+                            </div>
+                            <div className="text-xs font-bold text-slate-900 mt-0.5">
+                              {(plan.duration_options || [30]).map((d) => `${d} Days`).join(" / ")}
+                            </div>
+                          </div>
+                          {displayPrice && (
+                            <div className="text-right">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                Price
+                              </div>
+                              <div className="text-xs font-extrabold text-slate-900 mt-0.5">
+                                {displayPrice}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Features */}
+                    <ul className="space-y-2 text-xs sm:text-sm text-slate-700 pt-1">
+                      {(plan.features || []).map((feat, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <Check size={15} className="text-emerald-600 shrink-0 mt-0.5" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {/* Requirement pill */}
+                    <div className="pt-1">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-white/90 border border-slate-200 px-2.5 py-1 rounded-lg">
+                        <ShieldCheck size={13} className="text-slate-500 shrink-0" />
+                        <span>Req: {plan.requirement_label}</span>
+                      </span>
+                    </div>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  onClick={() => openPlanModal(plan)}
-                  className="mt-6 w-full py-2.5 px-4 bg-slate-900 hover:bg-black text-white font-bold rounded-xl transition text-xs sm:text-sm cursor-pointer"
-                >
-                  Request / Activate Plan
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => openPlanModal(plan)}
+                    className={`mt-6 w-full py-2.5 px-4 ${theme.button} font-bold rounded-xl transition text-xs sm:text-sm cursor-pointer shadow-xs`}
+                  >
+                    Request / Activate Plan
+                  </button>
+                </div>
               </div>
             );
           })}
