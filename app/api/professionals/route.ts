@@ -125,8 +125,9 @@ export async function GET(req: Request) {
         created_at: p.created_at || null,
       };
 
-      // Guest (rank 0): names only
+      // Guest (rank 0): names + blurred DP
       if (viewerRank === 0) {
+        base.avatar_url = p.avatar_url || null;
         return base;
       }
 
@@ -150,11 +151,15 @@ export async function GET(req: Request) {
         base.twitter_url = p.twitter_url || null;
       }
 
-      // Platinum+ (rank >= 4): Phone, WhatsApp, COA Number
+      // Platinum+ (rank >= 4): COA Number
       if (viewerRank >= 4) {
+        base.coa_number = p.hide_coa ? null : p.coa_number || null;
+      }
+
+      // Diamond (rank >= 5): Phone & WhatsApp
+      if (viewerRank >= 5) {
         base.phone = p.hide_phone ? null : p.phone || null;
         base.whatsapp_number = p.hide_whatsapp ? null : p.whatsapp_number || null;
-        base.coa_number = p.hide_coa ? null : p.coa_number || null;
       }
 
       return base;
