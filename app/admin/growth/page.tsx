@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import AdminRouteGuard, { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
 import ContentStudioPanel from "@/components/admin/ContentStudioPanel";
 import SeoPagesDirectory from "@/components/admin/SeoPagesDirectory";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
@@ -58,7 +59,8 @@ function AdminGrowthHubInner() {
   const loadKit = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/growth-kit");
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch("/api/admin/growth-kit", { headers });
       const data = await res.json();
       if (data?.success) {
         setStats(data.stats);
@@ -101,9 +103,10 @@ function AdminGrowthHubInner() {
     setSendingReminder(true);
     setActionMsg("");
     try {
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/growth-kit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({ action: "send_ceo_reminder" }),
       });
       const data = await res.json();
@@ -331,14 +334,16 @@ function AdminGrowthHubInner() {
 
 export default function AdminGrowthPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-[50vh] flex items-center justify-center text-sm font-semibold text-slate-500">
-          Loading Growth, Content &amp; SEO Hub...
-        </div>
-      }
-    >
-      <AdminGrowthHubInner />
-    </Suspense>
+    <AdminRouteGuard>
+      <Suspense
+        fallback={
+          <div className="min-h-[50vh] flex items-center justify-center text-sm font-semibold text-slate-500">
+            Loading Growth, Content &amp; SEO Hub...
+          </div>
+        }
+      >
+        <AdminGrowthHubInner />
+      </Suspense>
+    </AdminRouteGuard>
   );
 }

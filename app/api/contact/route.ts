@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
+import { sendPushToCeo } from "@/lib/pushCeo";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
@@ -140,6 +141,15 @@ export async function POST(req: Request) {
         emailErrorMsg = mailErr?.message;
       }
     }
+
+    // 4. Send instant CEO push notification for contact / service inquiries (non-blocking)
+    void sendPushToCeo({
+      title: `📩 New Inquiry: ${subject ? subject.trim() : "Contact"}`,
+      body: `${name.trim()} (${email.trim()}) submitted a request.`,
+      url: "/admin/contact",
+      tag: "ceo-contact-inquiry",
+      category: "other",
+    }).catch(() => null);
 
     return NextResponse.json({ success: true, dbSaved, emailSent, emailErrorMsg, recipient: recipientEmail });
   } catch (err: any) {

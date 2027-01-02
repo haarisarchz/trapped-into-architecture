@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
 import {
   Check,
   CheckCircle2,
@@ -41,7 +42,8 @@ export default function ContentStudioPanel() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/micro-challenges");
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch("/api/admin/micro-challenges", { headers });
       const data = await res.json();
       if (data?.success) {
         setNeedsMigration(Boolean(data.needsMigration));
@@ -74,9 +76,10 @@ export default function ContentStudioPanel() {
     setBusy(true);
     setMsg("");
     try {
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/micro-challenges", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify(payload),
       });
       const data = await res.json();

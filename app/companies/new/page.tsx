@@ -203,14 +203,14 @@ export default function RegisterPracticePage() {
       const phoneCheck = validatePhoneNumber(phone);
       if (!phoneCheck.valid) {
         alert(phoneCheck.message);
-        setLoading(false);
+        setSaving(false);
         return;
       }
       if (!waSameAsStudioPhone && whatsapp.trim()) {
         const waCheck = validatePhoneNumber(whatsapp);
         if (!waCheck.valid) {
           alert(waCheck.message);
-          setLoading(false);
+          setSaving(false);
           return;
         }
       }
@@ -223,7 +223,7 @@ export default function RegisterPracticePage() {
         const emailJson = await emailRes.json().catch(() => ({ valid: true }));
         if (!emailJson.valid) {
           alert(emailJson.message || "Please enter a valid studio email address.");
-          setLoading(false);
+          setSaving(false);
           return;
         }
       }
@@ -250,7 +250,7 @@ export default function RegisterPracticePage() {
         alert(
           `A studio matching "${existingMatches[0].firm_name}" already exists with this name, email, or phone number. Please search for it in Companies and claim it instead.`
         );
-        setLoading(false);
+        setSaving(false);
         return;
       }
 

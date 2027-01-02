@@ -3,10 +3,15 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { notifyIndexNow } from "@/lib/indexnow";
 import { generateJobUrl } from "@/utils/jobUrl";
 import { sendPushToCeo } from "@/lib/pushCeo";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 const SITE = "https://trappedintoarchitecture.com";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: "Admin access required" }, { status: 401 });
+  }
   try {
     const yesterdayIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
@@ -156,6 +161,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: "Admin access required" }, { status: 401 });
+  }
   try {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "");

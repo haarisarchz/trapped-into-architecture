@@ -7,6 +7,7 @@ import {
   MicroDifficulty,
 } from "@/lib/microChallenges";
 import { notifyIndexNow } from "@/lib/indexnow";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 const FORMAT_ROTATION: MicroActivityType[] = [
   "sliding_puzzle",
@@ -16,7 +17,11 @@ const FORMAT_ROTATION: MicroActivityType[] = [
   "plan_recognition",
 ];
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: "Admin access required" }, { status: 401 });
+  }
   try {
     const buildings = await loadCatalogBuildings();
     const { data: challenges, error } = await supabaseAdmin
@@ -97,6 +102,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: "Admin access required" }, { status: 401 });
+  }
   try {
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action || "");
