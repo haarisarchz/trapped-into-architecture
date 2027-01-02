@@ -536,24 +536,55 @@ export default function ProfilePage() {
     return (
       <main className="min-h-screen bg-gray-200/70 text-black flex flex-col">
         <Navbar />
-        <section className="flex-1 flex items-center justify-center px-4 py-16">
-          <div className="max-w-md w-full bg-white border border-gray-200 rounded-3xl p-8 text-center shadow-sm space-y-4">
-            <div className="text-3xl">🔒</div>
-            <h1 className="text-xl font-extrabold text-gray-900">
-              {viewerRank === 0 ? "Sign in to View Profile" : "Reach Silver Tier (35%+) to View"}
-            </h1>
-            <p className="text-sm text-gray-600">
-              {viewerRank === 0
-                ? "Please sign in or register to view full architect profiles."
-                : "Bronze members can browse the Professionals directory. Complete your profile to 35%+ (Silver Tier) to open full profiles."}
-            </p>
-            <div className="pt-2 flex justify-center gap-3">
-              <Link
-                href={viewerRank === 0 ? "/login" : "/professionals"}
-                className="px-5 py-2.5 bg-black text-white rounded-xl text-xs font-bold hover:bg-gray-800 transition"
-              >
-                {viewerRank === 0 ? "Sign In" : "Back to Professionals"}
-              </Link>
+        <section className="flex-1 relative py-6 md:py-8 px-4 md:px-8 overflow-hidden">
+          {/* Blurred background preview */}
+          <div className="max-w-7xl mx-auto space-y-6 blur-md pointer-events-none select-none opacity-60">
+            <div className="bg-white rounded-3xl p-8 h-48 border border-gray-200" />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-5 bg-white rounded-3xl p-8 h-72 border border-gray-200" />
+              <div className="lg:col-span-7 bg-white rounded-3xl p-8 h-72 border border-gray-200" />
+            </div>
+          </div>
+
+          {/* Centered Lock Popup */}
+          <div className="fixed inset-0 z-[150] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="max-w-md w-full bg-white border border-gray-200 rounded-3xl p-8 text-center shadow-2xl space-y-4">
+              <div className="text-3xl">🔒</div>
+              <h1 className="text-xl font-extrabold text-gray-900">
+                {viewerRank === 0
+                  ? "Sign In or Register to View Profile"
+                  : "Upgrade to Silver Tier (35%+)"}
+              </h1>
+              <p className="text-sm text-gray-600">
+                {viewerRank === 0
+                  ? "Create a free account or sign in to view this architect's full profile."
+                  : "Bronze members can browse the Professionals directory. Update your profile to Silver Tier (35%+) to unlock full profiles."}
+              </p>
+              <div className="pt-2 flex flex-wrap justify-center gap-3">
+                {viewerRank === 0 ? (
+                  <>
+                    <Link
+                      href="/login"
+                      className="px-5 py-2.5 bg-black text-white rounded-xl text-xs font-bold hover:bg-gray-800 transition"
+                    >
+                      Sign In
+                    </Link>
+                    <Link
+                      href="/register"
+                      className="px-5 py-2.5 bg-white text-black border border-gray-300 rounded-xl text-xs font-bold hover:bg-gray-50 transition"
+                    >
+                      Register
+                    </Link>
+                  </>
+                ) : (
+                  <Link
+                    href="/professionals"
+                    className="px-5 py-2.5 bg-black text-white rounded-xl text-xs font-bold hover:bg-gray-800 transition"
+                  >
+                    Back to Professionals
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
         </section>
