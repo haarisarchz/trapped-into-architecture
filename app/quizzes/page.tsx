@@ -13,14 +13,21 @@ import {
 } from "lucide-react";
 import {
   DAILY_QUIZ_SLUG,
+  getTodayIstDateStr,
   getCurrentWeekStartIstStr,
   getDailySeededLeaderboardEntries,
+  getIstDayRangeUtcIso,
   getIstPeriodStartIso,
   getIstWeekLabel,
   getIstWeekRangeUtcIso,
   getPeriodSeededLeaderboardEntries,
   mergeRealWithSeededEntries,
 } from "@/lib/dailyQuiz";
+import {
+  DEFAULT_QUIZ_ARENA_CONFIG,
+  QuizArenaConfig,
+  formatTimerLabel,
+} from "@/lib/quizConfig";
 import QuizRulesModal from "@/components/QuizRulesModal";
 import GuestGateModal from "@/components/quizzes/GuestGateModal";
 import {
@@ -71,12 +78,28 @@ export default function QuizzesHubPage() {
   };
 
   // Leaderboard state (3-tier game difficulty: "easy", "medium", "hard")
+  const [quizConfig, setQuizConfig] = useState<QuizArenaConfig>({ ...DEFAULT_QUIZ_ARENA_CONFIG });
   const [leaderboardDifficulty, setLeaderboardDifficulty] = useState<string>("medium");
   const [overallPeriod, setOverallPeriod] = useState<"weekly" | "monthly" | "yearly">("weekly");
   const [leaderboardQuizFilter, setLeaderboardQuizFilter] = useState<string>("all");
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loadingLeaderboard, setLoadingLeaderboard] = useState(true);
   const [showExpandedLeaderboard, setShowExpandedLeaderboard] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/quiz-config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && d.config) {
+          setQuizConfig(d.config);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadUserPlayedQuizzes = async (userObj: any) => {
     const merged: Record<string, PlayedQuizMeta> = { ...getLocalPlayedQuizHistory() };
@@ -189,7 +212,7 @@ export default function QuizzesHubPage() {
 
   useEffect(() => {
     fetchLeaderboard();
-  }, [leaderboardDifficulty, overallPeriod, leaderboardQuizFilter]);
+  }, [leaderboardDifficulty, overallPeriod, leaderboardQuizFilter, quizConfig]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -218,7 +241,10 @@ export default function QuizzesHubPage() {
         .from("quiz_scores")
         .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
-      const currentWeekStr = getCurrentWeekStartIstStr();
+      const currentChallengeKey =
+        quizConfig.challengeCadence === "daily"
+          ? getTodayIstDateStr()
+          : getCurrentWeekStartIstStr();
       let weeklyChallengeQuizId = quizzes.find((q) => q.slug === DAILY_QUIZ_SLUG)?.id || null;
       if (!weeklyChallengeQuizId) {
         const { data: dq } = await supabase.from("quizzes").select("id").eq("slug", DAILY_QUIZ_SLUG).maybeSingle();
@@ -226,14 +252,17 @@ export default function QuizzesHubPage() {
       }
 
       if (leaderboardQuizFilter === "daily") {
-        const { startIso, endIso } = getIstWeekRangeUtcIso(currentWeekStr);
+        const { startIso, endIso } =
+          quizConfig.challengeCadence === "daily"
+            ? getIstDayRangeUtcIso(currentChallengeKey)
+            : getIstWeekRangeUtcIso(currentChallengeKey);
         query = query.gte("created_at", startIso).lte("created_at", endIso);
         if (weeklyChallengeQuizId) {
           query = query.eq("quiz_id", weeklyChallengeQuizId);
         }
       } else if (leaderboardQuizFilter === "all") {
         query = query.gte("created_at", getIstPeriodStartIso(overallPeriod));
-        if (weeklyChallengeQuizId) {
+        if (weeklyChallengeQuizId && !quizConfig.includeChallengeInOverall) {
           query = query.neq("quiz_id", weeklyChallengeQuizId);
         }
       } else {
@@ -265,11 +294,14 @@ export default function QuizzesHubPage() {
               playerMap.set(key, entry);
             }
           }
-          playerEntries = mergeRealWithSeededEntries(
-            Array.from(playerMap.values()),
-            getDailySeededLeaderboardEntries(currentWeekStr),
-            5
-          );
+          const realChallenge = Array.from(playerMap.values());
+          playerEntries = quizConfig.seededFallbackEnabled
+            ? mergeRealWithSeededEntries(
+                realChallenge,
+                getDailySeededLeaderboardEntries(currentChallengeKey),
+                5
+              )
+            : realChallenge;
         } else if (leaderboardQuizFilter !== "all") {
           // Specific quiz: Deduplicate by player so each user has strictly ONE entry (Personal Best)
           const playerMap = new Map<string, any>();
@@ -339,11 +371,13 @@ export default function QuizzesHubPage() {
             quizzes_count: p.quizzes_played.size
           }));
           const periodKey = getIstPeriodStartIso(overallPeriod);
-          playerEntries = mergeRealWithSeededEntries(
-            realOverall,
-            getPeriodSeededLeaderboardEntries(overallPeriod, periodKey),
-            5
-          );
+          playerEntries = quizConfig.seededFallbackEnabled
+            ? mergeRealWithSeededEntries(
+                realOverall,
+                getPeriodSeededLeaderboardEntries(overallPeriod, periodKey),
+                5
+              )
+            : realOverall;
         }
 
         const ranked = playerEntries.map(entry => {
@@ -967,49 +1001,53 @@ export default function QuizzesHubPage() {
               </div>
 
               {/* 1. WEEKLY CHALLENGE FEATURED CARD (Replaces Interactive Arena Demo) */}
+              {quizConfig.challengeEnabled && (
               <div className="bg-gradient-to-br from-slate-950 via-[#0d121c] to-black p-5 rounded-3xl text-white shadow-xl border-2 border-amber-400/60 relative overflow-hidden">
                 <div className="flex items-center justify-between mb-3 border-b border-white/10 pb-2.5">
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse" />
                     <span className="text-[11px] font-black uppercase tracking-wider text-amber-400">
-                      🏆 Weekly Challenge
+                      🏆 {quizConfig.challengeTitle}
                     </span>
                   </div>
                   <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full font-bold font-mono">
-                    {getIstWeekLabel(getCurrentWeekStartIstStr())}
+                    {quizConfig.challengeCadence === "daily"
+                      ? getTodayIstDateStr()
+                      : getIstWeekLabel(getCurrentWeekStartIstStr())}
                   </span>
                 </div>
 
                 <Link href={`/quizzes/${DAILY_QUIZ_SLUG}`} className="block relative rounded-xl overflow-hidden h-36 bg-gray-900 mb-3 border border-white/10 group">
                   <img
                     src="/quizzes/jawahar-kala-kendra-2.jpg"
-                    alt="Weekly Architecture Challenge"
+                    alt={quizConfig.challengeTitle}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex items-end justify-between p-2.5">
                     <span className="text-[10px] font-black bg-amber-400 text-black px-2 py-0.5 rounded-full">
-                      15 Questions
+                      {quizConfig.challengeQuestionCount} Questions
                     </span>
                     <span className="text-[10px] font-bold text-white/95">
-                      Sun–Sat • 7m 30s
+                      {quizConfig.challengeCadence === "daily" ? "Today IST" : "Sun–Sat"} • {formatTimerLabel(quizConfig.challengeTimerSeconds)}
                     </span>
                   </div>
                 </Link>
 
                 <h3 className="text-sm font-black text-white mb-1">
-                  This Week&apos;s Mixed Architecture Challenge
+                  {quizConfig.challengeCadence === "daily" ? "Today's" : "This Week's"} Mixed Architecture Challenge
                 </h3>
                 <p className="text-xs text-gray-300 mb-3.5 leading-snug">
-                  Equal mix across all {coreQuizzes.length || 7} quizzes (Sun–Sat). Compete all week for the #1 spot on the Weekly Challenge leaderboard!
+                  Equal mix across all {coreQuizzes.length || 7} quizzes ({quizConfig.challengeCadence === "daily" ? "resets midnight IST" : "Sun–Sat"}). Compete for the #1 spot on the {quizConfig.challengeTitle} leaderboard!
                 </p>
 
                 <Link
                   href={`/quizzes/${DAILY_QUIZ_SLUG}`}
                   className="w-full py-3 bg-amber-400 hover:bg-amber-300 text-black rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition shadow-md"
                 >
-                  Play Weekly Challenge <ArrowRight size={14} />
+                  Play {quizConfig.challengeTitle} <ArrowRight size={14} />
                 </Link>
               </div>
+              )}
 
               {/* 2. LEADERBOARD WIDGET */}
               <div id="leaderboard-section" className="bg-white rounded-3xl border border-gray-200 p-5 sm:p-6 shadow-xs scroll-mt-20">
@@ -1022,23 +1060,25 @@ export default function QuizzesHubPage() {
                   </span>
                 </div>
 
-                {/* Scope Tabs: Weekly Challenge (Separate) vs Overall Standings (Weekly/Monthly/Yearly) */}
-                <div className="grid grid-cols-2 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                {/* Scope Tabs: Challenge (Separate) vs Overall Standings */}
+                <div className="flex gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                  {quizConfig.challengeEnabled && (
                   <button
                     type="button"
                     onClick={() => setLeaderboardQuizFilter("daily")}
-                    className={`py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                    className={`flex-1 py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
                       leaderboardQuizFilter === "daily"
                         ? "bg-white text-amber-900 shadow-xs"
                         : "text-gray-500 hover:text-black"
                     }`}
                   >
-                    🏆 Weekly Challenge
+                    🏆 {quizConfig.challengeTitle}
                   </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setLeaderboardQuizFilter("all")}
-                    className={`py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
+                    className={`flex-1 py-1.5 text-[11px] font-black rounded-lg transition cursor-pointer ${
                       leaderboardQuizFilter !== "daily"
                         ? "bg-white text-blue-900 shadow-xs"
                         : "text-gray-500 hover:text-black"
@@ -1048,20 +1088,30 @@ export default function QuizzesHubPage() {
                   </button>
                 </div>
 
-                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Weekly Challenge Label vs Quiz Difficulty */}
+                {/* Overall Period Tabs (Weekly / Monthly / Yearly IST) vs Challenge Label vs Quiz Difficulty */}
                 {leaderboardQuizFilter === "daily" ? (
                   <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-black text-amber-950 flex items-center justify-between">
-                    <span>Weekly Challenge Standings</span>
-                    <span className="font-mono text-[10px] text-amber-800">{getIstWeekLabel(getCurrentWeekStartIstStr())}</span>
+                    <span>{quizConfig.challengeTitle} Standings</span>
+                    <span className="font-mono text-[10px] text-amber-800">
+                      {quizConfig.challengeCadence === "daily"
+                        ? getTodayIstDateStr()
+                        : getIstWeekLabel(getCurrentWeekStartIstStr())}
+                    </span>
                   </div>
                 ) : leaderboardQuizFilter === "all" ? (
-                  <div className="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
-                    {(["weekly", "monthly", "yearly"] as const).map((period) => (
+                  <div className="flex gap-1 bg-gray-100 p-1 rounded-xl mb-2.5">
+                    {(
+                      [
+                        ...(quizConfig.showOverallWeekly ? ["weekly" as const] : []),
+                        ...(quizConfig.showOverallMonthly ? ["monthly" as const] : []),
+                        ...(quizConfig.showOverallYearly ? ["yearly" as const] : []),
+                      ]
+                    ).map((period) => (
                       <button
                         key={period}
                         type="button"
                         onClick={() => setOverallPeriod(period)}
-                        className={`py-1.5 text-xs font-black rounded-lg capitalize transition cursor-pointer ${
+                        className={`flex-1 py-1.5 text-xs font-black rounded-lg capitalize transition cursor-pointer ${
                           overallPeriod === period
                             ? "bg-white text-blue-900 shadow-xs"
                             : "text-gray-500 hover:text-black"

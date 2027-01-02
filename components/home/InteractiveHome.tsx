@@ -5,13 +5,20 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   DAILY_QUIZ_SLUG,
+  getTodayIstDateStr,
   getCurrentWeekStartIstStr,
   getDailySeededLeaderboardEntries,
+  getIstDayRangeUtcIso,
   getIstPeriodStartIso,
   getIstWeekRangeUtcIso,
   getPeriodSeededLeaderboardEntries,
   mergeRealWithSeededEntries,
 } from "@/lib/dailyQuiz";
+import {
+  DEFAULT_QUIZ_ARENA_CONFIG,
+  QuizArenaConfig,
+  formatTimerLabel,
+} from "@/lib/quizConfig";
 import { formatSalary } from "@/utils/formatJobDetails";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -199,9 +206,25 @@ export default function InteractiveHome({
   const [expandedSocial, setExpandedSocial] = useState<"whatsapp" | "telegram" | null>(null);
 
   // Homepage Live Quiz Leaderboard (Top 3 for Daily / Weekly / Monthly / Yearly IST)
+  const [quizConfig, setQuizConfig] = useState<QuizArenaConfig>({ ...DEFAULT_QUIZ_ARENA_CONFIG });
   const [homeLbTab, setHomeLbTab] = useState<"daily" | "weekly" | "monthly" | "yearly">("daily");
   const [homeLbRows, setHomeLbRows] = useState<any[]>([]);
   const [loadingHomeLb, setLoadingHomeLb] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/quiz-config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && d.config) {
+          setQuizConfig(d.config);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -215,8 +238,14 @@ export default function InteractiveHome({
           .maybeSingle();
 
         if (homeLbTab === "daily") {
-          const weekStr = getCurrentWeekStartIstStr();
-          const { startIso, endIso } = getIstWeekRangeUtcIso(weekStr);
+          const periodKey =
+            quizConfig.challengeCadence === "daily"
+              ? getTodayIstDateStr()
+              : getCurrentWeekStartIstStr();
+          const { startIso, endIso } =
+            quizConfig.challengeCadence === "daily"
+              ? getIstDayRangeUtcIso(periodKey)
+              : getIstWeekRangeUtcIso(periodKey);
 
           let realRows: any[] = [];
           if (dailyQuizRow?.id) {
@@ -237,10 +266,10 @@ export default function InteractiveHome({
               realRows = Array.from(pMap.values());
             }
           }
-          const combined = mergeRealWithSeededEntries(
-            realRows,
-            getDailySeededLeaderboardEntries(weekStr),
-            5
+          const combined = (
+            quizConfig.seededFallbackEnabled
+              ? mergeRealWithSeededEntries(realRows, getDailySeededLeaderboardEntries(periodKey), 5)
+              : realRows
           )
             .sort((a, b) => (b.points || 0) - (a.points || 0))
             .slice(0, 3);
@@ -251,7 +280,7 @@ export default function InteractiveHome({
             .from("quiz_scores")
             .select("id, display_name, points, score, total_questions, user_id, guest_session_id")
             .gte("created_at", periodStartIso);
-          if (dailyQuizRow?.id) {
+          if (dailyQuizRow?.id && !quizConfig.includeChallengeInOverall) {
             overallQuery = overallQuery.neq("quiz_id", dailyQuizRow.id);
           }
           const { data: scores } = await overallQuery.limit(400);
@@ -267,10 +296,14 @@ export default function InteractiveHome({
             }
           }
           const realRows = Array.from(pMap.values());
-          const ranked = mergeRealWithSeededEntries(
-            realRows,
-            getPeriodSeededLeaderboardEntries(homeLbTab, periodStartIso),
-            5
+          const ranked = (
+            quizConfig.seededFallbackEnabled
+              ? mergeRealWithSeededEntries(
+                  realRows,
+                  getPeriodSeededLeaderboardEntries(homeLbTab, periodStartIso),
+                  5
+                )
+              : realRows
           )
             .sort((a, b) => (b.points || 0) - (a.points || 0))
             .slice(0, 3);
@@ -286,7 +319,7 @@ export default function InteractiveHome({
     return () => {
       active = false;
     };
-  }, [homeLbTab]);
+  }, [homeLbTab, quizConfig]);
 
   const whatsappChannels = parseChannels(siteSettings?.whatsapp_channel_url, DEFAULT_WHATSAPP_CHANNELS);
   const telegramChannels = parseChannels(siteSettings?.website_url, DEFAULT_TELEGRAM_CHANNELS);
@@ -881,42 +914,47 @@ export default function InteractiveHome({
                 </Link>
               </div>
 
-              {/* CARD 2: DAILY ARCHITECTURE QUIZ */}
+              {/* CARD 2: DAILY / WEEKLY ARCHITECTURE CHALLENGE */}
+              {quizConfig.challengeEnabled && (
               <div className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col justify-between">
                 <div>
                   <Link href="/quizzes/daily-quiz" className="block relative h-28 w-full rounded-lg overflow-hidden mb-3 border border-slate-200 group">
                     <img
                       src="/quizzes/jawahar-kala-kendra-2.jpg"
-                      alt="Daily Architecture Quiz"
+                      alt={quizConfig.challengeTitle}
                       className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent flex items-end justify-between p-2.5">
                       <span className="text-[10px] font-black uppercase tracking-wider bg-amber-400 text-black px-2 py-0.5 rounded-full">
-                        🏆 Weekly Challenge
+                        🏆 {quizConfig.challengeTitle}
                       </span>
                       <span className="text-[10px] font-bold text-white/95">
-                        15 Qs • Sun–Sat • 7m 30s
+                        {quizConfig.challengeQuestionCount} Qs • {quizConfig.challengeCadence === "daily" ? "Today" : "Sun–Sat"} • {formatTimerLabel(quizConfig.challengeTimerSeconds)}
                       </span>
                     </div>
                   </Link>
                   <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-bold text-sm text-slate-900">🏆 Weekly Challenge</h3>
-                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">Sun – Sat</span>
+                    <h3 className="font-bold text-sm text-slate-900">🏆 {quizConfig.challengeTitle}</h3>
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
+                      {quizConfig.challengeCadence === "daily" ? "Today IST" : "Sun – Sat"}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed mb-3">
-                    15 mixed questions across all quizzes (Sun–Sat). Compete for the 7-day Weekly Challenge #1 spot!
+                    {quizConfig.challengeQuestionCount} mixed questions across all quizzes ({quizConfig.challengeCadence === "daily" ? "resets midnight IST" : "Sun–Sat"}). Compete for the #1 spot!
                   </p>
                 </div>
                 <Link
                   href="/quizzes/daily-quiz"
-                  onClick={() => trackHomeCta("quizzes_arena", "Play Weekly Challenge", "/quizzes/daily-quiz")}
+                  onClick={() => trackHomeCta("quizzes_arena", `Play ${quizConfig.challengeTitle}`, "/quizzes/daily-quiz")}
                   className="w-full text-center bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm py-2.5 rounded-xl transition block"
                 >
-                  Play Weekly Challenge &rarr;
+                  Play {quizConfig.challengeTitle} &rarr;
                 </Link>
               </div>
+              )}
 
               {/* CARD 3: LIVE QUIZ LEADERBOARD (DAILY / WEEKLY / MONTHLY / YEARLY TOP 3) */}
+              {quizConfig.leaderboardEnabled && (
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -928,20 +966,20 @@ export default function InteractiveHome({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-1 bg-slate-200/70 p-1 rounded-lg mb-3">
+                  <div className="flex gap-1 bg-slate-200/70 p-1 rounded-lg mb-3">
                     {(
                       [
-                        { id: "daily", label: "Challenge" },
-                        { id: "weekly", label: "Weekly" },
-                        { id: "monthly", label: "Monthly" },
-                        { id: "yearly", label: "Yearly" },
-                      ] as const
+                        ...(quizConfig.challengeEnabled ? [{ id: "daily" as const, label: "Challenge" }] : []),
+                        ...(quizConfig.showOverallWeekly ? [{ id: "weekly" as const, label: "Weekly" }] : []),
+                        ...(quizConfig.showOverallMonthly ? [{ id: "monthly" as const, label: "Monthly" }] : []),
+                        ...(quizConfig.showOverallYearly ? [{ id: "yearly" as const, label: "Yearly" }] : []),
+                      ]
                     ).map((t) => (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => setHomeLbTab(t.id)}
-                        className={`py-1 text-[10px] font-black rounded-md transition cursor-pointer ${
+                        className={`flex-1 py-1 text-[10px] font-black rounded-md transition cursor-pointer ${
                           homeLbTab === t.id
                             ? "bg-white text-slate-950 shadow-2xs"
                             : "text-slate-600 hover:text-slate-900"
@@ -999,6 +1037,7 @@ export default function InteractiveHome({
                   View More &rarr;
                 </Link>
               </div>
+              )}
             </div>
           </div>
         </div>

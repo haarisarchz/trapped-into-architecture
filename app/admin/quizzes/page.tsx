@@ -9,8 +9,12 @@ import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
 import { CEO_ONLY_ROLES } from "@/lib/adminRoles";
 import { 
   Plus, Play, Edit2, Trash2, Eye, EyeOff, Loader2, Sparkles, 
-  HelpCircle, CheckCircle2, Trophy, Clock, Users, ArrowUpRight, Flag
+  HelpCircle, CheckCircle2, Trophy, Clock, Users, ArrowUpRight, Flag, Settings, RotateCcw
 } from "lucide-react";
+import {
+  DEFAULT_QUIZ_ARENA_CONFIG,
+  QuizArenaConfig,
+} from "@/lib/quizConfig";
 
 const sqlSnippet = `-- 🏛️ Architecture Quizzes Schema Migration
 CREATE TABLE IF NOT EXISTS quizzes (
@@ -77,6 +81,10 @@ export default function AdminQuizzesPage() {
   const [searchFilter, setSearchFilter] = useState<string>("");
   const [reports, setReports] = useState<any[]>([]);
   const [reportsSource, setReportsSource] = useState<"table" | "analytics">("table");
+  const [quizConfig, setQuizConfig] = useState<QuizArenaConfig>({ ...DEFAULT_QUIZ_ARENA_CONFIG });
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [configMsg, setConfigMsg] = useState<string | null>(null);
+  const [resettingScope, setResettingScope] = useState<string | null>(null);
   const [pushSummary, setPushSummary] = useState<{
     subscribers: { total: number; guests: number; registered: number; quizEnabled: number; jobsEnabled: number };
     funnel: {
@@ -114,8 +122,77 @@ export default function AdminQuizzesPage() {
       })
       .catch(() => {});
 
+    fetchQuizConfig();
     setSetupRequired(false);
     fetchQuizzes();
+  };
+
+  const getAdminAuthHeaders = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (session?.access_token) {
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+    return headers;
+  };
+
+  const fetchQuizConfig = async () => {
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch("/api/admin/quiz-config", { headers });
+      const json = await res.json();
+      if (json?.success && json.config) {
+        setQuizConfig(json.config);
+      }
+    } catch {}
+  };
+
+  const saveQuizConfig = async () => {
+    setSavingConfig(true);
+    setConfigMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch("/api/admin/quiz-config", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ config: quizConfig }),
+      });
+      const json = await res.json();
+      if (json?.success && json.config) {
+        setQuizConfig(json.config);
+        setConfigMsg("Saved! Homepage, Quizzes & Leaderboard updated.");
+      } else {
+        setConfigMsg(json?.error || "Failed to save settings.");
+      }
+    } catch (e: any) {
+      setConfigMsg(e?.message || "Failed to save settings.");
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const resetChallengeScores = async (scope: "challenge_current" | "challenge_all") => {
+    const label = scope === "challenge_current" ? "the current period's Challenge" : "ALL Challenge";
+    if (!confirm(`Clear all real player scores for ${label} leaderboard? Seeded entries will remain if enabled.`)) return;
+    setResettingScope(scope);
+    setConfigMsg(null);
+    try {
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch(`/api/admin/quiz-config?scope=${scope}`, {
+        method: "DELETE",
+        headers,
+      });
+      const json = await res.json();
+      if (json?.success) {
+        setConfigMsg(`Cleared ${json.deleted ?? 0} real score(s) from ${label} leaderboard.`);
+      } else {
+        setConfigMsg(json?.error || "Failed to clear scores.");
+      }
+    } catch (e: any) {
+      setConfigMsg(e?.message || "Failed to clear scores.");
+    } finally {
+      setResettingScope(null);
+    }
   };
 
   const fetchReports = async () => {
@@ -360,6 +437,228 @@ export default function AdminQuizzesPage() {
                   </div>
                 </div>
               )}
+
+              {/* MANUAL CHALLENGE & LEADERBOARD CONTROLS */}
+              <div className="bg-white p-5 rounded-2xl border border-gray-200 shadow-xs mb-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="text-sm font-black uppercase tracking-wider text-gray-900 flex items-center gap-2">
+                      <Settings size={15} className="text-amber-600" />
+                      Challenge &amp; Leaderboard Controls
+                    </h2>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Operate Weekly Challenge / Daily Quiz and live leaderboard tabs manually — changes apply immediately across Homepage &amp; Quizzes.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={saveQuizConfig}
+                    disabled={savingConfig}
+                    className="px-4 py-2 bg-black hover:bg-gray-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5"
+                  >
+                    {savingConfig ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                    {savingConfig ? "Saving..." : "Save Controls"}
+                  </button>
+                </div>
+
+                {configMsg && (
+                  <div className="mb-4 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800">
+                    {configMsg}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {/* Left: Mixed Challenge Settings */}
+                  <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black uppercase tracking-wider text-gray-800">
+                        🏆 Mixed Challenge Mode
+                      </span>
+                      <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={quizConfig.challengeEnabled}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, challengeEnabled: e.target.checked }))}
+                          className="rounded border-gray-300"
+                        />
+                        Enabled Live
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Cadence</label>
+                        <select
+                          value={quizConfig.challengeCadence}
+                          onChange={(e) => {
+                            const next = e.target.value as "weekly" | "daily";
+                            setQuizConfig((c) => ({
+                              ...c,
+                              challengeCadence: next,
+                              challengeTitle:
+                                c.challengeTitle === "Weekly Challenge" || c.challengeTitle === "Daily Quiz"
+                                  ? next === "daily" ? "Daily Quiz" : "Weekly Challenge"
+                                  : c.challengeTitle,
+                            }));
+                          }}
+                          className="w-full text-xs font-bold border border-gray-200 bg-white rounded-lg px-2.5 py-1.5"
+                        >
+                          <option value="weekly">Weekly (Sun–Sat IST)</option>
+                          <option value="daily">Daily (24h Midnight IST)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Display Title</label>
+                        <input
+                          type="text"
+                          value={quizConfig.challengeTitle}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, challengeTitle: e.target.value }))}
+                          className="w-full text-xs font-bold border border-gray-200 bg-white rounded-lg px-2.5 py-1.5"
+                          placeholder="Weekly Challenge"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Questions</label>
+                        <select
+                          value={quizConfig.challengeQuestionCount}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, challengeQuestionCount: Number(e.target.value) }))}
+                          className="w-full text-xs font-bold border border-gray-200 bg-white rounded-lg px-2 py-1.5"
+                        >
+                          <option value={10}>10 Qs</option>
+                          <option value={15}>15 Qs</option>
+                          <option value={20}>20 Qs</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Timer</label>
+                        <select
+                          value={quizConfig.challengeTimerSeconds}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, challengeTimerSeconds: Number(e.target.value) }))}
+                          className="w-full text-xs font-bold border border-gray-200 bg-white rounded-lg px-2 py-1.5"
+                        >
+                          <option value={300}>5m 00s</option>
+                          <option value={450}>7m 30s</option>
+                          <option value={600}>10m 00s</option>
+                          <option value={900}>15m 00s</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Difficulty</label>
+                        <select
+                          value={quizConfig.challengeDifficulty}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, challengeDifficulty: e.target.value as "easy" | "medium" | "hard" }))}
+                          className="w-full text-xs font-bold border border-gray-200 bg-white rounded-lg px-2 py-1.5"
+                        >
+                          <option value="easy">Easy</option>
+                          <option value="medium">Medium</option>
+                          <option value="hard">Hard</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Guest Limit</label>
+                        <select
+                          value={quizConfig.guestChallengeLimit}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, guestChallengeLimit: Number(e.target.value) }))}
+                          className="w-full text-xs font-bold border border-gray-200 bg-white rounded-lg px-2 py-1.5"
+                        >
+                          <option value={1}>1 Free Play</option>
+                          <option value={0}>Unlimited</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Leaderboard Settings */}
+                  <div className="p-4 rounded-xl bg-gray-50 border border-gray-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black uppercase tracking-wider text-gray-800">
+                        📊 Leaderboard Controls
+                      </span>
+                      <label className="flex items-center gap-2 text-xs font-bold text-gray-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={quizConfig.leaderboardEnabled}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, leaderboardEnabled: e.target.checked }))}
+                          className="rounded border-gray-300"
+                        />
+                        Show Standings
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs font-semibold text-gray-700">
+                      <label className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-2.5 py-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={quizConfig.seededFallbackEnabled}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, seededFallbackEnabled: e.target.checked }))}
+                        />
+                        Seeded Placeholders (5)
+                      </label>
+                      <label className="flex items-center gap-2 bg-white border border-gray-200 rounded-lg px-2.5 py-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={quizConfig.includeChallengeInOverall}
+                          onChange={(e) => setQuizConfig((c) => ({ ...c, includeChallengeInOverall: e.target.checked }))}
+                        />
+                        Add Challenge to Overall
+                      </label>
+                    </div>
+
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-gray-500 mb-1.5">Visible Overall Period Tabs</p>
+                      <div className="flex flex-wrap gap-2 text-xs font-bold">
+                        <label className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={quizConfig.showOverallWeekly}
+                            onChange={(e) => setQuizConfig((c) => ({ ...c, showOverallWeekly: e.target.checked }))}
+                          />
+                          Weekly
+                        </label>
+                        <label className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={quizConfig.showOverallMonthly}
+                            onChange={(e) => setQuizConfig((c) => ({ ...c, showOverallMonthly: e.target.checked }))}
+                          />
+                          Monthly
+                        </label>
+                        <label className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-lg px-2.5 py-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={quizConfig.showOverallYearly}
+                            onChange={(e) => setQuizConfig((c) => ({ ...c, showOverallYearly: e.target.checked }))}
+                          />
+                          Yearly
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-gray-200">
+                      <button
+                        type="button"
+                        onClick={() => resetChallengeScores("challenge_current")}
+                        disabled={resettingScope !== null}
+                        className="px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold transition cursor-pointer flex items-center gap-1"
+                      >
+                        <RotateCcw size={11} />
+                        {resettingScope === "challenge_current" ? "Clearing..." : "Reset Current Challenge Scores"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => resetChallengeScores("challenge_all")}
+                        disabled={resettingScope !== null}
+                        className="px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-gray-700 text-[11px] font-bold transition cursor-pointer"
+                      >
+                        {resettingScope === "challenge_all" ? "Clearing..." : "Clear All Challenge History"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               {/* QUIZZES LIST HEADER & SORT TOOLBAR */}
               <div className="flex flex-wrap items-center justify-between gap-3 mb-6 bg-white p-4 rounded-2xl border border-gray-200 shadow-xs">

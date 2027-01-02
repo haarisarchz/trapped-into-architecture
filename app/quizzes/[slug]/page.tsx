@@ -25,8 +25,10 @@ import {
   DAILY_QUIZ_SLUG,
   DAILY_QUIZ_TIMER_SECONDS,
   buildDailyQuizQuestions,
+  getTodayIstDateStr,
   getCurrentWeekStartIstStr,
   getDailySeededLeaderboardEntries,
+  getIstDayRangeUtcIso,
   getIstPeriodStartIso,
   getIstWeekLabel,
   getIstWeekRangeUtcIso,
@@ -34,6 +36,11 @@ import {
   getPreviousWeekStartIstStr,
   mergeRealWithSeededEntries,
 } from "@/lib/dailyQuiz";
+import {
+  DEFAULT_QUIZ_ARENA_CONFIG,
+  QuizArenaConfig,
+  formatTimerLabel,
+} from "@/lib/quizConfig";
 import { 
   getQuestionsForGameDifficulty, 
   getQuestionDifficulty,
@@ -111,13 +118,32 @@ export default function QuizPlayPage() {
   const router = useRouter();
   const slug = params?.slug as string;
   const isDailyQuiz = slug === DAILY_QUIZ_SLUG;
+  const [quizConfig, setQuizConfig] = useState<QuizArenaConfig>({ ...DEFAULT_QUIZ_ARENA_CONFIG });
   const dailyDateParam = searchParams.get("date");
-  const todayIstDate = useMemo(() => getCurrentWeekStartIstStr(), []);
+  const todayIstDate = useMemo(
+    () => (quizConfig.challengeCadence === "daily" ? getTodayIstDateStr() : getCurrentWeekStartIstStr()),
+    [quizConfig.challengeCadence]
+  );
   const yesterdayIstDate = useMemo(() => getPreviousWeekStartIstStr(), []);
   const activeDailyDate = useMemo(
     () => (dailyDateParam && /^\d{4}-\d{2}-\d{2}$/.test(dailyDateParam) ? dailyDateParam : todayIstDate),
     [dailyDateParam, todayIstDate]
   );
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/quiz-config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (active && d?.success && d.config) {
+          setQuizConfig(d.config);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Challenge URL parameters
   const challengerName = searchParams.get("challenger");
@@ -691,7 +717,12 @@ export default function QuizPlayPage() {
             const isRemoved = q.is_removed === true || aliases.some((a: string) => typeof a === "string" && (a === "status:removed" || a === "archived:true"));
             return !isRemoved;
           });
-          quesData = buildDailyQuizQuestions(allPubQuizzes, activeAll, activeDailyDate, DAILY_QUIZ_QUESTION_COUNT).map(
+          quesData = buildDailyQuizQuestions(
+            allPubQuizzes,
+            activeAll,
+            activeDailyDate,
+            quizConfig.challengeQuestionCount || DAILY_QUIZ_QUESTION_COUNT
+          ).map(
             (q: any) => ({
               ...q,
               source_quiz_slug: quizSlugMap.get(q.quiz_id) || slug,
@@ -724,8 +755,8 @@ export default function QuizPlayPage() {
         setAllQuestionsPool(formatted);
         setQuestions(formatted);
         if (isDailyQuiz) {
-          setDifficulty("medium");
-          setQuestionCountChoice(formatted.length || DAILY_QUIZ_QUESTION_COUNT);
+          setDifficulty(quizConfig.challengeDifficulty || "medium");
+          setQuestionCountChoice(formatted.length || quizConfig.challengeQuestionCount || DAILY_QUIZ_QUESTION_COUNT);
         }
 
         // Sequential background preloading of initial questions so browser cache is warm before launch
@@ -755,18 +786,21 @@ export default function QuizPlayPage() {
         .select("id, display_name, points, score, total_questions, difficulty, time_taken_seconds, created_at, user_id, guest_session_id, quiz_id");
 
       if (leaderboardScope === "overall") {
-        // Overall Standings: sum regular quizzes & difficulties within IST Weekly / Monthly / Yearly period (excluding Weekly Challenge)
+        // Overall Standings: sum regular quizzes & difficulties within IST Weekly / Monthly / Yearly period
         const periodStartIso = getIstPeriodStartIso(overallPeriod);
         query = query.gte("created_at", periodStartIso);
         const { data: wcQuiz } = await supabase.from("quizzes").select("id").eq("slug", DAILY_QUIZ_SLUG).maybeSingle();
-        if (wcQuiz?.id) {
+        if (wcQuiz?.id && !quizConfig.includeChallengeInOverall) {
           query = query.neq("quiz_id", wcQuiz.id);
         }
       } else {
         let diffValues = ["medium"];
         if (isDailyQuiz) {
-          diffValues = ["medium"];
-          const { startIso, endIso } = getIstWeekRangeUtcIso(activeDailyDate);
+          diffValues = [quizConfig.challengeDifficulty || "medium"];
+          const { startIso, endIso } =
+            quizConfig.challengeCadence === "daily"
+              ? getIstDayRangeUtcIso(activeDailyDate)
+              : getIstWeekRangeUtcIso(activeDailyDate);
           query = query.gte("created_at", startIso).lte("created_at", endIso);
         } else if (leaderboardDifficulty === "easy" || leaderboardDifficulty === "popular") {
           diffValues = ["easy", "popular"];
@@ -810,7 +844,7 @@ export default function QuizPlayPage() {
           playerEntries = Array.from(playerMap.values());
 
           // Daily Quiz Leaderboard: ensure at least 5 usernames appear even before 5 real players finish today
-          if (isDailyQuiz) {
+          if (isDailyQuiz && quizConfig.seededFallbackEnabled) {
             playerEntries = mergeRealWithSeededEntries(
               playerEntries,
               getDailySeededLeaderboardEntries(activeDailyDate),
@@ -863,11 +897,13 @@ export default function QuizPlayPage() {
             quizzes_count: p.quizzes_played.size
           }));
           const periodKey = getIstPeriodStartIso(overallPeriod);
-          playerEntries = mergeRealWithSeededEntries(
-            realOverall,
-            getPeriodSeededLeaderboardEntries(overallPeriod, periodKey),
-            5
-          );
+          playerEntries = quizConfig.seededFallbackEnabled
+            ? mergeRealWithSeededEntries(
+                realOverall,
+                getPeriodSeededLeaderboardEntries(overallPeriod, periodKey),
+                5
+              )
+            : realOverall;
         }
 
         const ranked = playerEntries.map(entry => {
@@ -936,11 +972,11 @@ export default function QuizPlayPage() {
   const handleStartGame = async (overrideDiff?: Difficulty, overrideCount?: number, overrideMode?: GameMode) => {
     if (preparingQuiz) return;
 
-    // Daily Quiz Guest Limit: 1 free Daily Quiz play for unregistered users; next attempt prompts registration
-    if (isDailyQuiz && !currentUser && typeof window !== "undefined") {
+    // Daily Quiz Guest Limit: configurable free Challenge plays for unregistered users
+    if (isDailyQuiz && !currentUser && quizConfig.guestChallengeLimit > 0 && typeof window !== "undefined") {
       try {
         const playedDates: string[] = JSON.parse(localStorage.getItem(DAILY_QUIZ_GUEST_KEY) || "[]");
-        if (playedDates.length >= 1) {
+        if (playedDates.length >= quizConfig.guestChallengeLimit) {
           setShowGuestGateModal(true);
           return;
         }
@@ -1066,9 +1102,9 @@ export default function QuizPlayPage() {
       })();
     }
 
-    // Quiz play timer: Daily Quiz uses 7m30s (30s/question * 15 Qs); standard quizzes use 30-min blocks
+    // Quiz play timer: Challenge uses admin-configured timer; standard quizzes use 30-min blocks
     const totalAllotted = isDailyQuiz
-      ? DAILY_QUIZ_TIMER_SECONDS
+      ? (quizConfig.challengeTimerSeconds || DAILY_QUIZ_TIMER_SECONDS)
       : getQuizPlaySessionMinutes(sampled.length) * 60;
     setTotalAllottedTime(totalAllotted);
     setTimerSeconds(totalAllotted);
