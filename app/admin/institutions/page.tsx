@@ -4,9 +4,11 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import AdminNirfRankingsTab from "@/components/admin/AdminNirfRankingsTab";
 import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
 import { CEO_ONLY_ROLES } from "@/lib/adminRoles";
 import {
+  Award,
   UploadCloud,
   FileSpreadsheet,
   FileText,
@@ -93,8 +95,8 @@ export default function AdminInstitutionsPage() {
   const [userRole, setUserRole] = useState("");
   const [currentUser, setCurrentUser] = useState<any>(null);
 
-  // Tabs: "manage" | "import" | "history"
-  const [activeTab, setActiveTab] = useState<"manage" | "import" | "history">("manage");
+  // Tabs: "manage" | "import" | "history" | "nirf"
+  const [activeTab, setActiveTab] = useState<"manage" | "import" | "history" | "nirf">("manage");
 
   // --- TAB 1 (IMPORT) STATE ---
   const [importMode, setImportMode] = useState<"excel" | "pdf" | "paste">("excel");
@@ -911,6 +913,17 @@ export default function AdminInstitutionsPage() {
               }`}
             >
               <FileText size={16} /> Audit History ({auditDocs.length})
+            </button>
+
+            <button
+              onClick={() => setActiveTab("nirf")}
+              className={`py-3.5 border-b-2 transition flex items-center gap-2 ${
+                activeTab === "nirf"
+                  ? "border-black text-black"
+                  : "border-transparent text-gray-400 hover:text-gray-700"
+              }`}
+            >
+              <Award size={16} /> NIRF Rankings
             </button>
           </div>
         </div>
@@ -2305,6 +2318,15 @@ export default function AdminInstitutionsPage() {
                 </table>
               </div>
             </div>
+          )}
+
+          {/* TAB 4: NIRF RANKINGS */}
+          {activeTab === "nirf" && (
+            <AdminNirfRankingsTab
+              institutions={liveInstitutions}
+              onReload={loadInitialData}
+              showToast={showToast}
+            />
           )}
         </div>
       </div>

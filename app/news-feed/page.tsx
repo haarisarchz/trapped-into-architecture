@@ -301,7 +301,7 @@ export default async function NewsFeedPage() {
                       label: "Architect Profiles",
                       desc: "Browse individual designers & peers",
                       icon: UserCheck,
-                      href: "/individuals",
+                      href: "/professionals",
                     },
                   ].map((menuItem) => {
                     const IconComponent = menuItem.icon;

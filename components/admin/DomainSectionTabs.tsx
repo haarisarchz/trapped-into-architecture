@@ -601,7 +601,7 @@ export function FeedsSectionTab({
 
   const comingSoonDemand = useMemo(() => {
     const wantPaths = [
-      { path: "/individuals", label: "Professionals Directory" },
+      { path: "/professionals", label: "Professionals Directory" },
       { path: "/career-advice", label: "Career Advice" },
       { path: "/resume-tips", label: "Resume & Portfolio Tips" },
     ];
