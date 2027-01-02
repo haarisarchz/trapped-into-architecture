@@ -47,6 +47,7 @@ import AutomaticMailContentEditor from "@/components/profile/AutomaticMailConten
 import {
   calculateProfileCompletion,
   calculateTotalExperience,
+  getTierRank,
   EducationEntry,
   ExperienceEntry,
 } from "@/utils/profileCompletion";
@@ -106,6 +107,7 @@ export default function ProfilePage() {
   const [savedSubTab, setSavedSubTab] = useState<"jobs" | "colleges">("jobs");
   const [favoriteCompanies, setFavoriteCompanies] = useState<any[]>([]);
   const [isOwner, setIsOwner] = useState(false);
+  const [viewerRank, setViewerRank] = useState(0);
   const [selectedScorecard, setSelectedScorecard] = useState<any | null>(null);
   const [scorecardPreviewUrl, setScorecardPreviewUrl] = useState<string | null>(null);
   const [generatingScorecard, setGeneratingScorecard] = useState(false);
@@ -530,6 +532,36 @@ export default function ProfilePage() {
 
   if (!user) return null;
 
+  if (!isOwner && viewerRank < 2) {
+    return (
+      <main className="min-h-screen bg-gray-200/70 text-black flex flex-col">
+        <Navbar />
+        <section className="flex-1 flex items-center justify-center px-4 py-16">
+          <div className="max-w-md w-full bg-white border border-gray-200 rounded-3xl p-8 text-center shadow-sm space-y-4">
+            <div className="text-3xl">🔒</div>
+            <h1 className="text-xl font-extrabold text-gray-900">
+              {viewerRank === 0 ? "Sign in to View Profile" : "Reach Silver Tier (35%+) to View"}
+            </h1>
+            <p className="text-sm text-gray-600">
+              {viewerRank === 0
+                ? "Please sign in or register to view full architect profiles."
+                : "Bronze members can browse the Professionals directory. Complete your profile to 35%+ (Silver Tier) to open full profiles."}
+            </p>
+            <div className="pt-2 flex justify-center gap-3">
+              <Link
+                href={viewerRank === 0 ? "/login" : "/professionals"}
+                className="px-5 py-2.5 bg-black text-white rounded-xl text-xs font-bold hover:bg-gray-800 transition"
+              >
+                {viewerRank === 0 ? "Sign In" : "Back to Professionals"}
+              </Link>
+            </div>
+          </div>
+        </section>
+        <Footer />
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-gray-200/70 text-black flex flex-col">
       <Navbar />
@@ -714,19 +746,43 @@ export default function ProfilePage() {
                   />
                 )}
 
-                {/* Projects & Freelance Works */}
-                <ProjectsSection
-                  userId={user.id}
-                  isOwner={isOwner}
-                  projects={projects}
-                  onProjectsChange={setProjects}
-                />
+                {/* Projects & Freelance Works (Gold+ or Owner) */}
+                {isOwner || viewerRank >= 3 ? (
+                  <ProjectsSection
+                    userId={user.id}
+                    isOwner={isOwner}
+                    projects={projects}
+                    onProjectsChange={setProjects}
+                  />
+                ) : (
+                  <div className="bg-white border border-gray-200 rounded-2xl p-6 text-center">
+                    <p className="text-sm font-bold text-gray-900">🔒 Projects &amp; Freelance Works</p>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Reach Gold Tier (55%+) to view this architect&apos;s projects.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* RIGHT COLUMN ON DESKTOP (7 cols), FIRST ON MOBILE: Personal & Credentials + Automatic Mail Content */}
               <div className="lg:col-span-7 space-y-6 order-1 lg:order-2">
                 <PersonalInfoTab
-                  user={user}
+                  user={
+                    isOwner
+                      ? user
+                      : {
+                          ...user,
+                          email: viewerRank >= 3 ? user.email : null,
+                          linkedin_url: viewerRank >= 3 ? user.linkedin_url : null,
+                          portfolio_url: viewerRank >= 3 ? user.portfolio_url : null,
+                          instagram_url: viewerRank >= 3 ? user.instagram_url : null,
+                          facebook_url: viewerRank >= 3 ? user.facebook_url : null,
+                          twitter_url: viewerRank >= 3 ? user.twitter_url : null,
+                          coa_number: viewerRank >= 4 ? user.coa_number : null,
+                          phone: viewerRank >= 5 ? user.phone : null,
+                          whatsapp_number: viewerRank >= 5 ? user.whatsapp_number : null,
+                        }
+                  }
                   isOwner={isOwner}
                   onUserUpdate={handleUserUpdate}
                   isUploadingDoc={isUploadingDoc}
