@@ -89,6 +89,10 @@ export default function SocialAutomationPanel() {
 
   const toggleSwitch = async (key: keyof SwitchesState) => {
     const nextVal = !switches[key];
+    const label = SWITCH_ITEMS.find((i) => i.key === key)?.title || key;
+    if (!window.confirm(`Are you sure you want to turn ${nextVal ? "ON" : "OFF"} "${label}"?`)) {
+      return;
+    }
     setSavingKey(key);
     setMsg("");
     try {
