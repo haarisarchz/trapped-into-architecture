@@ -326,7 +326,7 @@ export default function ProfessionalsPage() {
       return;
     }
     if (viewerRank < 2) {
-      alert("Reach Silver Tier (45%+ profile completion) to view full professional profiles.");
+      alert("Reach Silver Tier (35%+ profile completion) to view full professional profiles.");
       return;
     }
     router.push(`/professionals/${username}`);

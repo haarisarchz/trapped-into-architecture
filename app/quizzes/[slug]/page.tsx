@@ -4308,7 +4308,7 @@ export default function QuizPlayPage() {
             </h3>
 
             <p className="text-xs text-gray-600 leading-relaxed mb-6 px-1">
-              Practice without any countdown or timer pressure! Relax and study architectural masterpieces at your own pace with untimed learning. Register or complete your profile to <strong>Gold Tier (66%+ completion)</strong> to unlock untimed study!
+              Practice without any countdown or timer pressure! Relax and study architectural masterpieces at your own pace with untimed learning. Register or complete your profile to <strong>Gold Tier (55%+ completion)</strong> to unlock untimed study!
             </p>
 
             <div className="space-y-3">

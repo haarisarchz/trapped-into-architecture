@@ -1597,7 +1597,7 @@ export default function QuizzesHubPage() {
               </h3>
 
               <p className="text-xs text-gray-600 leading-relaxed mb-6 px-1">
-                Practice Mode provides <strong>instant answer reveals</strong> after each question with relaxed, self-paced architectural exploration. Register or complete your profile to <strong>Gold Tier (66%+ completion)</strong> to unlock this feature!
+                Practice Mode provides <strong>instant answer reveals</strong> after each question with relaxed, self-paced architectural exploration. Register or complete your profile to <strong>Gold Tier (55%+ completion)</strong> to unlock this feature!
               </p>
 
               <div className="space-y-3">
