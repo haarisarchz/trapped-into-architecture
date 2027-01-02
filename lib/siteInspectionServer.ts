@@ -1,7 +1,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { classifyPageArea } from "@/utils/analytics";
 import { isInternalAdminRole, isPreservedEngagementAction } from "./analyticsRoles";
+import { fetchAllSupabaseRows } from "./supabasePagination";
 import { decodeUuid } from "@/utils/jobUrl";
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+function getISTKeys(iso: string) {
+  const dt = new Date(iso);
+  const ist = new Date(dt.getTime() + IST_OFFSET_MS);
+  const y = ist.getUTCFullYear();
+  const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(ist.getUTCDate()).padStart(2, "0");
+  const hh = String(ist.getUTCHours()).padStart(2, "0");
+  return { ymd: `${y}${m}${d}`, ymdH: `${y}${m}${d}${hh}`, ms: dt.getTime() };
+}
 
 function isMissingTableError(error: any): boolean {
   if (!error) return false;
@@ -23,24 +36,36 @@ function sortedEntries<T extends { total: number }>(map: Map<string, T>, limit =
     .slice(0, limit);
 }
 
+export interface SiteInspectionOptions {
+  internshipJobIds?: Set<string>;
+  jobShortCodeToId?: Map<string, string>;
+  comparisonSinceDate?: string | null;
+}
+
 /**
  * Aggregates granular button/section clicks, funnels, and NATA/exam prep attempts
- * from Supabase tables (`site_events` and `exam_attempts`) with graceful schema fallback.
+ * from Supabase tables (`site_events`, `exam_attempts`, and `page_visits`) with paginated fetching.
  */
 export async function buildSiteInspectionAnalytics(
   sb: SupabaseClient,
   sinceDate: string | null,
   untilDate: string | null,
-  periodCompaniesCreated = 0
+  periodCompaniesCreated = 0,
+  options: SiteInspectionOptions = {}
 ) {
-  // 1-3. Fetch site_events, exam_attempts, and page_visits concurrently with explicit column projections
-  let eventsQuery = sb
-    .from("site_events")
-    .select("event_category, event_action, event_label, source, target_path, page_path, user_id, meta")
-    .order("created_at", { ascending: false })
-    .limit(20000);
-  if (sinceDate) eventsQuery = eventsQuery.gte("created_at", sinceDate);
-  if (untilDate) eventsQuery = eventsQuery.lte("created_at", untilDate);
+  const effectiveFetchSince = options.comparisonSinceDate || sinceDate;
+
+  // 1-3. Fetch site_events, exam_attempts, and page_visits concurrently with pagination
+  const buildEventsQuery = (from: number, to: number) => {
+    let q = sb
+      .from("site_events")
+      .select("event_category, event_action, event_label, source, target_path, page_path, user_id, meta, created_at")
+      .order("created_at", { ascending: false })
+      .range(from, to);
+    if (effectiveFetchSince) q = q.gte("created_at", effectiveFetchSince);
+    if (untilDate) q = q.lte("created_at", untilDate);
+    return q;
+  };
 
   let examQuery = sb
     .from("exam_attempts")
@@ -50,19 +75,26 @@ export async function buildSiteInspectionAnalytics(
   if (sinceDate) examQuery = examQuery.gte("started_at", sinceDate);
   if (untilDate) examQuery = examQuery.lte("started_at", untilDate);
 
-  let pvQuery = sb
-    .from("page_visits")
-    .select("id, user_id, visitor_id, session_id, visitor_type, visitor_name, user_profession, page_path, page_area, origin_channel, session_entry_channel, session_landing_path, previous_path, entry_trigger, referrer_domain, utm_source, utm_campaign, device_type, browser_name, os_name, is_entry_page, created_at")
-    .order("created_at", { ascending: false })
-    .limit(20000);
-  if (sinceDate) pvQuery = pvQuery.gte("created_at", sinceDate);
-  if (untilDate) pvQuery = pvQuery.lte("created_at", untilDate);
+  const buildPvQuery = (from: number, to: number) => {
+    let q = sb
+      .from("page_visits")
+      .select("id, user_id, visitor_id, session_id, visitor_type, visitor_name, user_profession, page_path, page_area, origin_channel, session_entry_channel, session_landing_path, previous_path, entry_trigger, referrer_domain, utm_source, utm_campaign, device_type, browser_name, os_name, is_entry_page, created_at")
+      .order("created_at", { ascending: false })
+      .range(from, to);
+    if (effectiveFetchSince) q = q.gte("created_at", effectiveFetchSince);
+    if (untilDate) q = q.lte("created_at", untilDate);
+    return q;
+  };
 
   const [
     { data: eventsData, error: eventsErr },
     { data: examData, error: examErr },
     { data: pvData, error: pvErr },
-  ] = await Promise.all([eventsQuery, examQuery, pvQuery]);
+  ] = await Promise.all([
+    fetchAllSupabaseRows(buildEventsQuery, 1000, 100000),
+    examQuery,
+    fetchAllSupabaseRows(buildPvQuery, 1000, 100000),
+  ]);
 
   const siteEventsReady = !isMissingTableError(eventsErr);
   const rawEvents = siteEventsReady && Array.isArray(eventsData) ? eventsData : [];
@@ -85,27 +117,154 @@ export async function buildSiteInspectionAnalytics(
     if (p.user_id) userIds.add(p.user_id);
   });
   const profileMap = new Map<string, any>();
-  if (userIds.size > 0) {
-    const { data: profilesData } = await sb
-      .from("profiles")
-      .select("id, username, full_name, display_name, email, profession, role")
-      .in("id", Array.from(userIds));
-    (profilesData || []).forEach((p: any) => profileMap.set(p.id, p));
+  const uidArr = Array.from(userIds);
+  if (uidArr.length > 0) {
+    for (let i = 0; i < uidArr.length; i += 200) {
+      const chunk = uidArr.slice(i, i + 200);
+      const { data: profilesData } = await sb
+        .from("profiles")
+        .select("id, username, full_name, display_name, email, profession, role")
+        .in("id", chunk);
+      (profilesData || []).forEach((p: any) => profileMap.set(p.id, p));
+    }
   }
 
   const isAdminUid = (uid?: string | null) =>
     Boolean(uid && isInternalAdminRole(profileMap.get(uid)?.role));
 
+  const sinceMs = sinceDate ? new Date(sinceDate).getTime() : null;
+  const untilMs = untilDate ? new Date(untilDate).getTime() : null;
+  const inCurrentWindow = (iso?: string | null) => {
+    if (!iso) return true;
+    const ms = new Date(iso).getTime();
+    if (sinceMs !== null && ms < sinceMs) return false;
+    if (untilMs !== null && ms > untilMs) return false;
+    return true;
+  };
+
   // Exclude logged-in admin/CEO browsing & UI inspection noise; preserve likes/favorites/bookmarks/saves
-  const events = rawEvents.filter(
+  const allNonAdminEvents = rawEvents.filter(
     (ev: any) =>
       isPreservedEngagementAction(ev.event_category, ev.event_action, ev.event_label) ||
       (!String(ev.page_path || "").startsWith("/admin") && !isAdminUid(ev.user_id))
   );
+  const events = allNonAdminEvents.filter((ev: any) => inCurrentWindow(ev.created_at));
   const examRows = rawExamRows.filter((r: any) => !isAdminUid(r.user_id));
-  const pvRows = rawPvRows.filter(
+  const allNonAdminPvRows = rawPvRows.filter(
     (p: any) => !String(p.page_path || "").startsWith("/admin") && !isAdminUid(p.user_id)
   );
+  const pvRows = allNonAdminPvRows.filter((p: any) => inCurrentWindow(p.created_at));
+
+  // Build real-time IST interval stats across comparison/current rows for immediate Breakdown & Comparison charts
+  const nowMsGlobal = Date.now();
+  const pvDateHourAcc = new Map<string, { visits: number; sessions: Set<string>; visitors: Set<string> }>();
+  const pvDateAcc = new Map<string, { visits: number; sessions: Set<string>; visitors: Set<string> }>();
+  const pvMinAgoAcc = new Map<number, { visits: number; sessions: Set<string>; visitors: Set<string> }>();
+
+  allNonAdminPvRows.forEach((pv: any) => {
+    if (!pv.created_at) return;
+    const { ymd, ymdH, ms } = getISTKeys(pv.created_at);
+    const vKey = pv.user_id ? `u:${pv.user_id}` : `g:${pv.visitor_id || pv.session_id || pv.id}`;
+    const sKey = pv.session_id ? String(pv.session_id) : vKey;
+
+    if (!pvDateHourAcc.has(ymdH)) {
+      pvDateHourAcc.set(ymdH, { visits: 0, sessions: new Set(), visitors: new Set() });
+    }
+    const dh = pvDateHourAcc.get(ymdH)!;
+    dh.visits += 1;
+    dh.sessions.add(sKey);
+    dh.visitors.add(vKey);
+
+    if (!pvDateAcc.has(ymd)) {
+      pvDateAcc.set(ymd, { visits: 0, sessions: new Set(), visitors: new Set() });
+    }
+    const dd = pvDateAcc.get(ymd)!;
+    dd.visits += 1;
+    dd.sessions.add(sKey);
+    dd.visitors.add(vKey);
+
+    const minAgo = Math.floor((nowMsGlobal - ms) / 60000);
+    if (minAgo >= 0 && minAgo < 120) {
+      if (!pvMinAgoAcc.has(minAgo)) {
+        pvMinAgoAcc.set(minAgo, { visits: 0, sessions: new Set(), visitors: new Set() });
+      }
+      const dm = pvMinAgoAcc.get(minAgo)!;
+      dm.visits += 1;
+      dm.sessions.add(sKey);
+      dm.visitors.add(vKey);
+    }
+  });
+
+  const pvIntervalByDateHour: Record<string, { visits: number; sessions: number; visitors: number }> = {};
+  pvDateHourAcc.forEach((v, k) => {
+    pvIntervalByDateHour[k] = { visits: v.visits, sessions: v.sessions.size, visitors: v.visitors.size };
+  });
+  const pvIntervalByDate: Record<string, { visits: number; sessions: number; visitors: number }> = {};
+  pvDateAcc.forEach((v, k) => {
+    pvIntervalByDate[k] = { visits: v.visits, sessions: v.sessions.size, visitors: v.visitors.size };
+  });
+  const pvIntervalByMinAgo: Record<number, { visits: number; sessions: number; visitors: number }> = {};
+  pvMinAgoAcc.forEach((v, k) => {
+    pvIntervalByMinAgo[k] = { visits: v.visits, sessions: v.sessions.size, visitors: v.visitors.size };
+  });
+
+  // Aggregate instant job conversion clicks (apply, email, contact) by period & IST buckets
+  const jobConvTotals = { applyClicks: 0, emailClicks: 0, contactClicks: 0 };
+  const jobConvByDateHour: Record<string, { apply: number; email: number; contact: number }> = {};
+  const jobConvByDate: Record<string, { apply: number; email: number; contact: number }> = {};
+
+  allNonAdminEvents.forEach((ev: any) => {
+    if (ev.event_category !== "job_conversion") return;
+    const lbl = String(ev.event_label || "").toLowerCase();
+    const isApply = lbl === "job_apply_click" || lbl === "apply_click";
+    const isEmail = lbl === "email_click";
+    const isContact = lbl === "contact_click";
+    if (!isApply && !isEmail && !isContact) return;
+
+    if (inCurrentWindow(ev.created_at)) {
+      if (isApply) jobConvTotals.applyClicks += 1;
+      else if (isEmail) jobConvTotals.emailClicks += 1;
+      else if (isContact) jobConvTotals.contactClicks += 1;
+    }
+
+    if (ev.created_at) {
+      const { ymd, ymdH } = getISTKeys(ev.created_at);
+      if (!jobConvByDateHour[ymdH]) jobConvByDateHour[ymdH] = { apply: 0, email: 0, contact: 0 };
+      if (!jobConvByDate[ymd]) jobConvByDate[ymd] = { apply: 0, email: 0, contact: 0 };
+      if (isApply) {
+        jobConvByDateHour[ymdH].apply += 1;
+        jobConvByDate[ymd].apply += 1;
+      } else if (isEmail) {
+        jobConvByDateHour[ymdH].email += 1;
+        jobConvByDate[ymd].email += 1;
+      } else if (isContact) {
+        jobConvByDateHour[ymdH].contact += 1;
+        jobConvByDate[ymd].contact += 1;
+      }
+    }
+  });
+
+  const extractCanonicalJobId = (rawPath?: string | null): string => {
+    const rawCleanP = String(rawPath || "/").split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
+    const lowerP = rawCleanP.toLowerCase();
+    if (rawCleanP.startsWith("/jobs/") && !lowerP.startsWith("/jobs/city/") && !lowerP.startsWith("/jobs/state/")) {
+      const seg = rawCleanP.slice(6).split("/")[0];
+      return decodeUuid(seg) || options.jobShortCodeToId?.get(seg) || seg;
+    }
+    if (rawCleanP.startsWith("/j/")) {
+      const seg = rawCleanP.slice(3).split("/")[0];
+      return decodeUuid(seg) || options.jobShortCodeToId?.get(seg) || seg;
+    }
+    return "";
+  };
+
+  const resolveAreaForPath = (pagePath?: string | null, storedArea?: string | null): string => {
+    const jobId = extractCanonicalJobId(pagePath);
+    if (jobId && options.internshipJobIds?.has(jobId)) {
+      return "Internships";
+    }
+    return normalizePageArea(pagePath, storedArea);
+  };
 
   // Aggregation maps
   const navbarMap = new Map<string, { label: string; desktop: number; mobile: number; total: number }>();
@@ -400,13 +559,40 @@ export async function buildSiteInspectionAnalytics(
     { visits: number; lastVisited: string | null; originMap: Map<string, number>; browserMap: Map<string, number> }
   >();
   const uniqueVisitorSet = new Set<string>();
+  const uniqueSessionSet = new Set<string>();
+  const entriesByPath: Record<string, number> = {};
+  const channelsBySession: Record<string, number> = {};
+  const seenEntrySession = new Set<string>();
+
+  for (let i = pvRows.length - 1; i >= 0; i--) {
+    const pv: any = pvRows[i];
+    const sKey = pv.session_id
+      ? String(pv.session_id)
+      : `v:${pv.visitor_id || pv.user_id || pv.id}`;
+    uniqueSessionSet.add(sKey);
+    if (!seenEntrySession.has(sKey)) {
+      seenEntrySession.add(sKey);
+      const rawEntry =
+        pv.is_entry_page && pv.session_landing_path
+          ? pv.session_landing_path
+          : pv.page_path || "/";
+      const cleanEntry =
+        String(rawEntry).split("?")[0].split("#")[0].replace(/\/+$/, "").toLowerCase() || "/";
+      if (!cleanEntry.startsWith("/admin")) {
+        entriesByPath[cleanEntry] = (entriesByPath[cleanEntry] || 0) + 1;
+      }
+      const ch = pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL";
+      channelsBySession[ch] = (channelsBySession[ch] || 0) + 1;
+    }
+  }
+
   let pvRegisteredVisits = 0;
   let pvGuestVisits = 0;
   let pvMobileVisits = 0;
   let pvDesktopVisits = 0;
 
   pvRows.forEach((pv: any) => {
-    const area = normalizePageArea(pv.page_path, pv.page_area);
+    const area = resolveAreaForPath(pv.page_path, pv.page_area);
     const effChannel = pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL";
     const vKey = pv.user_id ? `u:${pv.user_id}` : `g:${pv.visitor_id || pv.session_id}`;
     uniqueVisitorSet.add(vKey);
@@ -480,13 +666,7 @@ export async function buildSiteInspectionAnalytics(
     pRaw.browserMap.set(browser, (pRaw.browserMap.get(browser) || 0) + 1);
 
     // Track per-job-post attribution for /jobs/[id] (Base62 or UUID) and /j/[id]
-    let jobIdMatch = "";
-    if (rawCleanP.startsWith("/jobs/") && !cleanP.startsWith("/jobs/city/") && !cleanP.startsWith("/jobs/state/")) {
-      const seg = rawCleanP.slice(6).split("/")[0];
-      jobIdMatch = decodeUuid(seg) || seg;
-    } else if (rawCleanP.startsWith("/j/")) {
-      jobIdMatch = rawCleanP.slice(3).split("/")[0];
-    }
+    const jobIdMatch = extractCanonicalJobId(rawCleanP);
     if (jobIdMatch) {
       if (!jobPageRawMap.has(jobIdMatch)) {
         jobPageRawMap.set(jobIdMatch, {
@@ -572,7 +752,7 @@ export async function buildSiteInspectionAnalytics(
       who,
       visitorType: isReg ? ("registered" as const) : ("guest" as const),
       visitorProfession: prof?.profession || pv.user_profession || (isReg ? "Registered User" : "Unregistered Visitor"),
-      area: normalizePageArea(pv.page_path, pv.page_area),
+      area: resolveAreaForPath(pv.page_path, pv.page_area),
       pagePath: pv.page_path || "/",
       originChannel: pv.origin_channel || "Direct / Typed URL",
       sessionEntryChannel: pv.session_entry_channel || pv.origin_channel || "Direct / Typed URL",
@@ -596,6 +776,7 @@ export async function buildSiteInspectionAnalytics(
   const trafficSummary = {
     pageVisitsReady,
     totalPageVisits: pvRows.length,
+    totalSessions: uniqueSessionSet.size,
     uniqueVisitors: uniqueVisitorSet.size,
     registeredVisits: pvRegisteredVisits,
     guestVisits: pvGuestVisits,
@@ -669,6 +850,16 @@ export async function buildSiteInspectionAnalytics(
     overallDevices: toTopList(overallDeviceMap, 4),
     pageVisitStatsByPath,
     jobVisitStats,
+    entriesByPath,
+    channelsBySession,
+    pvIntervalByDateHour,
+    pvIntervalByDate,
+    pvIntervalByMinAgo,
+    jobActionsTimeStats: {
+      totals: jobConvTotals,
+      byDateHour: jobConvByDateHour,
+      byDate: jobConvByDate,
+    },
     channelToAreaBreakdown,
     recentVisitorJourneys,
     summary: {

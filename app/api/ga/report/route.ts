@@ -5,6 +5,8 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { buildQuizAnalytics } from "@/lib/quizAnalyticsServer";
 import { buildSiteInspectionAnalytics } from "@/lib/siteInspectionServer";
 import { fetchInternalAdminUserIds, isInternalAdminRole } from "@/lib/adminAnalyticsExclusion";
+import { fetchAllSupabaseRows } from "@/lib/supabasePagination";
+import { classifyPageArea } from "@/utils/analytics";
 import { decodeUuid, encodeShortUuid, generateCompanySlug } from "@/utils/jobUrl";
 import { verifyAdminRequest } from "@/lib/adminAuth";
 
@@ -150,10 +152,13 @@ export async function GET(request: Request) {
       const n = parseInt(days, 10);
       if (!isNaN(n) && n > 0) {
         parsedNumDays = n;
-        // GA4 daysAgo to today is inclusive: N days = (N - 1)daysAgo .. today
+        // GA4 daysAgo to today is inclusive: N days = (N - 1)daysAgo .. today (midnight N-1 days ago IST)
         startDate = n === 1 ? "1daysAgo" : `${n - 1}daysAgo`;
         endDate = "today";
-        sinceDate = new Date(now.getTime() - n * 24 * 60 * 60 * 1000).toISOString();
+        const startDayIST = getISTParts(new Date(now.getTime() - (n - 1) * 24 * 60 * 60 * 1000));
+        sinceDate = new Date(
+          Date.UTC(startDayIST.year, startDayIST.month, startDayIST.day, 0, 0, 0, 0) - IST_OFFSET_MS
+        ).toISOString();
       } else {
         // Fallback to lifetime
         startDate = "2015-08-14";
@@ -161,6 +166,11 @@ export async function GET(request: Request) {
         sinceDate = null;
       }
     }
+
+    const comparisonSinceDate =
+      days === "1h" || days === "today" || days === "1"
+        ? new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000).toISOString()
+        : null;
 
     const propertyId = process.env.GA_PROPERTY_ID || process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
     const credentialsEnv = process.env.GA_SERVICE_ACCOUNT;
@@ -395,7 +405,7 @@ export async function GET(request: Request) {
         },
       },
       orderBys: [{ metric: { metricName: "screenPageViews" }, desc: true }],
-      limit: 15,
+      limit: 2000,
     });
 
     // 5. Traffic Sources (Session Source)
@@ -405,34 +415,18 @@ export async function GET(request: Request) {
       dimensions: [{ name: "sessionSource" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-      limit: 15,
+      limit: 25,
     }, true);
 
-    // 5B. Acquisition Channels (with dateRanges fallback when intraday dateHour filter returns empty)
+    // 5B. Acquisition Channels (strictly bounded to active timeframe — never leak yesterday's 48h window)
     const channelsReq = runWithTimeFilter({
       property,
       dateRanges,
       dimensions: [{ name: "sessionDefaultChannelGroup" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-      limit: 8,
-    }, true)
-      .catch(() => [{ rows: [] }])
-      .then(async (res: any) => {
-        if ((!res?.[0]?.rows || res[0].rows.length === 0) && (days === "1" || days === "today")) {
-          return analyticsDataClient
-            .runReport({
-              property,
-              dateRanges,
-              dimensions: [{ name: "sessionDefaultChannelGroup" }],
-              metrics: [{ name: "sessions" }],
-              orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-              limit: 8,
-            })
-            .catch(() => [{ rows: [] }]);
-        }
-        return res;
-      });
+      limit: 12,
+    }, true).catch(() => [{ rows: [] }]);
 
     // 5C. Referring Domains & Apps
     const referrersReq = runWithTimeFilter({
@@ -451,7 +445,7 @@ export async function GET(request: Request) {
       dimensions: [{ name: "landingPagePlusQueryString" }],
       metrics: [{ name: "sessions" }],
       orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-      limit: 10,
+      limit: 500,
     }, true).catch(() => [{ rows: [] }]);
 
     // 6. By City
@@ -835,26 +829,67 @@ export async function GET(request: Request) {
       if (!supabaseUrl || !supabaseKey) return;
       try {
         const sb = createClient(supabaseUrl, supabaseKey);
+        const sbComparisonSince = comparisonSinceDate || sinceDate;
 
-        // Build all independent Supabase queries up front and run them in a single parallel wave
-        let sharesQuery = sb.from("job_shares").select("id, job_id, user_id, user_name, user_role, platform, created_at");
-        if (sinceDate) sharesQuery = sharesQuery.gte("created_at", sinceDate);
-        if (untilDate) sharesQuery = sharesQuery.lte("created_at", untilDate);
+        // Fetch jobs catalog upfront (~20ms) so internship classification & short codes apply identically everywhere
+        const allCatalogJobsRes = await sb
+          .from("jobs")
+          .select("id, position, firm_name, city, state, experience, employment_type, status, share_count, save_count, posted_date")
+          .order("posted_date", { ascending: false })
+          .limit(5000);
 
-        let savesQuery = sb.from("saved_jobs").select("id, job_id, user_id, created_at");
-        if (sinceDate) savesQuery = savesQuery.gte("created_at", sinceDate);
-        if (untilDate) savesQuery = savesQuery.lte("created_at", untilDate);
+        const preJobsCatalog = allCatalogJobsRes.data || [];
+        const internshipJobIds = new Set<string>();
+        const jobShortCodeToId = new Map<string, string>();
+        preJobsCatalog.forEach((j: any) => {
+          const idStr = String(j.id || "");
+          if (!idStr) return;
+          const sc = encodeShortUuid(idStr);
+          if (sc) jobShortCodeToId.set(sc, idStr);
+          const et = String(j.employment_type || "").toLowerCase();
+          const pos = String(j.position || "").toLowerCase();
+          if (et.includes("intern") || pos.includes("intern") || pos.includes("trainee")) {
+            internshipJobIds.add(idStr);
+          }
+        });
+
+        // Build all independent Supabase queries up front and run them in a single parallel wave (paginated to prevent 1k row cap)
+        const buildSharesQuery = (from: number, to: number) => {
+          let q = sb
+            .from("job_shares")
+            .select("id, job_id, user_id, user_name, user_role, platform, created_at")
+            .order("created_at", { ascending: false })
+            .range(from, to);
+          if (sbComparisonSince) q = q.gte("created_at", sbComparisonSince);
+          if (untilDate) q = q.lte("created_at", untilDate);
+          return q;
+        };
+
+        const buildSavesQuery = (from: number, to: number) => {
+          let q = sb
+            .from("saved_jobs")
+            .select("id, job_id, user_id, created_at")
+            .order("created_at", { ascending: false })
+            .range(from, to);
+          if (sbComparisonSince) q = q.gte("created_at", sbComparisonSince);
+          if (untilDate) q = q.lte("created_at", untilDate);
+          return q;
+        };
 
         let sCountQuery = sb.from("site_searches").select("id", { count: "exact", head: true });
         if (sinceDate) sCountQuery = sCountQuery.gte("created_at", sinceDate);
         if (untilDate) sCountQuery = sCountQuery.lte("created_at", untilDate);
 
-        let sQuery = sb
-          .from("site_searches")
-          .select("id, user_id, search_query, city, state, position, results_count, created_at")
-          .limit(10000);
-        if (sinceDate) sQuery = sQuery.gte("created_at", sinceDate);
-        if (untilDate) sQuery = sQuery.lte("created_at", untilDate);
+        const buildSearchesQuery = (from: number, to: number) => {
+          let q = sb
+            .from("site_searches")
+            .select("id, user_id, search_query, city, state, position, results_count, created_at")
+            .order("created_at", { ascending: false })
+            .range(from, to);
+          if (sinceDate) q = q.gte("created_at", sinceDate);
+          if (untilDate) q = q.lte("created_at", untilDate);
+          return q;
+        };
 
         let profQuery = sb.from("profiles").select("id", { count: "exact", head: true });
         if (sinceDate) profQuery = profQuery.gte("created_at", sinceDate);
@@ -903,7 +938,6 @@ export async function GET(request: Request) {
         const [
           sharesRes,
           savesRes,
-          allCatalogJobsRes,
           sCountRes,
           sDataRes,
           profRes,
@@ -924,15 +958,10 @@ export async function GET(request: Request) {
           siteInspectionRes,
           fetchedAdminUserIds,
         ] = await Promise.all([
-          sharesQuery.order("created_at", { ascending: false }),
-          savesQuery.order("created_at", { ascending: false }),
-          // Single jobs catalog fetch serves fullJobsCatalog, published allJobsStats, and jobMeta lookup
-          sb.from("jobs")
-            .select("id, position, firm_name, city, state, experience, employment_type, status, share_count, save_count, posted_date")
-            .order("posted_date", { ascending: false })
-            .limit(5000),
+          fetchAllSupabaseRows(buildSharesQuery, 1000, 50000),
+          fetchAllSupabaseRows(buildSavesQuery, 1000, 50000),
           sCountQuery,
-          sQuery.order("created_at", { ascending: false }).limit(2000),
+          fetchAllSupabaseRows(buildSearchesQuery, 1000, 50000),
           profQuery,
           sb.from("profiles").select("id", { count: "exact", head: true }),
           subQuery,
@@ -951,14 +980,24 @@ export async function GET(request: Request) {
           sb.from("profiles").select("id", { count: "exact", head: true }).eq("phone_verified", true),
           periodPhoneVerQ,
           emailVerQ,
-          sb.from("profiles")
-            .select("profession, badge_tier, coa_is_active, created_at")
-            .limit(10000),
+          fetchAllSupabaseRows(
+            (from, to) =>
+              sb
+                .from("profiles")
+                .select("profession, badge_tier, coa_is_active, created_at")
+                .range(from, to),
+            1000,
+            50000
+          ),
           buildQuizAnalytics(sb, sinceDate, untilDate).catch((err) => {
             console.warn("Quiz analytics query error:", err);
             return null;
           }),
-          buildSiteInspectionAnalytics(sb, sinceDate, untilDate, 0).catch((err) => {
+          buildSiteInspectionAnalytics(sb, sinceDate, untilDate, 0, {
+            internshipJobIds,
+            jobShortCodeToId,
+            comparisonSinceDate,
+          }).catch((err) => {
             console.warn("Site inspection analytics query error:", err);
             return null;
           }),
@@ -972,11 +1011,23 @@ export async function GET(request: Request) {
         const isShareByAdmin = (s: any) =>
           isInternalAdminRole(s?.user_role) || Boolean(s?.user_id && adminUserIds.has(String(s.user_id)));
 
-        const sharesData = sharesRes.data;
-        if (sharesData) allSharesList = sharesData.filter((s: any) => !isShareByAdmin(s));
+        const sinceFilterMs = sinceDate ? new Date(sinceDate).getTime() : null;
+        const untilFilterMs = untilDate ? new Date(untilDate).getTime() : null;
+        const inActivePeriod = (iso?: string | null) => {
+          if (!iso) return true;
+          const ms = new Date(iso).getTime();
+          if (sinceFilterMs !== null && ms < sinceFilterMs) return false;
+          if (untilFilterMs !== null && ms > untilFilterMs) return false;
+          return true;
+        };
 
-        const savesData = savesRes.data;
-        if (savesData) allSavesList = savesData;
+        const rawSharesAll = (sharesRes.data || []).filter((s: any) => !isShareByAdmin(s));
+        allSharesList = rawSharesAll;
+        const sharesData = rawSharesAll.filter((s: any) => inActivePeriod(s.created_at));
+
+        const rawSavesAll = savesRes.data || [];
+        allSavesList = rawSavesAll;
+        const savesData = rawSavesAll.filter((s: any) => inActivePeriod(s.created_at));
 
         // Group activity per job_id
         const jobActivityMap: Record<string, {
@@ -1609,14 +1660,21 @@ export async function GET(request: Request) {
       });
     }
 
-    // If lifetime selected, use total lifetime counts. Otherwise use period counts or GA events
-    const finalShareCount = (days === 'lifetime' || days === 'all')
-      ? totalLifetimeShares
-      : periodShares;
+    // Strictly align shares & saves across cards and splits using filtered period rows
+    const finalShareCount = periodShares;
+    const finalSaveCount = Math.max(periodSaves, eventsMap["save_click"] || 0);
 
-    const finalSaveCount = (days === 'lifetime' || days === 'all')
-      ? totalLifetimeSaves
-      : (periodSaves > 0 ? periodSaves : (eventsMap["save_click"] || 0));
+    const instantJobConv = siteInspection?.jobActionsTimeStats?.totals || {
+      applyClicks: 0,
+      emailClicks: 0,
+      contactClicks: 0,
+    };
+    const mergedApplyClicks = Math.max(
+      (eventsMap["apply_click"] || 0) + (eventsMap["job_apply_click"] || 0),
+      instantJobConv.applyClicks || 0
+    );
+    const mergedEmailClicks = Math.max(eventsMap["email_click"] || 0, instantJobConv.emailClicks || 0);
+    const mergedContactClicks = Math.max(eventsMap["contact_click"] || 0, instantJobConv.contactClicks || 0);
 
     const guestRegisterClicks = eventsMap["guest_register_click"] || 0;
     const guestPopupViews = eventsMap["guest_popup_view"] || 0;
@@ -1707,9 +1765,9 @@ export async function GET(request: Request) {
     };
 
     const conversions = {
-      applyClicks: (eventsMap["apply_click"] || 0) + (eventsMap["job_apply_click"] || 0),
-      emailClicks: eventsMap["email_click"] || 0,
-      contactClicks: eventsMap["contact_click"] || 0,
+      applyClicks: mergedApplyClicks,
+      emailClicks: mergedEmailClicks,
+      contactClicks: mergedContactClicks,
       shareClicks: finalShareCount,
       saveClicks: finalSaveCount,
       guestRegisterClicks,
@@ -1804,7 +1862,62 @@ export async function GET(request: Request) {
     };
 
     const insideAggMap: Record<string, { label: string; path: string; users: number }> = {};
-    const outsideAggMap: Record<string, { label: string; referrer: string; users: number; category: string }> = {};
+    const outsideRefMap: Record<string, { label: string; referrer: string; users: number; category: string }> = {};
+    const outsideSrcMap: Record<string, { label: string; referrer: string; sessions: number; category: string }> = {};
+
+    const normalizeExternalSource = (rawInput: string, isReferrerUrl = false): { label: string; category: string } => {
+      const raw = (rawInput || "").trim();
+      const lower = raw.toLowerCase();
+      if (!raw || raw === "(direct)" || raw === "(empty)" || lower === "direct" || lower.includes("direct / typed")) {
+        return { label: "Direct / Bookmark / Typing URL", category: "direct" };
+      }
+      if (lower.includes("whatsapp")) {
+        const label =
+          lower.includes("web.whatsapp") || lower.includes("desktop")
+            ? "WhatsApp Web (Desktop)"
+            : "WhatsApp (Mobile App)";
+        return { label, category: "whatsapp" };
+      }
+      if (lower.includes("facebook") || lower.includes("fb.me")) {
+        const label =
+          lower.includes("m.facebook") || lower.includes("lm.facebook") || lower.includes("mobile")
+            ? "Facebook (Mobile App)"
+            : "Facebook (Desktop / Web)";
+        return { label, category: "facebook" };
+      }
+      if (lower.includes("instagram")) {
+        return { label: "Instagram (Bio / Story Link)", category: "instagram" };
+      }
+      if (lower.includes("linkedin") || lower === "in" || lower.includes("lnkd.in")) {
+        const label =
+          lower.includes("android-app") || lower.includes("m.linkedin")
+            ? "LinkedIn (Mobile App)"
+            : "LinkedIn";
+        return { label, category: "linkedin" };
+      }
+      if (lower.includes("chatgpt") || lower.includes("openai")) {
+        return { label: "ChatGPT (AI Referral)", category: "ai" };
+      }
+      if (lower.includes("perplexity")) {
+        return { label: "Perplexity AI (AI Referral)", category: "ai" };
+      }
+      if (lower.includes("claude.ai") || lower.includes("anthropic")) {
+        return { label: "Claude AI (AI Referral)", category: "ai" };
+      }
+      if (lower.includes("google")) {
+        return { label: "Google Organic Search", category: "google" };
+      }
+      if (lower.includes("twitter") || lower.includes("t.co") || lower.includes("x.com")) {
+        return { label: "X / Twitter", category: "twitter" };
+      }
+      if (isReferrerUrl && (raw.startsWith("http://") || raw.startsWith("https://"))) {
+        try {
+          const u = new URL(raw);
+          return { label: u.hostname.replace(/^www\./, ""), category: "website" };
+        } catch (_) {}
+      }
+      return { label: raw, category: "website" };
+    };
 
     rawReferrers.forEach((r: any) => {
       const raw = (r.referrer || "").trim();
@@ -1816,22 +1929,7 @@ export async function GET(request: Request) {
         return;
       }
 
-      if (!raw || raw === "(direct)" || raw === "(empty)") {
-        const key = "direct";
-        if (!outsideAggMap[key]) {
-          outsideAggMap[key] = {
-            referrer: raw || "(direct)",
-            label: "Direct / Bookmarks / Typed URL",
-            users: 0,
-            category: "direct",
-          };
-        }
-        outsideAggMap[key].users += users;
-        return;
-      }
-
-      if (isInternal(raw)) {
-        // Internal page navigation
+      if (isInternal(raw) && raw && raw !== "(direct)" && raw !== "(empty)") {
         let path = raw;
         try {
           if (raw.startsWith("http://") || raw.startsWith("https://")) {
@@ -1840,147 +1938,93 @@ export async function GET(request: Request) {
           }
         } catch (_) {}
 
-        // Secondary check to ensure admin paths are completely blocked
         if (path.toLowerCase().includes("admin")) return;
 
         const cleanPath = path.split("?")[0].replace(/\/+$/, "") || "/";
         const label = resolveInsideLabel(cleanPath);
 
         if (!insideAggMap[cleanPath]) {
-          insideAggMap[cleanPath] = {
-            label,
-            path: cleanPath,
-            users: 0,
-          };
+          insideAggMap[cleanPath] = { label, path: cleanPath, users: 0 };
         }
         insideAggMap[cleanPath].users += users;
       } else {
-        // External traffic source
-        let cleanLabel = raw;
-        let category = "website";
-
-        if (lower.includes("whatsapp")) {
-          category = "whatsapp";
-          if (lower.includes("web.whatsapp")) {
-            cleanLabel = "WhatsApp Web (Desktop)";
-          } else {
-            cleanLabel = "WhatsApp (Mobile App)";
-          }
-        } else if (lower.includes("facebook") || lower.includes("fb.me")) {
-          category = "facebook";
-          if (lower.includes("m.facebook") || lower.includes("lm.facebook")) {
-            cleanLabel = "Facebook (Mobile App)";
-          } else {
-            cleanLabel = "Facebook (Desktop / Web)";
-          }
-        } else if (lower.includes("instagram")) {
-          cleanLabel = "Instagram (Bio / Story Link)";
-          category = "instagram";
-        } else if (lower.includes("linkedin")) {
-          category = "linkedin";
-          if (lower.includes("android-app") || lower.includes("m.linkedin")) {
-            cleanLabel = "LinkedIn (Mobile App)";
-          } else {
-            cleanLabel = "LinkedIn (Desktop / Web)";
-          }
-        } else if (lower.includes("chatgpt") || lower.includes("openai")) {
-          cleanLabel = "ChatGPT (AI Referral)";
-          category = "ai";
-        } else if (lower.includes("perplexity")) {
-          cleanLabel = "Perplexity AI (AI Referral)";
-          category = "ai";
-        } else if (lower.includes("claude.ai") || lower.includes("anthropic")) {
-          cleanLabel = "Claude AI (AI Referral)";
-          category = "ai";
-        } else if (lower.includes("google")) {
-          cleanLabel = "Google Organic Search";
-          category = "google";
-        } else if (lower.includes("twitter") || lower.includes("t.co") || lower.includes("x.com")) {
-          cleanLabel = "X / Twitter";
-          category = "twitter";
-        } else {
-          try {
-            if (raw.startsWith("http://") || raw.startsWith("https://")) {
-              const u = new URL(raw);
-              cleanLabel = u.hostname.replace(/^www\./, "");
-            }
-          } catch (_) {}
+        const { label, category } = normalizeExternalSource(raw, true);
+        const key = label.toLowerCase();
+        if (!outsideRefMap[key]) {
+          outsideRefMap[key] = { referrer: raw || "(direct)", label, users: 0, category };
         }
-
-        const key = cleanLabel.toLowerCase();
-        if (!outsideAggMap[key]) {
-          outsideAggMap[key] = {
-            referrer: raw,
-            label: cleanLabel,
-            users: 0,
-            category,
-          };
-        }
-        outsideAggMap[key].users += users;
+        outsideRefMap[key].users += users;
       }
     });
 
-    // Enrich with session sources (especially catching utm_source=whatsapp or UTM-tagged campaigns)
+    // Session sources (sessions metric) — merged safely with Math.max against referrers so activeUsers + sessions are NEVER double-counted
     if (sourcesRes[0]?.rows && sourcesRes[0].rows.length > 0) {
       const rawSources = parseRows(sourcesRes, ["source"], ["sessions"]);
       rawSources.forEach((s: any) => {
         const src = (s.source || "").toLowerCase();
-        if (src.includes("admin")) return;
+        if (src.includes("admin") || src === "(not set)") return;
         const sessions = Number(s.sessions) || 0;
         if (sessions <= 0) return;
 
-        let label = s.source;
-        let category = "website";
-        if (src === "(direct)") {
-          label = "Direct / Bookmarks / Typed URL";
-          category = "direct";
-        } else if (src.includes("chatgpt") || src.includes("openai")) {
-          label = "ChatGPT (AI Referral)";
-          category = "ai";
-        } else if (src.includes("perplexity")) {
-          label = "Perplexity AI (AI Referral)";
-          category = "ai";
-        } else if (src.includes("claude.ai") || src.includes("anthropic")) {
-          label = "Claude AI (AI Referral)";
-          category = "ai";
-        } else if (src.includes("google")) {
-          label = "Google Organic Search";
-          category = "google";
-        } else if (src.includes("whatsapp")) {
-          label = "WhatsApp (Shared Link)";
-          category = "whatsapp";
-        } else if (src.includes("facebook")) {
-          label = "Facebook (Shared Link)";
-          category = "facebook";
-        } else if (src.includes("instagram")) {
-          label = "Instagram (Bio / Story Link)";
-          category = "instagram";
-        } else if (src.includes("linkedin")) {
-          label = "LinkedIn";
-          category = "linkedin";
-        } else if (src.includes("twitter") || src.includes("t.co") || src.includes("x.com")) {
-          label = "X / Twitter";
-          category = "twitter";
-        }
-
+        const { label, category } = normalizeExternalSource(s.source, false);
         const key = label.toLowerCase();
-        if (!outsideAggMap[key]) {
-          outsideAggMap[key] = {
-            referrer: s.source,
-            label,
-            users: sessions,
-            category,
-          };
+        if (!outsideSrcMap[key]) {
+          outsideSrcMap[key] = { referrer: s.source, label, sessions: 0, category };
         }
+        outsideSrcMap[key].sessions += sessions;
       });
     }
 
-    const outsideReferrers = Object.values(outsideAggMap).sort((a, b) => b.users - a.users);
+    // Merge live session channels from page_visits so Today/1h/24h never wait on GA4 processing lag
+    const outsideCombinedMap: Record<string, { label: string; referrer: string; users: number; category: string }> = {};
+    const allOutsideKeys = new Set<string>([
+      ...Object.keys(outsideRefMap),
+      ...Object.keys(outsideSrcMap),
+    ]);
+    allOutsideKeys.forEach((key) => {
+      const ref = outsideRefMap[key];
+      const src = outsideSrcMap[key];
+      const base = src || ref;
+      outsideCombinedMap[key] = {
+        referrer: src?.referrer || ref?.referrer || base.label,
+        label: base.label,
+        category: base.category,
+        // Use session-level primary count when available, taking max rather than adding users + sessions
+        users: Math.max(src?.sessions || 0, ref?.users || 0),
+      };
+    });
+
+    const liveChannelsMap: Record<string, number> = siteInspection?.channelsBySession || {};
+    Object.entries(liveChannelsMap).forEach(([chName, count]) => {
+      const val = Number(count || 0);
+      if (val <= 0) return;
+      const { label, category } = normalizeExternalSource(chName, false);
+      const key = label.toLowerCase();
+      if (!outsideCombinedMap[key]) {
+        outsideCombinedMap[key] = { referrer: chName, label, users: val, category };
+      } else {
+        outsideCombinedMap[key].users = Math.max(outsideCombinedMap[key].users, val);
+      }
+    });
+
+    const outsideReferrers = Object.values(outsideCombinedMap).sort((a, b) => b.users - a.users);
     const insideReferrers = Object.values(insideAggMap).sort((a, b) => b.users - a.users);
 
-    const cleanLandingPages = parseRows(landingPagesRes, ["path"], ["sessions"]).filter(
-      (p: any) => !p.path?.toLowerCase().includes("admin")
-    );
+    // Merge GA4 landingPages with live page_visits session entry paths (removes 10-row limit & lag)
+    const entryMap = new Map<string, number>();
+    parseRows(landingPagesRes, ["path"], ["sessions"]).forEach((p: any) => {
+      const clean = String(p.path || "/").split("?")[0].split("#")[0].replace(/\/+$/, "").toLowerCase() || "/";
+      if (clean.includes("admin") || clean.startsWith("/api")) return;
+      entryMap.set(clean, (entryMap.get(clean) || 0) + (Number(p.sessions) || 0));
+    });
+    Object.entries(siteInspection?.entriesByPath || {}).forEach(([clean, sbCount]) => {
+      if (clean.includes("admin") || clean.startsWith("/api")) return;
+      entryMap.set(clean, Math.max(entryMap.get(clean) || 0, Number(sbCount) || 0));
+    });
+    const cleanLandingPages = Array.from(entryMap.entries())
+      .map(([path, sessions]) => ({ path, sessions }))
+      .filter((p) => p.sessions > 0)
+      .sort((a, b) => b.sessions - a.sessions);
 
     // Parse Hourly & Daily & Events Time Series
     const rawHourly = parseRows(hourlyRes, [isHourlyBucketMode ? "dateHour" : "hour"], ["activeUsers", "sessions", "screenPageViews", "averageSessionDuration", "bounceRate"]);
@@ -2077,35 +2121,68 @@ export async function GET(request: Request) {
     const monthNamesShort = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const dayNamesShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-    // Helper to build one aggregated bucket from a list of IST YYYYMMDD dates
+    const sbPvByDateHour: Record<string, { visits: number; sessions: number; visitors: number }> =
+      siteInspection?.pvIntervalByDateHour || {};
+    const sbPvByDate: Record<string, { visits: number; sessions: number; visitors: number }> =
+      siteInspection?.pvIntervalByDate || {};
+    const sbPvByMinAgo: Record<number, { visits: number; sessions: number; visitors: number }> =
+      siteInspection?.pvIntervalByMinAgo || {};
+    const sbJobConvByDateHour: Record<string, { apply: number; email: number; contact: number }> =
+      siteInspection?.jobActionsTimeStats?.byDateHour || {};
+    const sbJobConvByDate: Record<string, { apply: number; email: number; contact: number }> =
+      siteInspection?.jobActionsTimeStats?.byDate || {};
+
+    // Helper to build one aggregated bucket from a list of IST YYYYMMDD dates (accumulating sums cleanly across multi-day/month blocks)
     const buildDailyBucketItem = (dateList: string[], label: string, fullLabel: string) => {
-      let users = 0, sessions = 0, views = 0, durSum = 0, bounceSum = 0, dataDays = 0;
+      let users = 0, sessions = 0, views = 0;
+      let durWeightedSum = 0, bounceWeightedSum = 0, gaSessionWeight = 0, durFallbackSum = 0, bounceFallbackSum = 0, dataDays = 0;
       let apply = 0, email = 0, contact = 0, shares = 0, saves = 0;
 
       dateList.forEach((ymd) => {
         const dailyRow = rawDaily.find((r: any) => r.date === ymd);
+        const sbPv = sbPvByDate[ymd];
+        const gaUsers = Number(dailyRow?.activeUsers || 0);
+        const gaSess = Number(dailyRow?.sessions || 0);
+        const gaViews = Number(dailyRow?.screenPageViews || 0);
+
+        users += Math.max(gaUsers, sbPv?.visitors || 0);
+        sessions += Math.max(gaSess, sbPv?.sessions || 0);
+        views += Math.max(gaViews, sbPv?.visits || 0);
+
         if (dailyRow) {
-          users += Number(dailyRow.activeUsers || 0);
-          sessions += Number(dailyRow.sessions || 0);
-          views += Number(dailyRow.screenPageViews || 0);
-          durSum += Number(dailyRow.averageSessionDuration || 0);
-          bounceSum += Number(dailyRow.bounceRate || 0);
-          dataDays++;
+          const dDur = Number(dailyRow.averageSessionDuration || 0);
+          const dBounce = Number(dailyRow.bounceRate || 0);
+          if (gaSess > 0) {
+            durWeightedSum += dDur * gaSess;
+            bounceWeightedSum += dBounce * gaSess;
+            gaSessionWeight += gaSess;
+          } else {
+            durFallbackSum += dDur;
+            bounceFallbackSum += dBounce;
+            dataDays++;
+          }
         }
-        const ev = eventsSeriesMap[ymd];
-        if (ev) {
-          apply += (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
-          email += ev["email_click"] || 0;
-          contact += ev["contact_click"] || 0;
-          shares += ev["share_click"] || 0;
-          saves += ev["save_click"] || 0;
-        }
-        shares = Math.max(shares, sbSharesByDate[ymd] || 0);
-        saves = Math.max(saves, sbSavesByDate[ymd] || 0);
+        const ev = eventsSeriesMap[ymd] || {};
+        const sbConv = sbJobConvByDate[ymd] || { apply: 0, email: 0, contact: 0 };
+        apply += Math.max((ev["apply_click"] || 0) + (ev["job_apply_click"] || 0), sbConv.apply);
+        email += Math.max(ev["email_click"] || 0, sbConv.email);
+        contact += Math.max(ev["contact_click"] || 0, sbConv.contact);
+        shares += Math.max(ev["share_click"] || 0, sbSharesByDate[ymd] || 0);
+        saves += Math.max(ev["save_click"] || 0, sbSavesByDate[ymd] || 0);
       });
 
-      const duration = dataDays > 0 ? Math.round(durSum / dataDays) : 0;
-      const bounce = dataDays > 0 ? Math.round((bounceSum / dataDays) * 100) : 0;
+      const duration =
+        gaSessionWeight > 0
+          ? Math.round(durWeightedSum / gaSessionWeight)
+          : dataDays > 0
+          ? Math.round(durFallbackSum / dataDays)
+          : 0;
+      const bounce =
+        gaSessionWeight > 0
+          ? Math.round((bounceWeightedSum / gaSessionWeight) * 100)
+          : dataDays > 0
+          ? Math.round((bounceFallbackSum / dataDays) * 100)
+          : 0;
 
       return {
         label,
@@ -2126,7 +2203,7 @@ export async function GET(request: Request) {
 
     if (days === "1h") {
       chartIntervalType = "minute";
-      // Parse real minute-level data from Realtime (0-29m ago) + Core dateHourMinute (-59m to -30m)
+      // Parse real minute-level data from Realtime (0-29m ago) + Core dateHourMinute (-59m to -30m) + Live Supabase page_visits
       const rtMinuteRows = parseRows(realtimeMinutesRes, ["minutesAgo"], ["activeUsers", "screenPageViews", "eventCount"]);
       const rtByMinAgo: Record<number, { users: number; views: number; events: number }> = {};
       rtMinuteRows.forEach((r: any) => {
@@ -2166,6 +2243,7 @@ export async function GET(request: Request) {
 
         let procUsers = 0, procSessions = 0, procViews = 0, procDurSum = 0, procBounceSum = 0, procCount = 0;
         let rtUsers = 0, rtViews = 0;
+        let sbUsers = 0, sbSessions = 0, sbViews = 0;
 
         for (let mAgo = minAgoEnd; mAgo <= minAgoStart; mAgo++) {
           const p = getISTParts(new Date(now.getTime() - mAgo * 60 * 1000));
@@ -2182,11 +2260,16 @@ export async function GET(request: Request) {
             rtUsers = Math.max(rtUsers, rtByMinAgo[mAgo].users);
             rtViews += rtByMinAgo[mAgo].views;
           }
+          if (sbPvByMinAgo[mAgo]) {
+            sbUsers = Math.max(sbUsers, sbPvByMinAgo[mAgo].visitors);
+            sbSessions = Math.max(sbSessions, sbPvByMinAgo[mAgo].sessions);
+            sbViews += sbPvByMinAgo[mAgo].visits;
+          }
         }
 
-        const users = Math.max(procUsers, rtUsers);
-        const sessions = Math.max(procSessions, rtUsers > 0 ? rtUsers : 0);
-        const views = Math.max(procViews, rtViews);
+        const users = Math.max(procUsers, rtUsers, sbUsers);
+        const sessions = Math.max(procSessions, rtUsers, sbSessions);
+        const views = Math.max(procViews, rtViews, sbViews);
         const avgDuration = procCount > 0 ? Math.round(procDurSum / procCount) : 0;
         const bounce = procCount > 0 ? Math.round((procBounceSum / procCount) * 100) : 0;
 
@@ -2208,24 +2291,26 @@ export async function GET(request: Request) {
       }
     } else if (days === "today") {
       chartIntervalType = "hour";
-      // Strictly 12:00 AM IST today up to the current IST hour
+      // Strictly 12:00 AM IST today up to the current IST hour (instant Supabase + GA4 merged)
       for (let h = 0; h <= nowIST.hour; h++) {
         const padded = String(h).padStart(2, "0");
         const ymdH = `${nowIST.ymd}${padded}`;
         const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
         const ampm = h >= 12 ? "PM" : "AM";
         const hourlyRow = dateHourMap[ymdH] || {};
+        const sbPv = sbPvByDateHour[ymdH];
 
-        const users = Number(hourlyRow.activeUsers || 0);
-        const sessions = Number(hourlyRow.sessions || 0);
-        const views = Number(hourlyRow.screenPageViews || 0);
+        const users = Math.max(Number(hourlyRow.activeUsers || 0), sbPv?.visitors || 0);
+        const sessions = Math.max(Number(hourlyRow.sessions || 0), sbPv?.sessions || 0);
+        const views = Math.max(Number(hourlyRow.screenPageViews || 0), sbPv?.visits || 0);
         const duration = Number(hourlyRow.averageSessionDuration || 0);
         const bounce = Math.round(Number(hourlyRow.bounceRate || 0) * 100);
 
         const ev = eventsSeriesMap[ymdH] || {};
-        const apply = (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
+        const sbConv = sbJobConvByDateHour[ymdH] || { apply: 0, email: 0, contact: 0 };
+        const apply = Math.max((ev["apply_click"] || 0) + (ev["job_apply_click"] || 0), sbConv.apply);
+        const email = Math.max(ev["email_click"] || 0, sbConv.email);
+        const contact = Math.max(ev["contact_click"] || 0, sbConv.contact);
         const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[ymdH] || 0);
         const saves = Math.max(ev["save_click"] || 0, sbSavesByDateHour[ymdH] || 0);
         const actions = apply + email + contact + shares + saves;
@@ -2248,7 +2333,7 @@ export async function GET(request: Request) {
       }
     } else if (days === "1") {
       chartIntervalType = "hour";
-      // Rolling 24 chronological hours in IST (now - 23h to now)
+      // Rolling 24 chronological hours in IST (now - 23h to now, instant Supabase + GA4 merged)
       for (let i = 23; i >= 0; i--) {
         const targetTime = new Date(now.getTime() - i * 60 * 60 * 1000);
         const p = getISTParts(targetTime);
@@ -2257,17 +2342,19 @@ export async function GET(request: Request) {
         const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
         const ampm = h >= 12 ? "PM" : "AM";
         const hourlyRow = dateHourMap[p.ymdH] || {};
+        const sbPv = sbPvByDateHour[p.ymdH];
 
-        const users = Number(hourlyRow.activeUsers || 0);
-        const sessions = Number(hourlyRow.sessions || 0);
-        const views = Number(hourlyRow.screenPageViews || 0);
+        const users = Math.max(Number(hourlyRow.activeUsers || 0), sbPv?.visitors || 0);
+        const sessions = Math.max(Number(hourlyRow.sessions || 0), sbPv?.sessions || 0);
+        const views = Math.max(Number(hourlyRow.screenPageViews || 0), sbPv?.visits || 0);
         const duration = Number(hourlyRow.averageSessionDuration || 0);
         const bounce = Math.round(Number(hourlyRow.bounceRate || 0) * 100);
 
         const ev = eventsSeriesMap[p.ymdH] || {};
-        const apply = (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
+        const sbConv = sbJobConvByDateHour[p.ymdH] || { apply: 0, email: 0, contact: 0 };
+        const apply = Math.max((ev["apply_click"] || 0) + (ev["job_apply_click"] || 0), sbConv.apply);
+        const email = Math.max(ev["email_click"] || 0, sbConv.email);
+        const contact = Math.max(ev["contact_click"] || 0, sbConv.contact);
         const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
         const saves = Math.max(ev["save_click"] || 0, sbSavesByDateHour[p.ymdH] || 0);
         const actions = apply + email + contact + shares + saves;
@@ -2409,17 +2496,31 @@ export async function GET(request: Request) {
     });
 
     if (days === "1h") {
-      // Compare 5 recent rolling 1-hour slots in IST
+      // Compare 5 recent rolling 1-hour slots in IST (merging instant Supabase page_visits on 0-119m slots)
       for (let offset = 4; offset >= 0; offset--) {
         const p = getISTParts(new Date(now.getTime() - offset * 60 * 60 * 1000));
         const h12 = p.hour === 0 ? 12 : p.hour > 12 ? p.hour - 12 : p.hour;
         const ampm = p.hour >= 12 ? "PM" : "AM";
         const hourlyRow = dateHourMap[p.ymdH] || {};
+        let sbSlotUsers = 0, sbSlotSessions = 0, sbSlotViews = 0;
+        if (offset === 0 || offset === 1) {
+          const minStart = offset * 60;
+          const minEnd = minStart + 59;
+          for (let m = minStart; m <= minEnd; m++) {
+            const bm = sbPvByMinAgo[m];
+            if (bm) {
+              sbSlotUsers = Math.max(sbSlotUsers, bm.visitors);
+              sbSlotSessions = Math.max(sbSlotSessions, bm.sessions);
+              sbSlotViews += bm.visits;
+            }
+          }
+        }
 
         const ev = eventsSeriesMap[p.ymdH] || {};
-        const apply = (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
-        const email = ev["email_click"] || 0;
-        const contact = ev["contact_click"] || 0;
+        const sbConv = sbJobConvByDateHour[p.ymdH] || { apply: 0, email: 0, contact: 0 };
+        const apply = Math.max((ev["apply_click"] || 0) + (ev["job_apply_click"] || 0), sbConv.apply);
+        const email = Math.max(ev["email_click"] || 0, sbConv.email);
+        const contact = Math.max(ev["contact_click"] || 0, sbConv.contact);
         const shares = Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
         const saves = Math.max(ev["save_click"] || 0, sbSavesByDateHour[p.ymdH] || 0);
 
@@ -2427,9 +2528,9 @@ export async function GET(request: Request) {
           label: offset === 0 ? "Current 1h" : offset === 1 ? "Prev 1h" : `-${offset}h`,
           fullLabel: `${h12}:00 ${ampm}`,
           isCurrent: offset === 0,
-          activeUsers: Number(hourlyRow.activeUsers || 0),
-          sessions: Number(hourlyRow.sessions || 0),
-          pageViews: Number(hourlyRow.screenPageViews || 0),
+          activeUsers: Math.max(Number(hourlyRow.activeUsers || 0), sbSlotUsers),
+          sessions: Math.max(Number(hourlyRow.sessions || 0), sbSlotSessions),
+          pageViews: Math.max(Number(hourlyRow.screenPageViews || 0), sbSlotViews),
           avgSessionDuration: Number(hourlyRow.averageSessionDuration || 0),
           bounceRate: Math.round(Number(hourlyRow.bounceRate || 0) * 100),
           totalActions: apply + email + contact + shares + saves,
@@ -2444,24 +2545,37 @@ export async function GET(request: Request) {
       // Compare last 5 calendar days strictly up to the current IST hour (12 AM - Now vs same hours on prior days)
       for (let dAgo = 4; dAgo >= 0; dAgo--) {
         const dayParts = getISTParts(new Date(now.getTime() - dAgo * 24 * 60 * 60 * 1000));
-        let bUsers = 0, bSessions = 0, bViews = 0, bDurSum = 0, bBounceSum = 0, bHoursWithData = 0;
+        let bUsers = 0, bSessions = 0, bViews = 0, bDurWeighted = 0, bBounceWeighted = 0, bSessWeight = 0, bDurFallback = 0, bBounceFallback = 0, bHoursWithData = 0;
         let bApply = 0, bEmail = 0, bContact = 0, bShares = 0, bSaves = 0;
 
         for (let h = 0; h <= nowIST.hour; h++) {
           const ymdH = `${dayParts.ymd}${String(h).padStart(2, "0")}`;
           const hrRow = dateHourMap[ymdH];
+          const sbPv = sbPvByDateHour[ymdH];
+          const gaU = Number(hrRow?.activeUsers || 0);
+          const gaS = Number(hrRow?.sessions || 0);
+          const gaV = Number(hrRow?.screenPageViews || 0);
+          bUsers += Math.max(gaU, sbPv?.visitors || 0);
+          bSessions += Math.max(gaS, sbPv?.sessions || 0);
+          bViews += Math.max(gaV, sbPv?.visits || 0);
           if (hrRow) {
-            bUsers += Number(hrRow.activeUsers || 0);
-            bSessions += Number(hrRow.sessions || 0);
-            bViews += Number(hrRow.screenPageViews || 0);
-            bDurSum += Number(hrRow.averageSessionDuration || 0);
-            bBounceSum += Number(hrRow.bounceRate || 0);
-            bHoursWithData++;
+            const hDur = Number(hrRow.averageSessionDuration || 0);
+            const hBnc = Number(hrRow.bounceRate || 0);
+            if (gaS > 0) {
+              bDurWeighted += hDur * gaS;
+              bBounceWeighted += hBnc * gaS;
+              bSessWeight += gaS;
+            } else {
+              bDurFallback += hDur;
+              bBounceFallback += hBnc;
+              bHoursWithData++;
+            }
           }
           const ev = eventsSeriesMap[ymdH] || {};
-          bApply += (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
-          bEmail += ev["email_click"] || 0;
-          bContact += ev["contact_click"] || 0;
+          const sbConv = sbJobConvByDateHour[ymdH] || { apply: 0, email: 0, contact: 0 };
+          bApply += Math.max((ev["apply_click"] || 0) + (ev["job_apply_click"] || 0), sbConv.apply);
+          bEmail += Math.max(ev["email_click"] || 0, sbConv.email);
+          bContact += Math.max(ev["contact_click"] || 0, sbConv.contact);
           bShares += Math.max(ev["share_click"] || 0, sbSharesByDateHour[ymdH] || 0);
           bSaves += Math.max(ev["save_click"] || 0, sbSavesByDateHour[ymdH] || 0);
         }
@@ -2475,8 +2589,8 @@ export async function GET(request: Request) {
           activeUsers: bUsers,
           sessions: bSessions,
           pageViews: bViews,
-          avgSessionDuration: bHoursWithData > 0 ? Math.round(bDurSum / bHoursWithData) : 0,
-          bounceRate: bHoursWithData > 0 ? Math.round((bBounceSum / bHoursWithData) * 100) : 0,
+          avgSessionDuration: bSessWeight > 0 ? Math.round(bDurWeighted / bSessWeight) : bHoursWithData > 0 ? Math.round(bDurFallback / bHoursWithData) : 0,
+          bounceRate: bSessWeight > 0 ? Math.round((bBounceWeighted / bSessWeight) * 100) : bHoursWithData > 0 ? Math.round((bBounceFallback / bHoursWithData) * 100) : 0,
           totalActions: bApply + bEmail + bContact + bShares + bSaves,
           applyClicks: bApply,
           emailClicks: bEmail,
@@ -2486,9 +2600,9 @@ export async function GET(request: Request) {
         });
       }
     } else if (days === "1") {
-      // 24 Hours: Compare 5 consecutive rolling 24-hour blocks (avoids midnight Today=0 reset)
+      // 24 Hours: Compare 5 consecutive rolling 24-hour blocks (instant Supabase + GA4 merged)
       for (let block = 4; block >= 0; block--) {
-        let bUsers = 0, bSessions = 0, bViews = 0, bDurSum = 0, bBounceSum = 0, bHoursWithData = 0;
+        let bUsers = 0, bSessions = 0, bViews = 0, bDurWeighted = 0, bBounceWeighted = 0, bSessWeight = 0, bDurFallback = 0, bBounceFallback = 0, bHoursWithData = 0;
         let bApply = 0, bEmail = 0, bContact = 0, bShares = 0, bSaves = 0;
         const startHourAgo = block * 24 + 23;
         const endHourAgo = block * 24;
@@ -2496,18 +2610,31 @@ export async function GET(request: Request) {
         for (let hAgo = startHourAgo; hAgo >= endHourAgo; hAgo--) {
           const p = getISTParts(new Date(now.getTime() - hAgo * 60 * 60 * 1000));
           const hrRow = dateHourMap[p.ymdH];
+          const sbPv = sbPvByDateHour[p.ymdH];
+          const gaU = Number(hrRow?.activeUsers || 0);
+          const gaS = Number(hrRow?.sessions || 0);
+          const gaV = Number(hrRow?.screenPageViews || 0);
+          bUsers += Math.max(gaU, sbPv?.visitors || 0);
+          bSessions += Math.max(gaS, sbPv?.sessions || 0);
+          bViews += Math.max(gaV, sbPv?.visits || 0);
           if (hrRow) {
-            bUsers += Number(hrRow.activeUsers || 0);
-            bSessions += Number(hrRow.sessions || 0);
-            bViews += Number(hrRow.screenPageViews || 0);
-            bDurSum += Number(hrRow.averageSessionDuration || 0);
-            bBounceSum += Number(hrRow.bounceRate || 0);
-            bHoursWithData++;
+            const hDur = Number(hrRow.averageSessionDuration || 0);
+            const hBnc = Number(hrRow.bounceRate || 0);
+            if (gaS > 0) {
+              bDurWeighted += hDur * gaS;
+              bBounceWeighted += hBnc * gaS;
+              bSessWeight += gaS;
+            } else {
+              bDurFallback += hDur;
+              bBounceFallback += hBnc;
+              bHoursWithData++;
+            }
           }
           const ev = eventsSeriesMap[p.ymdH] || {};
-          bApply += (ev["apply_click"] || 0) + (ev["job_apply_click"] || 0);
-          bEmail += ev["email_click"] || 0;
-          bContact += ev["contact_click"] || 0;
+          const sbConv = sbJobConvByDateHour[p.ymdH] || { apply: 0, email: 0, contact: 0 };
+          bApply += Math.max((ev["apply_click"] || 0) + (ev["job_apply_click"] || 0), sbConv.apply);
+          bEmail += Math.max(ev["email_click"] || 0, sbConv.email);
+          bContact += Math.max(ev["contact_click"] || 0, sbConv.contact);
           bShares += Math.max(ev["share_click"] || 0, sbSharesByDateHour[p.ymdH] || 0);
           bSaves += Math.max(ev["save_click"] || 0, sbSavesByDateHour[p.ymdH] || 0);
         }
@@ -2522,8 +2649,8 @@ export async function GET(request: Request) {
           activeUsers: bUsers,
           sessions: bSessions,
           pageViews: bViews,
-          avgSessionDuration: bHoursWithData > 0 ? Math.round(bDurSum / bHoursWithData) : 0,
-          bounceRate: bHoursWithData > 0 ? Math.round((bBounceSum / bHoursWithData) * 100) : 0,
+          avgSessionDuration: bSessWeight > 0 ? Math.round(bDurWeighted / bSessWeight) : bHoursWithData > 0 ? Math.round(bDurFallback / bHoursWithData) : 0,
+          bounceRate: bSessWeight > 0 ? Math.round((bBounceWeighted / bSessWeight) * 100) : bHoursWithData > 0 ? Math.round((bBounceFallback / bHoursWithData) * 100) : 0,
           totalActions: bApply + bEmail + bContact + bShares + bSaves,
           applyClicks: bApply,
           emailClicks: bEmail,
@@ -2649,11 +2776,23 @@ export async function GET(request: Request) {
     const processedSessions = Number(overviewRes[0]?.rows?.[0]?.metricValues?.[1]?.value || 0);
     const processedPageViews = Number(overviewRes[0]?.rows?.[0]?.metricValues?.[2]?.value || 0);
 
-    const activeUsersVal = days === "1h" ? Math.max(processedActiveUsers, realtimeUsers) : processedActiveUsers;
-    const totalSessions = days === "1h" ? Math.max(processedSessions, realtimeUsers) : processedSessions;
-    const pageViewsVal = days === "1h" ? Math.max(processedPageViews, realtimePageViews) : processedPageViews;
+    const activeUsersVal = Math.max(
+      days === "1h" ? Math.max(processedActiveUsers, realtimeUsers) : processedActiveUsers,
+      Number(siteInspection?.trafficSummary?.uniqueVisitors || 0)
+    );
+    const totalSessions = Math.max(
+      days === "1h" ? Math.max(processedSessions, realtimeUsers) : processedSessions,
+      Number(siteInspection?.trafficSummary?.totalSessions || 0)
+    );
+    const pageViewsVal = Math.max(
+      days === "1h" ? Math.max(processedPageViews, realtimePageViews) : processedPageViews,
+      Number(siteInspection?.trafficSummary?.totalPageVisits || 0)
+    );
 
-    // Anchor Current & Prev comparison bars to exact deduplicated GA4 overview metrics for bounded windows
+    const totalApplications = (conversions.applyClicks || 0) + (conversions.emailClicks || 0) + (conversions.contactClicks || 0);
+    const conversionRate = totalSessions > 0 ? `${((totalApplications / totalSessions) * 100).toFixed(1)}%` : "0%";
+
+    // Anchor Current & Prev comparison bars to exact overview + action totals
     if (days !== "lifetime" && comparisonItems.length >= 2) {
       const curBar = comparisonItems[comparisonItems.length - 1];
       const prevBar = comparisonItems[comparisonItems.length - 2];
@@ -2662,19 +2801,23 @@ export async function GET(request: Request) {
       curBar.pageViews = pageViewsVal;
       curBar.avgSessionDuration = Math.round(Number(overviewRes[0]?.rows?.[0]?.metricValues?.[3]?.value || 0));
       curBar.bounceRate = bouncePercent;
+      curBar.applyClicks = conversions.applyClicks || 0;
+      curBar.emailClicks = conversions.emailClicks || 0;
+      curBar.contactClicks = conversions.contactClicks || 0;
+      curBar.shareClicks = conversions.shareClicks || 0;
+      curBar.saveClicks = conversions.saveClicks || 0;
+      curBar.totalActions =
+        curBar.applyClicks + curBar.emailClicks + curBar.contactClicks + curBar.shareClicks + curBar.saveClicks;
 
       const prevRow = prevOverviewRes?.[0]?.rows?.[0];
       if (prevRow?.metricValues) {
-        prevBar.activeUsers = Number(prevRow.metricValues[0]?.value || 0);
-        prevBar.sessions = Number(prevRow.metricValues[1]?.value || 0);
-        prevBar.pageViews = Number(prevRow.metricValues[2]?.value || 0);
+        prevBar.activeUsers = Math.max(prevBar.activeUsers, Number(prevRow.metricValues[0]?.value || 0));
+        prevBar.sessions = Math.max(prevBar.sessions, Number(prevRow.metricValues[1]?.value || 0));
+        prevBar.pageViews = Math.max(prevBar.pageViews, Number(prevRow.metricValues[2]?.value || 0));
         prevBar.avgSessionDuration = Math.round(Number(prevRow.metricValues[3]?.value || 0));
         prevBar.bounceRate = Math.round(Number(prevRow.metricValues[4]?.value || 0) * 100);
       }
     }
-
-    const totalApplications = (conversions.applyClicks || 0) + (conversions.emailClicks || 0) + (conversions.contactClicks || 0);
-    const conversionRate = totalSessions > 0 ? `${((totalApplications / totalSessions) * 100).toFixed(1)}%` : "0%";
 
     // Candidate Conversion Funnel (strictly actual counts for the chosen timeframe)
     const totalJobViews = Number(jobViewsRes[0]?.rows?.[0]?.metricValues?.[0]?.value || 0);
@@ -3128,6 +3271,183 @@ export async function GET(request: Request) {
       }
     );
 
+    // UNIFIED SINGLE-TRUTH VIEW RECONCILIATION:
+    // Guarantees Overview Page Views == sum(Website Sections) == sum(Page Views list) == sum(All Section Tabs)
+    const handledJobIdsForUnified = new Set<string>();
+    const unifiedPageMap = new Map<string, { title: string; path: string; views: number; area: string }>();
+
+    const upsertUnifiedPage = (rawPath: string, title: string, views: number, area: string) => {
+      const clean = normalizeCleanPath(rawPath);
+      if (!clean || clean.startsWith("/admin") || clean.startsWith("/api")) return;
+      const v = Number(views || 0);
+      if (v <= 0) return;
+      const prev = unifiedPageMap.get(clean);
+      if (!prev) {
+        unifiedPageMap.set(clean, { title: title || clean, path: clean, views: v, area });
+      } else {
+        prev.views = Math.max(prev.views, v);
+        if (title && title !== clean && prev.title === clean) prev.title = title;
+      }
+    };
+
+    allPostRows.forEach((r: any) => {
+      const idStr = String(r.id || "");
+      if (idStr) handledJobIdsForUnified.add(idStr.toLowerCase());
+      const canonicalPath = `/jobs/${idStr.toLowerCase()}`;
+      const isIntern = isInternshipRow(r);
+      upsertUnifiedPage(
+        canonicalPath,
+        `${r.position}${r.firm_name ? ` — ${r.firm_name}` : ""}`,
+        r.views,
+        isIntern ? "Internships" : "Jobs"
+      );
+    });
+
+    jobSeoPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Jobs"));
+    companyPostsAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.name, r.views, "Companies"));
+    institutionPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Institutions"));
+    examPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Exam Resources"));
+    resourcesPagesAnalytics.forEach((r: any) => upsertUnifiedPage(r.path, r.title, r.views, "Resources & Community"));
+
+    const isAlreadyHandledSectionPath = (clean: string) => {
+      if (clean.startsWith("/jobs/city/") || clean.startsWith("/jobs/state/")) return true;
+      if ((clean.startsWith("/jobs/") && clean !== "/jobs") || (clean.startsWith("/j/") && clean !== "/j")) {
+        return true;
+      }
+      if (clean.startsWith("/companies/") && clean !== "/companies") return true;
+      if (clean === "/institutions" || clean.startsWith("/institutions/") || clean.startsWith("/compare-institutions")) return true;
+      if (clean === "/exams" || clean.startsWith("/exams/") || clean.startsWith("/practice-exams")) return true;
+      return [
+        "/resources",
+        "/landmarks",
+        "/career-advice",
+        "/resume-tips",
+        "/news-feed",
+        "/leaderboard",
+        "/badges-and-perks",
+        "/individuals",
+        "/about",
+        "/profile",
+      ].some((pre) => clean === pre || clean.startsWith(`${pre}/`));
+    };
+
+    const gaGeneralMap = new Map<string, { title: string; views: number }>();
+    finalPages.forEach((p: any) => {
+      const clean = normalizeCleanPath(p.path);
+      if (!clean || clean.startsWith("/admin") || clean.startsWith("/api") || isAlreadyHandledSectionPath(clean)) {
+        return;
+      }
+      const cur = gaGeneralMap.get(clean) || { title: p.title || clean, views: 0 };
+      cur.views += Number(p.views || 0);
+      if (p.title && p.title !== "(not set)") cur.title = p.title;
+      gaGeneralMap.set(clean, cur);
+    });
+
+    gaGeneralMap.forEach((ga, clean) => {
+      const tracked = pageVisitStatsByPath[clean];
+      upsertUnifiedPage(clean, ga.title, Math.max(ga.views, tracked?.visits || 0), classifyPageArea(clean));
+    });
+
+    Object.entries(pageVisitStatsByPath).forEach(([clean, st]) => {
+      if (clean.startsWith("/admin") || clean.startsWith("/api") || isAlreadyHandledSectionPath(clean)) return;
+      if (!unifiedPageMap.has(clean)) {
+        upsertUnifiedPage(clean, resolveInsideLabel(clean), st.visits, classifyPageArea(clean));
+      }
+    });
+
+    const unifiedFinalPages = Array.from(unifiedPageMap.values()).sort((a, b) => b.views - a.views);
+    const unifiedSectionTotals: Record<string, number> = {};
+    let unifiedTotalPageViews = 0;
+    unifiedFinalPages.forEach((p) => {
+      unifiedTotalPageViews += p.views;
+      unifiedSectionTotals[p.area] = (unifiedSectionTotals[p.area] || 0) + p.views;
+    });
+
+    const reconciledPageViews = unifiedTotalPageViews > 0 ? unifiedTotalPageViews : pageViewsVal;
+
+    // Sync siteInspection.areaAttribution rows to unified section totals so Website Sections == Overview == Tabs
+    if (siteInspection) {
+      const areaRowsExisting: any[] = Array.isArray(siteInspection.areaAttribution)
+        ? siteInspection.areaAttribution
+        : [];
+      const existingAreaMap = new Map<string, any>();
+      areaRowsExisting.forEach((a: any) => existingAreaMap.set(a.area, a));
+
+      const allAreas = new Set<string>([
+        ...Array.from(existingAreaMap.keys()),
+        ...Object.keys(unifiedSectionTotals),
+      ]);
+      const reconciledAreas: any[] = [];
+      allAreas.forEach((areaName) => {
+        const existing = existingAreaMap.get(areaName);
+        const uViews = unifiedSectionTotals[areaName] || 0;
+        if (existing) {
+          const finalTotal = Math.max(uViews, Number(existing.totalVisits || 0));
+          unifiedSectionTotals[areaName] = finalTotal;
+          reconciledAreas.push({
+            ...existing,
+            liveLogVisits: existing.totalVisits || 0,
+            totalVisits: finalTotal,
+          });
+        } else if (uViews > 0) {
+          reconciledAreas.push({
+            area: areaName,
+            totalVisits: uViews,
+            liveLogVisits: 0,
+            uniqueVisitors: uViews > 0 ? 1 : 0,
+            registeredVisits: 0,
+            guestVisits: uViews,
+            mobilePct: 0,
+            topSource: "GA4",
+            topBrowser: "—",
+            topOrigins: [],
+            topTriggers: [],
+            topDevices: [],
+            topBrowsers: [],
+            deviceBreakdown: [],
+            topPages: unifiedFinalPages
+              .filter((p) => p.area === areaName)
+              .slice(0, 12)
+              .map((p) => ({ label: p.path, count: p.views })),
+          });
+        }
+      });
+      reconciledAreas.sort((a, b) => (b.totalVisits || 0) - (a.totalVisits || 0));
+      siteInspection.areaAttribution = reconciledAreas;
+    }
+
+    const reconciledSummedViews =
+      Object.values(unifiedSectionTotals).reduce((s, v) => s + Number(v || 0), 0) || reconciledPageViews;
+
+    if (days !== "lifetime" && comparisonItems.length >= 2) {
+      comparisonItems[comparisonItems.length - 1].pageViews = reconciledSummedViews;
+    }
+
+    // Scope Hiring Funnel Step 1 & Step 2 cleanly to Jobs + Internships instead of mixing all-site traffic
+    const jobsAndInternBoardViews =
+      (unifiedSectionTotals["Jobs"] || 0) + (unifiedSectionTotals["Internships"] || 0);
+    const allPostDetailViewsSum = allPostRows.reduce((s, r) => s + Number(r.views || 0), 0);
+    const reconciledStep1 = Math.max(jobsAndInternBoardViews, allPostDetailViewsSum);
+    const reconciledStep2 = allPostDetailViewsSum > 0 ? allPostDetailViewsSum : step2JobViews;
+    funnel.steps[0].count = reconciledStep1;
+    funnel.steps[0].percentage = reconciledStep1 > 0 ? 100 : 0;
+    funnel.steps[0].description = "Visits to Jobs, Internships, SEO city/state pages & job listings";
+    funnel.steps[1].count = reconciledStep2;
+    funnel.steps[1].percentage =
+      reconciledStep1 > 0 ? Math.min(100, Math.round((reconciledStep2 / reconciledStep1) * 100)) : 0;
+    funnel.steps[1].dropoff =
+      reconciledStep1 > 0 ? Math.max(0, 100 - funnel.steps[1].percentage) : 0;
+    funnel.steps[2].percentage =
+      reconciledStep1 > 0 ? Math.min(100, Math.round((activeEngaged / reconciledStep1) * 100)) : 0;
+    funnel.steps[2].dropoff =
+      reconciledStep2 > 0 ? Math.max(0, Math.round(((reconciledStep2 - activeEngaged) / reconciledStep2) * 100)) : 0;
+    funnel.steps[3].percentage =
+      reconciledStep1 > 0 ? Math.min(100, Math.round((step4Applied / reconciledStep1) * 100)) : 0;
+    funnel.overallConversionRate =
+      reconciledStep1 > 0 ? `${((step4Applied / reconciledStep1) * 100).toFixed(1)}%` : "0%";
+    funnel.jobToApplyRate =
+      reconciledStep2 > 0 ? `${((step4Applied / reconciledStep2) * 100).toFixed(1)}%` : "0%";
+
     const audienceDemographics = {
       ...(audienceProfileStats || {
         totalRegistered: totalProfilesCount,
@@ -3267,45 +3587,64 @@ export async function GET(request: Request) {
       }
     } catch {}
 
-    // Acquisition Channels with intraday GA4 referrer / first-party fallback so 24h/Today/1h never show empty when traffic exists
+    // Acquisition Channels merged cleanly with instant live session channels (no 48h lag or empty intraday cards)
+    const bucketChannel = (label: string, cat?: string) => {
+      const l = (label || "").toLowerCase();
+      if (cat === "ai" || l.includes("chatgpt") || l.includes("perplexity") || l.includes("claude")) {
+        return "AI Referrals";
+      }
+      if (
+        cat === "whatsapp" ||
+        cat === "instagram" ||
+        cat === "facebook" ||
+        cat === "linkedin" ||
+        cat === "twitter" ||
+        l.includes("whatsapp") ||
+        l.includes("instagram") ||
+        l.includes("facebook") ||
+        l.includes("linkedin") ||
+        l.includes("telegram") ||
+        l.includes("twitter") ||
+        l.includes("x / twitter") ||
+        l.includes("social")
+      ) {
+        return "Organic Social";
+      }
+      if (cat === "google" || l.includes("google") || l.includes("search engine") || l.includes("bing") || l.includes("organic search")) {
+        return "Organic Search";
+      }
+      if (cat === "direct" || l.includes("direct")) {
+        return "Direct";
+      }
+      return "Referral";
+    };
+
     const gaChannels = parseRows(channelsRes, ["channel"], ["sessions"]).filter(
       (c: any) => Number(c.sessions) > 0
     );
-    let finalChannels = gaChannels;
+    const mergedChannelMap: Record<string, number> = {};
+    gaChannels.forEach((c: any) => {
+      const ch = c.channel || "Referral";
+      mergedChannelMap[ch] = (mergedChannelMap[ch] || 0) + Number(c.sessions || 0);
+    });
+
+    const liveChannelBuckets: Record<string, number> = {};
+    Object.entries(siteInspection?.channelsBySession || {}).forEach(([rawCh, count]) => {
+      const b = bucketChannel(rawCh);
+      liveChannelBuckets[b] = (liveChannelBuckets[b] || 0) + Number(count || 0);
+    });
+    Object.entries(liveChannelBuckets).forEach(([ch, liveCount]) => {
+      mergedChannelMap[ch] = Math.max(mergedChannelMap[ch] || 0, liveCount);
+    });
+
+    let finalChannels = Object.entries(mergedChannelMap)
+      .map(([channel, sessions]) => ({ channel, sessions }))
+      .filter((c) => c.sessions > 0)
+      .sort((a, b) => b.sessions - a.sessions);
     let channelsSource: "ga4" | "referrers_fallback" | "site_logs_fallback" = "ga4";
 
     if (finalChannels.length === 0) {
       const chMap: Record<string, number> = {};
-      const bucketChannel = (label: string, cat?: string) => {
-        const l = (label || "").toLowerCase();
-        if (cat === "ai" || l.includes("chatgpt") || l.includes("perplexity") || l.includes("claude")) {
-          return "AI Referrals";
-        }
-        if (
-          cat === "whatsapp" ||
-          cat === "instagram" ||
-          cat === "facebook" ||
-          cat === "linkedin" ||
-          cat === "twitter" ||
-          l.includes("whatsapp") ||
-          l.includes("instagram") ||
-          l.includes("facebook") ||
-          l.includes("linkedin") ||
-          l.includes("telegram") ||
-          l.includes("twitter") ||
-          l.includes("x / twitter")
-        ) {
-          return "Organic Social";
-        }
-        if (cat === "google" || l.includes("google") || l.includes("search engine") || l.includes("bing")) {
-          return "Organic Search";
-        }
-        if (cat === "direct" || l.includes("direct")) {
-          return "Direct";
-        }
-        return "Referral";
-      };
-
       outsideReferrers.forEach((r: any) => {
         const val = Number(r.users || 0);
         if (val <= 0) return;
@@ -3334,12 +3673,23 @@ export async function GET(request: Request) {
       }
     }
 
+    const gaBrowsers = parseRows(browserRes, ["browser"], ["users"]);
+    const finalBrowsers =
+      gaBrowsers.length > 0
+        ? gaBrowsers
+        : (siteInspection?.overallBrowsers || []).map((b: any) => ({ browser: b.label, users: b.count }));
+    const reconciledDevices =
+      finalDevices.length > 0
+        ? finalDevices
+        : (siteInspection?.overallDevices || []).map((d: any) => ({ deviceCategory: d.label, users: d.count }));
+
     return NextResponse.json({
       overview: {
         realtimeUsers,
         activeUsers: activeUsersVal,
         sessions: totalSessions,
-        pageViews: pageViewsVal,
+        pageViews: reconciledSummedViews,
+        gaPageViews: pageViewsVal,
         avgSessionDuration: overviewRes[0]?.rows?.[0]?.metricValues?.[3]?.value || 0,
         bounceRate: bouncePercent ? `${bouncePercent}%` : "0%",
         totalApplications,
@@ -3347,6 +3697,7 @@ export async function GET(request: Request) {
         totalJobsCount: allJobsCount,
         totalSearchesCount,
       },
+      sectionTotals: unifiedSectionTotals,
       conversions: {
         ...conversions,
         totalApplications,
@@ -3359,8 +3710,8 @@ export async function GET(request: Request) {
       overallTopFirms,
       experienceGap,
       countries: finalCountries,
-      browsers: parseRows(browserRes, ["browser"], ["users"]),
-      pages: finalPages,
+      browsers: finalBrowsers,
+      pages: unifiedFinalPages,
       sources: parseRows(sourcesRes, ["source"], ["sessions"]),
       channels: finalChannels,
       channelsSource,
@@ -3375,7 +3726,7 @@ export async function GET(request: Request) {
         totalCount: totalSearchesCount,
       },
       cities: finalCities,
-      devices: finalDevices,
+      devices: reconciledDevices,
       jobPostsAnalytics,
       jobSeoPagesAnalytics,
       internshipPostsAnalytics,

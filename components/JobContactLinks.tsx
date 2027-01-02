@@ -1,6 +1,6 @@
 "use client";
 
-import { trackEvent } from "@/utils/analytics";
+import { trackSiteEvent } from "@/utils/analytics";
 
 interface JobContactLinksProps {
   jobId: string;
@@ -20,18 +20,20 @@ export default function JobContactLinks({
   website,
 }: JobContactLinksProps) {
   const handleEmailClick = () => {
-    trackEvent("email_click", {
-      job_id: jobId,
-      firm_name: firmName,
-      position: position,
+    trackSiteEvent("job_conversion", "click", "email_click", {
+      gaEventName: "email_click",
+      source: "job_contact_links",
+      useBeacon: true,
+      meta: { job_id: jobId, firm_name: firmName, position },
     });
   };
 
   const handlePhoneClick = () => {
-    trackEvent("contact_click", {
-      job_id: jobId,
-      firm_name: firmName,
-      channel: "phone",
+    trackSiteEvent("job_conversion", "click", "contact_click", {
+      gaEventName: "contact_click",
+      source: "job_contact_links",
+      useBeacon: true,
+      meta: { job_id: jobId, firm_name: firmName, channel: "phone" },
     });
   };
 

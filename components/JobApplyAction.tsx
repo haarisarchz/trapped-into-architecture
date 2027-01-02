@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { X, Sparkles, Check, ArrowRight, Zap, FileText, FolderArchive, Mail, Lock, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { compileEmailTemplate, getSmartApplyDocStatus } from "@/utils/smartApply";
-import { trackEvent } from "@/utils/analytics";
+import { trackEvent, trackSiteEvent } from "@/utils/analytics";
 
 interface JobApplyActionProps {
   jobId: string;
@@ -77,11 +77,11 @@ export default function JobApplyAction({
       return;
     }
 
-    trackEvent("job_apply_click", {
-      job_id: jobId,
-      firm_name: firmName,
-      position: position,
-      method: "apply_link",
+    trackSiteEvent("job_conversion", "click", "job_apply_click", {
+      gaEventName: "job_apply_click",
+      source: "job_apply_action",
+      useBeacon: true,
+      meta: { job_id: jobId, firm_name: firmName, position, method: "apply_link" },
     });
   };
 
@@ -91,11 +91,11 @@ export default function JobApplyAction({
       return;
     }
 
-    trackEvent("job_apply_click", {
-      job_id: jobId,
-      firm_name: firmName,
-      position: position,
-      method: "email_manual",
+    trackSiteEvent("job_conversion", "click", "job_apply_click", {
+      gaEventName: "job_apply_click",
+      source: "job_apply_action",
+      useBeacon: true,
+      meta: { job_id: jobId, firm_name: firmName, position, method: "email_manual" },
     });
   };
 
@@ -111,11 +111,11 @@ export default function JobApplyAction({
       return;
     }
 
-    trackEvent("job_apply_click", {
-      job_id: jobId,
-      firm_name: firmName,
-      position: position,
-      method: "whatsapp",
+    trackSiteEvent("job_conversion", "click", "job_apply_click", {
+      gaEventName: "job_apply_click",
+      source: "job_apply_action",
+      useBeacon: true,
+      meta: { job_id: jobId, firm_name: firmName, position, method: "whatsapp" },
     });
   };
   // Smart Apply Click Handler
@@ -154,11 +154,11 @@ export default function JobApplyAction({
   const handleLaunchEmailClient = () => {
     if (!displayEmail || !compiledPreview) return;
 
-    trackEvent("job_apply_click", {
-      job_id: jobId,
-      firm_name: firmName,
-      position: position,
-      method: "ti2a_smart_apply",
+    trackSiteEvent("job_conversion", "click", "job_apply_click", {
+      gaEventName: "job_apply_click",
+      source: "job_apply_action",
+      useBeacon: true,
+      meta: { job_id: jobId, firm_name: firmName, position, method: "ti2a_smart_apply" },
     });
 
     const mailto = `mailto:${displayEmail}?subject=${encodeURIComponent(compiledPreview.subject)}&body=${encodeURIComponent(compiledPreview.body)}`;

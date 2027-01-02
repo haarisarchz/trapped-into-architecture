@@ -533,8 +533,10 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
   const lastErrorRef = useRef("");
   lastErrorRef.current = error;
   const forceRefreshRef = useRef(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
 
-  // Module-scoped cache across tab/page navigation within the same session (2 min TTL)
+  // Module-scoped cache across tab/page navigation within the same session (2 min max, silent background refresh after 15s)
+  const STALE_REFRESH_MS = 15 * 1000;
   const CACHE_TTL_MS = 2 * 60 * 1000;
   const getClientCache = () => {
     const w = typeof window !== "undefined" ? (window as any) : null;
@@ -663,20 +665,28 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
     let cancelled = false;
     const controller = new AbortController();
     const cache = getClientCache();
-    const cached = !forceRefreshRef.current ? cache?.get(days) : null;
+    const isForced = forceRefreshRef.current;
+    const cached = !isForced ? cache?.get(days) : null;
     forceRefreshRef.current = false;
 
-    if (cached && cached.data && Date.now() - cached.at < CACHE_TTL_MS) {
+    const cacheAge = cached?.at ? Date.now() - cached.at : Infinity;
+    const hasFreshCache = Boolean(cached && cached.data && cacheAge < CACHE_TTL_MS);
+
+    if (hasFreshCache && cached) {
       setData(cached.data);
       if (cached.gsc) setGscData(cached.gsc);
+      setLastUpdatedAt(cached.at);
       hasLoadedDataRef.current = true;
       setError("");
       setLoading(false);
       setGscLoading(false);
-      return () => {
-        cancelled = true;
-        controller.abort();
-      };
+      // Stale-while-revalidate: if older than 15s, silently refresh in background for utmost latest data
+      if (cacheAge < STALE_REFRESH_MS) {
+        return () => {
+          cancelled = true;
+          controller.abort();
+        };
+      }
     }
 
     async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -704,12 +714,12 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
       return headers;
     }
 
-    async function fetchData() {
-      setLoading(true);
+    async function fetchData(silent = false) {
+      if (!silent) setLoading(true);
       setError("");
       try {
         const headers = await getAuthHeaders();
-        const res = await fetch(`/api/ga/report?days=${encodeURIComponent(days)}`, {
+        const res = await fetch(`/api/ga/report?days=${encodeURIComponent(days)}&_t=${Date.now()}`, {
           cache: "no-store",
           headers,
           signal: controller.signal,
@@ -723,19 +733,21 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
           throw new Error("Failed to load analytics: " + text.slice(0, 50));
         }
         if (json.error) {
-          setError(json.error);
+          if (!silent) setError(json.error);
         } else {
+          const nowTs = Date.now();
           hasLoadedDataRef.current = true;
           setData(json);
+          setLastUpdatedAt(nowTs);
           const prev = cache?.get(days);
-          cache?.set(days, { data: json, gsc: prev?.gsc || null, at: Date.now() });
+          cache?.set(days, { data: json, gsc: prev?.gsc || null, at: nowTs });
         }
       } catch (err: any) {
-        if (!cancelled && err?.name !== "AbortError") {
+        if (!cancelled && err?.name !== "AbortError" && !silent) {
           setError(err.message);
         }
       } finally {
-        if (!cancelled) {
+        if (!cancelled && !silent) {
           setLoading(false);
         }
       }
@@ -769,11 +781,21 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
       }
     }
 
-    fetchData();
-    fetchGsc();
+    fetchData(hasFreshCache);
+    if (!hasFreshCache || isForced) {
+      fetchGsc();
+    }
+
+    // Auto-refresh silently every 45s while visible so Realtime, 1h & Today stay live automatically
+    const pollInterval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        fetchData(true);
+      }
+    }, 45_000);
 
     return () => {
       cancelled = true;
+      clearInterval(pollInterval);
       controller.abort();
     };
   }, [days, authTick]);
@@ -799,6 +821,7 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                   <button
                     type="button"
                     onClick={() => {
+                      getClientCache()?.delete(days);
                       forceRefreshRef.current = true;
                       setAuthTick((n) => n + 1);
                     }}
@@ -809,6 +832,11 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                   >
                     <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
                   </button>
+                  {lastUpdatedAt && (
+                    <span className="hidden md:inline-block text-[10px] font-mono text-gray-400">
+                      Updated {new Date(lastUpdatedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-gray-500 hidden sm:block">Real-time candidate traffic &amp; platform insights</p>
               </div>
@@ -988,9 +1016,11 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                 areaName="Quizzes"
                 siteInspection={data.siteInspection}
                 gaSectionStats={{
-                  views: (data.pages || [])
-                    .filter((p: any) => String(p.path || "").startsWith("/quizzes"))
-                    .reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
+                  views:
+                    data.sectionTotals?.["Quizzes"] ??
+                    (data.pages || [])
+                      .filter((p: any) => String(p.path || "").startsWith("/quizzes"))
+                      .reduce((s: number, p: any) => s + (Number(p.views) || 0), 0),
                 }}
                 onBackToOverview={() => handleSwitchMainTab("overview")}
               >
@@ -1111,13 +1141,17 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <p className="text-2xl sm:text-3xl font-semibold text-gray-900 font-mono">
-                        {(data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0)}
+                        {(data.conversions?.applyClicks || 0) +
+                          (data.conversions?.emailClicks || 0) +
+                          (data.conversions?.contactClicks || 0) +
+                          (data.conversions?.shareClicks || 0) +
+                          (data.conversions?.saveClicks || 0)}
                       </p>
                       <TrendBadge delta={calcPeriodDelta(days === "lifetime" ? undefined : data.chartSeries?.comparison, "totalActions")} />
                     </div>
                   </div>
                   <p className="text-xs text-gray-500 mt-2 truncate">
-                    {data.conversions?.shareClicks || 0} shares · {data.conversions?.saveClicks || 0} saves →
+                    {(data.conversions?.applyClicks || 0) + (data.conversions?.emailClicks || 0) + (data.conversions?.contactClicks || 0)} apply · {data.conversions?.shareClicks || 0} shares · {data.conversions?.saveClicks || 0} saves →
                   </p>
                 </button>
 
@@ -1358,7 +1392,9 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                       </div>
 
                       <p className="text-[11px] text-gray-400 mt-1.5">
-                        Granular interval distribution across the selected timeframe.
+                        {selectedOverviewMetric === "activeUsers"
+                          ? "Per-interval unique visitors (repeat visits across hours/days count in each interval bar)."
+                          : "Exact interval distribution across the selected timeframe (matches overview total)."}
                       </p>
                     </div>
 
@@ -1458,7 +1494,7 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
 
                 const filteredPages = (data.pages || []).filter((p: any) => {
                   const pathClean = (p.path || "").split("?")[0];
-                  if (pathClean.startsWith("/profile") || pathClean.startsWith("/admin") || pathClean.startsWith("/api")) {
+                  if (pathClean.startsWith("/admin") || pathClean.startsWith("/api")) {
                     return false;
                   }
                   if (pageTab === "main") {
@@ -1510,7 +1546,7 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
                         <h2 className="text-sm sm:text-base font-semibold text-gray-100 flex items-center flex-wrap gap-2">
                           <span>🧭 Website Sections, Page Views &amp; Entry Doors</span>
                           <span className="text-[11px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-2 py-0.5 rounded-full">
-                            {Number(data.overview?.pageViews || 0).toLocaleString()} GA4 Views · {totalTrackedSectionViews.toLocaleString()} Section Logs
+                            {totalTrackedSectionViews.toLocaleString()} Total Views · {areaRows.length} Sections
                           </span>
                         </h2>
                         <p className="text-xs text-gray-300 mt-0.5">
@@ -1780,16 +1816,17 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
               siteInspection={data.siteInspection}
               gaSectionStats={{
                 views:
+                  data.sectionTotals?.["Jobs"] ??
                   (data.pages || [])
                     .filter((p: any) => {
                       const clean = String(p.path || "").split("?")[0].replace(/\/+$/, "");
                       return clean === "/jobs" || clean.startsWith("/jobs/city/") || clean.startsWith("/jobs/state/");
                     })
                     .reduce((s: number, p: any) => s + (Number(p.views) || 0), 0) +
-                  (data.jobPostsAnalytics || []).reduce(
-                    (s: number, j: any) => s + (Number(j.gaViews ?? j.views) || 0),
-                    0
-                  ),
+                    (data.jobPostsAnalytics || []).reduce(
+                      (s: number, j: any) => s + (Number(j.gaViews ?? j.views) || 0),
+                      0
+                    ),
               }}
               onBackToOverview={() => handleSwitchMainTab("overview")}
             >

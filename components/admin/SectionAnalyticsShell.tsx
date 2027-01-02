@@ -431,7 +431,7 @@ export default function SectionAnalyticsShell({
     });
   }, [siteInspection, areaName, visitorTypeFilter, deviceFilter]);
 
-  const displayViews = Math.max(areaData.totalVisits || 0, gaSectionStats?.views || 0);
+  const displayViews = Number(gaSectionStats?.views ?? areaData.totalVisits ?? 0);
   const displayVisitors = Math.max(areaData.uniqueVisitors || 0, gaSectionStats?.users || 0);
 
   return (
@@ -465,7 +465,7 @@ export default function SectionAnalyticsShell({
             </p>
             <p className="text-xl font-semibold text-gray-900 font-mono mt-1">{displayViews.toLocaleString()}</p>
             <p className="text-xs text-gray-500 mt-0.5">
-              {areaData.totalVisits || 0} live log views
+              {Number(areaData.liveLogVisits ?? areaData.totalVisits ?? 0).toLocaleString()} live logs
             </p>
           </div>
 

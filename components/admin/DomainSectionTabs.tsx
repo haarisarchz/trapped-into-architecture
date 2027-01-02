@@ -39,7 +39,7 @@ export function InternshipsSectionTab({
       subtitle="Architecture student & trainee internship traffic, individual internship views, sources & browsers"
       areaName="Internships"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: totalInternSectionViews }}
+      gaSectionStats={{ views: data?.sectionTotals?.["Internships"] ?? totalInternSectionViews }}
       onBackToOverview={onBackToOverview}
     >
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
@@ -124,7 +124,7 @@ export function CompaniesSectionTab({
       subtitle="Studio directory traffic, Top Hiring Firms Leaderboard, Practice Registration & Claim Studio funnels"
       areaName="Companies"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: gaCompanyViews }}
+      gaSectionStats={{ views: data?.sectionTotals?.["Companies"] ?? gaCompanyViews }}
       onBackToOverview={onBackToOverview}
     >
       {/* PRACTICE & CLAIM FUNNELS */}
@@ -312,7 +312,7 @@ export function InstitutionsSectionTab({
       subtitle="Architecture college directory traffic, state/rank filters, side-by-side Compare &amp; Map interactions"
       areaName="Institutions"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: instViews }}
+      gaSectionStats={{ views: data?.sectionTotals?.["Institutions"] ?? instViews }}
       onBackToOverview={onBackToOverview}
     >
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
@@ -428,7 +428,7 @@ export function ExamsSectionTab({
       subtitle="Exam prep hub traffic, topic practice answers, timed mock completions &amp; page breakdown"
       areaName="Exam Resources"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: examViews }}
+      gaSectionStats={{ views: data?.sectionTotals?.["Exam Resources"] ?? examViews }}
       onBackToOverview={onBackToOverview}
     >
       <div className="bg-white rounded-2xl border border-gray-300 shadow-sm overflow-hidden">
@@ -622,7 +622,7 @@ export function FeedsSectionTab({
       subtitle="Architecture News Feed, 60+ Landmark Study Guides, Public Profiles Leaderboard, Badges &amp; Upcoming Demand"
       areaName="Resources & Community"
       siteInspection={siteInspection}
-      gaSectionStats={{ views: commViews }}
+      gaSectionStats={{ views: data?.sectionTotals?.["Resources & Community"] ?? commViews }}
       onBackToOverview={onBackToOverview}
     >
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
