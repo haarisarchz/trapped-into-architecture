@@ -252,7 +252,7 @@ export function generateDeterministicHashtags(jobs: any[], platform: string, com
     return deduplicateAndLimitHashtags(teleTags, 18);
   }
 
-  const maxLimit = platform === "facebook" ? 15 : platform === "instagram" ? 5 : platform === "x" ? 4 : 5;
+  const maxLimit = platform === "facebook" ? 5 : platform === "instagram" ? 5 : platform === "x" ? 4 : 5;
 
   const tier1Specific: string[] = [];
   const tier2Recruitment: string[] = [];
@@ -392,7 +392,7 @@ async function generateAiHashtags(jobs: any[], platform: string, company?: any):
   const apiKey = envKey.split(",")[0]?.trim();
   if (!apiKey) return null;
 
-  const maxLimit = platform === "facebook" ? 15 : platform === "instagram" ? 5 : platform === "x" ? 4 : 5;
+  const maxLimit = platform === "facebook" ? 5 : platform === "instagram" ? 5 : platform === "x" ? 4 : 5;
   const analysis = analyzeBatch(jobs, company);
 
   const prompt = `You are an expert social media manager for the architecture and design job portal "Trapped Into Architecture".
@@ -404,7 +404,7 @@ Positions Advertised:
 ${analysis.positions.map((p, i) => `${i + 1}. ${p}`).join("\n")}
 
 STRICT RULES:
-1. Return between ${maxLimit >= 15 ? "12 and 15" : "4 and 5"} relevant hashtags separated by spaces.
+1. Return between ${maxLimit >= 5 ? "4 and 5" : "3 and 4"} relevant hashtags separated by spaces.
 2. Under no circumstance exceed ${maxLimit} hashtags.
 3. The first 5-6 hashtags MUST be highly specific to the advertisement (e.g. firm name if meaningful, city-specific like #${cleanHashtagWord(analysis.city)}Jobs, state-specific, specific role titles).
 4. The remaining hashtags MUST strictly match the advertised positions:

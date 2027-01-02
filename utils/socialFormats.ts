@@ -15,6 +15,32 @@ export interface SocialJobItem {
   position?: string;
   experience?: any;
   employment_type?: string;
+  skills_required?: any;
+}
+
+export function extractBatchSkills(jobs: SocialJobItem[]): string[] {
+  const seen = new Set<string>();
+  const skills: string[] = [];
+
+  for (const job of jobs) {
+    const raw = job.skills_required;
+    const list: string[] = Array.isArray(raw)
+      ? raw
+      : typeof raw === "string"
+        ? raw.split(",")
+        : [];
+    for (const item of list) {
+      const clean = String(item || "").trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        skills.push(clean);
+        if (skills.length >= 6) return skills;
+      }
+    }
+  }
+  return skills;
 }
 
 /**
@@ -176,11 +202,21 @@ export function formatInstagramCaption(
     caption += `${prefix}${job.position || "Position"}${expText}\n`;
   });
 
-  // 4. Instructions & Promotion
-  caption += `\n🔗 For more details and to apply, visit the link in our bio!\n`;
-  caption += `\n🌐 Visit www.trappedintoarchitecture.com for more job updates.\n\n`;
+  // 4. Preferred Skills (Option B: show firm's listed skills if present, or general discovery line for IG search reach)
+  const batchSkills = extractBatchSkills(jobs);
+  if (batchSkills.length > 0) {
+    caption += `\n🛠️ Preferred Skills: ${batchSkills.join(", ")}\n`;
+  }
 
-  // 5. Hashtags (preserved at the original position)
+  // 5. Instructions & Promotion
+  caption += `\n👉 Tap link in bio → Search "${firmName}" to apply directly!\n`;
+  if (batchSkills.length === 0) {
+    caption += `\n✨ Explore architecture roles requiring AutoCAD, Revit, SketchUp & BIM on www.trappedintoarchitecture.com.\n\n`;
+  } else {
+    caption += `\n🌐 Visit www.trappedintoarchitecture.com for more job updates.\n\n`;
+  }
+
+  // 6. Hashtags
   if (hashtags && hashtags.length > 0) {
     caption += hashtags.join(" ");
   }

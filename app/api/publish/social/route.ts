@@ -46,7 +46,26 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { generateJobUrl } from "@/utils/jobUrl";
 import { appendUtm } from "@/utils/utm";
 import { generateSocialHashtags } from "@/utils/socialHashtags";
-import { formatWhatsAppPost, formatInstagramCaption, sanitizeInstagramHandle } from "@/utils/socialFormats";
+import { formatWhatsAppPost, formatInstagramCaption, sanitizeInstagramHandle, extractBatchSkills } from "@/utils/socialFormats";
+
+async function lookupMetaPlaceId(city: string, state: string, token: string): Promise<string | null> {
+  const queryText = [city, state].filter(Boolean).join(", ").trim();
+  if (!queryText) return null;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(
+      `https://graph.facebook.com/v19.0/pages/search?q=${encodeURIComponent(queryText)}&type=place&fields=id,name&limit=1&access_token=${encodeURIComponent(token)}`,
+      { signal: controller.signal }
+    );
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json?.data?.[0]?.id || null;
+  } catch {
+    return null;
+  }
+}
 
 // Global in-memory deduplication cache to prevent rapid concurrent or back-to-back duplicate triggers
 const publishedJobCache = new Map<string, number>();
@@ -86,8 +105,11 @@ async function generatePostText(jobs: any[], platform: string, jobUrl: string, c
   const firmName = jobs[0].firm_name || "Unknown Firm";
   const locParts = [jobs[0].area || jobs[0].neighborhood, jobs[0].city, jobs[0].state].filter(Boolean);
   const location = locParts.length > 0 ? locParts.join(", ") : "Remote / Not specified";
+  const shortLocation = [jobs[0].city, jobs[0].state].filter(Boolean).join(", ") || location;
+  const roleHook = jobs.length === 1 ? (jobs[0].position || "Architect") : `${jobs.length} roles`;
 
-  let msg = `🏢 FIRM: ${firmName}\n📍 LOCATION: ${location}\n💼 POSITIONS:\n`;
+  let msg = `🏛️ ${firmName} is hiring ${roleHook} in ${shortLocation}!\n\n`;
+  msg += `🏢 FIRM: ${firmName}\n📍 LOCATION: ${location}\n💼 POSITIONS:\n`;
   
   jobs.forEach((job, index) => {
     const exp = Array.isArray(job.experience) ? job.experience.join(', ') : job.experience;
@@ -95,6 +117,11 @@ async function generatePostText(jobs: any[], platform: string, jobUrl: string, c
     const prefix = jobs.length === 1 ? '1. ' : `${index + 1}. `;
     msg += `${prefix}${job.position}${expText}\n`;
   });
+
+  const batchSkills = extractBatchSkills(jobs);
+  if (batchSkills.length > 0) {
+    msg += `\n🛠️ Preferred Skills: ${batchSkills.join(", ")}\n`;
+  }
 
   msg += `\n🔗 For more details and to apply, visit:\n${jobUrl}\n`;
   msg += `\n🌐 Visit www.trappedintoarchitecture.com for more job updates.\n\n`;
@@ -294,10 +321,18 @@ export async function POST(req: Request) {
               }
             }
             
-            const fbRes = await fetch(`https://graph.facebook.com/v19.0/${pageId}/feed`, {
+            const fbEndpoint = triggerJob.image
+              ? `https://graph.facebook.com/v19.0/${pageId}/photos`
+              : `https://graph.facebook.com/v19.0/${pageId}/feed`;
+
+            const fbPayload = triggerJob.image
+              ? { url: triggerJob.image, message: fbMessage, access_token: token }
+              : { message: fbMessage, link: platformUrl, access_token: token };
+
+            const fbRes = await fetch(fbEndpoint, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ message: fbMessage, link: platformUrl, access_token: token })
+              body: JSON.stringify(fbPayload)
             });
             if (!fbRes.ok) throw new Error(await fbRes.text());
             success = true;
@@ -330,15 +365,21 @@ export async function POST(req: Request) {
               }
             }
 
+            const placeId = await lookupMetaPlaceId(triggerJob.city || "", triggerJob.state || "", token);
+            if (placeId) {
+              feedPayload.location_id = placeId;
+            }
+
             let createContainer = await fetch(`https://graph.facebook.com/v19.0/${igAccountId}/media`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(feedPayload)
             });
 
-            if (!createContainer.ok && feedPayload.user_tags) {
-              console.warn("Retrying Instagram feed creation without user_tags...");
+            if (!createContainer.ok && (feedPayload.user_tags || feedPayload.location_id)) {
+              console.warn("Retrying Instagram feed creation without optional tags/location...");
               delete feedPayload.user_tags;
+              delete feedPayload.location_id;
               createContainer = await fetch(`https://graph.facebook.com/v19.0/${igAccountId}/media`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
