@@ -622,21 +622,32 @@ export default function ProfessionalsPage() {
                       className="bg-white border border-gray-200 rounded-2xl overflow-hidden hover:shadow-md transition cursor-pointer flex flex-col"
                     >
                       {/* Profile Photo — square with object-top so faces/heads aren't cropped */}
-                      <div className="aspect-square bg-gray-100 relative flex items-center justify-center overflow-hidden">
-                        {viewerRank === 0 ? (
-                          <div className="flex flex-col items-center gap-1.5 text-gray-400">
-                            <Lock size={22} />
-                            <span className="text-[11px] font-semibold">Sign in to view DP</span>
-                          </div>
-                        ) : p.avatar_url ? (
+                      <div
+                        className="aspect-square bg-gray-100 relative flex items-center justify-center overflow-hidden select-none"
+                        onContextMenu={(e) => e.preventDefault()}
+                      >
+                        {p.avatar_url ? (
                           <img
                             src={p.avatar_url}
                             alt={p.display_name}
-                            className="w-full h-full object-cover object-top"
+                            draggable={false}
+                            className={`w-full h-full object-cover object-top pointer-events-none ${
+                              viewerRank === 0 ? "blur-md scale-110" : ""
+                            }`}
                           />
                         ) : (
-                          <div className="w-full h-full bg-zinc-900 text-amber-300 flex items-center justify-center text-3xl font-extrabold">
+                          <div
+                            className={`w-full h-full bg-zinc-900 text-amber-300 flex items-center justify-center text-3xl font-extrabold ${
+                              viewerRank === 0 ? "blur-md" : ""
+                            }`}
+                          >
                             {initials}
+                          </div>
+                        )}
+                        {viewerRank === 0 && (
+                          <div className="absolute inset-0 bg-black/35 flex flex-col items-center justify-center gap-1 text-white">
+                            <Lock size={22} />
+                            <span className="text-[11px] font-bold">Sign in to view</span>
                           </div>
                         )}
 
