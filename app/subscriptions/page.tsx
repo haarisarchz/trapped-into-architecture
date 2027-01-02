@@ -14,6 +14,7 @@ import {
   SubscriptionCategory,
   SubscriptionPlan,
   UserSubscription,
+  formatPlanPrice,
 } from "@/lib/subscriptions";
 import {
   Award,
@@ -423,24 +424,31 @@ function SubscriptionsContent() {
                   </p>
 
                   {/* Pricing & Duration Strip */}
-                  <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center justify-between gap-2">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Durations
+                  {(() => {
+                    const displayPrice = formatPlanPrice(plan.price_label);
+                    return (
+                      <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Durations
+                          </div>
+                          <div className="text-xs font-bold text-slate-800 mt-0.5">
+                            {(plan.duration_options || [30]).map((d) => `${d} Days`).join(" / ")}
+                          </div>
+                        </div>
+                        {displayPrice && (
+                          <div className="text-right">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                              Price
+                            </div>
+                            <div className="text-xs font-extrabold text-slate-900 mt-0.5">
+                              {displayPrice}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs font-bold text-slate-800 mt-0.5">
-                        {(plan.duration_options || [30]).map((d) => `${d} Days`).join(" / ")}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Pricing
-                      </div>
-                      <div className="text-xs font-extrabold text-slate-900 mt-0.5">
-                        {plan.price_label || "Pricing TBD"}
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {/* Features */}
                   <ul className="space-y-2 text-xs sm:text-sm text-slate-600 pt-1">
@@ -689,7 +697,11 @@ function SubscriptionsContent() {
                   disabled={submitting}
                   className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-black text-white text-xs sm:text-sm font-extrabold cursor-pointer disabled:opacity-60"
                 >
-                  {submitting ? "Submitting..." : `Submit Request (${modalPlan.price_label || "Pricing TBD"})`}
+                  {submitting
+                    ? "Submitting..."
+                    : formatPlanPrice(modalPlan.price_label)
+                    ? `Submit Request (${formatPlanPrice(modalPlan.price_label)})`
+                    : "Submit Request"}
                 </button>
               </form>
             )}

@@ -12,6 +12,7 @@ import {
   SubscriptionCategory,
   SubscriptionPlan,
   UserSubscription,
+  formatPlanPrice,
 } from "@/lib/subscriptions";
 import {
   Award,
@@ -26,6 +27,7 @@ import {
   Layers,
   Mail,
   MessageCircle,
+  Pencil,
   RefreshCw,
   Search,
   Users,
@@ -76,7 +78,9 @@ export default function AdminSubscriptionsHubPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState("");
 
-  // Plan editor state
+  // Plan editor state: confirmEditKey -> openEditKey -> editingPrice
+  const [confirmEditKey, setConfirmEditKey] = useState<string | null>(null);
+  const [openEditKey, setOpenEditKey] = useState<string | null>(null);
   const [editingPrice, setEditingPrice] = useState<Record<string, string>>({});
   // Target job/company overrides for pending employer subscriptions
   const [targetOverrides, setTargetOverrides] = useState<Record<string, string>>({});
@@ -195,7 +199,7 @@ export default function AdminSubscriptionsHubPage() {
         setCompaniesList(data.companies || []);
         const priceDraft: Record<string, string> = {};
         (data.plans || DEFAULT_SUBSCRIPTION_PLANS).forEach((p: SubscriptionPlan) => {
-          priceDraft[p.key] = p.price_label || "Pricing TBD";
+          priceDraft[p.key] = formatPlanPrice(p.price_label) || "";
         });
         setEditingPrice(priceDraft);
       }
@@ -301,7 +305,7 @@ export default function AdminSubscriptionsHubPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-900">{p.title}</span>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700">
-                      {p.price_label}
+                      {formatPlanPrice(p.price_label) || "Price not set"}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500">{p.audience}</p>
@@ -659,34 +663,98 @@ export default function AdminSubscriptionsHubPage() {
                           <p className="text-[11px] text-slate-600 mt-1">Req: {plan.requirement_label}</p>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={editingPrice[plan.key] ?? plan.price_label}
-                            onChange={(e) =>
-                              setEditingPrice((prev) => ({ ...prev, [plan.key]: e.target.value }))
-                            }
-                            placeholder="e.g. ₹149 / mo"
-                            className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold"
-                          />
-                          <button
-                            type="button"
-                            disabled={needsMigration || busyId === plan.key}
-                            onClick={() =>
-                              runSubAction(
-                                {
-                                  action: "update_plan",
-                                  key: plan.key,
-                                  price_label: editingPrice[plan.key] ?? plan.price_label,
-                                },
-                                `Saved price label for ${plan.title}.`
-                              )
-                            }
-                            className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
-                          >
-                            Save
-                          </button>
-                        </div>
+                        {openEditKey === plan.key ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="text"
+                                value={editingPrice[plan.key] ?? ""}
+                                onChange={(e) =>
+                                  setEditingPrice((prev) => ({ ...prev, [plan.key]: e.target.value }))
+                                }
+                                placeholder="Enter price (e.g. ₹149 / mo)"
+                                autoFocus
+                                className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={needsMigration || busyId === plan.key}
+                                onClick={async () => {
+                                  await runSubAction(
+                                    {
+                                      action: "update_plan",
+                                      key: plan.key,
+                                      price_label: (editingPrice[plan.key] || "").trim(),
+                                    },
+                                    `Saved price for ${plan.title}.`
+                                  );
+                                  setOpenEditKey(null);
+                                }}
+                                className="flex-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                              >
+                                Save Price
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenEditKey(null);
+                                  setEditingPrice((prev) => ({
+                                    ...prev,
+                                    [plan.key]: formatPlanPrice(plan.price_label) || "",
+                                  }));
+                                }}
+                                className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-bold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : confirmEditKey === plan.key ? (
+                          <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 space-y-2">
+                            <p className="text-[11px] font-bold text-amber-900">
+                              Confirm editing price for {plan.title}?
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmEditKey(null);
+                                  setOpenEditKey(plan.key);
+                                }}
+                                className="flex-1 px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-bold cursor-pointer"
+                              >
+                                Yes, Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmEditKey(null)}
+                                className="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                            <div>
+                              <div className="text-[10px] font-bold uppercase text-slate-400">Price</div>
+                              <div className="text-xs font-extrabold text-slate-900">
+                                {formatPlanPrice(plan.price_label) || "Not set yet"}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={needsMigration}
+                              onClick={() => setConfirmEditKey(plan.key)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold cursor-pointer disabled:opacity-40"
+                            >
+                              <Pencil size={12} />
+                              <span>Edit</span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

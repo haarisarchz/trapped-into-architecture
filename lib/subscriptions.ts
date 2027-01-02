@@ -87,7 +87,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in account",
     duration_options: [30, 90],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 1,
   },
@@ -105,7 +105,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in account",
     duration_options: [30, 180],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 2,
   },
@@ -123,7 +123,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in account",
     duration_options: [30, 90],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 3,
   },
@@ -141,7 +141,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in + Verified WhatsApp or Email",
     duration_options: [7, 30],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 4,
   },
@@ -159,7 +159,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in + Verified WhatsApp or Email",
     duration_options: [7, 30],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 5,
   },
@@ -177,7 +177,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in + Portfolio / Profile details",
     duration_options: [30, 90],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 6,
   },
@@ -195,7 +195,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in + Active or submitted job post",
     duration_options: [7, 15, 30],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 7,
   },
@@ -213,7 +213,7 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Logged-in + Approved job post",
     duration_options: [30],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 8,
   },
@@ -231,11 +231,17 @@ export const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
     ],
     requirement_label: "Claimed & Verified Company profile",
     duration_options: [30, 90],
-    price_label: "Pricing TBD",
+    price_label: "",
     is_active: true,
     sort_order: 9,
   },
 ];
+
+export function formatPlanPrice(priceLabel?: string | null): string | null {
+  const cleaned = (priceLabel || "").trim();
+  if (!cleaned || /^pricing\s*tbd$/i.test(cleaned)) return null;
+  return cleaned;
+}
 
 export function isSubscriptionActive(sub: UserSubscription | null | undefined, nowMs = Date.now()): boolean {
   if (!sub || sub.status !== "active") return false;
