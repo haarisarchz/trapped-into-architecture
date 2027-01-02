@@ -893,6 +893,7 @@ export default function ContactSettingsPage() {
       subj === "COMPANY_JOB_EMAIL_PENDING" ||
       subj === "USER_VERIFICATION_SENT" ||
       subj === "VERIFICATION_NUDGE_SENT" ||
+      subj.startsWith("PUSH_SENT_") ||
       subj === "USER_VERIFIED" ||
       subj === "ADMIN_DIRECT" ||
       subj === "NEW_USER_REGISTERED" ||

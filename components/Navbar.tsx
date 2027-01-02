@@ -840,6 +840,7 @@ function getNotifColorStyle(n: any, isUnread: boolean, useSubcategoryShades = fa
             // Skip WhatsApp dispatches, internal state rows, and blank Ti2A Activity placeholders
             if (
               subj.startsWith("WHATSAPP_") ||
+              subj.startsWith("PUSH_SENT_") ||
               subj === "USER_NOTIF_STATE" ||
               subj === "ADMIN_PANEL_SEEN" ||
               subj === "VERIFICATION_NUDGE_SENT" ||
