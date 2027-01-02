@@ -25,7 +25,18 @@ export async function GET(req: NextRequest) {
       .order("sort_order", { ascending: true });
 
     const needsMigration = isMissingTableError(planErr);
-    const plans = !planErr && planRows && planRows.length > 0 ? planRows : DEFAULT_SUBSCRIPTION_PLANS;
+    const dbByKey = new Map((planRows || []).map((p: any) => [p.key, p]));
+    const plans = DEFAULT_SUBSCRIPTION_PLANS.map((def) => {
+      const db = dbByKey.get(def.key);
+      return db
+        ? {
+            ...def,
+            price_label: db.price_label ?? def.price_label,
+            is_active: db.is_active ?? def.is_active,
+            duration_options: db.duration_options ?? def.duration_options,
+          }
+        : def;
+    });
 
     let mySubscriptions: any[] = [];
     if (authUser?.id && !needsMigration) {

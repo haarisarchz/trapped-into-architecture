@@ -57,11 +57,23 @@ export async function GET(req: NextRequest) {
     ]);
 
     const needsMigration = isMissingTableError(plansRes.error) || isMissingTableError(subsRes.error);
+    const dbByKey = new Map((plansRes.data || []).map((p: any) => [p.key, p]));
+    const plans = DEFAULT_SUBSCRIPTION_PLANS.map((def) => {
+      const db = dbByKey.get(def.key);
+      return db
+        ? {
+            ...def,
+            price_label: db.price_label ?? def.price_label,
+            is_active: db.is_active ?? def.is_active,
+            duration_options: db.duration_options ?? def.duration_options,
+          }
+        : def;
+    });
 
     return NextResponse.json({
       success: true,
       needsMigration,
-      plans: !plansRes.error && plansRes.data?.length ? plansRes.data : DEFAULT_SUBSCRIPTION_PLANS,
+      plans,
       subscriptions: !subsRes.error && subsRes.data ? subsRes.data : [],
       jobs: jobsRes.data || [],
       companies: companiesRes.data || [],
