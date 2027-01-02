@@ -290,48 +290,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <Navbar />
       </div>
 
-      {/* Mobile Admin Menu Bar (Main /admin page only) */}
-      <div className="lg:hidden bg-[#0b1120] text-slate-100 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between shrink-0">
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          className="inline-flex items-center gap-2 text-xs font-bold text-slate-100 hover:text-emerald-400 cursor-pointer"
-        >
-          <Menu className="w-4 h-4" />
-          <span>Admin Menu</span>
-        </button>
-        <Link href="/admin" className="text-xs font-semibold text-emerald-400">
-          Admin Overview
-        </Link>
-      </div>
-
-      {/* Body: Left Sidebar (own scrollbar) + Right Admin Page (separate scrollbar) */}
+      {/* Body: Left Sidebar (desktop only, own scrollbar) + Right Admin Page (separate scrollbar) */}
       <div className="flex flex-1 min-h-0 lg:overflow-hidden">
         <aside className="hidden lg:block w-64 shrink-0 h-full border-r border-slate-800 bg-[#0b1120]">
           {sidebarContent}
         </aside>
-
-        {mobileOpen && (
-          <div className="fixed inset-0 z-[150] lg:hidden flex">
-            <div
-              className="fixed inset-0 bg-slate-950/60"
-              onClick={() => setMobileOpen(false)}
-            />
-            <aside className="relative w-72 max-w-[85vw] h-full bg-[#0b1120] border-r border-slate-800 z-10 flex flex-col">
-              <div className="h-12 px-4 flex items-center justify-between border-b border-slate-800">
-                <span className="font-extrabold text-sm text-slate-100">Admin Navigation</span>
-                <button
-                  type="button"
-                  onClick={() => setMobileOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-300 hover:bg-slate-800"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <div className="flex-1 min-h-0">{sidebarContent}</div>
-            </aside>
-          </div>
-        )}
 
         <div className="flex-1 min-w-0 flex flex-col bg-[#eef2f6] lg:h-full lg:overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate-200/70 [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
           <main className="flex-1 min-w-0">{children}</main>
