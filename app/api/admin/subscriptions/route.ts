@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { DEFAULT_SUBSCRIPTION_PLANS, computeExpiryIso } from "@/lib/subscriptions";
+import { DEFAULT_SUBSCRIPTION_PLANS, computeExpiryIso, formatPlanPrice } from "@/lib/subscriptions";
 
 const isMissingTableError = (err: any) =>
   Boolean(err?.message && /relation .* does not exist|Could not find the table/i.test(err.message));
@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
       return db
         ? {
             ...def,
-            price_label: db.price_label ?? def.price_label,
+            price_label: formatPlanPrice(db.price_label) || def.price_label,
             is_active: db.is_active ?? def.is_active,
             duration_options: db.duration_options ?? def.duration_options,
           }
