@@ -1,5 +1,5 @@
-import AddJobPage from "@/app/admin/add-job/page";
+import { redirect } from "next/navigation";
 
-export default function AdminJobsAddPage() {
-  return <AddJobPage />;
+export default function AdminJobsAddRedirectPage() {
+  redirect("/admin/add-job");
 }

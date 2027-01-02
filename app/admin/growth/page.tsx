@@ -7,6 +7,7 @@ import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import AdminRouteGuard, { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
 import ContentStudioPanel from "@/components/admin/ContentStudioPanel";
 import SeoPagesDirectory from "@/components/admin/SeoPagesDirectory";
+import SocialAutomationPanel from "@/components/admin/SocialAutomationPanel";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import {
   ArrowLeft,
@@ -22,23 +23,23 @@ import {
 } from "lucide-react";
 
 type PostKey = "whatsappJobsPost" | "quizSocialPost" | "linkedinPost" | "communityPost";
-type GrowthTab = "autopilot" | "content" | "seo";
+type GrowthTab = "autopilot" | "content" | "social" | "seo";
 
 function AdminGrowthHubInner() {
   const searchParams = useSearchParams();
   const initialParam = searchParams.get("tab");
   const resolvedInitial: GrowthTab =
-    initialParam === "content" || initialParam === "seo" ? initialParam : "autopilot";
+    initialParam === "content" || initialParam === "seo" || initialParam === "social" ? initialParam : "autopilot";
 
   const [activeTab, setActiveTab] = useState<GrowthTab>(resolvedInitial);
   useEffect(() => {
-    if (initialParam === "content" || initialParam === "seo" || initialParam === "autopilot") {
+    if (initialParam === "content" || initialParam === "seo" || initialParam === "autopilot" || initialParam === "social") {
       setActiveTab(initialParam);
     }
   }, [initialParam]);
 
   const swipeHandlers = useSwipeTabs({
-    tabs: ["autopilot", "content", "seo"] as const,
+    tabs: ["autopilot", "content", "social", "seo"] as const,
     activeTab,
     onChangeTab: setActiveTab,
   });
@@ -215,6 +216,19 @@ function AdminGrowthHubInner() {
 
           <button
             type="button"
+            onClick={() => setActiveTab("social")}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
+              activeTab === "social"
+                ? "bg-black text-white shadow-xs"
+                : "bg-white text-slate-600 hover:text-black border border-slate-200"
+            }`}
+          >
+            <Share2 size={15} />
+            <span>Social Automation</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab("seo")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
               activeTab === "seo"
@@ -325,7 +339,10 @@ function AdminGrowthHubInner() {
         {/* TAB 2: CONTENT STUDIO */}
         {activeTab === "content" && <ContentStudioPanel />}
 
-        {/* TAB 3: CITY & STATE SEO PAGES */}
+        {/* TAB 3: SOCIAL AUTOMATION */}
+        {activeTab === "social" && <SocialAutomationPanel />}
+
+        {/* TAB 4: CITY & STATE SEO PAGES */}
         {activeTab === "seo" && <SeoPagesDirectory />}
       </div>
     </div>

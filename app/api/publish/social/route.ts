@@ -47,6 +47,7 @@ import { generateJobUrl } from "@/utils/jobUrl";
 import { appendUtm } from "@/utils/utm";
 import { generateSocialHashtags } from "@/utils/socialHashtags";
 import { formatWhatsAppPost, formatInstagramCaption, sanitizeInstagramHandle, extractBatchSkills } from "@/utils/socialFormats";
+import { loadSocialSwitches } from "@/app/api/admin/social-automation/route";
 
 async function lookupMetaPlaceId(city: string, state: string, token: string): Promise<string | null> {
   const queryText = [city, state].filter(Boolean).join(", ").trim();
@@ -227,24 +228,16 @@ export async function POST(req: Request) {
     // For the URL, link to the first job (which displays company info anyway)
     const jobUrl = `${baseUrl}${generateJobUrl(batchJobs[0])}`;
 
-    let allowSingleIgFeed = false;
-    if (!retry_platform) {
-      try {
-        const { data: igStateRow } = await supabaseAdmin
-          .from("site_settings")
-          .select("about_us")
-          .eq("id", "instagram_carousel_state")
-          .maybeSingle();
-        if (igStateRow?.about_us) {
-          const parsed = JSON.parse(igStateRow.about_us);
-          allowSingleIgFeed = Boolean(parsed?.single_feed_enabled);
-        }
-      } catch {}
+    let platformsToProcess = PLATFORMS;
+    if (retry_platform) {
+      platformsToProcess = [retry_platform];
+    } else {
+      const switches = await loadSocialSwitches();
+      platformsToProcess = PLATFORMS.filter((p) => {
+        if (p === "whatsapp") return true;
+        return Boolean((switches as any)[p]);
+      });
     }
-
-    const platformsToProcess = retry_platform
-      ? [retry_platform]
-      : PLATFORMS.filter((p) => p !== "instagram" || allowSingleIgFeed);
 
     const publishTasks = platformsToProcess.map(async (platform) => {
       // Check if ANY job in this batch has already been published on this platform

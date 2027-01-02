@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { sanitizeInstagramHandle } from "@/utils/socialFormats";
+import { loadSocialSwitches } from "@/app/api/admin/social-automation/route";
 
 export type CarouselType = "job_summary" | "new_companies" | "resources" | "weekly_quiz";
 
@@ -581,6 +582,15 @@ export async function GET(req: Request) {
     const authHeader = req.headers.get("authorization");
     if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const switches = await loadSocialSwitches();
+    if (!switches.carousel_autopilot) {
+      return NextResponse.json({
+        success: true,
+        skipped: true,
+        reason: "7-Day Carousel Autopilot is currently turned OFF in Social Automation settings.",
+      });
     }
 
     const { dateIst, dayOfWeek } = getIstDateInfo();

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { RefreshCw, ExternalLink, PlusCircle, Bell, BellOff, Send } from "lucide-react";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { ALL_ADMIN_ROLES } from "@/lib/adminRoles";
 import {
   getActivePushEndpoint,
   isWebPushSupported,
@@ -423,52 +425,15 @@ export default function AdminOverviewPage() {
 
   useEffect(() => {
     const checkAccess = async () => {
-      const currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
-      if (!currentUser) {
+      const auth = await verifyClientAdminSession(ALL_ADMIN_ROLES);
+      if (!auth.ok) {
         router.push("/");
         return;
       }
 
-      const cachedRole = (currentUser?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      const allowedRoles = ["superadmin", "admin", "ceo", "jobadmin"];
-
-      if (allowedRoles.includes(cachedRole)) {
-        setUserRole(cachedRole);
-        await fetchOverviewCounts(cachedRole, false);
-        setLoading(false);
-        // Verify role in background without blocking initial render
-        supabase
-          .from("profiles")
-          .select("role")
-          .eq("username", currentUser.username)
-          .single()
-          .then(({ data: profile, error }) => {
-            const norm = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-            if (error || !profile || !allowedRoles.includes(norm)) {
-              router.push("/");
-            } else if (norm !== cachedRole) {
-              setUserRole(norm);
-              fetchOverviewCounts(norm, false);
-            }
-          });
-        return;
-      }
-
-      const { data: profile, error } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("username", currentUser.username)
-        .single();
-
-      const normalizedRole = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-
-      if (error || !profile || !allowedRoles.includes(normalizedRole)) {
-        router.push("/");
-        return;
-      }
-
-      setUserRole(normalizedRole);
-      await fetchOverviewCounts(normalizedRole, false);
+      setAdminUserId(auth.profile.id);
+      setUserRole(auth.profile.role);
+      await fetchOverviewCounts(auth.profile.role, false);
       setLoading(false);
     };
 
@@ -746,8 +711,8 @@ export default function AdminOverviewPage() {
         ...(isCeoOrSuper
           ? [
               { label: "Subscriptions & SEO", href: "/admin/subscriptions", primary: true, redDotKey: "subscriptions" as AdminSectionKey },
-              { label: "1-Click Growth", href: "/admin/growth" },
-              { label: "Content Studio", href: "/admin/content-studio" },
+              { label: "Growth & Content Hub", href: "/admin/growth" },
+              { label: "Social Automation", href: "/admin/growth?tab=social" },
             ]
           : []),
         { label: "Analytics", href: "/admin/analytics", primary: !isCeoOrSuper },
