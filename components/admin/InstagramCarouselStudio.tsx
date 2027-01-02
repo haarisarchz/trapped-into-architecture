@@ -16,20 +16,20 @@ import { InstagramBrandIcon } from "@/components/icons/BrandIcons";
 type CarouselType = "job_summary" | "new_companies" | "resources" | "weekly_quiz";
 
 const CAROUSEL_BUTTONS: { type: CarouselType; label: string; desc: string }[] = [
-  { type: "job_summary", label: "Job Summary", desc: "2×/week (Sun & Wed)" },
-  { type: "new_companies", label: "New Companies", desc: "2×/week (Mon & Thu)" },
-  { type: "resources", label: "Resources Card", desc: "2×/week (Tue & Sat)" },
-  { type: "weekly_quiz", label: "Weekly Quiz", desc: "1×/week (Fri)" },
+  { type: "job_summary", label: "Job Summary", desc: "Wed & Sat (since last post)" },
+  { type: "new_companies", label: "New Companies", desc: "Mon & Fri (since last post)" },
+  { type: "resources", label: "Resources Card", desc: "Tue & Thu (rotating guides)" },
+  { type: "weekly_quiz", label: "Weekly Quiz", desc: "Sun 10:00 AM IST" },
 ];
 
 const WEEK_DAYS = [
-  { day: "Sun", time: "10:00 AM", label: "Job Summary", color: "bg-red-50 text-red-700 border-red-200" },
+  { day: "Sun", time: "10:00 AM", label: "Weekly Quiz", color: "bg-amber-50 text-amber-800 border-amber-200" },
   { day: "Mon", time: "6:30 PM", label: "New Companies", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   { day: "Tue", time: "6:30 PM", label: "Resources Card", color: "bg-blue-50 text-blue-700 border-blue-200" },
   { day: "Wed", time: "6:30 PM", label: "Job Summary", color: "bg-red-50 text-red-700 border-red-200" },
-  { day: "Thu", time: "6:30 PM", label: "New Companies", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  { day: "Fri", time: "6:30 PM", label: "Weekly Quiz", color: "bg-amber-50 text-amber-800 border-amber-200" },
-  { day: "Sat", time: "6:30 PM", label: "Resources Card", color: "bg-blue-50 text-blue-700 border-blue-200" },
+  { day: "Thu", time: "6:30 PM", label: "Resources Card", color: "bg-blue-50 text-blue-700 border-blue-200" },
+  { day: "Fri", time: "6:30 PM", label: "New Companies", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  { day: "Sat", time: "6:30 PM", label: "Job Summary", color: "bg-red-50 text-red-700 border-red-200" },
 ];
 
 export default function InstagramCarouselStudio() {
@@ -157,10 +157,10 @@ export default function InstagramCarouselStudio() {
           </div>
           <div>
             <h2 className="text-lg font-extrabold text-slate-900">
-              Instagram 7-Day Carousel Autopilot
+              Instagram &amp; Facebook 7-Day Carousel Autopilot
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Auto-generates 1080×1350 branded carousels &amp; publishes automatically on schedule (2× Jobs, 2× Companies, 2× Resources, 1× Quiz).
+              Auto-generates 1080×1350 branded carousels for Instagram &amp; Facebook using exact cycle windows since the previous post.
             </p>
           </div>
         </div>
@@ -330,8 +330,21 @@ export default function InstagramCarouselStudio() {
                     <td className="py-2.5 px-3 text-slate-600">{log.slide_count}</td>
                     <td className="py-2.5 px-3">
                       {log.status === "published" ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
-                          <CheckCircle2 size={13} /> Published
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {log.ig_media_id && (
+                            <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
+                              <CheckCircle2 size={12} /> IG
+                            </span>
+                          )}
+                          {log.fb_post_id && (
+                            <span className="inline-flex items-center gap-1 text-blue-700 font-bold">
+                              <CheckCircle2 size={12} /> FB
+                            </span>
+                          )}
+                        </div>
+                      ) : log.status === "skipped" ? (
+                        <span className="inline-flex items-center gap-1 text-amber-700 font-bold">
+                          Skipped
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-rose-700 font-bold">
