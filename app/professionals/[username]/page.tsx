@@ -546,8 +546,8 @@ export default function ProfilePage() {
             </div>
           </div>
 
-          {/* Centered Lock Popup */}
-          <div className="fixed inset-0 z-[150] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          {/* Centered Lock Popup (scoped to center section so Navbar & Footer stay crisp) */}
+          <div className="absolute inset-0 z-20 bg-black/25 flex items-center justify-center p-4">
             <div className="max-w-md w-full bg-white border border-gray-200 rounded-3xl p-8 text-center shadow-2xl space-y-4">
               <div className="text-3xl">🔒</div>
               <h1 className="text-xl font-extrabold text-gray-900">
