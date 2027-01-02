@@ -108,13 +108,13 @@ export const DEFAULT_BADGES_AND_PERKS_CONFIG: BadgesAndPerksConfig = {
   ],
   studiosIntroTitle: "Architecture Firm & Practice Levels",
   studiosIntroBody:
-    "Firms must reach Gold Level Studio (55%+) to publish vacancies and protect candidate trust.",
+    "Firms must reach Gold Level Studio (66%+) to publish vacancies and protect candidate trust.",
   studioTiers: [
     {
       key: "bronze",
       icon: "🥉",
       title: "Bronze Studio",
-      range: "0% – 34%",
+      range: "0% – 44%",
       description:
         "Basic office profile indexed in the directory, discoverable by city and practice typology.",
       perks: ["Directory Listing"],
@@ -123,7 +123,7 @@ export const DEFAULT_BADGES_AND_PERKS_CONFIG: BadgesAndPerksConfig = {
       key: "silver",
       icon: "🥈",
       title: "Silver Studio",
-      range: "35% – 54%",
+      range: "45% – 65%",
       description:
         "Contact coordinates (phone, email, website) visible to verified candidates. Team directory preview.",
       perks: ["Contact Unlocked"],
@@ -132,9 +132,9 @@ export const DEFAULT_BADGES_AND_PERKS_CONFIG: BadgesAndPerksConfig = {
       key: "gold",
       icon: "🥇",
       title: "Gold Studio / Institution",
-      range: "55% – 69%",
+      range: "66% – 80%",
       description:
-        "Hiring Privileges Unlocked: Must be a claimed profile and reach Gold level to publish vacancies!",
+        "Hiring Privileges Unlocked: Must be a claimed profile, email/phone verified, and reach 66%+ to publish vacancies!",
       perks: ["Publish Openings Live"],
       gateLabel: "Posting Gate",
     },
@@ -142,7 +142,7 @@ export const DEFAULT_BADGES_AND_PERKS_CONFIG: BadgesAndPerksConfig = {
       key: "platinum",
       icon: "💎",
       title: "Platinum Studio",
-      range: "70% – 84%",
+      range: "81% – 90%",
       description:
         "Featured studio banner across homepage and directory. Priority WhatsApp distribution.",
       perks: ["Featured Studio Banner"],
@@ -151,7 +151,7 @@ export const DEFAULT_BADGES_AND_PERKS_CONFIG: BadgesAndPerksConfig = {
       key: "diamond",
       icon: "👑",
       title: "Diamond Studio",
-      range: "85% – 100%",
+      range: "91% – 100%",
       description:
         "Elite 1% architectural studio distinction. Rich built works & award portfolio showcase.",
       perks: ["Elite 1% Practice"],
