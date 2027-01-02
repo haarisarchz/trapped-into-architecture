@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
 import {
   UploadCloud,
   FileSpreadsheet,
@@ -822,9 +823,10 @@ export default function AdminInstitutionsPage() {
         records: extractedRows,
       };
 
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/institutions/import", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify(payload),
       });
 

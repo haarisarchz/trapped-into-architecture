@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
@@ -700,9 +701,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
   const handleSendSingleWhatsApp = async (studio: WhatsAppStudio) => {
     window.open(studio.waUrl, "_blank");
     try {
+      const authHeaders = await getAdminAuthHeaders();
       await fetch("/api/admin/whatsapp-outreach", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           companyId: studio.id,
           firmName: studio.firmName,
@@ -762,9 +764,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
       return false;
     }
     try {
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/whatsapp-outreach", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           action: "mark_unavailable",
           logId: params.logId,
@@ -796,9 +799,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     if (!editingWaPhone.trim()) return;
     setSavingWaEdit(true);
     try {
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/whatsapp-outreach", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           action: "update_number",
           logId: item.id,
@@ -844,9 +848,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     if (!rawInput.trim()) return;
     setSavingWaEdit(true);
     try {
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/whatsapp-outreach", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           action: "update_number",
           firmName: studio.firmName,
@@ -2190,9 +2195,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
           }
 
           try {
+            const authHeaders = await getAdminAuthHeaders();
             await fetch("/api/admin/whatsapp-outreach", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", ...authHeaders },
               body: JSON.stringify({
                 companyId: currentStudio.id,
                 firmName: currentStudio.firmName,

@@ -2,13 +2,18 @@ import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
 import { appendUtm } from "@/utils/utm";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.trappedintoarchitecture.com";
 const fromEmail = process.env.RESEND_FROM_EMAIL || "Trapped Into Architecture <notifications@trappedintoarchitecture.com>";
 
 // GET campaign status & next batch
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     // 1. Fetch already notified company emails from contact_inquiries (manual outreach + automatic job-published dispatch)
     const { data: notifiedRecords } = await supabase
@@ -112,6 +117,10 @@ export async function GET() {
 
 // POST trigger next batch dispatch (10-15 companies)
 export async function POST(req: Request) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const body = await req.json().catch(() => ({}));
     const limit = body.limit ? parseInt(body.limit, 10) : 15;

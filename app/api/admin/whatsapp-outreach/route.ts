@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { appendUtm } from "@/utils/utm";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://www.trappedintoarchitecture.com";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     // 1. Fetch already notified or unavailable firms from contact_inquiries
     const { data: notifiedRecords } = await supabase
@@ -104,6 +109,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const body = await req.json();
     const { action, companyId, firmName, phone, slug, logId, newPhone } = body;
