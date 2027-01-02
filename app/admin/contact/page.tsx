@@ -4,6 +4,8 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { GENERAL_ADMIN_ROLES } from "@/lib/adminRoles";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { 
   X, 
@@ -412,40 +414,42 @@ export default function ContactSettingsPage() {
   });
 
   useEffect(() => {
-    const userStr = localStorage.getItem("currentUser");
-    if (!userStr) {
-      router.push("/admin");
-      return;
-    }
-    const user = JSON.parse(userStr);
-    const role = (user.role || "").toLowerCase().replace(/[\s_]+/g, "");
-    if (role !== "ceo" && role !== "superadmin" && role !== "admin") {
-      router.push("/admin");
-      return;
-    }
-
-    // Auto-redirect or switch tab based on URL query params
-    if (typeof window !== "undefined") {
-      const urlParams = new URLSearchParams(window.location.search);
-      const tabParam = urlParams.get("tab");
-      if (tabParam === "sent") {
-        router.replace("/admin/mails");
+    let active = true;
+    const init = async () => {
+      const auth = await verifyClientAdminSession(GENERAL_ADMIN_ROLES);
+      if (!active) return;
+      if (!auth.ok) {
+        router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
         return;
       }
-      if (tabParam === "inbox" || tabParam === "chat" || tabParam === "settings") {
-        setActiveTab(tabParam);
-      }
-      const sessionParam = urlParams.get("session");
-      if (sessionParam) {
-        setActiveSessionId(sessionParam);
-        activeSessionIdRef.current = sessionParam;
-      }
-    }
 
-    fetchSettings();
-    fetchInquiries();
-    fetchChatMessages();
-    fetchRegisteredProfiles();
+      // Auto-redirect or switch tab based on URL query params
+      if (typeof window !== "undefined") {
+        const urlParams = new URLSearchParams(window.location.search);
+        const tabParam = urlParams.get("tab");
+        if (tabParam === "sent") {
+          router.replace("/admin/mails");
+          return;
+        }
+        if (tabParam === "inbox" || tabParam === "chat" || tabParam === "settings") {
+          setActiveTab(tabParam);
+        }
+        const sessionParam = urlParams.get("session");
+        if (sessionParam) {
+          setActiveSessionId(sessionParam);
+          activeSessionIdRef.current = sessionParam;
+        }
+      }
+
+      fetchSettings();
+      fetchInquiries();
+      fetchChatMessages();
+      fetchRegisteredProfiles();
+    };
+    init();
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   const fetchSettings = async () => {
@@ -462,7 +466,11 @@ export default function ContactSettingsPage() {
         row = data;
       } else {
         if (error) console.warn("Client site_settings fetch error, trying API fallback:", error.message);
-        const res = await fetch("/api/admin/site-settings", { cache: "no-store" });
+        const authHeaders = await getAdminAuthHeaders();
+        const res = await fetch("/api/admin/site-settings", {
+          cache: "no-store",
+          headers: authHeaders,
+        });
         const json = await res.json();
         if (json?.success && json?.data) {
           row = json.data;

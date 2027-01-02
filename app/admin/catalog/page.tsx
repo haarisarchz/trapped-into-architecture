@@ -1,19 +1,16 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { CEO_ONLY_ROLES } from "@/lib/adminRoles";
 import { 
   Save, Lock, Unlock, Plus, Image as ImageIcon, Trash2, Edit2, Link as LinkIcon, 
   EyeOff, ChevronDown, ArrowLeftToLine, ArrowRightToLine, UploadCloud, Loader2,
   ArrowUpDown, ArrowUp, ArrowDown, Search, ChevronLeft, ChevronRight, X, Sparkles, Filter, CheckCircle2,
   LayoutList, LayoutGrid, ZoomIn, Eye, ExternalLink, GripVertical, ArrowLeft, ArrowRight
 } from "lucide-react";
-
-// Initialize Supabase
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://dummy.supabase.co";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "dummy";
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 const sqlSnippet = `-- Table for row data
 CREATE TABLE IF NOT EXISTS architecture_catalog (
@@ -449,22 +446,9 @@ export default function CatalogPage() {
 
   const checkDatabase = async () => {
     setLoading(true);
-    const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-    if (!stored) {
-      router.push("/admin");
-      return;
-    }
-    const lookupField = stored.username ? "username" : "email";
-    const lookupValue = stored.username || stored.email;
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq(lookupField, lookupValue)
-      .maybeSingle();
-
-    const normalizedRole = (profile?.role || stored.role || "").toLowerCase().replace(/[\s_]+/g, "");
-    if (normalizedRole !== "ceo") {
-      router.push("/admin");
+    const auth = await verifyClientAdminSession(CEO_ONLY_ROLES);
+    if (!auth.ok) {
+      router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
       return;
     }
 

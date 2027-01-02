@@ -9,6 +9,8 @@ import { formatDate } from "@/utils/formatDate";
 import { generateJobUrl } from "@/utils/jobUrl";
 import PaginationControls from "@/components/PaginationControls";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { ALL_ADMIN_ROLES } from "@/lib/adminRoles";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 
 
@@ -257,10 +259,17 @@ const tabParam = searchParams.get("tab");
     return "/admin/jobs" + (qs ? `?${qs}` : "");
   };
 
-  useEffect(() => { setCurrentUser(JSON.parse(localStorage.getItem("currentUser") || "null")); }, []);
-
   useEffect(() => {
-    fetchJobs();
+    const init = async () => {
+      const auth = await verifyClientAdminSession(ALL_ADMIN_ROLES);
+      if (!auth.ok) {
+        router.push("/");
+        return;
+      }
+      setCurrentUser(auth.profile);
+      fetchJobs(auth.profile.id);
+    };
+    init();
   }, [statusFilter, typeFilter]);
 
   useEffect(() => {
@@ -399,13 +408,12 @@ const tabParam = searchParams.get("tab");
 
   /* FETCH JOBS */
 
-const fetchJobs = async () => {
-    const stored = JSON.parse(
-      localStorage.getItem("currentUser") || "null"
-    );
-
-    const lookupVal = stored?.username || stored?.email;
-    const lookupField = stored?.username ? "username" : "email";
+const fetchJobs = async (verifiedUserId?: string) => {
+    let uid = verifiedUserId;
+    if (!uid) {
+      const { data: userData } = await supabase.auth.getUser();
+      uid = userData?.user?.id;
+    }
 
     let query = supabase.from("jobs").select("*");
     if (statusFilter && !["active", "expired", "outdated"].includes(statusFilter)) {
@@ -413,11 +421,11 @@ const fetchJobs = async () => {
     }
 
     const [callerRes, jobsRes, profilesRes] = await Promise.all([
-      lookupVal
+      uid
         ? supabase
             .from("profiles")
             .select("id, username, display_name, full_name, role")
-            .eq(lookupField, lookupVal)
+            .eq("id", uid)
             .single()
         : Promise.resolve({ data: null }),
       query.order("id", { ascending: false }),
@@ -433,7 +441,7 @@ const fetchJobs = async () => {
     if (profilesRes.data) {
       profilesRes.data.forEach((p: any) => (profilesMap[p.id] = p));
     }
-    const roleStr = (callerProfile?.role || stored?.role || "").toLowerCase().replace(/[\s_]+/g, "");
+    const roleStr = (callerProfile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
     filteredJobs = filteredJobs.map((job) => ({
       ...job,
       profiles: job.author_id ? profilesMap[job.author_id] : null
@@ -444,7 +452,7 @@ const fetchJobs = async () => {
 
     if (statusFilter === "trash") {
       const isTopAdmin = roleStr === "ceo" || roleStr === "superadmin" || roleStr === "admin";
-      const myId = callerProfile?.id || stored?.id;
+      const myId = callerProfile?.id;
       filteredJobs = filteredJobs.filter(
         (job) => job.status === "trash" && (isTopAdmin || (myId && job.author_id === myId))
       );

@@ -1321,7 +1321,7 @@ export default function CompanyHeaderAndTabs({
               <button
                 onClick={() => {
                   setShowEditConfirmModal(false);
-                  router.push(`/admin/companies/edit/${company.id || "new"}?name=${encodeURIComponent(company.firm_name)}`);
+                  router.push(`/companies/edit/${company.id || "new"}?name=${encodeURIComponent(company.firm_name)}`);
                 }}
                 className="w-full py-3 px-4 bg-black hover:bg-gray-800 text-white font-bold rounded-xl text-sm transition shadow-sm cursor-pointer flex items-center justify-center gap-2"
               >

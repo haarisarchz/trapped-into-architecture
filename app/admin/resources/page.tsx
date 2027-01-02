@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { CEO_ONLY_ROLES } from "@/lib/adminRoles";
 import {
   BookOpen,
   CheckCircle2,
@@ -221,22 +223,9 @@ export default function AdminExamResourcesPage() {
   const checkAccessAndLoad = useCallback(async () => {
     setLoading(true);
     try {
-      const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-      if (!stored) {
-        router.push("/admin");
-        return;
-      }
-      const lookupField = stored.username ? "username" : "email";
-      const lookupValue = stored.username || stored.email;
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq(lookupField, lookupValue)
-        .single();
-
-      const role = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (role !== "ceo") {
-        router.push("/admin");
+      const auth = await verifyClientAdminSession(CEO_ONLY_ROLES);
+      if (!auth.ok) {
+        router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
         return;
       }
 

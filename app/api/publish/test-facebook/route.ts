@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { TOP_ADMIN_ROLES } from "@/lib/adminRoles";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await verifyAdminRequest(req, TOP_ADMIN_ROLES);
+  if (!auth.ok) {
+    return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+  }
+
   const pageId = process.env.FACEBOOK_PAGE_ID;
   const token = process.env.FACEBOOK_ACCESS_TOKEN;
   

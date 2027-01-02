@@ -734,17 +734,15 @@ const canEditPrompt = currentUserRole === "ceo" || currentUserRole === "superadm
 useEffect(() => {
   const fetchUserRole = async () => {
     try {
-      const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-      if (!stored) return;
-      const lookupField = stored.username ? "username" : "email";
-      const lookupVal = stored.username || stored.email;
-      if (!lookupVal) return;
+      const { data: userData } = await supabase.auth.getUser();
+      const uid = userData?.user?.id;
+      if (!uid) return;
       const { data: prof } = await supabase
         .from("profiles")
         .select("role")
-        .eq(lookupField, lookupVal)
+        .eq("id", uid)
         .maybeSingle();
-      const r = (prof?.role || stored.role || "").toLowerCase().replace(/[\s_]+/g, "");
+      const r = (prof?.role || "").toLowerCase().replace(/[\s_]+/g, "");
       setCurrentUserRole(r);
     } catch (e) {
       console.error("Error fetching user role for prompt control:", e);

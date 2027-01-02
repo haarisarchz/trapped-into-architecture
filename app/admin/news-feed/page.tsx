@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { ALL_ADMIN_ROLES } from "@/lib/adminRoles";
 import {
   Sparkles,
   ArrowLeft,
@@ -67,22 +69,8 @@ export default function AdminNewsFeedPage() {
   }, []);
 
   const checkAccess = async () => {
-    const currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
-    if (!currentUser) {
-      router.push("/");
-      return;
-    }
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("username", currentUser.username)
-      .single();
-
-    const allowedRoles = ["superadmin", "admin", "ceo", "jobadmin"];
-    const normalizedRole = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-
-    if (!profile || !allowedRoles.includes(normalizedRole)) {
+    const auth = await verifyClientAdminSession(ALL_ADMIN_ROLES);
+    if (!auth.ok) {
       router.push("/");
       return;
     }

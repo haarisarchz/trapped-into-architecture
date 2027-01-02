@@ -3,9 +3,9 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { supabase } from "@/lib/supabase";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import AdminRouteGuard from "@/components/admin/AdminRouteGuard";
 import {
   LayoutDashboard,
   Activity,
@@ -56,55 +56,18 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [communityOpen, setCommunityOpen] = useState(true);
 
   useEffect(() => {
-    if (!isMainAdminPage) return;
-    const loadRole = async () => {
-      try {
-        const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-        if (stored?.role) {
-          setUserRoleNormalized(stored.role.toLowerCase().replace(/[\s_]+/g, ""));
-        }
-        if (stored?.username) {
-          const { data } = await supabase
-            .from("profiles")
-            .select("role")
-            .eq("username", stored.username)
-            .maybeSingle();
-          if (data?.role) {
-            setUserRoleNormalized(data.role.toLowerCase().replace(/[\s_]+/g, ""));
-          }
-          return;
-        }
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session?.user?.id) {
-          const { data } = await supabase
-            .from("profiles")
-            .select("role")
-            .eq("id", session.user.id)
-            .maybeSingle();
-          if (data?.role) {
-            setUserRoleNormalized(data.role.toLowerCase().replace(/[\s_]+/g, ""));
-          }
-        }
-      } catch (err) {
-        console.error("AdminShell role load error:", err);
-      }
-    };
-    loadRole();
-  }, [isMainAdminPage]);
-
-  useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
   if (!isMainAdminPage) {
     return (
-      <div className="min-h-screen flex flex-col bg-[#eef2f6] text-slate-900">
-        <Navbar />
-        <main className="flex-1 min-w-0">{children}</main>
-        <Footer />
-      </div>
+      <AdminRouteGuard onVerified={(prof) => setUserRoleNormalized(prof.role)}>
+        <div className="min-h-screen flex flex-col bg-[#eef2f6] text-slate-900">
+          <Navbar />
+          <main className="flex-1 min-w-0">{children}</main>
+          <Footer />
+        </div>
+      </AdminRouteGuard>
     );
   }
 
@@ -285,22 +248,24 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   );
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#eef2f6] text-slate-900">
-      <div className="shrink-0">
-        <Navbar />
-      </div>
+    <AdminRouteGuard onVerified={(prof) => setUserRoleNormalized(prof.role)}>
+      <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#eef2f6] text-slate-900">
+        <div className="shrink-0">
+          <Navbar />
+        </div>
 
-      {/* Body: Left Sidebar (desktop only, own scrollbar) + Right Admin Page (separate scrollbar) */}
-      <div className="flex flex-1 min-h-0 lg:overflow-hidden">
-        <aside className="hidden lg:block w-64 shrink-0 h-full border-r border-slate-800 bg-[#0b1120]">
-          {sidebarContent}
-        </aside>
+        {/* Body: Left Sidebar (desktop only, own scrollbar) + Right Admin Page (separate scrollbar) */}
+        <div className="flex flex-1 min-h-0 lg:overflow-hidden">
+          <aside className="hidden lg:block w-64 shrink-0 h-full border-r border-slate-800 bg-[#0b1120]">
+            {sidebarContent}
+          </aside>
 
-        <div className="flex-1 min-w-0 flex flex-col bg-[#eef2f6] lg:h-full lg:overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate-200/70 [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
-          <main className="flex-1 min-w-0">{children}</main>
-          <Footer />
+          <div className="flex-1 min-w-0 flex flex-col bg-[#eef2f6] lg:h-full lg:overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-slate-200/70 [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-500">
+            <main className="flex-1 min-w-0">{children}</main>
+            <Footer />
+          </div>
         </div>
       </div>
-    </div>
+    </AdminRouteGuard>
   );
 }

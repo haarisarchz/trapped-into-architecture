@@ -4,9 +4,10 @@ import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { Menu, X, ChevronDown, ChevronRight } from "lucide-react";
 import { useRouter, usePathname } from "next/navigation";
-import { supabase } from "@/lib/supabase";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { ALL_ADMIN_ROLES_SET } from "@/lib/adminRoles";
 
-const ADMIN_ROLES = new Set(["superadmin", "admin", "ceo", "jobadmin"]);
+const ADMIN_ROLES = ALL_ADMIN_ROLES_SET;
 
 export default function AdminQuickMenu() {
   const [isOpen, setIsOpen] = useState(false);
@@ -47,42 +48,19 @@ export default function AdminQuickMenu() {
   }, [pathname, isJobActive, isDbActive, isOthersActive]);
 
   useEffect(() => {
+    let mounted = true;
     const checkAccess = async () => {
-      try {
-        const currentUser = JSON.parse(localStorage.getItem("currentUser") || "null");
-        if (currentUser?.role) {
-          setUserRole(currentUser.role.toLowerCase().replace(/[\s_]+/g, ""));
-          return;
-        }
-        if (currentUser?.username) {
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("role")
-            .eq("username", currentUser.username)
-            .maybeSingle();
-          if (profile?.role) {
-            setUserRole((profile.role || "").toLowerCase().replace(/[\s_]+/g, ""));
-            return;
-          }
-        }
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
-        if (session?.user?.id) {
-          const { data: profile } = await supabase
-            .from("profiles")
-            .select("role")
-            .eq("id", session.user.id)
-            .maybeSingle();
-          if (profile?.role) {
-            setUserRole((profile.role || "").toLowerCase().replace(/[\s_]+/g, ""));
-          }
-        }
-      } catch (err) {
-        console.error("Quick menu auth check error:", err);
+      const res = await verifyClientAdminSession();
+      if (mounted && res.ok) {
+        setUserRole(res.profile.role);
+      } else if (mounted) {
+        setUserRole("");
       }
     };
     checkAccess();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   useEffect(() => {

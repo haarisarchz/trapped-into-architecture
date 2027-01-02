@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { TOP_ADMIN_ROLES } from "@/lib/adminRoles";
 
 function displayRole(role: string): string {
   if (!role) return "User";
@@ -12,6 +14,11 @@ function displayRole(role: string): string {
 
 export async function POST(req: Request) {
   try {
+    const auth = await verifyAdminRequest(req, TOP_ADMIN_ROLES);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const { userId, oldRole, newRole } = await req.json();
 
     if (!userId || !newRole) {

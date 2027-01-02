@@ -2,11 +2,18 @@ import { NextResponse } from "next/server";
 import { Resend } from "resend";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { appendUtm } from "@/utils/utm";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { GENERAL_ADMIN_ROLES } from "@/lib/adminRoles";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export async function POST(req: Request) {
   try {
+    const auth = await verifyAdminRequest(req, GENERAL_ADMIN_ROLES);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const { companyId, studioName, email, subject, body, claimUrl: rawClaimUrl } = await req.json();
     const claimUrl = rawClaimUrl ? appendUtm(rawClaimUrl, "email", "outreach", "claim_invite") : rawClaimUrl;
 

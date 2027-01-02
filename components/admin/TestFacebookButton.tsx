@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
 
 export default function TestFacebookButton() {
   const [loading, setLoading] = useState(false);
@@ -9,7 +10,8 @@ export default function TestFacebookButton() {
     setLoading(true);
     setResult(null);
     try {
-      const res = await fetch("/api/publish/test-facebook");
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch("/api/publish/test-facebook", { headers });
       const data = await res.json();
       setResult(data);
     } catch (err: any) {

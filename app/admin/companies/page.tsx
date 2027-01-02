@@ -2,6 +2,8 @@
 import React, { Suspense, useEffect, useState, useMemo } from "react";
 import PaginationControls from "@/components/PaginationControls";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { ALL_ADMIN_ROLES } from "@/lib/adminRoles";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -133,28 +135,17 @@ function AdminCompaniesContent() {
   const [callerRole, setCallerRole] = useState<string>("");
 
   useEffect(() => {
-    const user = JSON.parse(localStorage.getItem("currentUser") || "null");
-    if (!user) {
-      router.push("/");
-      return;
-    }
-    setCurrentUser(user);
-    setCallerRole(user.role || "");
-
-    const lookupField = user.id ? "id" : user.username ? "username" : null;
-    const lookupVal = user.id || user.username;
-    if (lookupField && lookupVal) {
-      supabase
-        .from("profiles")
-        .select("role")
-        .eq(lookupField, lookupVal)
-        .maybeSingle()
-        .then(({ data }) => {
-          if (data?.role) setCallerRole(data.role);
-        });
-    }
-
-    fetchAllData();
+    const init = async () => {
+      const auth = await verifyClientAdminSession(ALL_ADMIN_ROLES);
+      if (!auth.ok) {
+        router.push("/");
+        return;
+      }
+      setCurrentUser(auth.profile);
+      setCallerRole(auth.profile.role);
+      fetchAllData();
+    };
+    init();
   }, []);
 
   const fetchAllData = async () => {
@@ -672,9 +663,10 @@ function AdminCompaniesContent() {
           .eq("id", comp.id);
 
         if (creatorEmail) {
+          const authHeaders = await getAdminAuthHeaders();
           await fetch("/api/admin/send-email", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", ...authHeaders },
             body: JSON.stringify({
               to: creatorEmail,
               subject: `Studio Approved (Verification Needed): ${comp.firm_name}`,

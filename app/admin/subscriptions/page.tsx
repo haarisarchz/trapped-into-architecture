@@ -5,6 +5,8 @@ import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { TOP_ADMIN_ROLES } from "@/lib/adminRoles";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import {
   CATEGORY_META,
@@ -89,34 +91,12 @@ export default function AdminSubscriptionsHubPage() {
   useEffect(() => {
     async function checkRole() {
       try {
-        const stored = localStorage.getItem("currentUser");
-        let role = "";
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          role = (parsed?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-          if (parsed?.full_name || parsed?.username) {
-            setAdminLabel(parsed.full_name || parsed.username);
-          }
-        }
-        if (!role) {
-          const {
-            data: { session },
-          } = await supabase.auth.getSession();
-          if (session?.user?.id) {
-            const { data: prof } = await supabase
-              .from("profiles")
-              .select("role, full_name")
-              .eq("id", session.user.id)
-              .single();
-            role = (prof?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-            if (prof?.full_name) setAdminLabel(prof.full_name);
-          }
-        }
-
-        if (!["superadmin", "ceo"].includes(role)) {
-          router.push("/admin");
+        const auth = await verifyClientAdminSession(TOP_ADMIN_ROLES);
+        if (!auth.ok) {
+          router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
           return;
         }
+        setAdminLabel(auth.profile.full_name || auth.profile.username || "Admin");
         setAuthorized(true);
       } catch {
         router.push("/");
@@ -186,10 +166,9 @@ export default function AdminSubscriptionsHubPage() {
       setSubscribers([...guestList, ...registeredList]);
 
       // 2. Fetch structured plans & user_subscriptions
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData?.session?.access_token;
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/subscriptions", {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: authHeaders,
       });
       const data = await res.json();
       if (data?.success) {
@@ -219,13 +198,12 @@ export default function AdminSubscriptionsHubPage() {
     setBusyId(payload.id || payload.key || "action");
     setActionMsg("");
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData?.session?.access_token;
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/subscriptions", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...authHeaders,
         },
         body: JSON.stringify({ ...payload, activated_by: adminLabel }),
       });

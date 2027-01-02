@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { GENERAL_ADMIN_ROLES } from "@/lib/adminRoles";
 
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export async function POST(req: Request) {
   try {
+    const auth = await verifyAdminRequest(req, GENERAL_ADMIN_ROLES);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const { to, subject, message, recipientName } = await req.json();
 
     const cleanTo = (to || "").trim().toLowerCase();

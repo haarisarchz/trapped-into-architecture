@@ -5,6 +5,8 @@ import { supabase } from "@/lib/supabase";
 import { formatDate } from "@/utils/formatDate";
 import { decodeUuid } from "@/utils/jobUrl";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { ALL_ADMIN_ROLES } from "@/lib/adminRoles";
 import {
   ChevronDown,
   ChevronUp,
@@ -158,15 +160,8 @@ export default function AdminActivityPage() {
   }, [shareReport]);
 
   const checkAccess = async () => {
-    const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-    if (!stored) {
-      router.push("/");
-      return;
-    }
-
-    const lookupField = stored.username ? "username" : "email";
-    const lookupValue = stored.username || stored.email;
-    if (!lookupValue) {
+    const res = await verifyClientAdminSession(ALL_ADMIN_ROLES);
+    if (!res.ok) {
       router.push("/");
       return;
     }
@@ -174,7 +169,7 @@ export default function AdminActivityPage() {
     const { data: realProfile } = await supabase
       .from("profiles")
       .select("*")
-      .eq(lookupField, lookupValue)
+      .eq("id", res.profile.id)
       .single();
 
     if (!realProfile) {
@@ -182,11 +177,7 @@ export default function AdminActivityPage() {
       return;
     }
 
-    const roleStr = (realProfile.role || "").toLowerCase().replace(/[\s_]+/g, "");
-    if (!["superadmin", "admin", "ceo", "jobadmin"].includes(roleStr)) {
-      router.push("/");
-      return;
-    }
+    const roleStr = res.profile.role;
     setCurrentUser(realProfile);
     setUserRole(roleStr);
     fetchData(realProfile, roleStr, startDate, endDate);

@@ -3,6 +3,8 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import PaginationControls from "@/components/PaginationControls";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { TOP_ADMIN_ROLES } from "@/lib/adminRoles";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -955,18 +957,15 @@ export default function AdminUsersPage() {
     const userId = userToDelete.id;
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData?.session?.access_token;
-
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/users/delete", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          ...authHeaders,
         },
         body: JSON.stringify({
           userId,
-          adminId: loggedUser?.id,
         }),
       });
 
@@ -1000,30 +999,16 @@ export default function AdminUsersPage() {
 
   const checkAccess = async () => {
     try {
-      const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-      if (!stored) {
-        router.push("/admin");
+      const auth = await verifyClientAdminSession(TOP_ADMIN_ROLES);
+      if (!auth.ok) {
+        router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
         return;
-      }
-
-      const lookupField = stored.username ? "username" : "email";
-      const lookupValue = stored.username || stored.email;
-
-      if (!lookupValue) {
-        router.push("/admin");
-        return;
-      }
-
-      const storedRoleNorm = (stored.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      const hasCachedAdminRole = ["ceo", "superadmin"].includes(storedRoleNorm);
-      if (hasCachedAdminRole) {
-        fetchData();
       }
 
       const { data: profile } = await supabase
         .from("profiles")
         .select("*")
-        .eq(lookupField, lookupValue)
+        .eq("id", auth.profile.id)
         .single();
 
       if (!profile) {
@@ -1031,17 +1016,9 @@ export default function AdminUsersPage() {
         return;
       }
 
-      const roleNorm = (profile.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      if (!["ceo", "superadmin"].includes(roleNorm)) {
-        router.push("/admin");
-        return;
-      }
-
       setLoggedUser(profile);
-      setIsCEO(roleNorm === "ceo");
-      if (!hasCachedAdminRole) {
-        fetchData();
-      }
+      setIsCEO(auth.profile.role === "ceo");
+      fetchData();
     } catch (err) {
       console.error("checkAccess error:", err);
       router.push("/admin");
@@ -1148,9 +1125,10 @@ export default function AdminUsersPage() {
 
     // Send role change notification email
     try {
+      const notifyHeaders = await getAdminAuthHeaders();
       const notifyRes = await fetch("/api/admin/notify-role-change", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...notifyHeaders },
         body: JSON.stringify({
           userId,
           oldRole,

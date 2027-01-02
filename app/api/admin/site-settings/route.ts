@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { GENERAL_ADMIN_ROLES } from "@/lib/adminRoles";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const auth = await verifyAdminRequest(req, GENERAL_ADMIN_ROLES);
+    if (!auth.ok) {
+      return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+    }
+
     const { data, error } = await supabaseAdmin
       .from("site_settings")
       .select("*")

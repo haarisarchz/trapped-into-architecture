@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
 
 export default function TestLinkedInButton() {
   const [loading, setLoading] = useState(false);
@@ -9,7 +10,8 @@ export default function TestLinkedInButton() {
     setLoading(true);
     setResult(null);
     try {
-      const res = await fetch("/api/publish/test-linkedin");
+      const headers = await getAdminAuthHeaders();
+      const res = await fetch("/api/publish/test-linkedin", { headers });
       const data = await res.json();
       setResult(data);
     } catch (err: any) {

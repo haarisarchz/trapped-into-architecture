@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import * as XLSX from "xlsx";
 import { GoogleGenAI } from "@google/genai";
 import { generateInstitutionSlug, normalizeInstitutionName } from "@/utils/institutionUrl";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { CEO_ONLY_ROLES } from "@/lib/adminRoles";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -14,6 +16,11 @@ const genAI = new GoogleGenAI({
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await verifyAdminRequest(req, CEO_ONLY_ROLES);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const formData = await req.formData();
     const mode = (formData.get("mode") as string) || "excel"; // "excel" | "paste" | "pdf"
     const targetState = (formData.get("state") as string) || "Tamil Nadu";

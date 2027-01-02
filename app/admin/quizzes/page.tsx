@@ -5,6 +5,8 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import QuizEditor from "@/components/admin/QuizEditor";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
+import { verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { CEO_ONLY_ROLES } from "@/lib/adminRoles";
 import { 
   Plus, Play, Edit2, Trash2, Eye, EyeOff, Loader2, Sparkles, 
   HelpCircle, CheckCircle2, Trophy, Clock, Users, ArrowUpRight, Flag
@@ -92,22 +94,9 @@ export default function AdminQuizzesPage() {
 
   const checkAccessAndDatabase = async () => {
     setLoading(true);
-    const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-    if (!stored) {
-      router.push("/admin");
-      return;
-    }
-    const lookupField = stored.username ? "username" : "email";
-    const lookupValue = stored.username || stored.email;
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq(lookupField, lookupValue)
-      .maybeSingle();
-
-    const normalizedRole = (profile?.role || stored.role || "").toLowerCase().replace(/[\s_]+/g, "");
-    if (normalizedRole !== "ceo") {
-      router.push("/admin");
+    const auth = await verifyClientAdminSession(CEO_ONLY_ROLES);
+    if (!auth.ok) {
+      router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
       return;
     }
 

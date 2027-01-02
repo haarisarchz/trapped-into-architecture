@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { verifyAdminRequest } from "@/lib/adminAuth";
+import { TOP_ADMIN_ROLES, normalizeRole } from "@/lib/adminRoles";
 
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -8,10 +10,6 @@ const supabaseUrl =
 const anonKey =
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJjaWZ5eW1qZmt0YWJ0c21vY25jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMzU2MDYsImV4cCI6MjA5NDcxMTYwNn0.FNk_rSL4FDQL0puOyc_0-xGXgEmqieZ-cmc6yYLNa2Y";
-
-function normalizeRole(role?: string | null) {
-  return (role || "").toLowerCase().replace(/[\s_]+/g, "");
-}
 
 async function unlinkUserReferences(client: any, userId: string) {
   const ops = [
@@ -52,8 +50,13 @@ async function unlinkUserReferences(client: any, userId: string) {
 
 export async function POST(req: Request) {
   try {
+    const auth = await verifyAdminRequest(req, TOP_ADMIN_ROLES);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const body = await req.json();
-    const { userId, adminId } = body || {};
+    const { userId } = body || {};
 
     if (!userId || typeof userId !== "string") {
       return NextResponse.json(
@@ -62,12 +65,12 @@ export async function POST(req: Request) {
       );
     }
 
+    const verifiedAdminId = auth.userId;
     const authHeader = req.headers.get("authorization") || "";
     const accessToken = authHeader.startsWith("Bearer ")
       ? authHeader.slice(7).trim()
       : null;
 
-    // Build user-scoped client if caller sent a Supabase access token
     const callerClient = accessToken
       ? createClient(supabaseUrl, anonKey, {
           global: { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -75,40 +78,10 @@ export async function POST(req: Request) {
         })
       : null;
 
-    let verifiedAdminId = adminId || null;
-    if (callerClient) {
-      const { data: authUserData } = await callerClient.auth.getUser();
-      if (authUserData?.user?.id) {
-        verifiedAdminId = authUserData.user.id;
-      }
-    }
-
-    if (!verifiedAdminId) {
-      return NextResponse.json(
-        { error: "Unauthorized: Admin session required." },
-        { status: 401 }
-      );
-    }
-
     if (verifiedAdminId === userId) {
       return NextResponse.json(
         { error: "You cannot delete your own account." },
         { status: 400 }
-      );
-    }
-
-    // Verify caller role
-    const { data: callerProfile } = await supabaseAdmin
-      .from("profiles")
-      .select("role")
-      .eq("id", verifiedAdminId)
-      .maybeSingle();
-
-    const callerRole = normalizeRole(callerProfile?.role);
-    if (!["ceo", "superadmin", "admin"].includes(callerRole)) {
-      return NextResponse.json(
-        { error: "Forbidden: Only CEO or Super Admin can delete user accounts." },
-        { status: 403 }
       );
     }
 

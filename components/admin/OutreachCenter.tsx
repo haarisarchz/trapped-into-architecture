@@ -3,7 +3,8 @@
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
+import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { GENERAL_ADMIN_ROLES } from "@/lib/adminRoles";
 import { calculateCompanyLevel } from "@/utils/companyLevel";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
 import { useSwipeTabs } from "@/hooks/useSwipeTabs";
@@ -193,27 +194,29 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
 
   // Initial Auth & Load
   useEffect(() => {
-    const userStr = localStorage.getItem("currentUser");
-    if (!userStr) {
-      router.push("/admin");
-      return;
-    }
-    const user = JSON.parse(userStr);
-    const role = (user.role || "").toLowerCase().replace(/[\s_]+/g, "");
-    if (role !== "ceo" && role !== "superadmin" && role !== "admin") {
-      router.push("/admin");
-      return;
-    }
-    setCurrentUser(user);
+    let active = true;
+    const init = async () => {
+      const auth = await verifyClientAdminSession(GENERAL_ADMIN_ROLES);
+      if (!active) return;
+      if (!auth.ok) {
+        router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
+        return;
+      }
+      setCurrentUser(auth.profile);
 
-    if (forcedChannel === "whatsapp") {
-      Promise.all([loadWhatsAppQueue(), loadWhatsAppDispatchedLogs()]).finally(() =>
-        setLoading(false)
-      );
-    } else {
-      loadEmailData();
-      loadCampaignData();
-    }
+      if (forcedChannel === "whatsapp") {
+        Promise.all([loadWhatsAppQueue(), loadWhatsAppDispatchedLogs()]).finally(() =>
+          setLoading(false)
+        );
+      } else {
+        loadEmailData();
+        loadCampaignData();
+      }
+    };
+    init();
+    return () => {
+      active = false;
+    };
   }, [router, forcedChannel]);
 
   // Loaders
@@ -298,9 +301,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     try {
       const subject = renderClaimTemplate(claimSubjectTemplate, studio);
       const body = renderClaimTemplate(claimBodyTemplate, studio);
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/claim-invite", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           companyId: studio.id,
           studioName: studio.firm_name,
@@ -327,9 +331,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     let sent = 0;
     for (const st of targets) {
       try {
+        const authHeaders = await getAdminAuthHeaders();
         const res = await fetch("/api/admin/claim-invite", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...authHeaders },
           body: JSON.stringify({
             companyId: st.id,
             studioName: st.firm_name,
@@ -581,9 +586,10 @@ function AdminMailsContent({ forcedChannel }: { forcedChannel: "email" | "whatsa
     }
     setSendingEmail(true);
     try {
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/send-email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
         body: JSON.stringify({
           to: composeTo,
           name: composeName || composeTo.split("@")[0],

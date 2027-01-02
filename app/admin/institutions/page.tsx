@@ -4,7 +4,8 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import AdminQuickMenu from "@/components/admin/AdminQuickMenu";
-import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
+import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
+import { CEO_ONLY_ROLES } from "@/lib/adminRoles";
 import {
   UploadCloud,
   FileSpreadsheet,
@@ -197,28 +198,13 @@ export default function AdminInstitutionsPage() {
 
   const checkAdminAccess = async () => {
     try {
-      const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-      if (!stored) {
-        router.push("/");
+      const auth = await verifyClientAdminSession(CEO_ONLY_ROLES);
+      if (!auth.ok) {
+        router.push(auth.reason === "insufficient_role" ? "/admin" : "/");
         return;
       }
-      setCurrentUser(stored);
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("username", stored.username)
-        .single();
-
-      const role = (profile?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      const allowed = ["ceo"];
-
-      if (!allowed.includes(role)) {
-        router.push("/");
-        return;
-      }
-
-      setUserRole(role);
+      setCurrentUser(auth.profile);
+      setUserRole(auth.profile.role);
       await loadInitialData();
     } catch (e) {
       router.push("/");
@@ -777,8 +763,10 @@ export default function AdminInstitutionsPage() {
         formData.append("file", selectedFile);
       }
 
+      const authHeaders = await getAdminAuthHeaders();
       const res = await fetch("/api/admin/institutions/extract", {
         method: "POST",
+        headers: authHeaders,
         body: formData,
       });
 

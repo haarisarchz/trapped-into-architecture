@@ -23,6 +23,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { getAdminAuthHeaders, verifyClientAdminSession } from "@/components/admin/AdminRouteGuard";
 import QuizAnalyticsTab from "@/components/admin/QuizAnalyticsTab";
 import SectionAnalyticsShell, {
   InfoTooltip,
@@ -643,11 +644,13 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
   };
 
   useEffect(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem("currentUser") || "null");
-      const role = (stored?.role || "").toLowerCase().replace(/[\s_]+/g, "");
-      setIsCeoOrSuper(role === "ceo" || role === "superadmin");
-    } catch (e) {}
+    let active = true;
+    verifyClientAdminSession().then((res) => {
+      if (!active) return;
+      if (res.ok) {
+        setIsCeoOrSuper(res.profile.role === "ceo" || res.profile.role === "superadmin");
+      }
+    });
 
     const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
       // Supabase fires SIGNED_IN / TOKEN_REFRESHED whenever the browser tab regains focus.
@@ -657,6 +660,7 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
       }
     });
     return () => {
+      active = false;
       authSub?.subscription?.unsubscribe();
     };
   }, []);
@@ -690,28 +694,7 @@ export default function AnalyticsDashboardClient({ initialTab }: { initialTab?: 
     }
 
     async function getAuthHeaders(): Promise<Record<string, string>> {
-      const headers: Record<string, string> = {};
-      try {
-        let { data: sessionData } = await supabase.auth.getSession();
-        let token = sessionData?.session?.access_token;
-        const expiresAtMs = (sessionData?.session?.expires_at || 0) * 1000;
-        if (!token || (expiresAtMs > 0 && expiresAtMs < Date.now() + 10_000)) {
-          const refreshed = await supabase.auth.refreshSession().catch(() => null);
-          if (refreshed?.data?.session?.access_token) {
-            token = refreshed.data.session.access_token;
-          }
-        }
-        if (token) headers["Authorization"] = `Bearer ${token}`;
-      } catch {}
-      try {
-        const raw = localStorage.getItem("currentUser");
-        if (raw && raw !== "null") {
-          const parsed = JSON.parse(raw);
-          if (parsed?.id) headers["x-admin-id"] = String(parsed.id);
-          if (parsed?.email) headers["x-admin-email"] = String(parsed.email);
-        }
-      } catch {}
-      return headers;
+      return getAdminAuthHeaders();
     }
 
     async function fetchData(silent = false) {
