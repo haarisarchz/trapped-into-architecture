@@ -347,7 +347,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         });
       });
 
-      ['/services/hire-architect', '/services/software-tutor', '/services/portfolio-review'].forEach((path) => {
+      ['/services', '/services/hire-architect', '/services/software-tutor', '/services/portfolio-review'].forEach((path) => {
         sitemapData.push({
           url: `${BASE_URL}${path}`,
           lastModified: new Date(),

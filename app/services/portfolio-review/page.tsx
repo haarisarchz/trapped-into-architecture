@@ -49,7 +49,7 @@ export default function PortfolioReviewPage() {
           <nav className="flex items-center gap-2 text-xs font-bold text-slate-700 mb-4 flex-wrap">
             <Link href="/" className="hover:text-black">Home</Link>
             <span>/</span>
-            <span className="text-slate-500">Services</span>
+            <Link href="/services" className="hover:text-black">Services</Link>
             <span>/</span>
             <span className="text-slate-950">Architecture Portfolio &amp; Resume Review</span>
           </nav>
