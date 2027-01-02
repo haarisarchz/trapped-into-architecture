@@ -22,6 +22,10 @@ export default function AdminQuickMenu() {
   const isJobActive =
     pathname === "/admin/jobs" ||
     pathname === "/admin/add-job";
+  const isDirectoryActive =
+    pathname === "/admin/companies" ||
+    pathname === "/admin/users" ||
+    pathname === "/admin/badges";
   const isDbActive =
     pathname === "/admin/catalog" ||
     pathname === "/admin/quizzes" ||
@@ -37,15 +41,17 @@ export default function AdminQuickMenu() {
     pathname === "/admin/content-studio";
 
   const [jobOpen, setJobOpen] = useState(isJobActive);
+  const [directoryOpen, setDirectoryOpen] = useState(isDirectoryActive);
   const [dbOpen, setDbOpen] = useState(isDbActive);
   const [othersOpen, setOthersOpen] = useState(isOthersActive);
 
   // Keep accordion open if user is currently on a child route
   useEffect(() => {
     if (isJobActive) setJobOpen(true);
+    if (isDirectoryActive) setDirectoryOpen(true);
     if (isDbActive) setDbOpen(true);
     if (isOthersActive) setOthersOpen(true);
-  }, [pathname, isJobActive, isDbActive, isOthersActive]);
+  }, [pathname, isJobActive, isDirectoryActive, isDbActive, isOthersActive]);
 
   useEffect(() => {
     let mounted = true;
@@ -186,8 +192,27 @@ export default function AdminQuickMenu() {
 
         {/* 2. Standalone Direct Links */}
         {navItem("/admin/jobs", "Manage Jobs & Internships")}
-        {navItem("/admin/companies", "Manage Companies")}
-        {isCeoOrSuper && navItem("/admin/users", "Manage Users")}
+
+        {/* 3. Users & Companies (Expandable, includes Badges & Perks) */}
+        <div>
+          <button
+            type="button"
+            onClick={() => setDirectoryOpen(!directoryOpen)}
+            className={`w-full px-4 py-2 text-sm font-semibold flex items-center justify-between transition cursor-pointer ${
+              isDirectoryActive ? "text-black bg-gray-50 font-bold" : "text-gray-800 hover:bg-gray-100"
+            }`}
+          >
+            <span>Users &amp; Companies</span>
+            {directoryOpen ? <ChevronDown size={14} className="text-gray-400" /> : <ChevronRight size={14} className="text-gray-400" />}
+          </button>
+          {directoryOpen && (
+            <div className="bg-gray-50/70 py-1 border-y border-gray-100 space-y-0.5">
+              {navItem("/admin/companies", "Manage Companies", true)}
+              {isCeoOrSuper && navItem("/admin/users", "Manage Users", true)}
+              {isCeoOrSuper && navItem("/admin/badges", "Badges & Perks", true)}
+            </div>
+          )}
+        </div>
 
         {/* 4. Database (CEO only) */}
         {isCeo && (

@@ -30,6 +30,7 @@ import {
   X,
   TrendingUp,
   Sparkles,
+  Award,
 } from "lucide-react";
 
 interface NavItem {
@@ -52,6 +53,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   const [userRoleNormalized, setUserRoleNormalized] = useState<string>("");
 
   const [jobsOpen, setJobsOpen] = useState(true);
+  const [directoryOpen, setDirectoryOpen] = useState(true);
   const [dbOpen, setDbOpen] = useState(true);
   const [communityOpen, setCommunityOpen] = useState(true);
 
@@ -156,49 +158,24 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </div>
         </div>
 
-        {/* Standalone Category: Manage Companies */}
+        {/* Users & Companies (with Badges & Perks) */}
         <div className="space-y-0.5">
-          <div className="group flex items-center justify-between rounded-lg hover:bg-slate-800/50 transition-colors">
-            <Link
-              href="/admin/companies"
-              className="flex-1 min-w-0 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 truncate"
-            >
-              Manage Companies
-            </Link>
-            <a
-              href="/admin/companies"
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Open Manage Companies in new tab"
-              className="p-1.5 text-slate-500 hover:text-slate-100 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
-          </div>
-        </div>
-
-        {/* Standalone Category: Manage Users */}
-        {isSuperAdminOrCeo && (
-          <div className="space-y-0.5">
-            <div className="group flex items-center justify-between rounded-lg hover:bg-slate-800/50 transition-colors">
-              <Link
-                href="/admin/users"
-                className="flex-1 min-w-0 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 truncate"
-              >
-                Manage Users
-              </Link>
-              <a
-                href="/admin/users"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open Manage Users in new tab"
-                className="p-1.5 text-slate-500 hover:text-slate-100 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+          <button
+            type="button"
+            onClick={() => setDirectoryOpen(!directoryOpen)}
+            className="w-full flex items-center justify-between px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200 cursor-pointer"
+          >
+            <span>Users &amp; Companies</span>
+            {directoryOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+          </button>
+          {directoryOpen && (
+            <div className="space-y-0.5">
+              {renderNavLink({ label: "Manage Companies", href: "/admin/companies", icon: Building2 })}
+              {isSuperAdminOrCeo && renderNavLink({ label: "Manage Users", href: "/admin/users", icon: Users })}
+              {isSuperAdminOrCeo && renderNavLink({ label: "Badges & Perks", href: "/admin/badges", icon: Award })}
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Database Section (CEO only) */}
         {isCEO && (
