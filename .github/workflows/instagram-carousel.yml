@@ -1,0 +1,19 @@
+name: Instagram 7-Day Carousel Autopilot
+
+on:
+  schedule:
+    # Sunday 10:00 AM IST (04:30 UTC)
+    - cron: '30 4 * * 0'
+    # Mon-Sat 6:30 PM IST (13:00 UTC)
+    - cron: '0 13 * * 1-6'
+  workflow_dispatch:
+
+jobs:
+  publish-carousel:
+    name: Trigger Instagram Carousel Autopilot
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Carousel Cron Endpoint
+        run: |
+          curl -s -w "\nHTTP Status: %{http_code}\n" -X GET "https://www.trappedintoarchitecture.com/api/cron/instagram-carousel" \
+          -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"

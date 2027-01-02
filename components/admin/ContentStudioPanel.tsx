@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { getAdminAuthHeaders } from "@/components/admin/AdminRouteGuard";
+import InstagramCarouselStudio from "@/components/admin/InstagramCarouselStudio";
 import {
   Check,
   CheckCircle2,
@@ -107,6 +108,9 @@ export default function ContentStudioPanel() {
 
   return (
     <div className="space-y-5">
+      {/* Automated Instagram 7-Day Carousel Studio */}
+      <InstagramCarouselStudio />
+
       {/* Top Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl p-4">
         <p className="text-xs text-slate-600">
