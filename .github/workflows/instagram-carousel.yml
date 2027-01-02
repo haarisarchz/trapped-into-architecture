@@ -1,11 +1,12 @@
 name: Instagram 7-Day Carousel Autopilot
 
 on:
-  schedule:
-    # Sunday 10:00 AM IST (04:30 UTC)
-    - cron: '30 4 * * 0'
-    # Mon-Sat 6:30 PM IST (13:00 UTC)
-    - cron: '0 13 * * 1-6'
+  # schedule:
+  #   # Paused while refining 7-day Carousel templates & content
+  #   # Sunday 10:00 AM IST (04:30 UTC)
+  #   - cron: '30 4 * * 0'
+  #   # Mon-Sat 6:30 PM IST (13:00 UTC)
+  #   - cron: '0 13 * * 1-6'
   workflow_dispatch:
 
 jobs:
