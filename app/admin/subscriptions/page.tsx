@@ -505,7 +505,7 @@ export default function AdminSubscriptionsHubPage() {
   if (!authorized) return null;
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 p-4 sm:p-6 md:p-8" {...swipeHandlers}>
+    <div className="min-h-screen bg-[#eef2f6] text-[#0f172a] p-4 sm:p-6 md:p-8" {...swipeHandlers}>
       <div className="max-w-7xl mx-auto space-y-6">
         {/* HEADER */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-200">
@@ -668,10 +668,10 @@ export default function AdminSubscriptionsHubPage() {
                               {plan.is_active ? "Active" : "Hidden"}
                             </button>
                           </div>
-                          <span className={`inline-block mt-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${theme.badge}`}>
+                          <span className={`inline-block mt-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${theme.badge}`}>
                             {plan.audience}
                           </span>
-                          <p className="text-[11px] text-slate-600 mt-1.5">Req: {plan.requirement_label}</p>
+                          <p className="text-xs text-[#475569] mt-2">Req: {plan.requirement_label}</p>
                         </div>
 
                         {openEditKey === plan.key ? (

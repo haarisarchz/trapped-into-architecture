@@ -388,9 +388,9 @@ function SubscriptionsContent() {
             return (
               <div
                 key={plan.key}
-                className={`${theme.cardBg} rounded-2xl overflow-hidden flex flex-col justify-between transition border-2 ${
+                className={`${theme.cardBg} rounded-2xl overflow-hidden flex flex-col justify-between transition border ${
                   theme.cardBorder
-                } ${isHighlighted ? "shadow-lg ring-2 ring-slate-900/10" : "shadow-xs hover:shadow-md"}`}
+                } ${isHighlighted ? "shadow-md ring-1 ring-slate-900/10" : "shadow-xs hover:shadow-md"}`}
               >
                 <div className={`h-1.5 w-full ${theme.accentBar}`} />
                 <div className="p-6 flex flex-col flex-1 justify-between">
@@ -398,15 +398,15 @@ function SubscriptionsContent() {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span
-                          className={`inline-block text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
+                          className={`inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${
                             theme.badge
                           }`}
                         >
                           {plan.audience}
                         </span>
-                        <h3 className="text-lg font-extrabold text-slate-900 mt-2">{plan.title}</h3>
+                        <h3 className="text-lg sm:text-xl font-extrabold text-[#0f172a] mt-2.5 leading-snug">{plan.title}</h3>
                       </div>
-                      <div className={`w-9 h-9 rounded-xl ${theme.iconBox} flex items-center justify-center shrink-0 shadow-xs`}>
+                      <div className={`w-10 h-10 rounded-xl ${theme.iconBox} flex items-center justify-center shrink-0 shadow-xs`}>
                         {plan.category === "exams" ? (
                           <GraduationCap size={18} />
                         ) : plan.category === "alerts" ? (
@@ -421,7 +421,7 @@ function SubscriptionsContent() {
                       </div>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                    <p className="text-sm text-[#334155] leading-relaxed">
                       {plan.description}
                     </p>
 
@@ -429,21 +429,21 @@ function SubscriptionsContent() {
                     {(() => {
                       const displayPrice = formatPlanPrice(plan.price_label);
                       return (
-                        <div className={`${theme.stripBg} border rounded-xl p-3 flex items-center justify-between gap-2`}>
+                        <div className={`${theme.stripBg} border rounded-xl p-3.5 flex items-center justify-between gap-2`}>
                           <div>
-                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
                               Durations
                             </div>
-                            <div className="text-xs font-bold text-slate-900 mt-0.5">
+                            <div className="text-sm font-extrabold text-[#0f172a] mt-0.5">
                               {(plan.duration_options || [30]).map((d) => `${d} Days`).join(" / ")}
                             </div>
                           </div>
                           {displayPrice && (
                             <div className="text-right">
-                              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                              <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
                                 Price
                               </div>
-                              <div className="text-xs font-extrabold text-slate-900 mt-0.5">
+                              <div className="text-sm font-extrabold text-[#0f172a] mt-0.5">
                                 {displayPrice}
                               </div>
                             </div>
@@ -453,10 +453,10 @@ function SubscriptionsContent() {
                     })()}
 
                     {/* Features */}
-                    <ul className="space-y-2 text-xs sm:text-sm text-slate-700 pt-1">
+                    <ul className="space-y-2.5 text-sm text-[#334155] pt-1">
                       {(plan.features || []).map((feat, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <Check size={15} className="text-emerald-600 shrink-0 mt-0.5" />
+                        <li key={idx} className="flex items-start gap-2.5">
+                          <Check size={16} className="text-emerald-600 shrink-0 mt-0.5" />
                           <span>{feat}</span>
                         </li>
                       ))}
@@ -464,8 +464,8 @@ function SubscriptionsContent() {
 
                     {/* Requirement pill */}
                     <div className="pt-1">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 bg-white/90 border border-slate-200 px-2.5 py-1 rounded-lg">
-                        <ShieldCheck size={13} className="text-slate-500 shrink-0" />
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#334155] bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
+                        <ShieldCheck size={14} className="text-[#475569] shrink-0" />
                         <span>Req: {plan.requirement_label}</span>
                       </span>
                     </div>
