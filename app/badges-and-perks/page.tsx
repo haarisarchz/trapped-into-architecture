@@ -6,6 +6,10 @@ import Footer from "@/components/Footer";
 import Link from "next/link";
 import { trackSiteEvent } from "@/utils/analytics";
 import {
+  BadgesAndPerksConfig,
+  DEFAULT_BADGES_AND_PERKS_CONFIG,
+} from "@/lib/badgesAndPerksConfig";
+import {
   Award,
   ShieldCheck,
   Building2,
@@ -34,9 +38,16 @@ type ActiveTab = "members" | "studios" | "badges";
 
 export default function BadgesAndPerksPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("members");
+  const [config, setConfig] = useState<BadgesAndPerksConfig>(DEFAULT_BADGES_AND_PERKS_CONFIG);
 
   useEffect(() => {
     trackSiteEvent("community", "view", "badges_perks_view", { source: "badges_and_perks" });
+    fetch("/api/badges-config")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && d.config) setConfig(d.config);
+      })
+      .catch(() => {});
   }, []);
 
   return (
@@ -123,10 +134,10 @@ export default function BadgesAndPerksPage() {
                   </div>
                   <div>
                     <h2 className="text-xl sm:text-2xl font-black text-gray-900">
-                      Architect &amp; Candidate Member Tiers
+                      {config.membersIntroTitle}
                     </h2>
                     <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                      Progress automatically from Bronze (0%) to Diamond (85%–100%) as you build your dossier — giving trust to both Clients (for projects) and Recruiters (for jobs).
+                      {config.membersIntroBody}
                     </p>
                   </div>
                 </div>
@@ -143,113 +154,68 @@ export default function BadgesAndPerksPage() {
 
             {/* 5 EMBOSSED TIER BOXES WITH DISTINCT ARCHITECTURAL COLOR VARIATIONS */}
             <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-              {/* Bronze Member */}
-              <div className="bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F4EEE0] rounded-3xl p-5 border border-[#E2D4BE] shadow-[0_4px_16px_-4px_rgba(180,83,9,0.08)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">🥉</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#EFE3CF] text-[#784F17] border border-[#DECDAF]">
-                      0% – 34%
-                    </span>
+              {config.memberTiers.map((tier) => {
+                const styles: Record<string, { card: string; pill: string; border: string; perk: string }> = {
+                  bronze: {
+                    card: "bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F4EEE0] border-[#E2D4BE]",
+                    pill: "bg-[#EFE3CF] text-[#784F17] border-[#DECDAF]",
+                    border: "border-[#E8DEC9]",
+                    perk: "text-[#7C5A24] font-semibold",
+                  },
+                  silver: {
+                    card: "bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#E2E8F0] border-[#CBD5E1]",
+                    pill: "bg-[#E2E8F0] text-[#334155] border-[#CBD5E1]",
+                    border: "border-[#CBD5E1]",
+                    perk: "text-slate-800 font-bold",
+                  },
+                  gold: {
+                    card: "bg-gradient-to-br from-[#FFFDF2] via-[#FEFCE8] to-[#FEF08A]/40 border-2 border-[#EAB308]/60 relative overflow-hidden",
+                    pill: "bg-[#FEF08A] text-[#854D0E] border-[#FACC15]",
+                    border: "border-[#FACC15]/40",
+                    perk: "text-yellow-950 font-bold",
+                  },
+                  platinum: {
+                    card: "bg-gradient-to-br from-[#F0F9FF] via-[#E0F2FE] to-[#BAE6FD]/40 border-[#7DD3FC]",
+                    pill: "bg-[#BAE6FD] text-[#0369A1] border-[#7DD3FC]",
+                    border: "border-[#7DD3FC]/50",
+                    perk: "text-sky-950 font-bold",
+                  },
+                  diamond: {
+                    card: "bg-gradient-to-br from-[#FAF5FF] via-[#F3E8FF] to-[#DDD6FE]/40 border-[#C4B5FD]",
+                    pill: "bg-[#DDD6FE] text-[#6B21A8] border-[#C4B5FD]",
+                    border: "border-[#C4B5FD]/50",
+                    perk: "text-purple-950 font-bold",
+                  },
+                };
+                const st = styles[tier.key] || styles.bronze;
+                return (
+                  <div
+                    key={tier.key}
+                    className={`${st.card} rounded-3xl p-5 border flex flex-col justify-between hover:translate-y-[-2px] transition-all`}
+                  >
+                    {tier.gateLabel && (
+                      <div className="absolute top-0 right-0 bg-[#EAB308] text-black font-extrabold text-[9px] uppercase px-3 py-0.5 rounded-bl-xl tracking-wider">
+                        {tier.gateLabel}
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-2xl drop-shadow-xs">{tier.icon}</span>
+                        <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full border ${st.pill}`}>
+                          {tier.range}
+                        </span>
+                      </div>
+                      <h3 className="font-extrabold text-gray-900 text-base mb-1.5">{tier.title}</h3>
+                      <p className="text-xs text-gray-700 leading-relaxed">{tier.description}</p>
+                    </div>
+                    <div className={`pt-3 border-t ${st.border} mt-4 space-y-1.5 text-[11px] ${st.perk}`}>
+                      {(tier.perks || []).map((pk, i) => (
+                        <p key={i}>✓ {pk}</p>
+                      ))}
+                    </div>
                   </div>
-                  <h3 className="font-extrabold text-gray-900 text-base mb-1.5">Bronze Member</h3>
-                  <p className="text-xs text-gray-600 leading-relaxed">
-                    Entry level awarded on signup. Full access to search architecture vacancies, bookmark jobs, and take exams.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#E8DEC9] mt-4 space-y-1.5 text-[11px] text-[#7C5A24] font-semibold">
-                  <p>✓ Browse All Openings</p>
-                  <p>✓ Exams (NATA, GATE, IGBC, LEED): 2 Full Mocks + 1 Section Paper</p>
-                  <p>✓ Architecture Quizzes</p>
-                </div>
-              </div>
-
-              {/* Silver Member */}
-              <div className="bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#E2E8F0] rounded-3xl p-5 border border-[#CBD5E1] shadow-[0_4px_16px_-4px_rgba(100,116,139,0.12)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">🥈</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1]">
-                      35% – 54%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-slate-900 text-base mb-1.5">Silver Member</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    <strong>Studio Ownership:</strong> Unlocks claiming existing firms and registering new practice profiles.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#CBD5E1] mt-4 space-y-1.5 text-[11px] text-slate-800 font-bold">
-                  <p className="text-emerald-700">✓ Claim Architecture Firms</p>
-                  <p className="text-emerald-700">✓ Exams: 3 Full Mocks + 3 Section Papers</p>
-                  <p>✓ View Direct Coordinates</p>
-                </div>
-              </div>
-
-              {/* Gold Member */}
-              <div className="bg-gradient-to-br from-[#FFFDF2] via-[#FEFCE8] to-[#FEF08A]/40 rounded-3xl p-5 border-2 border-[#EAB308]/60 shadow-[0_6px_24px_-4px_rgba(234,179,8,0.22)] flex flex-col justify-between hover:translate-y-[-2px] transition-all relative overflow-hidden">
-                <div className="absolute top-0 right-0 bg-[#EAB308] text-black font-extrabold text-[9px] uppercase px-3 py-0.5 rounded-bl-xl tracking-wider">
-                  Hiring Tier
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">🥇</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FEF08A] text-[#854D0E] border border-[#FACC15]">
-                      55% – 69%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-yellow-950 text-base mb-1.5">Gold Member</h3>
-                  <p className="text-xs text-yellow-900/80 leading-relaxed">
-                    <strong>Hiring Authorization:</strong> Unlocks posting and publishing architectural jobs and internships!
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#FACC15]/40 mt-4 space-y-1.5 text-[11px] text-yellow-950 font-bold">
-                  <p className="text-yellow-900">✓ Post Architecture Jobs</p>
-                  <p className="text-yellow-900">✓ Exams: 4 Full Mocks + 6 Section Papers + 200 Qs</p>
-                  <p>✓ Verified Recruiter Eligibility</p>
-                </div>
-              </div>
-
-              {/* Platinum Member */}
-              <div className="bg-gradient-to-br from-[#F0F9FF] via-[#E0F2FE] to-[#BAE6FD]/40 rounded-3xl p-5 border border-[#7DD3FC] shadow-[0_4px_16px_-4px_rgba(14,165,233,0.15)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">💎</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#BAE6FD] text-[#0369A1] border border-[#7DD3FC]">
-                      70% – 84%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-sky-950 text-base mb-1.5">Platinum Member</h3>
-                  <p className="text-xs text-sky-900/80 leading-relaxed">
-                    Featured matchmaking tier. Receive priority recommendations from studios and exclusive notifications.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#7DD3FC]/50 mt-4 space-y-1.5 text-[11px] text-sky-950 font-bold">
-                  <p>✓ Priority Recruiter Match</p>
-                  <p>✓ Instant Job Alert Digest</p>
-                  <p>✓ Featured Dossier Badge</p>
-                </div>
-              </div>
-
-              {/* Diamond Member */}
-              <div className="bg-gradient-to-br from-[#FAF5FF] via-[#F3E8FF] to-[#DDD6FE]/40 rounded-3xl p-5 border border-[#C4B5FD] shadow-[0_4px_20px_-4px_rgba(147,51,234,0.18)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">👑</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#DDD6FE] text-[#6B21A8] border border-[#C4B5FD]">
-                      85% – 100%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-purple-950 text-base mb-1.5">Diamond Member</h3>
-                  <p className="text-xs text-purple-900/80 leading-relaxed">
-                    Elite Top 1% Architect recognition across India. Pure authentic architectural completion.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#C4B5FD]/50 mt-4 space-y-1.5 text-[11px] text-purple-950 font-bold">
-                  <p>✓ Top 1% Elite Rank</p>
-                  <p>✓ Leaderboard Spotlight</p>
-                  <p>✓ Maximum Employer Trust</p>
-                </div>
-              </div>
+                );
+              })}
             </div>
 
             {/* 100% POINTS BREAKDOWN TABLE WITH DISTINCT SECTION COLORS */}
@@ -448,10 +414,10 @@ export default function BadgesAndPerksPage() {
                   </div>
                   <div>
                     <h2 className="text-xl sm:text-2xl font-black text-gray-900">
-                      Architecture Firm &amp; Practice Levels
+                      {config.studiosIntroTitle}
                     </h2>
                     <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                      Firms must reach <strong>Gold Level Studio (66%)</strong> to publish vacancies and protect candidate trust.
+                      {config.studiosIntroBody}
                     </p>
                   </div>
                 </div>
@@ -468,103 +434,68 @@ export default function BadgesAndPerksPage() {
 
             {/* 5 EMBOSSED STUDIO TIER BOXES */}
             <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-              {/* Bronze Studio */}
-              <div className="bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F4EEE0] rounded-3xl p-5 border border-[#E2D4BE] shadow-[0_4px_16px_-4px_rgba(180,83,9,0.08)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">🥉</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#EFE3CF] text-[#784F17] border border-[#DECDAF]">
-                      0% – 34%
-                    </span>
+              {config.studioTiers.map((tier) => {
+                const styles: Record<string, { card: string; pill: string; border: string; perk: string }> = {
+                  bronze: {
+                    card: "bg-gradient-to-br from-[#FFFDF9] via-[#FAF6EE] to-[#F4EEE0] border-[#E2D4BE]",
+                    pill: "bg-[#EFE3CF] text-[#784F17] border-[#DECDAF]",
+                    border: "border-[#E8DEC9]",
+                    perk: "text-[#7C5A24] font-semibold",
+                  },
+                  silver: {
+                    card: "bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#E2E8F0] border-[#CBD5E1]",
+                    pill: "bg-[#E2E8F0] text-[#334155] border-[#CBD5E1]",
+                    border: "border-[#CBD5E1]",
+                    perk: "text-slate-800 font-bold",
+                  },
+                  gold: {
+                    card: "bg-gradient-to-br from-[#FFFDF2] via-[#FEFCE8] to-[#FEF08A]/40 border-2 border-[#EAB308]/60 relative overflow-hidden",
+                    pill: "bg-[#FEF08A] text-[#854D0E] border-[#FACC15]",
+                    border: "border-[#FACC15]/40",
+                    perk: "text-yellow-950 font-bold",
+                  },
+                  platinum: {
+                    card: "bg-gradient-to-br from-[#F0F9FF] via-[#E0F2FE] to-[#BAE6FD]/40 border-[#7DD3FC]",
+                    pill: "bg-[#BAE6FD] text-[#0369A1] border-[#7DD3FC]",
+                    border: "border-[#7DD3FC]/50",
+                    perk: "text-sky-950 font-bold",
+                  },
+                  diamond: {
+                    card: "bg-gradient-to-br from-[#FAF5FF] via-[#F3E8FF] to-[#DDD6FE]/40 border-[#C4B5FD]",
+                    pill: "bg-[#DDD6FE] text-[#6B21A8] border-[#C4B5FD]",
+                    border: "border-[#C4B5FD]/50",
+                    perk: "text-purple-950 font-bold",
+                  },
+                };
+                const st = styles[tier.key] || styles.bronze;
+                return (
+                  <div
+                    key={tier.key}
+                    className={`${st.card} rounded-3xl p-5 border flex flex-col justify-between hover:translate-y-[-2px] transition-all`}
+                  >
+                    {tier.gateLabel && (
+                      <div className="absolute top-0 right-0 bg-[#EAB308] text-black font-extrabold text-[9px] uppercase px-3 py-0.5 rounded-bl-xl tracking-wider">
+                        {tier.gateLabel}
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-2xl drop-shadow-xs">{tier.icon}</span>
+                        <span className={`text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full border ${st.pill}`}>
+                          {tier.range}
+                        </span>
+                      </div>
+                      <h3 className="font-extrabold text-gray-900 text-base mb-1.5">{tier.title}</h3>
+                      <p className="text-xs text-gray-700 leading-relaxed">{tier.description}</p>
+                    </div>
+                    <div className={`pt-3 border-t ${st.border} mt-4 space-y-1 text-[11px] ${st.perk}`}>
+                      {(tier.perks || []).map((pk, i) => (
+                        <p key={i}>✓ {pk}</p>
+                      ))}
+                    </div>
                   </div>
-                  <h3 className="font-extrabold text-gray-900 text-base mb-1.5">Bronze Studio</h3>
-                  <p className="text-xs text-gray-600 leading-relaxed">
-                    Basic office profile indexed in the directory, discoverable by city and practice typology.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#E8DEC9] mt-4 text-[11px] text-[#7C5A24] font-semibold">
-                  ✓ Directory Listing
-                </div>
-              </div>
-
-              {/* Silver Studio */}
-              <div className="bg-gradient-to-br from-[#F8FAFC] via-[#F1F5F9] to-[#E2E8F0] rounded-3xl p-5 border border-[#CBD5E1] shadow-[0_4px_16px_-4px_rgba(100,116,139,0.12)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">🥈</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#E2E8F0] text-[#334155] border border-[#CBD5E1]">
-                      35% – 54%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-slate-900 text-base mb-1.5">Silver Studio</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Contact coordinates (phone, email, website) visible to verified candidates. Team directory preview.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#CBD5E1] mt-4 text-[11px] text-slate-800 font-bold">
-                  ✓ Contact Unlocked
-                </div>
-              </div>
-
-              {/* Gold Studio */}
-              <div className="bg-gradient-to-br from-[#FFFDF2] via-[#FEFCE8] to-[#FEF08A]/40 rounded-3xl p-5 border-2 border-[#EAB308]/60 shadow-[0_6px_24px_-4px_rgba(234,179,8,0.22)] flex flex-col justify-between hover:translate-y-[-2px] transition-all relative overflow-hidden">
-                <div className="absolute top-0 right-0 bg-[#EAB308] text-black font-extrabold text-[9px] uppercase px-3 py-0.5 rounded-bl-xl tracking-wider">
-                  Posting Gate
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">🥇</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#FEF08A] text-[#854D0E] border border-[#FACC15]">
-                      55% – 69%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-yellow-950 text-base mb-1.5">Gold Studio / Institution</h3>
-                  <p className="text-xs text-yellow-900/80 leading-relaxed">
-                    <strong>Hiring Privileges Unlocked:</strong> Must be a claimed profile and reach 66%+ to publish vacancies!
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#FACC15]/40 mt-4 text-[11px] text-yellow-950 font-bold">
-                  ✓ Publish Openings Live
-                </div>
-              </div>
-
-              {/* Platinum Studio */}
-              <div className="bg-gradient-to-br from-[#F0F9FF] via-[#E0F2FE] to-[#BAE6FD]/40 rounded-3xl p-5 border border-[#7DD3FC] shadow-[0_4px_16px_-4px_rgba(14,165,233,0.15)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">💎</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#BAE6FD] text-[#0369A1] border border-[#7DD3FC]">
-                      70% – 84%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-sky-950 text-base mb-1.5">Platinum Studio</h3>
-                  <p className="text-xs text-sky-900/80 leading-relaxed">
-                    Featured studio banner across homepage and directory. Priority WhatsApp distribution.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#7DD3FC]/50 mt-4 text-[11px] text-sky-950 font-bold">
-                  ✓ Featured Studio Banner
-                </div>
-              </div>
-
-              {/* Diamond Studio */}
-              <div className="bg-gradient-to-br from-[#FAF5FF] via-[#F3E8FF] to-[#DDD6FE]/40 rounded-3xl p-5 border border-[#C4B5FD] shadow-[0_4px_20px_-4px_rgba(147,51,234,0.18)] flex flex-col justify-between hover:translate-y-[-2px] transition-all">
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-2xl drop-shadow-xs">👑</span>
-                    <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-[#DDD6FE] text-[#6B21A8] border border-[#C4B5FD]">
-                      85% – 100%
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-purple-950 text-base mb-1.5">Diamond Studio</h3>
-                  <p className="text-xs text-purple-900/80 leading-relaxed">
-                    Elite 1% architectural studio distinction. Rich built works &amp; award portfolio showcase.
-                  </p>
-                </div>
-                <div className="pt-3 border-t border-[#C4B5FD]/50 mt-4 text-[11px] text-purple-950 font-bold">
-                  ✓ Elite 1% Practice
-                </div>
-              </div>
+                );
+              })}
             </div>
 
             {/* SPECIAL CARD: COLLEGES & UNIVERSITIES (ACADEMIC TIER TRACK) */}
@@ -637,10 +568,10 @@ export default function BadgesAndPerksPage() {
                 </div>
                 <div>
                   <h2 className="text-xl sm:text-2xl font-black text-gray-900">
-                    Special Verified Badges &amp; Trust Marks
+                    {config.badgesIntroTitle}
                   </h2>
                   <p className="text-xs sm:text-sm text-gray-600 mt-0.5">
-                    Recognizing legal architecture registration, authentic hiring authority, and community roles.
+                    {config.badgesIntroBody}
                   </p>
                 </div>
               </div>
@@ -648,81 +579,52 @@ export default function BadgesAndPerksPage() {
 
             {/* BADGES GRID WITH VARIED EMBOSSED BACKGROUNDS */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Recruiter Badge */}
-              <div className="bg-gradient-to-br from-white via-[#FAF5FF] to-[#F3E8FF]/60 rounded-3xl p-6 sm:p-7 border border-[#DDD6FE] shadow-[0_4px_18px_-4px_rgba(147,51,234,0.12)] space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-r from-purple-100 to-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-black rounded-full shadow-xs">
-                    <Building2 size={13} className="text-indigo-700" />
-                    <span>Recruiter • [Firm Name]</span>
-                  </span>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-purple-700 bg-purple-100 px-2 py-0.5 rounded">Hiring Badge</span>
-                </div>
-                <h3 className="font-black text-lg text-gray-900">Verified Recruiter Badge</h3>
-                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                  Conferred automatically to architects and studio leaders who register an architecture practice or claim an existing firm.
-                  Guarantees that job listings posted by the user are genuine and authorized by the practice.
-                </p>
-                <div className="text-[11px] text-gray-700 bg-white/80 p-3.5 rounded-2xl border border-purple-200">
-                  <strong>How to unlock:</strong> Register a practice at <Link href="/companies/new" className="text-indigo-600 font-bold underline">/companies/new</Link> or claim an active studio.
-                </div>
-              </div>
-
-              {/* COA Verified */}
-              <div className="bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE]/60 rounded-3xl p-6 sm:p-7 border border-[#BAE6FD] shadow-[0_4px_18px_-4px_rgba(14,165,233,0.12)] space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-100 text-blue-900 border border-blue-300 text-xs font-black rounded-full shadow-xs">
-                    <ShieldCheck size={14} className="text-blue-700" />
-                    <span>COA Verified</span>
-                  </span>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-blue-700 bg-blue-100 px-2 py-0.5 rounded">Statutory Badge</span>
-                </div>
-                <h3 className="font-black text-lg text-gray-900">Council of Architecture (India) Badge</h3>
-                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                  Confirms registration under the Architects Act, 1972 with the Council of Architecture (India).
-                  Signifies legal authorization to practice architecture in India and gives candidates supreme credibility.
-                </p>
-                <div className="text-[11px] text-gray-700 bg-white/80 p-3.5 rounded-2xl border border-blue-200">
-                  <strong>How to unlock:</strong> Add your valid CA registration number under Profile Credentials (+10% score).
-                </div>
-              </div>
-
-              {/* VIP Distinction */}
-              <div className="bg-gradient-to-br from-white via-[#FFFDF2] to-[#FEF9C3]/50 rounded-3xl p-6 sm:p-7 border border-[#FDE047] shadow-[0_4px_18px_-4px_rgba(234,179,8,0.15)] space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-amber-100 text-amber-950 border border-amber-300 text-xs font-black rounded-full shadow-xs">
-                    <Star size={13} className="text-amber-600 fill-amber-500" />
-                    <span>VIP Member</span>
-                  </span>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">Honorary Mark</span>
-                </div>
-                <h3 className="font-black text-lg text-gray-900">VIP Honorary Status</h3>
-                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                  An honorary distinction granted manually by platform administrators to notable industry figures, studio founders,
-                  and key contributors to the architectural ecosystem.
-                </p>
-                <div className="text-[11px] text-gray-700 bg-white/80 p-3.5 rounded-2xl border border-amber-200">
-                  <strong>Conferral:</strong> Conferred manually based on industry reputation and community contributions.
-                </div>
-              </div>
-
-              {/* Contact Verification Badges */}
-              <div className="bg-gradient-to-br from-white via-[#F0FDF4] to-[#DCFCE7]/50 rounded-3xl p-6 sm:p-7 border border-[#86EFAC] shadow-[0_4px_18px_-4px_rgba(34,197,94,0.12)] space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-100 text-emerald-950 border border-emerald-300 text-xs font-black rounded-full shadow-xs">
-                    <CheckCircle2 size={14} className="text-emerald-700" />
-                    <span>Email &amp; Phone Verified</span>
-                  </span>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">Trust Badge</span>
-                </div>
-                <h3 className="font-black text-lg text-gray-900">Contact Verification Badges</h3>
-                <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">
-                  Confirms that the user's email address and active mobile / WhatsApp contact numbers have been verified.
-                  Each verification awards <strong>+5%</strong> toward your universal tier score.
-                </p>
-                <div className="text-[11px] text-gray-700 bg-white/80 p-3.5 rounded-2xl border border-emerald-200">
-                  <strong>How to unlock:</strong> Click "Verify Email" and "Verify Phone" under your Profile Details tab.
-                </div>
-              </div>
+              {config.specialBadges.map((b) => {
+                const badgeStyles: Record<string, { card: string; pill: string; tag: string; box: string }> = {
+                  recruiter: {
+                    card: "bg-gradient-to-br from-white via-[#FAF5FF] to-[#F3E8FF]/60 border-[#DDD6FE]",
+                    pill: "bg-gradient-to-r from-purple-100 to-indigo-100 text-indigo-900 border-indigo-200",
+                    tag: "text-purple-700 bg-purple-100",
+                    box: "border-purple-200",
+                  },
+                  coa: {
+                    card: "bg-gradient-to-br from-white via-[#F0F9FF] to-[#E0F2FE]/60 border-[#BAE6FD]",
+                    pill: "bg-blue-100 text-blue-900 border-blue-300",
+                    tag: "text-blue-700 bg-blue-100",
+                    box: "border-blue-200",
+                  },
+                  vip: {
+                    card: "bg-gradient-to-br from-white via-[#FFFDF2] to-[#FEF9C3]/50 border-[#FDE047]",
+                    pill: "bg-amber-100 text-amber-950 border-amber-300",
+                    tag: "text-amber-800 bg-amber-100",
+                    box: "border-amber-200",
+                  },
+                  contact: {
+                    card: "bg-gradient-to-br from-white via-[#F0FDF4] to-[#DCFCE7]/50 border-[#86EFAC]",
+                    pill: "bg-emerald-100 text-emerald-950 border-emerald-300",
+                    tag: "text-emerald-800 bg-emerald-100",
+                    box: "border-emerald-200",
+                  },
+                };
+                const bs = badgeStyles[b.key] || badgeStyles.recruiter;
+                return (
+                  <div key={b.key} className={`${bs.card} rounded-3xl p-6 sm:p-7 border shadow-xs space-y-3.5`}>
+                    <div className="flex items-center justify-between">
+                      <span className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 border text-xs font-black rounded-full shadow-xs ${bs.pill}`}>
+                        <span>{b.pillText}</span>
+                      </span>
+                      <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded ${bs.tag}`}>
+                        {b.tag}
+                      </span>
+                    </div>
+                    <h3 className="font-black text-lg text-gray-900">{b.title}</h3>
+                    <p className="text-xs sm:text-sm text-gray-600 leading-relaxed">{b.description}</p>
+                    <div className={`text-[11px] text-gray-700 bg-white/80 p-3.5 rounded-2xl border ${bs.box}`}>
+                      <strong>How to unlock:</strong> {b.unlockNote}
+                    </div>
+                  </div>
+                );
+              })}
 
               {/* User Tracks */}
               <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#E2DBD0] shadow-xs space-y-4 md:col-span-2">
