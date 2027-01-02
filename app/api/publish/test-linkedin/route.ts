@@ -1,6 +1,15 @@
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  const webhookUrl = process.env.LINKEDIN_WEBHOOK_URL;
+  if (webhookUrl) {
+    return NextResponse.json({
+      success: true,
+      mode: "webhook",
+      message: "LinkedIn is configured via LINKEDIN_WEBHOOK_URL (Make.com / Zapier).",
+    });
+  }
+
   const urn = process.env.LINKEDIN_ORGANIZATION_URN || process.env.LINKEDIN_PERSON_URN;
   const token = process.env.LINKEDIN_ACCESS_TOKEN;
 

@@ -311,11 +311,41 @@ export async function POST(req: Request) {
             
             const igCaption = postText;
 
-            const createContainer = await fetch(`https://graph.facebook.com/v19.0/${igAccountId}/media`, {
+            const feedPayload: any = {
+              image_url: triggerJob.image,
+              caption: igCaption,
+              access_token: token
+            };
+
+            if (companyData && companyData.instagram) {
+              const cleanHandle = sanitizeInstagramHandle(companyData.instagram);
+              if (cleanHandle) {
+                feedPayload.user_tags = JSON.stringify([
+                  {
+                    username: cleanHandle,
+                    x: 0.5,
+                    y: 0.85
+                  }
+                ]);
+              }
+            }
+
+            let createContainer = await fetch(`https://graph.facebook.com/v19.0/${igAccountId}/media`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ image_url: triggerJob.image, caption: igCaption, access_token: token })
+              body: JSON.stringify(feedPayload)
             });
+
+            if (!createContainer.ok && feedPayload.user_tags) {
+              console.warn("Retrying Instagram feed creation without user_tags...");
+              delete feedPayload.user_tags;
+              createContainer = await fetch(`https://graph.facebook.com/v19.0/${igAccountId}/media`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(feedPayload)
+              });
+            }
+
             if (!createContainer.ok) throw new Error(await createContainer.text());
             const { id: containerId } = await createContainer.json();
             
@@ -423,6 +453,34 @@ export async function POST(req: Request) {
             break;
           }
           case "linkedin": {
+            const webhookUrl = process.env.LINKEDIN_WEBHOOK_URL;
+            const titleText = batchJobs.length === 1 
+              ? `${batchJobs[0].position} at ${batchJobs[0].firm_name}` 
+              : `Multiple Roles at ${batchJobs[0].firm_name}`;
+
+            // Preferred path: Make.com / Zapier / Buffer Webhook (bypasses LinkedIn Community Management API approval)
+            if (webhookUrl) {
+              const locParts = [batchJobs[0].city, batchJobs[0].state].filter(Boolean);
+              const whRes = await fetch(webhookUrl.trim(), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  text: postText,
+                  title: titleText,
+                  url: platformUrl,
+                  image_url: triggerJob.image || "",
+                  firm_name: batchJobs[0].firm_name || "",
+                  position: batchJobs.map(j => j.position).filter(Boolean).join(", "),
+                  location: locParts.join(", "),
+                }),
+              });
+              if (!whRes.ok) {
+                throw new Error(`LinkedIn Webhook Error (${whRes.status}): ${await whRes.text()}`);
+              }
+              success = true;
+              break;
+            }
+
             const rawUrn = process.env.LINKEDIN_ORGANIZATION_URN || process.env.LINKEDIN_PERSON_URN;
             const token = process.env.LINKEDIN_ACCESS_TOKEN;
             if (!rawUrn || !token) throw new Error("Missing LinkedIn credentials.");
@@ -434,10 +492,6 @@ export async function POST(req: Request) {
                 ? `urn:li:organization:${trimmedUrn}`
                 : `urn:li:person:${trimmedUrn}`;
             }
-
-            const titleText = batchJobs.length === 1 
-              ? `${batchJobs[0].position} at ${batchJobs[0].firm_name}` 
-              : `Multiple Roles at ${batchJobs[0].firm_name}`;
 
             const liRes = await fetch("https://api.linkedin.com/v2/ugcPosts", {
               method: "POST",
