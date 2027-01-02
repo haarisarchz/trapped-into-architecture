@@ -38,10 +38,18 @@ function AdminGrowthHubInner() {
     }
   }, [initialParam]);
 
+  const selectTab = (tab: GrowthTab) => {
+    setActiveTab(tab);
+    if (typeof window !== "undefined") {
+      const nextUrl = tab === "autopilot" ? "/admin/growth" : `/admin/growth?tab=${tab}`;
+      window.history.replaceState(null, "", nextUrl);
+    }
+  };
+
   const swipeHandlers = useSwipeTabs({
     tabs: ["autopilot", "content", "social", "seo"] as const,
     activeTab,
-    onChangeTab: setActiveTab,
+    onChangeTab: selectTab,
   });
 
   const [loading, setLoading] = useState(true);
@@ -190,7 +198,7 @@ function AdminGrowthHubInner() {
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
           <button
             type="button"
-            onClick={() => setActiveTab("autopilot")}
+            onClick={() => selectTab("autopilot")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
               activeTab === "autopilot"
                 ? "bg-black text-white shadow-xs"
@@ -203,7 +211,7 @@ function AdminGrowthHubInner() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("content")}
+            onClick={() => selectTab("content")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
               activeTab === "content"
                 ? "bg-black text-white shadow-xs"
@@ -216,7 +224,7 @@ function AdminGrowthHubInner() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("social")}
+            onClick={() => selectTab("social")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
               activeTab === "social"
                 ? "bg-black text-white shadow-xs"
@@ -229,7 +237,7 @@ function AdminGrowthHubInner() {
 
           <button
             type="button"
-            onClick={() => setActiveTab("seo")}
+            onClick={() => selectTab("seo")}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition inline-flex items-center gap-2 cursor-pointer ${
               activeTab === "seo"
                 ? "bg-black text-white shadow-xs"
